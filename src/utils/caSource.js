@@ -13,3 +13,24 @@ export function caSourceOf(players) {
 export function caLabel(source) {
   return source === 'save' ? 'CA' : 'Est. CA'
 }
+
+/**
+ * The detail view's badge of true ability from the save, holding whichever of CA and PA
+ * the Settings toggles show; undefined for a player not from a save, or with both off.
+ * A save PA below 0 is an unresolved range and is decoded as absent: shown as "–".
+ */
+export function saveAbilityBadgeFor(player, { showCA, showPA }) {
+  if (!(player?.saveCa > 0)) return undefined
+  const parts = []
+  const names = []
+  if (showCA) {
+    parts.push(`CA ${player.saveCa}`)
+    names.push('Current')
+  }
+  if (showPA) {
+    parts.push(`PA ${player.pa > 0 ? player.pa : '–'}`)
+    names.push('Potential')
+  }
+  if (parts.length === 0) return undefined
+  return { label: parts.join(' / '), tooltip: `True ${names.join(' / ')} Ability from the save` }
+}

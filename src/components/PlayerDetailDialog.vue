@@ -705,13 +705,13 @@
                                                             class="player-media-badge"
                                                         />
                                                         <q-badge
-                                                            v-if="showCA && displayPlayer?.saveCa > 0"
+                                                            v-if="saveAbilityBadge"
                                                             outline
                                                             color="blue-grey"
-                                                            :label="`CA ${displayPlayer.saveCa} / PA ${displayPlayer.pa > 0 ? displayPlayer.pa : '–'}`"
+                                                            :label="saveAbilityBadge.label"
                                                             class="player-ca-pa-badge"
                                                         >
-                                                            <q-tooltip>True Current / Potential Ability from the save</q-tooltip>
+                                                            <q-tooltip>{{ saveAbilityBadge.tooltip }}</q-tooltip>
                                                         </q-badge>
                                                     </div>
                                                 </div>
@@ -1200,6 +1200,7 @@ import { fetchFullPlayerStats } from '../services/playerService.js'
 import { useComparisonStore } from '../stores/comparisonStore'
 import { usePlayerStore } from '../stores/playerStore'
 import { useUiStore } from '../stores/uiStore'
+import { saveAbilityBadgeFor } from '../utils/caSource.js'
 import { getUnifiedRatingClass as ratingColourClass } from '../utils/colourSets'
 import { formatCurrency } from '../utils/currencyUtils'
 import logger from '../utils/logger.js'
@@ -1719,6 +1720,11 @@ export default defineComponent({
       if (attrs === result.attributes) return result
       return { ...result, attributes: attrs }
     })
+
+    // CA and/or PA from the save, per the Settings toggles (see utils/caSource.js).
+    const saveAbilityBadge = computed(() =>
+      saveAbilityBadgeFor(displayPlayer.value, { showCA: uiStore.showCA, showPA: uiStore.showPA })
+    )
 
     const cardDisplayPlayer = computed(() => {
       if (!props.player?.totsDisplayPosition) return displayPlayer.value
@@ -3367,6 +3373,7 @@ export default defineComponent({
       playerFaceImageUrl,
       showFaces: computed(() => uiStore.showFaces),
       showCA: computed(() => uiStore.showCA),
+      saveAbilityBadge,
       getDisplayAttribute,
       shouldShowTeamLogo,
       showLogoCorrections,

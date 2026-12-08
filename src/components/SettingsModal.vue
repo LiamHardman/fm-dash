@@ -458,11 +458,32 @@
                                                     <q-icon name="psychology" size="1.5rem" class="option-icon" />
                                                     <div class="option-text">
                                                         <div class="option-title">Current Ability (CA) Column</div>
-                                                        <div class="option-description">Show Current Ability (estimated for CSV imports, true for save imports) in the player table and detail view. Save imports also show Potential Ability.</div>
+                                                        <div class="option-description">Show Current Ability (estimated for CSV imports, true for save imports) in the player table and detail view</div>
                                                     </div>
                                                 </div>
                                                 <q-toggle
                                                     v-model="showCA"
+                                                    color="teal"
+                                                    size="lg"
+                                                />
+                                            </div>
+                                        </q-card-section>
+                                    </q-card>
+
+                                    <!-- Potential Ability (PA) Toggle -->
+                                    <q-card flat bordered class="option-card">
+                                        <q-card-section class="option-content">
+                                            <div class="option-header">
+                                                <div class="option-info">
+                                                    <q-icon name="trending_up" size="1.5rem" class="option-icon" />
+                                                    <div class="option-text">
+                                                        <div class="option-title">Potential Ability (PA) Column</div>
+                                                        <div class="option-description">Show true Potential Ability in the player table and detail view (save imports only)</div>
+                                                        <div v-if="showPA && paUnavailable" class="option-description text-warning">Not available for this Dataset (CSV import)</div>
+                                                    </div>
+                                                </div>
+                                                <q-toggle
+                                                    v-model="showPA"
                                                     color="teal"
                                                     size="lg"
                                                 />
@@ -654,6 +675,7 @@ import { computed, defineComponent, onMounted, ref } from 'vue'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useUiStore } from '@/stores/uiStore'
 import playerService from '../services/playerService'
+import { caSourceOf } from '../utils/caSource.js'
 import { hasHiddenAttributes } from '../utils/hiddenAttributes.js'
 import AttributeWeightsDialog from './AttributeWeightsDialog.vue'
 import ColourSetEditor from './ColourSetEditor.vue'
@@ -731,6 +753,14 @@ export default defineComponent({
       get: () => uiStore.showCA,
       set: (value) => uiStore.setCADisplay(value),
     })
+    const showPA = computed({
+      get: () => uiStore.showPA,
+      set: (value) => uiStore.setPADisplay(value),
+    })
+    // True PA comes only from a save; a loaded CSV/HTML Dataset has none to show.
+    const paUnavailable = computed(
+      () => playerStore.allPlayers.length > 0 && caSourceOf(playerStore.allPlayers) !== 'save'
+    )
 
     const useStatSummaryForOverall = computed({
       get: () => uiStore.useStatSummaryForOverall,
@@ -857,6 +887,8 @@ export default defineComponent({
       showLogoCorrections,
       showAttributeMasks,
       showCA,
+      showPA,
+      paUnavailable,
       showHiddenAttributes,
       hiddenAttributesUnavailable,
       openaiApiKey,

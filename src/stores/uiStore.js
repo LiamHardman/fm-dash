@@ -18,6 +18,8 @@ export const useUiStore = defineStore('ui', () => {
   const showAttributeMasks = ref(true) // Default to showing attribute masks
   const showLogoCorrections = ref(true) // Default to showing logo correction buttons
   const showCA = ref(false) // Default to hiding Current Ability (CA) column
+  // True Potential Ability from the save (save imports only); off by default
+  const showPA = ref(false)
   // Hidden and personality attributes (save imports only); off by default
   const showHiddenAttributes = ref(false)
 
@@ -193,6 +195,27 @@ export const useUiStore = defineStore('ui', () => {
     showCA.value = showCAEnabled
     try {
       localStorage.setItem('showCA', showCAEnabled ? 'true' : 'false')
+    } catch (_e) {}
+  }
+
+  // PA (Potential Ability) display (save imports only)
+  function togglePA() {
+    setPADisplay(!showPA.value)
+  }
+
+  function setPADisplay(enabled) {
+    showPA.value = enabled
+    try {
+      localStorage.setItem('showPA', enabled ? 'true' : 'false')
+    } catch (_e) {}
+  }
+
+  // PA used to show whenever CA did, so with no PA preference stored yet it follows the
+  // stored CA preference: turning PA into its own option doesn't hide it for anyone.
+  function initPADisplay() {
+    try {
+      const stored = localStorage.getItem('showPA') ?? localStorage.getItem('showCA')
+      if (stored !== null) showPA.value = stored === 'true'
     } catch (_e) {}
   }
 
@@ -506,6 +529,7 @@ export const useUiStore = defineStore('ui', () => {
     initLogoCorrections()
     initAttributeMasksDisplay()
     initCADisplay()
+    initPADisplay()
     initHiddenAttributesDisplay()
     initOpenaiApiKey()
     initOpenaiBaseUrl()
@@ -557,6 +581,10 @@ export const useUiStore = defineStore('ui', () => {
     toggleCA,
     setCADisplay,
     initCADisplay,
+    showPA,
+    togglePA,
+    setPADisplay,
+    initPADisplay,
     showHiddenAttributes,
     toggleHiddenAttributes,
     setHiddenAttributesDisplay,

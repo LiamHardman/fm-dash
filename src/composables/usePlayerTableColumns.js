@@ -5,10 +5,12 @@ import { HIDDEN_FIELD_PREFIX } from '../utils/playerSorting.js'
 
 /**
  * @param caSource getter/ref of 'save' | 'estimated' (see utils/caSource.js); labels the CA
- *   column and adds PA for save Datasets.
+ *   column. PA exists only for 'save'.
  * @param hiddenAttributesAvailable getter/ref: the Settings toggle is on and the Dataset has
  *   hidden attributes; adds 13 optional columns (`optional: true`, hidden until picked).
  * @param infAvailable getter/ref: some player carries Inf flags; adds the Inf chip column.
+ * @param showPA getter/ref: the Settings PA toggle; adds the PA column, after CA, for save
+ *   Datasets.
  */
 export function usePlayerTableColumns(
   isGoalkeeperView,
@@ -16,7 +18,8 @@ export function usePlayerTableColumns(
   showCA,
   caSource,
   hiddenAttributesAvailable,
-  infAvailable
+  infAvailable,
+  showPA
 ) {
   // Column styles
   const nameColumnStyle = 'width: 220px; min-width: 220px; max-width: 220px; overflow: hidden;'
@@ -338,12 +341,10 @@ export function usePlayerTableColumns(
 
     // Add CA column if enabled in settings
     const caEnabled = typeof showCA === 'object' && showCA !== null ? showCA.value : showCA
-    if (caEnabled) {
-      const source = toValue(caSource)
-      newOrderBase.push({ ...baseColumnDefinitions.CA, label: caLabel(source) })
-      // True PA exists only in save imports.
-      if (source === 'save') newOrderBase.push(baseColumnDefinitions.PA)
-    }
+    const source = toValue(caSource)
+    if (caEnabled) newOrderBase.push({ ...baseColumnDefinitions.CA, label: caLabel(source) })
+    // True PA exists only in save imports.
+    if (toValue(showPA) && source === 'save') newOrderBase.push(baseColumnDefinitions.PA)
 
     const fifaColumnsInOrder = toValue(isGoalkeeperView)
       ? [

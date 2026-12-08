@@ -218,6 +218,7 @@ export default {
 
     // Reactive CA display preference from settings
     const showCA = computed(() => uiStore.showCA)
+    const showPA = computed(() => uiStore.showPA)
 
     // Estimated row height (px) fed to q-table's virtual scroller. This is a
     // rendering-correctness companion to the CSS --density-row-height/
@@ -250,7 +251,8 @@ export default {
       showCA,
       caSource,
       hiddenAttributesAvailable,
-      infAvailable
+      infAvailable,
+      showPA
     )
 
     // Column visibility/order customization (ticket 11 of the UI redesign map).
