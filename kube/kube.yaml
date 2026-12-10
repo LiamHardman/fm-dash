@@ -48,7 +48,11 @@ spec:
             - name: DISABLE_IN_MEMORY_DATASET_CACHE
               value: "true"
             - name: USE_PROTOBUF
-              value: "true"            
+              value: "true"
+            # Soft heap cap (6.5 GiB) below the 8Gi container limit so the GC works harder before an OOM-kill.
+            # Plain bytes: the Go runtime aborts on a malformed value, and main.go parses only KB/MB/GB.
+            - name: GOMEMLIMIT
+              value: "6979321856"
             # CI/CD populated values (will be set by your CI/CD pipeline)
             - name: GIT_COMMIT_SHA
               value: "main"  # Replace with actual commit SHA in CI/CD
@@ -93,7 +97,7 @@ spec:
               memory: "512Mi"
             limits:
               cpu: "4500m"
-              memory: "2048Mi"
+              memory: "8Gi" # full-database save import + first load peaks ~6.7 GB (see OOM_REPORT.md)
           readinessProbe:
             httpGet:
               path: / # Vue app's root, served by Nginx
