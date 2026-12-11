@@ -16,39 +16,34 @@ func TestProtobufStorage_Store(t *testing.T) {
 	// Create test data
 	testData := DatasetData{
 		Players: []Player{
-			{
-				UID:                     1,
-				Name:                    "Test Player",
-				Position:                "ST",
-				Age:                     "25",
-				Club:                    "Test FC",
-				Division:                "Premier League",
-				TransferValue:           "£10M",
-				Wage:                    "£50K",
-				Nationality:             "England",
-				NationalityISO:          "ENG",
-				NationalityFIFACode:     "ENG",
-				Attributes:              map[string]string{"Pace": "15"},
-				NumericAttributes:       map[string]int{"Pace": 15},
-				PerformanceStatsNumeric: map[string]float64{"Goals": 10.5},
-				PerformancePercentiles:  map[string]map[string]float64{"Goals": {"90th": 0.9}},
-				ParsedPositions:         []string{"ST"},
-				ShortPositions:          []string{"ST"},
-				PositionGroups:          []string{"Forward"},
-				PAC:                     15,
-				SHO:                     14,
-				PAS:                     12,
-				DRI:                     13,
-				DEF:                     8,
-				PHY:                     16,
-				Overall:                 85,
-				BestRoleOverall:         "Advanced Forward",
-				RoleSpecificOveralls: []RoleOverallScore{
-					{RoleName: "Advanced Forward", Score: 85},
-				},
+			Player{
+				UID:                 1,
+				Name:                "Test Player",
+				Position:            "ST",
+				Age:                 "25",
+				Club:                "Test FC",
+				Division:            "Premier League",
+				TransferValue:       "£10M",
+				Wage:                "£50K",
+				Nationality:         "England",
+				NationalityISO:      "ENG",
+				NationalityFIFACode: "ENG",
+				ParsedPositions:     []string{"ST"},
+				ShortPositions:      []string{"ST"},
+				PositionGroups:      []string{"Forward"},
+				PAC:                 15,
+				SHO:                 14,
+				PAS:                 12,
+				DRI:                 13,
+				DEF:                 8,
+				PHY:                 16,
+				Overall:             85,
+				BestRoleOverall:     "Advanced Forward",
 				TransferValueAmount: 10000000,
 				WageAmount:          50000,
-			},
+			}.WithRoles([]RoleOverallScore{
+				{RoleName: "Advanced Forward", Score: 85},
+			}).WithMaps(PlayerMaps{Raw: map[string]string{"Pace": "15"}, Attrs: map[string]int{"Pace": 15}, Stats: map[string]float64{"Goals": 10.5}, Percentiles: map[string]map[string]float64{"Goals": {"90th": 0.9}}}),
 		},
 		CurrencySymbol: "£",
 	}
@@ -87,39 +82,34 @@ func TestProtobufStorage_Retrieve(t *testing.T) {
 	// Create test data
 	testData := DatasetData{
 		Players: []Player{
-			{
-				UID:                     1,
-				Name:                    "Test Player",
-				Position:                "ST",
-				Age:                     "25",
-				Club:                    "Test FC",
-				Division:                "Premier League",
-				TransferValue:           "£10M",
-				Wage:                    "£50K",
-				Nationality:             "England",
-				NationalityISO:          "ENG",
-				NationalityFIFACode:     "ENG",
-				Attributes:              map[string]string{"Pace": "15"},
-				NumericAttributes:       map[string]int{"Pace": 15},
-				PerformanceStatsNumeric: map[string]float64{"Goals": 10.5},
-				PerformancePercentiles:  map[string]map[string]float64{"Goals": {"90th": 0.9}},
-				ParsedPositions:         []string{"ST"},
-				ShortPositions:          []string{"ST"},
-				PositionGroups:          []string{"Forward"},
-				PAC:                     15,
-				SHO:                     14,
-				PAS:                     12,
-				DRI:                     13,
-				DEF:                     8,
-				PHY:                     16,
-				Overall:                 85,
-				BestRoleOverall:         "Advanced Forward",
-				RoleSpecificOveralls: []RoleOverallScore{
-					{RoleName: "Advanced Forward", Score: 85},
-				},
+			Player{
+				UID:                 1,
+				Name:                "Test Player",
+				Position:            "ST",
+				Age:                 "25",
+				Club:                "Test FC",
+				Division:            "Premier League",
+				TransferValue:       "£10M",
+				Wage:                "£50K",
+				Nationality:         "England",
+				NationalityISO:      "ENG",
+				NationalityFIFACode: "ENG",
+				ParsedPositions:     []string{"ST"},
+				ShortPositions:      []string{"ST"},
+				PositionGroups:      []string{"Forward"},
+				PAC:                 15,
+				SHO:                 14,
+				PAS:                 12,
+				DRI:                 13,
+				DEF:                 8,
+				PHY:                 16,
+				Overall:             85,
+				BestRoleOverall:     "Advanced Forward",
 				TransferValueAmount: 10000000,
 				WageAmount:          50000,
-			},
+			}.WithRoles([]RoleOverallScore{
+				{RoleName: "Advanced Forward", Score: 85},
+			}).WithMaps(PlayerMaps{Raw: map[string]string{"Pace": "15"}, Attrs: map[string]int{"Pace": 15}, Stats: map[string]float64{"Goals": 10.5}, Percentiles: map[string]map[string]float64{"Goals": {"90th": 0.9}}}),
 		},
 		CurrencySymbol: "£",
 	}
@@ -245,14 +235,14 @@ func TestProtobufStorage_JSONFallback(t *testing.T) {
 	// Create test data with invalid protobuf conversion (this should trigger fallback)
 	testData := DatasetData{
 		Players: []Player{
-			{
+			Player{
 				UID:  1,
 				Name: "Test Player",
 				// Add some fields that might cause protobuf issues
-				PerformancePercentiles: map[string]map[string]float64{
-					"test": nil, // This might cause issues
-				},
-			},
+
+			}.WithMaps(PlayerMaps{Percentiles: map[string]map[string]float64{
+				"test": nil, // This might cause issues
+			}}),
 		},
 		CurrencySymbol: "£",
 	}
@@ -405,39 +395,34 @@ func TestProtobufStorage_CompressionWithLargeDataset(t *testing.T) {
 	players := make([]Player, 100)
 	for i := 0; i < 100; i++ {
 		players[i] = Player{
-			UID:                     int64(i + 1),
-			Name:                    fmt.Sprintf("Player %d", i+1),
-			Position:                "ST",
-			Age:                     "25",
-			Club:                    "Test FC",
-			Division:                "Premier League",
-			TransferValue:           "£10M",
-			Wage:                    "£50K",
-			Nationality:             "England",
-			NationalityISO:          "ENG",
-			NationalityFIFACode:     "ENG",
-			Attributes:              map[string]string{"Pace": "15", "Shooting": "14"},
-			NumericAttributes:       map[string]int{"Pace": 15, "Shooting": 14},
-			PerformanceStatsNumeric: map[string]float64{"Goals": 10.5, "Assists": 5.2},
-			PerformancePercentiles:  map[string]map[string]float64{"Goals": {"90th": 0.9}},
-			ParsedPositions:         []string{"ST", "CF"},
-			ShortPositions:          []string{"ST"},
-			PositionGroups:          []string{"Forward"},
-			PAC:                     15,
-			SHO:                     14,
-			PAS:                     12,
-			DRI:                     13,
-			DEF:                     8,
-			PHY:                     16,
-			Overall:                 85,
-			BestRoleOverall:         "Advanced Forward",
-			RoleSpecificOveralls: []RoleOverallScore{
-				{RoleName: "Advanced Forward", Score: 85},
-				{RoleName: "Poacher", Score: 82},
-			},
+			UID:                 int64(i + 1),
+			Name:                fmt.Sprintf("Player %d", i+1),
+			Position:            "ST",
+			Age:                 "25",
+			Club:                "Test FC",
+			Division:            "Premier League",
+			TransferValue:       "£10M",
+			Wage:                "£50K",
+			Nationality:         "England",
+			NationalityISO:      "ENG",
+			NationalityFIFACode: "ENG",
+			ParsedPositions:     []string{"ST", "CF"},
+			ShortPositions:      []string{"ST"},
+			PositionGroups:      []string{"Forward"},
+			PAC:                 15,
+			SHO:                 14,
+			PAS:                 12,
+			DRI:                 13,
+			DEF:                 8,
+			PHY:                 16,
+			Overall:             85,
+			BestRoleOverall:     "Advanced Forward",
 			TransferValueAmount: 10000000,
 			WageAmount:          50000,
-		}
+		}.WithRoles([]RoleOverallScore{
+			{RoleName: "Advanced Forward", Score: 85},
+			{RoleName: "Poacher", Score: 82},
+		}).WithMaps(PlayerMaps{Raw: map[string]string{"Pace": "15", "Shooting": "14"}, Attrs: map[string]int{"Pace": 15, "Shooting": 14}, Stats: map[string]float64{"Goals": 10.5, "Assists": 5.2}, Percentiles: map[string]map[string]float64{"Goals": {"90th": 0.9}}})
 	}
 
 	testData := DatasetData{
@@ -514,14 +499,14 @@ func TestProtobufStorage_ErrorHandling(t *testing.T) {
 	// Test with invalid data that should trigger fallback
 	testData := DatasetData{
 		Players: []Player{
-			{
+			Player{
 				UID:  1,
 				Name: "Test Player",
 				// Create a scenario that might cause protobuf issues
-				PerformancePercentiles: map[string]map[string]float64{
-					"test": nil, // This might cause issues during conversion
-				},
-			},
+
+			}.WithMaps(PlayerMaps{Percentiles: map[string]map[string]float64{
+				"test": nil, // This might cause issues during conversion
+			}}),
 		},
 		CurrencySymbol: "£",
 	}
@@ -714,45 +699,40 @@ func TestProtobufStorage_AllStorageBackends(t *testing.T) {
 			// Create comprehensive test data
 			testData := DatasetData{
 				Players: []Player{
-					{
-						UID:                     1,
-						Name:                    "Backend Test Player",
-						Position:                "CM",
-						Age:                     "26",
-						Club:                    "Test United",
-						Division:                "Championship",
-						TransferValue:           "£5M",
-						Wage:                    "£30K",
-						Nationality:             "Scotland",
-						NationalityISO:          "SCO",
-						NationalityFIFACode:     "SCO",
-						AttributeMasked:         false,
-						Attributes:              map[string]string{"Passing": "18", "Vision": "17"},
-						NumericAttributes:       map[string]int{"Passing": 18, "Vision": 17},
-						PerformanceStatsNumeric: map[string]float64{"Assists": 12.3, "KeyPasses": 3.1},
-						PerformancePercentiles: map[string]map[string]float64{
-							"Passing": {"Assists": 89.2, "KeyPasses": 91.5},
-							"Vision":  {"ThroughBalls": 85.7},
-						},
-						ParsedPositions: []string{"CM", "CAM"},
-						ShortPositions:  []string{"CM"},
-						PositionGroups:  []string{"Midfielder"},
-						PAC:             12,
-						SHO:             10,
-						PAS:             18,
-						DRI:             15,
-						DEF:             14,
-						PHY:             13,
-						GK:              5,
-						Overall:         78,
-						BestRoleOverall: "Deep Lying Playmaker",
-						RoleSpecificOveralls: []RoleOverallScore{
-							{RoleName: "Deep Lying Playmaker", Score: 82},
-							{RoleName: "Central Midfielder", Score: 78},
-						},
+					Player{
+						UID:                 1,
+						Name:                "Backend Test Player",
+						Position:            "CM",
+						Age:                 "26",
+						Club:                "Test United",
+						Division:            "Championship",
+						TransferValue:       "£5M",
+						Wage:                "£30K",
+						Nationality:         "Scotland",
+						NationalityISO:      "SCO",
+						NationalityFIFACode: "SCO",
+						AttributeMasked:     false,
+						ParsedPositions:     []string{"CM", "CAM"},
+						ShortPositions:      []string{"CM"},
+						PositionGroups:      []string{"Midfielder"},
+						PAC:                 12,
+						SHO:                 10,
+						PAS:                 18,
+						DRI:                 15,
+						DEF:                 14,
+						PHY:                 13,
+						GK:                  5,
+						Overall:             78,
+						BestRoleOverall:     "Deep Lying Playmaker",
 						TransferValueAmount: 5000000,
 						WageAmount:          30000,
-					},
+					}.WithRoles([]RoleOverallScore{
+						{RoleName: "Deep Lying Playmaker", Score: 82},
+						{RoleName: "Central Midfielder", Score: 78},
+					}).WithMaps(PlayerMaps{Raw: map[string]string{"Passing": "18", "Vision": "17"}, Attrs: map[string]int{"Passing": 18, "Vision": 17}, Stats: map[string]float64{"Assists": 12.3, "KeyPasses": 3.1}, Percentiles: map[string]map[string]float64{
+						"Passing": {"Assists": 89.2, "KeyPasses": 91.5},
+						"Vision":  {"ThroughBalls": 85.7},
+					}}),
 				},
 				CurrencySymbol: "£",
 			}
@@ -820,7 +800,7 @@ func TestProtobufStorage_DataPersistenceAccuracy(t *testing.T) {
 	// Create comprehensive test data with all field types
 	originalData := DatasetData{
 		Players: []Player{
-			{
+			Player{
 				UID:                 123456789,
 				Name:                "Persistence Test Player",
 				Position:            "RW",
@@ -835,69 +815,64 @@ func TestProtobufStorage_DataPersistenceAccuracy(t *testing.T) {
 				NationalityISO:      "BRA",
 				NationalityFIFACode: "BRA",
 				AttributeMasked:     true,
-				Attributes: map[string]string{
-					"Pace":      "19",
-					"Dribbling": "18",
-					"Crossing":  "16",
-					"Finishing": "15",
-					"Technique": "17",
-				},
-				NumericAttributes: map[string]int{
-					"Pace":      19,
-					"Dribbling": 18,
-					"Crossing":  16,
-					"Finishing": 15,
-					"Technique": 17,
-				},
-				PerformanceStatsNumeric: map[string]float64{
-					"Goals":           8.5,
-					"Assists":         14.2,
-					"KeyPasses":       2.8,
-					"DribblesPerGame": 4.3,
-					"CrossAccuracy":   78.5,
-				},
-				PerformancePercentiles: map[string]map[string]float64{
-					"Attacking": {
-						"Goals":     82.3,
-						"Assists":   94.1,
-						"KeyPasses": 87.6,
-					},
-					"Dribbling": {
-						"DribblesPerGame":    91.2,
-						"DribbleSuccessRate": 85.7,
-					},
-					"Crossing": {
-						"CrossAccuracy": 89.4,
-						"Crosses":       76.8,
-					},
-				},
-				ParsedPositions: []string{"RW", "RM", "RF", "AMR"},
-				ShortPositions:  []string{"RW", "RM"},
-				PositionGroups:  []string{"Winger", "Midfielder"},
-				PAC:             19,
-				SHO:             15,
-				PAS:             16,
-				DRI:             18,
-				DEF:             8,
-				PHY:             14,
-				GK:              3,
-				DIV:             2,
-				HAN:             1,
-				REF:             4,
-				KIC:             12,
-				SPD:             18,
-				POS:             16,
-				Overall:         84,
-				BestRoleOverall: "Inside Forward (Attack)",
-				RoleSpecificOveralls: []RoleOverallScore{
-					{RoleName: "Inside Forward (Attack)", Score: 87},
-					{RoleName: "Winger (Attack)", Score: 85},
-					{RoleName: "Winger (Support)", Score: 82},
-					{RoleName: "Wide Midfielder (Attack)", Score: 79},
-				},
+				ParsedPositions:     []string{"RW", "RM", "RF", "AMR"},
+				ShortPositions:      []string{"RW", "RM"},
+				PositionGroups:      []string{"Winger", "Midfielder"},
+				PAC:                 19,
+				SHO:                 15,
+				PAS:                 16,
+				DRI:                 18,
+				DEF:                 8,
+				PHY:                 14,
+				GK:                  3,
+				DIV:                 2,
+				HAN:                 1,
+				REF:                 4,
+				KIC:                 12,
+				SPD:                 18,
+				POS:                 16,
+				Overall:             84,
+				BestRoleOverall:     "Inside Forward (Attack)",
 				TransferValueAmount: 25000000,
 				WageAmount:          100000,
-			},
+			}.WithRoles([]RoleOverallScore{
+				{RoleName: "Inside Forward (Attack)", Score: 87},
+				{RoleName: "Winger (Attack)", Score: 85},
+				{RoleName: "Winger (Support)", Score: 82},
+				{RoleName: "Wide Midfielder (Attack)", Score: 79},
+			}).WithMaps(PlayerMaps{Raw: map[string]string{
+				"Pace":      "19",
+				"Dribbling": "18",
+				"Crossing":  "16",
+				"Finishing": "15",
+				"Technique": "17",
+			}, Attrs: map[string]int{
+				"Pace":      19,
+				"Dribbling": 18,
+				"Crossing":  16,
+				"Finishing": 15,
+				"Technique": 17,
+			}, Stats: map[string]float64{
+				"Goals":           8.5,
+				"Assists":         14.2,
+				"KeyPasses":       2.8,
+				"DribblesPerGame": 4.3,
+				"CrossAccuracy":   78.5,
+			}, Percentiles: map[string]map[string]float64{
+				"Attacking": {
+					"Goals":     82.3,
+					"Assists":   94.1,
+					"KeyPasses": 87.6,
+				},
+				"Dribbling": {
+					"DribblesPerGame":    91.2,
+					"DribbleSuccessRate": 85.7,
+				},
+				"Crossing": {
+					"CrossAccuracy": 89.4,
+					"Crosses":       76.8,
+				},
+			}}),
 		},
 		CurrencySymbol: "£",
 	}
@@ -941,45 +916,45 @@ func TestProtobufStorage_DataPersistenceAccuracy(t *testing.T) {
 	}
 
 	// Maps
-	if len(retrieved.Attributes) != len(original.Attributes) {
+	if retrieved.RawAttrCount() != original.RawAttrCount() {
 		t.Errorf("Attributes map length mismatch: expected %d, got %d",
-			len(original.Attributes), len(retrieved.Attributes))
+			original.RawAttrCount(), retrieved.RawAttrCount())
 	}
-	for key, value := range original.Attributes {
-		if retrieved.Attributes[key] != value {
-			t.Errorf("Attributes[%s] mismatch: expected %s, got %s", key, value, retrieved.Attributes[key])
+	for key, value := range original.RawAttrs() {
+		if retrieved.RawAttrValue(key) != value {
+			t.Errorf("Attributes[%s] mismatch: expected %s, got %s", key, value, retrieved.RawAttrValue(key))
 		}
 	}
 
-	if len(retrieved.NumericAttributes) != len(original.NumericAttributes) {
+	if retrieved.AttrCount() != original.AttrCount() {
 		t.Errorf("NumericAttributes map length mismatch: expected %d, got %d",
-			len(original.NumericAttributes), len(retrieved.NumericAttributes))
+			original.AttrCount(), retrieved.AttrCount())
 	}
-	for key, value := range original.NumericAttributes {
-		if retrieved.NumericAttributes[key] != value {
-			t.Errorf("NumericAttributes[%s] mismatch: expected %d, got %d", key, value, retrieved.NumericAttributes[key])
+	for key, value := range original.Attrs() {
+		if retrieved.AttrValue(key) != value {
+			t.Errorf("NumericAttributes[%s] mismatch: expected %d, got %d", key, value, retrieved.AttrValue(key))
 		}
 	}
 
 	// Performance stats
-	if len(retrieved.PerformanceStatsNumeric) != len(original.PerformanceStatsNumeric) {
+	if retrieved.StatCount() != original.StatCount() {
 		t.Errorf("PerformanceStatsNumeric map length mismatch: expected %d, got %d",
-			len(original.PerformanceStatsNumeric), len(retrieved.PerformanceStatsNumeric))
+			original.StatCount(), retrieved.StatCount())
 	}
-	for key, value := range original.PerformanceStatsNumeric {
-		if retrieved.PerformanceStatsNumeric[key] != value {
+	for key, value := range original.Stats() {
+		if retrieved.StatValue(key) != value {
 			t.Errorf("PerformanceStatsNumeric[%s] mismatch: expected %f, got %f",
-				key, value, retrieved.PerformanceStatsNumeric[key])
+				key, value, retrieved.StatValue(key))
 		}
 	}
 
 	// Nested performance percentiles
-	if len(retrieved.PerformancePercentiles) != len(original.PerformancePercentiles) {
+	if retrieved.PercentileGroupCount() != original.PercentileGroupCount() {
 		t.Errorf("PerformancePercentiles map length mismatch: expected %d, got %d",
-			len(original.PerformancePercentiles), len(retrieved.PerformancePercentiles))
+			original.PercentileGroupCount(), retrieved.PercentileGroupCount())
 	}
-	for category, percentiles := range original.PerformancePercentiles {
-		retrievedPercentiles, exists := retrieved.PerformancePercentiles[category]
+	for category, percentiles := range original.PercentilesCopy() {
+		retrievedPercentiles, exists := retrieved.PercentilesCopy()[category]
 		if !exists {
 			t.Errorf("PerformancePercentiles category %s missing", category)
 			continue
@@ -1004,13 +979,13 @@ func TestProtobufStorage_DataPersistenceAccuracy(t *testing.T) {
 	}
 
 	// Role-specific overalls
-	if len(retrieved.RoleSpecificOveralls) != len(original.RoleSpecificOveralls) {
+	if retrieved.RoleOverallCount() != original.RoleOverallCount() {
 		t.Errorf("RoleSpecificOveralls length mismatch: expected %d, got %d",
-			len(original.RoleSpecificOveralls), len(retrieved.RoleSpecificOveralls))
+			original.RoleOverallCount(), retrieved.RoleOverallCount())
 	}
-	for i, role := range original.RoleSpecificOveralls {
-		if i < len(retrieved.RoleSpecificOveralls) {
-			retrievedRole := retrieved.RoleSpecificOveralls[i]
+	for i, role := range original.RoleOveralls() {
+		if i < retrieved.RoleOverallCount() {
+			retrievedRole := retrieved.RoleOverallAt(i)
 			if retrievedRole.RoleName != role.RoleName {
 				t.Errorf("RoleSpecificOveralls[%d].RoleName mismatch: expected %s, got %s",
 					i, role.RoleName, retrievedRole.RoleName)
@@ -1064,42 +1039,37 @@ func TestProtobufStorage_APIResponseCompatibility(t *testing.T) {
 	// Create test data
 	testData := DatasetData{
 		Players: []Player{
-			{
-				UID:                     1,
-				Name:                    "API Test Player",
-				Position:                "ST",
-				Age:                     "27",
-				Club:                    "API FC",
-				Division:                "Premier League",
-				TransferValue:           "£15M",
-				Wage:                    "£75K",
-				Nationality:             "France",
-				NationalityISO:          "FRA",
-				NationalityFIFACode:     "FRA",
-				Attributes:              map[string]string{"Finishing": "17", "Pace": "16"},
-				NumericAttributes:       map[string]int{"Finishing": 17, "Pace": 16},
-				PerformanceStatsNumeric: map[string]float64{"Goals": 18.0, "Assists": 6.5},
-				PerformancePercentiles: map[string]map[string]float64{
-					"Attacking": {"Goals": 92.1, "Assists": 78.3},
-				},
-				ParsedPositions: []string{"ST", "CF"},
-				ShortPositions:  []string{"ST"},
-				PositionGroups:  []string{"Forward"},
-				PAC:             16,
-				SHO:             17,
-				PAS:             13,
-				DRI:             14,
-				DEF:             6,
-				PHY:             15,
-				Overall:         83,
-				BestRoleOverall: "Advanced Forward",
-				RoleSpecificOveralls: []RoleOverallScore{
-					{RoleName: "Advanced Forward", Score: 86},
-					{RoleName: "Poacher", Score: 84},
-				},
+			Player{
+				UID:                 1,
+				Name:                "API Test Player",
+				Position:            "ST",
+				Age:                 "27",
+				Club:                "API FC",
+				Division:            "Premier League",
+				TransferValue:       "£15M",
+				Wage:                "£75K",
+				Nationality:         "France",
+				NationalityISO:      "FRA",
+				NationalityFIFACode: "FRA",
+				ParsedPositions:     []string{"ST", "CF"},
+				ShortPositions:      []string{"ST"},
+				PositionGroups:      []string{"Forward"},
+				PAC:                 16,
+				SHO:                 17,
+				PAS:                 13,
+				DRI:                 14,
+				DEF:                 6,
+				PHY:                 15,
+				Overall:             83,
+				BestRoleOverall:     "Advanced Forward",
 				TransferValueAmount: 15000000,
 				WageAmount:          75000,
-			},
+			}.WithRoles([]RoleOverallScore{
+				{RoleName: "Advanced Forward", Score: 86},
+				{RoleName: "Poacher", Score: 84},
+			}).WithMaps(PlayerMaps{Raw: map[string]string{"Finishing": "17", "Pace": "16"}, Attrs: map[string]int{"Finishing": 17, "Pace": 16}, Stats: map[string]float64{"Goals": 18.0, "Assists": 6.5}, Percentiles: map[string]map[string]float64{
+				"Attacking": {"Goals": 92.1, "Assists": 78.3},
+			}}),
 		},
 		CurrencySymbol: "£",
 	}
@@ -1154,17 +1124,17 @@ func TestProtobufStorage_APIResponseCompatibility(t *testing.T) {
 		}
 
 		// Maps should be identical
-		for key, value := range jsonPlayer.Attributes {
-			if protobufPlayer.Attributes[key] != value {
+		for key, value := range jsonPlayer.RawAttrs() {
+			if protobufPlayer.RawAttrValue(key) != value {
 				t.Errorf("Attributes[%s] mismatch: JSON %s vs Protobuf %s",
-					key, value, protobufPlayer.Attributes[key])
+					key, value, protobufPlayer.RawAttrValue(key))
 			}
 		}
 
 		// Role-specific overalls
-		if len(jsonPlayer.RoleSpecificOveralls) != len(protobufPlayer.RoleSpecificOveralls) {
+		if jsonPlayer.RoleOverallCount() != protobufPlayer.RoleOverallCount() {
 			t.Errorf("RoleSpecificOveralls length mismatch: JSON %d vs Protobuf %d",
-				len(jsonPlayer.RoleSpecificOveralls), len(protobufPlayer.RoleSpecificOveralls))
+				jsonPlayer.RoleOverallCount(), protobufPlayer.RoleOverallCount())
 		}
 	}
 
@@ -1180,20 +1150,16 @@ func TestProtobufStorage_ConcurrentOperations(t *testing.T) {
 	createTestData := func(id int) DatasetData {
 		return DatasetData{
 			Players: []Player{
-				{
-					UID:                     int64(id),
-					Name:                    fmt.Sprintf("Concurrent Player %d", id),
-					Position:                "CM",
-					Age:                     "25",
-					Club:                    fmt.Sprintf("Concurrent FC %d", id),
-					Overall:                 75 + (id % 10),
-					Attributes:              map[string]string{"Passing": fmt.Sprintf("%d", 15+(id%5))},
-					NumericAttributes:       map[string]int{"Passing": 15 + (id % 5)},
-					PerformanceStatsNumeric: map[string]float64{"Assists": float64(id) * 0.5},
-					RoleSpecificOveralls: []RoleOverallScore{
-						{RoleName: "Central Midfielder", Score: 75 + (id % 10)},
-					},
-				},
+				Player{
+					UID:      int64(id),
+					Name:     fmt.Sprintf("Concurrent Player %d", id),
+					Position: "CM",
+					Age:      "25",
+					Club:     fmt.Sprintf("Concurrent FC %d", id),
+					Overall:  75 + (id % 10),
+				}.WithRoles([]RoleOverallScore{
+					{RoleName: "Central Midfielder", Score: 75 + (id % 10)},
+				}).WithMaps(PlayerMaps{Raw: map[string]string{"Passing": fmt.Sprintf("%d", 15+(id%5))}, Attrs: map[string]int{"Passing": 15 + (id % 5)}, Stats: map[string]float64{"Assists": float64(id) * 0.5}}),
 			},
 			CurrencySymbol: "£",
 		}
@@ -1287,60 +1253,55 @@ func TestProtobufStorage_LargeDatasetIntegration(t *testing.T) {
 			NationalityISO:      []string{"ENG", "ESP", "GER", "FRA", "ITA", "BRA", "ARG"}[i%7],
 			NationalityFIFACode: []string{"ENG", "ESP", "GER", "FRA", "ITA", "BRA", "ARG"}[i%7],
 			AttributeMasked:     i%2 == 0,
-			Attributes: map[string]string{
-				"Pace":      fmt.Sprintf("%d", 10+(i%11)),
-				"Shooting":  fmt.Sprintf("%d", 8+(i%13)),
-				"Passing":   fmt.Sprintf("%d", 12+(i%9)),
-				"Dribbling": fmt.Sprintf("%d", 9+(i%12)),
-				"Defending": fmt.Sprintf("%d", 7+(i%14)),
-				"Physical":  fmt.Sprintf("%d", 11+(i%10)),
-			},
-			NumericAttributes: map[string]int{
-				"Pace":      10 + (i % 11),
-				"Shooting":  8 + (i % 13),
-				"Passing":   12 + (i % 9),
-				"Dribbling": 9 + (i % 12),
-				"Defending": 7 + (i % 14),
-				"Physical":  11 + (i % 10),
-			},
-			PerformanceStatsNumeric: map[string]float64{
-				"Goals":         float64(i%30) + 0.5,
-				"Assists":       float64(i%20) + 0.3,
-				"KeyPasses":     float64(i%10) + 1.2,
-				"Tackles":       float64(i%15) + 0.8,
-				"Interceptions": float64(i%12) + 0.4,
-			},
-			PerformancePercentiles: map[string]map[string]float64{
-				"Attacking": {
-					"Goals":     float64((i*7)%100) + 0.1,
-					"Assists":   float64((i*11)%100) + 0.2,
-					"KeyPasses": float64((i*13)%100) + 0.3,
-				},
-				"Defending": {
-					"Tackles":       float64((i*17)%100) + 0.4,
-					"Interceptions": float64((i*19)%100) + 0.5,
-					"Clearances":    float64((i*23)%100) + 0.6,
-				},
-			},
-			ParsedPositions: []string{[]string{"ST", "CM", "CB", "GK", "RW", "LW", "CAM", "CDM"}[i%8]},
-			ShortPositions:  []string{[]string{"ST", "CM", "CB", "GK", "RW", "LW", "CAM", "CDM"}[i%8]},
-			PositionGroups:  []string{[]string{"Forward", "Midfielder", "Defender", "Goalkeeper"}[i%4]},
-			PAC:             10 + (i % 11),
-			SHO:             8 + (i % 13),
-			PAS:             12 + (i % 9),
-			DRI:             9 + (i % 12),
-			DEF:             7 + (i % 14),
-			PHY:             11 + (i % 10),
-			GK:              (i % 20) + 1,
-			Overall:         50 + (i % 40),
-			BestRoleOverall: fmt.Sprintf("Best Role %d", i%10),
-			RoleSpecificOveralls: []RoleOverallScore{
-				{RoleName: fmt.Sprintf("Role A %d", i%5), Score: 60 + (i % 30)},
-				{RoleName: fmt.Sprintf("Role B %d", i%5), Score: 55 + (i % 35)},
-			},
+			ParsedPositions:     []string{[]string{"ST", "CM", "CB", "GK", "RW", "LW", "CAM", "CDM"}[i%8]},
+			ShortPositions:      []string{[]string{"ST", "CM", "CB", "GK", "RW", "LW", "CAM", "CDM"}[i%8]},
+			PositionGroups:      []string{[]string{"Forward", "Midfielder", "Defender", "Goalkeeper"}[i%4]},
+			PAC:                 10 + (i % 11),
+			SHO:                 8 + (i % 13),
+			PAS:                 12 + (i % 9),
+			DRI:                 9 + (i % 12),
+			DEF:                 7 + (i % 14),
+			PHY:                 11 + (i % 10),
+			GK:                  (i % 20) + 1,
+			Overall:             50 + (i % 40),
+			BestRoleOverall:     fmt.Sprintf("Best Role %d", i%10),
 			TransferValueAmount: int64((i%50 + 1) * 1000000),
 			WageAmount:          int64((i%100 + 10) * 1000),
-		}
+		}.WithRoles([]RoleOverallScore{
+			{RoleName: fmt.Sprintf("Role A %d", i%5), Score: 60 + (i % 30)},
+			{RoleName: fmt.Sprintf("Role B %d", i%5), Score: 55 + (i % 35)},
+		}).WithMaps(PlayerMaps{Raw: map[string]string{
+			"Pace":      fmt.Sprintf("%d", 10+(i%11)),
+			"Shooting":  fmt.Sprintf("%d", 8+(i%13)),
+			"Passing":   fmt.Sprintf("%d", 12+(i%9)),
+			"Dribbling": fmt.Sprintf("%d", 9+(i%12)),
+			"Defending": fmt.Sprintf("%d", 7+(i%14)),
+			"Physical":  fmt.Sprintf("%d", 11+(i%10)),
+		}, Attrs: map[string]int{
+			"Pace":      10 + (i % 11),
+			"Shooting":  8 + (i % 13),
+			"Passing":   12 + (i % 9),
+			"Dribbling": 9 + (i % 12),
+			"Defending": 7 + (i % 14),
+			"Physical":  11 + (i % 10),
+		}, Stats: map[string]float64{
+			"Goals":         float64(i%30) + 0.5,
+			"Assists":       float64(i%20) + 0.3,
+			"KeyPasses":     float64(i%10) + 1.2,
+			"Tackles":       float64(i%15) + 0.8,
+			"Interceptions": float64(i%12) + 0.4,
+		}, Percentiles: map[string]map[string]float64{
+			"Attacking": {
+				"Goals":     float64((i*7)%100) + 0.1,
+				"Assists":   float64((i*11)%100) + 0.2,
+				"KeyPasses": float64((i*13)%100) + 0.3,
+			},
+			"Defending": {
+				"Tackles":       float64((i*17)%100) + 0.4,
+				"Interceptions": float64((i*19)%100) + 0.5,
+				"Clearances":    float64((i*23)%100) + 0.6,
+			},
+		}})
 	}
 
 	largeDataset := DatasetData{
@@ -1409,17 +1370,16 @@ func TestProtobufStorage_ErrorRecoveryIntegration(t *testing.T) {
 	// Test 1: Store data that might cause protobuf issues but should fallback gracefully
 	problematicData := DatasetData{
 		Players: []Player{
-			{
+			Player{
 				UID:  1,
 				Name: "Error Recovery Player",
 				// Add potentially problematic data
-				PerformancePercentiles: map[string]map[string]float64{
-					"test": nil, // This might cause issues
-				},
-				Attributes: map[string]string{
-					"": "empty_key_test", // Empty key
-				},
-			},
+
+			}.WithMaps(PlayerMaps{Percentiles: map[string]map[string]float64{
+				"test": nil, // This might cause issues
+			}, Raw: map[string]string{
+				"": "empty_key_test", // Empty key
+			}}),
 		},
 		CurrencySymbol: "£",
 	}

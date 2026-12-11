@@ -431,7 +431,7 @@ func cliFilterPlayers(players []Player, filters map[string]any) ([]Player, error
 		}
 		if role := text("role"); role != "" {
 			found := false
-			for _, r := range p.RoleSpecificOveralls {
+			for _, r := range p.RoleOveralls() {
 				if r.RoleName == role {
 					found = true
 				}
@@ -478,18 +478,18 @@ func cliFilterPlayers(players []Player, filters map[string]any) ([]Player, error
 			if len(attr) > 0 {
 				attr = strings.ToUpper(attr[:1]) + attr[1:]
 			}
-			value, known := p.NumericAttributes[attr]
+			value, known := p.Attr(attr)
 			if raw, ok := canonicalAttributes[attr]; ok {
-				value, known = p.NumericAttributes[raw], true
-				if text, exists := p.Attributes[raw]; exists {
+				value, known = p.AttrValue(raw), true
+				if text, exists := p.RawAttr(raw); exists {
 					first := strings.SplitN(text, "-", 2)[0]
 					value, _ = strconv.Atoi(strings.TrimSpace(first))
 				}
 			}
-			if stat, ok := p.PerformanceStatsNumeric[attr]; ok {
+			if stat, ok := p.Stat(attr); ok {
 				value, known = int(stat), true
 			}
-			for raw, rawValue := range p.NumericAttributes {
+			for raw, rawValue := range p.Attrs() {
 				if strings.ReplaceAll(raw, " ", "") == attr {
 					value, known = rawValue, true
 				}
@@ -522,7 +522,7 @@ func cliFilterPlayers(players []Player, filters map[string]any) ([]Player, error
 			case "value":
 				a, b = float64(result[i].TransferValueAmount), float64(result[j].TransferValueAmount)
 			default:
-				a, b = float64(result[i].NumericAttributes[field]), float64(result[j].NumericAttributes[field])
+				a, b = float64(result[i].AttrValue(field)), float64(result[j].AttrValue(field))
 			}
 			if text("sortDir") == "asc" {
 				return a < b

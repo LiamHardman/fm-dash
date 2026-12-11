@@ -137,7 +137,7 @@ func buildChatPlayerSummary(player Player, attributeLongNames []string) ChatPlay
 	attrs := make(map[string]int, len(attributeLongNames))
 	for _, longName := range attributeLongNames {
 		if code, ok := whoToSignAttributeShortCodes[longName]; ok {
-			attrs[longName] = player.NumericAttributes[code]
+			attrs[longName] = player.AttrValue(code)
 		}
 	}
 	return ChatPlayerSummary{
@@ -259,7 +259,6 @@ func chatSearchPlayers(datasetID string, args chatSearchPlayersArgs) []ChatPlaye
 	if !found {
 		return nil
 	}
-	players = RecalculateAllPlayersRatings(players)
 
 	matches := make([]Player, 0, 32)
 	for i := range players {
@@ -635,7 +634,7 @@ func buildPlayerRadarChart(datasetID string, uids []int64) *ChatChart {
 		}
 		data := make([]int, len(chatRadarCodes))
 		for j, code := range chatRadarCodes {
-			data[j] = player.NumericAttributes[code]
+			data[j] = player.AttrValue(code)
 		}
 		datasets = append(datasets, map[string]any{
 			"label":           player.Name,
@@ -746,7 +745,7 @@ func buildPlayerComparisonTable(datasetID string, uids []int64) *ChatChart {
 		for _, code := range cat.Codes {
 			values := make([]int, len(matched))
 			for i, p := range matched {
-				values[i] = p.NumericAttributes[code]
+				values[i] = p.AttrValue(code)
 			}
 			rows = append(rows, map[string]any{
 				"label":  chatComparisonAttributeLabels[code],
@@ -908,7 +907,7 @@ func chatbotHandler(w http.ResponseWriter, r *http.Request) {
 		writeChatbotPreStreamError(w, r, http.StatusBadRequest, "no managed team set for this dataset")
 		return
 	}
-	if _, _, found := GetPlayerData(datasetID); !found {
+	if _, _, found := GetPlayerDataContext(r.Context(), datasetID); !found {
 		writeChatbotPreStreamError(w, r, http.StatusNotFound, "dataset not found")
 		return
 	}

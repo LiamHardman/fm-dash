@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -15,7 +14,10 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// ProtobufStorage wraps an existing storage backend and adds protobuf serialization
+// ProtobufStorage wraps an existing storage backend and adds protobuf serialization to the
+// generic Store and Retrieve: small blobs such as cache entries, and Datasets written before the
+// compact format. Datasets themselves are persisted with StoreDataset and loaded with
+// OpenDataset, which stream (dataset_objects.go).
 type ProtobufStorage struct {
 	backend StorageInterface
 }
@@ -60,7 +62,7 @@ func (s *ProtobufStorage) Store(datasetID string, data DatasetData) error {
 	}
 
 	// Convert to protobuf
-	protoData, err := playerData.ToProtoOptimized(ctx)
+	protoData, err := playerData.ToProto(ctx)
 	if err != nil {
 		convErr := NewProtobufConversionError(ctx, "to_protobuf", "DatasetData", datasetID, err)
 		RecordError(ctx, convErr, "Failed to convert data to protobuf")
@@ -191,7 +193,7 @@ func (s *ProtobufStorage) Retrieve(datasetID string) (DatasetData, error) {
 	}
 
 	// Convert from protobuf to native structs
-	playerData, err := DatasetDataFromProtoOptimized(ctx, &protoData)
+	playerData, err := DatasetDataFromProto(ctx, &protoData)
 	if err != nil {
 		convErr := NewProtobufConversionError(ctx, "from_protobuf", "DatasetData", datasetID, err)
 		RecordError(ctx, convErr, "Failed to convert protobuf to native structs")
@@ -259,102 +261,31 @@ func (s *ProtobufStorage) CleanupOldDatasets(maxAge time.Duration, excludeDatase
 	return s.backend.CleanupOldDatasets(maxAge, excludeDatasets)
 }
 
-// compressProtobufData compresses protobuf binary data using gzip
+// compressProtobufData gzips a generic blob (pooled BestSpeed writer).
 func (s *ProtobufStorage) compressProtobufData(data []byte) ([]byte, error) {
-	ctx := context.Background()
-	ctx, span := StartSpanWithAttributes(ctx, "protobuf.compression.compress", []attribute.KeyValue{
-		attribute.String("compression.algorithm", "gzip"),
-		attribute.Int("compression.input_size_bytes", len(data)),
-	})
-	defer span.End()
-
-	start := time.Now()
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	defer func() {
-		if closeErr := gz.Close(); closeErr != nil {
-			// Log cleanup error but don't fail the operation
-			LogWarn("Failed to close gzip writer: %v", closeErr)
-		}
-	}()
-
-	if _, err := gz.Write(data); err != nil {
-		RecordError(ctx, err, "Failed to write to gzip writer",
-			WithErrorCategory("compression"),
-			WithSeverity("medium"))
-		return nil, fmt.Errorf("failed to write to gzip writer: %w", err)
+	err := withGzipWriter(&buf, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to compress protobuf data: %w", err)
 	}
-
-	if err := gz.Close(); err != nil {
-		RecordError(ctx, err, "Failed to close gzip writer",
-			WithErrorCategory("compression"),
-			WithSeverity("medium"))
-		return nil, fmt.Errorf("failed to close gzip writer: %w", err)
-	}
-
-	result := buf.Bytes()
-	duration := time.Since(start)
-	compressionRatio := float64(len(data)) / float64(len(result))
-
-	SetSpanAttributes(ctx,
-		attribute.Int("compression.output_size_bytes", len(result)),
-		attribute.Float64("compression.ratio", compressionRatio),
-		attribute.Float64("compression.duration_ms", float64(duration.Nanoseconds())/1e6),
-		attribute.Bool("compression.success", true),
-	)
-
-	AddSpanEvent(ctx, "compression.completed",
-		attribute.Float64("compression.space_saved_percent", (1.0-1.0/compressionRatio)*100))
-
-	return result, nil
+	return buf.Bytes(), nil
 }
 
-// decompressProtobufData decompresses gzip-compressed protobuf data
+// decompressProtobufData gunzips a generic blob.
 func (s *ProtobufStorage) decompressProtobufData(data []byte) ([]byte, error) {
-	ctx := context.Background()
-	ctx, span := StartSpanWithAttributes(ctx, "protobuf.compression.decompress", []attribute.KeyValue{
-		attribute.String("compression.algorithm", "gzip"),
-		attribute.Int("compression.input_size_bytes", len(data)),
-	})
-	defer span.End()
-
-	start := time.Now()
-	reader, err := gzip.NewReader(bytes.NewReader(data))
+	gz, release, err := openGzip(bytes.NewReader(data))
 	if err != nil {
-		RecordError(ctx, err, "Failed to create gzip reader",
-			WithErrorCategory("compression"),
-			WithSeverity("medium"))
-		return nil, fmt.Errorf("failed to create gzip reader: %w", err)
+		return nil, err
 	}
-	defer func() {
-		if closeErr := reader.Close(); closeErr != nil {
-			// Log cleanup error but don't fail the operation
-			LogWarn("Failed to close gzip reader: %v", closeErr)
-		}
-	}()
-
-	result, err := io.ReadAll(reader)
+	defer release()
+	out, err := io.ReadAll(gz)
 	if err != nil {
-		RecordError(ctx, err, "Failed to read from gzip reader",
-			WithErrorCategory("compression"),
-			WithSeverity("medium"))
-		return nil, fmt.Errorf("failed to read from gzip reader: %w", err)
+		return nil, fmt.Errorf("failed to decompress protobuf data: %w", err)
 	}
-
-	duration := time.Since(start)
-	decompressionRatio := float64(len(result)) / float64(len(data))
-
-	SetSpanAttributes(ctx,
-		attribute.Int("compression.output_size_bytes", len(result)),
-		attribute.Float64("compression.ratio", decompressionRatio),
-		attribute.Float64("compression.duration_ms", float64(duration.Nanoseconds())/1e6),
-		attribute.Bool("compression.success", true),
-	)
-
-	AddSpanEvent(ctx, "decompression.completed",
-		attribute.Float64("compression.expansion_ratio", decompressionRatio))
-
-	return result, nil
+	return out, nil
 }
 
 // storeProtobufBytes stores raw protobuf bytes by encoding them as a special dataset

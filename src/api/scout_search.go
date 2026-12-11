@@ -39,7 +39,6 @@ func searchPlayers(datasetID string, criteria PlayerSearchCriteria, cap int) []P
 	if !found {
 		return nil
 	}
-	players = RecalculateAllPlayersRatings(players)
 
 	matches := make([]Player, 0, 32)
 	for i := range players {

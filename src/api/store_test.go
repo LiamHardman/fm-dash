@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -106,7 +107,7 @@ func TestStoreDataset(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := StoreDataset(tt.datasetID, tt.players, tt.currencySymbol)
+			err := storeTestPlayers(tt.datasetID, tt.players, tt.currencySymbol)
 
 			if tt.expectError && err == nil {
 				t.Errorf("StoreDataset() expected error but got none")
@@ -150,7 +151,7 @@ func TestRetrieveDataset(t *testing.T) {
 	testCurrency := "€"
 	testDatasetID := "test-retrieve"
 
-	err := StoreDataset(testDatasetID, testPlayers, testCurrency)
+	err := storeTestPlayers(testDatasetID, testPlayers, testCurrency)
 	if err != nil {
 		t.Fatalf("Failed to store test data: %v", err)
 	}
@@ -212,7 +213,7 @@ func TestDeleteDataset(t *testing.T) {
 	testDatasetID := "test-delete"
 	testPlayers := []Player{{UID: 1, Name: "Test Player"}}
 
-	err := StoreDataset(testDatasetID, testPlayers, "$")
+	err := storeTestPlayers(testDatasetID, testPlayers, "$")
 	if err != nil {
 		t.Fatalf("Failed to store test data: %v", err)
 	}
@@ -246,7 +247,7 @@ func TestListDatasets(t *testing.T) {
 	// Store multiple datasets
 	datasets := []string{"dataset1", "dataset2", "dataset3"}
 	for _, id := range datasets {
-		err := StoreDataset(id, []Player{{UID: 123}}, "$")
+		err := storeTestPlayers(id, []Player{{UID: 123}}, "$")
 		if err != nil {
 			t.Fatalf("Failed to store test dataset %s: %v", id, err)
 		}
@@ -272,38 +273,6 @@ func TestListDatasets(t *testing.T) {
 		if !datasetMap[expectedID] {
 			t.Errorf("Expected dataset %s not found in list", expectedID)
 		}
-	}
-}
-
-func TestStoreDatasetAsync(t *testing.T) {
-	// Setup mock storage
-	originalStorage := storage
-	defer func() { storage = originalStorage }()
-
-	storage = CreateMockStorage()
-
-	testDatasetID := "test-async"
-	testPlayers := []Player{{UID: 1, Name: "Async Test Player"}}
-	testCurrency := "£"
-
-	// Store dataset asynchronously
-	StoreDatasetAsync(testDatasetID, testPlayers, testCurrency)
-
-	// Wait a bit for the async operation to complete
-	time.Sleep(100 * time.Millisecond)
-
-	// Verify data was stored
-	retrievedPlayers, retrievedCurrency, err := RetrieveDataset(testDatasetID)
-	if err != nil {
-		t.Errorf("Failed to retrieve async stored dataset: %v", err)
-	}
-
-	if len(retrievedPlayers) != len(testPlayers) {
-		t.Errorf("Retrieved %d players, expected %d", len(retrievedPlayers), len(testPlayers))
-	}
-
-	if retrievedCurrency != testCurrency {
-		t.Errorf("Retrieved currency %s, expected %s", retrievedCurrency, testCurrency)
 	}
 }
 
@@ -364,7 +333,7 @@ func TestStoreDatasetValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := StoreDataset(tt.datasetID, tt.players, tt.currency)
+			err := storeTestPlayers(tt.datasetID, tt.players, tt.currency)
 			if err != nil {
 				t.Errorf("StoreDataset() unexpected error: %v", err)
 			}
@@ -392,20 +361,19 @@ func TestNumericAttributesPopulation(t *testing.T) {
 		UID:      123,
 		Name:     "Test Player",
 		Position: "ST",
-		Attributes: map[string]string{
-			"Pac": "15",
-			"Fin": "18",
-			"Pas": "12",
-			"Dri": "16",
-			"Tck": "8",
-			"Str": "14",
-		},
-		NumericAttributes: make(map[string]int), // Empty initially
-	}
+		// Empty initially
+	}.WithMaps(PlayerMaps{Raw: map[string]string{
+		"Pac": "15",
+		"Fin": "18",
+		"Pas": "12",
+		"Dri": "16",
+		"Tck": "8",
+		"Str": "14",
+	}, Attrs: make(map[string]int)})
 
 	// Verify that NumericAttributes are empty initially
-	if len(player.NumericAttributes) != 0 {
-		t.Errorf("Expected empty NumericAttributes initially, got %d", len(player.NumericAttributes))
+	if player.AttrCount() != 0 {
+		t.Errorf("Expected empty NumericAttributes initially, got %d", player.AttrCount())
 	}
 
 	// Test SetPlayerData ensures NumericAttributes are populated
@@ -425,14 +393,14 @@ func TestNumericAttributesPopulation(t *testing.T) {
 	}
 
 	retrievedPlayer := players[0]
-	if len(retrievedPlayer.NumericAttributes) == 0 {
+	if retrievedPlayer.AttrCount() == 0 {
 		t.Error("NumericAttributes should be populated after storage")
 	}
 
 	// Verify specific attributes were populated
 	expectedAttributes := []string{"Pac", "Fin", "Pas", "Dri", "Tck", "Str"}
 	for _, attr := range expectedAttributes {
-		if value, exists := retrievedPlayer.NumericAttributes[attr]; !exists {
+		if value, exists := retrievedPlayer.Attr(attr); !exists {
 			t.Errorf("Expected attribute %s to be populated", attr)
 		} else if value == 0 {
 			t.Errorf("Expected attribute %s to have non-zero value, got %d", attr, value)
@@ -443,36 +411,32 @@ func TestNumericAttributesPopulation(t *testing.T) {
 	DeleteDataset(testDatasetID)
 }
 
-func TestSetPlayerDataAsyncNumericAttributes(t *testing.T) {
+func TestSetPlayerDataNumericAttributes(t *testing.T) {
 	// Create a player with string attributes but no numeric attributes
 	player := Player{
 		UID:      456,
 		Name:     "Async Test Player",
 		Position: "CM",
-		Attributes: map[string]string{
-			"Pac": "12",
-			"Fin": "14",
-			"Pas": "18",
-			"Dri": "15",
-			"Tck": "16",
-			"Str": "13",
-		},
-		NumericAttributes: make(map[string]int), // Empty initially
-	}
+		// Empty initially
+	}.WithMaps(PlayerMaps{Raw: map[string]string{
+		"Pac": "12",
+		"Fin": "14",
+		"Pas": "18",
+		"Dri": "15",
+		"Tck": "16",
+		"Str": "13",
+	}, Attrs: make(map[string]int)})
 
 	// Verify that NumericAttributes are empty initially
-	if len(player.NumericAttributes) != 0 {
-		t.Errorf("Expected empty NumericAttributes initially, got %d", len(player.NumericAttributes))
+	if player.AttrCount() != 0 {
+		t.Errorf("Expected empty NumericAttributes initially, got %d", player.AttrCount())
 	}
 
-	// Test SetPlayerDataAsync ensures NumericAttributes are populated
-	testDatasetID := "test-async-numeric-attributes"
+	// SetPlayerData publishes and persists: the persisted players have NumericAttributes.
+	testDatasetID := "test-numeric-attributes"
 	testCurrency := "€"
 
-	SetPlayerDataAsync(testDatasetID, []Player{player}, testCurrency)
-
-	// Wait a bit for async storage to complete
-	time.Sleep(100 * time.Millisecond)
+	SetPlayerData(testDatasetID, []Player{player}, testCurrency)
 
 	// Retrieve the data to verify NumericAttributes were populated
 	players, _, err := RetrieveDataset(testDatasetID)
@@ -485,14 +449,14 @@ func TestSetPlayerDataAsyncNumericAttributes(t *testing.T) {
 	}
 
 	retrievedPlayer := players[0]
-	if len(retrievedPlayer.NumericAttributes) == 0 {
+	if retrievedPlayer.AttrCount() == 0 {
 		t.Error("NumericAttributes should be populated after async storage")
 	}
 
 	// Verify specific attributes were populated
 	expectedAttributes := []string{"Pac", "Fin", "Pas", "Dri", "Tck", "Str"}
 	for _, attr := range expectedAttributes {
-		if value, exists := retrievedPlayer.NumericAttributes[attr]; !exists {
+		if value, exists := retrievedPlayer.Attr(attr); !exists {
 			t.Errorf("Expected attribute %s to be populated", attr)
 		} else if value == 0 {
 			t.Errorf("Expected attribute %s to have non-zero value, got %d", attr, value)
@@ -501,4 +465,9 @@ func TestSetPlayerDataAsyncNumericAttributes(t *testing.T) {
 
 	// Clean up
 	DeleteDataset(testDatasetID)
+}
+
+// storeTestPlayers persists players as a Dataset, as an upload's persist would.
+func storeTestPlayers(datasetID string, players []Player, currency string) error {
+	return StoreDataset(context.Background(), publishDataset(datasetID, players, currency, currentRatingsVersion()))
 }

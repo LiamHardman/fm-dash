@@ -2,10 +2,9 @@ package main
 
 import (
 	"container/list"
+	"reflect"
 	"sync"
 	"time"
-
-	pb "api/proto"
 )
 
 // CacheItem represents an item in the cache with expiration
@@ -143,51 +142,24 @@ func (c *InMemoryCache) moveToFront(node *LRUNode) {
 	node.Value.LastAccess = time.Now()
 }
 
-// estimateSize provides a rough estimate of object size in bytes
+// cacheSizer is implemented by cached values that count their own heap footprint.
+type cacheSizer interface {
+	Size() int64
+}
+
+// estimateSize returns the heap bytes a cached value holds, or -1 when it cannot be counted
+// (the value is then not cached). Values that implement cacheSizer count themselves; a few
+// common shapes have fast cases; anything else is walked (reflectHeapBytes).
 func estimateSize(value interface{}) int64 {
 	switch v := value.(type) {
+	case cacheSizer:
+		return v.Size()
 	case string:
-		return int64(len(v)) + 16 // string overhead
+		return allocBytes(len(v)) + 16 // + the boxed string header
 	case []byte:
-		return int64(len(v)) + 24 // slice overhead
-	case map[string]interface{}:
-		size := int64(48) // map overhead
-		for key, val := range v {
-			size += int64(len(key)) + 16 // key
-			size += estimateSize(val)    // recursive estimation
-		}
-		return size
-	case []interface{}:
-		size := int64(24) // slice overhead
-		for _, item := range v {
-			size += estimateSize(item)
-		}
-		return size
-	case *pb.PlayerDataResponse:
-		// More accurate size estimation for protobuf player data
-		size := int64(24) // base message overhead
-		if v != nil {
-			// Add size for each player
-			size += int64(len(v.GetPlayers()) * 24) // slice overhead
-			for _, player := range v.GetPlayers() {
-				// Estimate player size based on fields
-				playerSize := int64(200) // base player overhead
-				playerSize += int64(len(player.GetName())) + 16
-				playerSize += int64(len(player.GetPosition())) + 16
-				playerSize += int64(len(player.GetClub())) + 16
-				playerSize += int64(len(player.GetDivision())) + 16
-				playerSize += int64(len(player.GetEssentialAttributes())) * 32 // rough estimate for essential attributes map
-				size += playerSize
-			}
-			// Add metadata size
-			size += 64 // metadata overhead
-		}
-		return size
-	case *pb.RolesResponse, *pb.LeaguesResponse, *pb.TeamsResponse, *pb.SearchResponse, *pb.GenericResponse:
-		// More accurate size estimation for other protobuf responses
-		return int64(128) // base size for small protobuf messages
+		return allocBytes(cap(v)) + 24 // + the boxed slice header
 	default:
-		return 64 // default estimate for unknown types
+		return reflectHeapBytes(value)
 	}
 }
 
@@ -215,17 +187,9 @@ func getFromMemCache(key string) (interface{}, bool) {
 	return node.Value.Value, true
 }
 
+// setInMemCache caches value under key. Values whose size cannot be counted, or that would take
+// more than a quarter of the cache, are not cached.
 func setInMemCache(key string, value interface{}, expiration time.Duration) {
-	setInMemCacheWithOptions(key, value, expiration, false)
-}
-
-// setInMemCacheForDataset stores dataset items without size restrictions
-func setInMemCacheForDataset(key string, value interface{}, expiration time.Duration) {
-	setInMemCacheWithOptions(key, value, expiration, true)
-}
-
-// setInMemCacheWithOptions allows bypassing size restrictions for datasets
-func setInMemCacheWithOptions(key string, value interface{}, expiration time.Duration, bypassSizeCheck bool) {
 	if memCache == nil {
 		LogWarn("Warning: Memory cache not initialized, cannot set key: %s", sanitizeForLogging(key))
 		return
@@ -237,17 +201,13 @@ func setInMemCacheWithOptions(key string, value interface{}, expiration time.Dur
 	// Calculate estimated size
 	estimatedSize := estimateSize(value)
 
-	// Check if single item exceeds max cache size (unless bypassing for datasets)
-	if !bypassSizeCheck && estimatedSize > memCache.maxSize/4 { // Changed from /2 to /4 for more lenient limits
+	if estimatedSize < 0 {
+		return
+	}
+	if estimatedSize > memCache.maxSize/4 {
 		LogWarn("Item too large for cache (%.2f MB), skipping: %s",
 			float64(estimatedSize)/(1024*1024), sanitizeForLogging(key))
 		return
-	}
-
-	// For very large datasets, log but allow caching
-	if bypassSizeCheck && estimatedSize > memCache.maxSize/2 {
-		LogInfo("Caching large dataset (%.2f MB): %s",
-			float64(estimatedSize)/(1024*1024), sanitizeForLogging(key))
 	}
 
 	item := &CacheItem{
@@ -282,14 +242,8 @@ func setInMemCacheWithOptions(key string, value interface{}, expiration time.Dur
 	memCache.items[key] = node
 	memCache.currentSize += estimatedSize
 
-	// For datasets, be more lenient with size enforcement
-	maxSizeThreshold := memCache.maxSize
-	if bypassSizeCheck {
-		maxSizeThreshold = memCache.maxSize * 2 // Allow cache to grow larger for datasets
-	}
-
 	// Enforce size limits after adding
-	if memCache.currentSize > maxSizeThreshold || len(memCache.items) > memCache.maxItems {
+	if memCache.currentSize > memCache.maxSize || len(memCache.items) > memCache.maxItems {
 		go func() {
 			time.Sleep(10 * time.Millisecond) // Brief delay to avoid blocking
 			memCache.enforceSizeLimits()
@@ -346,5 +300,121 @@ func StopMemCache() {
 	if memCache != nil && memCache.cleanup != nil {
 		memCache.cleanup.Stop()
 		close(memCache.done)
+	}
+}
+
+// unsizedCacheTypes records the value types reflectHeapBytes could not count, so each is logged
+// once.
+var unsizedCacheTypes sync.Map
+
+// reflectHeapBytes counts the heap a value holds by walking it: strings, slices, maps and
+// pointed-to values, each shared allocation once. Pointers and interfaces inside unexported
+// fields (such as protobuf's internal message state) are not followed. It returns -1 for values
+// holding a channel or a function, which cannot be counted.
+func reflectHeapBytes(value any) int64 {
+	if value == nil {
+		return 0
+	}
+	v := reflect.ValueOf(value)
+	n, ok := heapBytesOf(v, make(map[uintptr]bool), true)
+	if v.Kind() != reflect.Pointer && v.Kind() != reflect.Map && v.Kind() != reflect.Slice {
+		n += allocBytes(int(v.Type().Size())) // the boxed value itself
+	}
+	if !ok {
+		if _, logged := unsizedCacheTypes.LoadOrStore(v.Type(), true); !logged {
+			LogWarn("memCache cannot count the size of %s values; they are not cached", v.Type())
+		}
+		return -1
+	}
+	return n
+}
+
+// heapBytesOf returns the heap bytes v references, beyond v's own inline bytes (which whatever
+// holds v counts).
+func heapBytesOf(v reflect.Value, seen map[uintptr]bool, follow bool) (int64, bool) {
+	switch v.Kind() {
+	case reflect.String:
+		return allocBytes(v.Len()), true
+	case reflect.Slice:
+		if v.IsNil() || seen[v.Pointer()] {
+			return 0, true
+		}
+		seen[v.Pointer()] = true
+		b := allocBytes(v.Cap() * int(v.Type().Elem().Size()))
+		if k := v.Type().Elem().Kind(); k <= reflect.Complex128 && k != reflect.Invalid {
+			return b, true // scalars: nothing further
+		}
+		for i := range v.Len() {
+			n, ok := heapBytesOf(v.Index(i), seen, follow)
+			if !ok {
+				return 0, false
+			}
+			b += n
+		}
+		return b, true
+	case reflect.Array:
+		var b int64
+		for i := range v.Len() {
+			n, ok := heapBytesOf(v.Index(i), seen, follow)
+			if !ok {
+				return 0, false
+			}
+			b += n
+		}
+		return b, true
+	case reflect.Map:
+		if v.IsNil() || seen[v.Pointer()] {
+			return 0, true
+		}
+		seen[v.Pointer()] = true
+		t := v.Type()
+		b := mapBytes(v.Len(), int64(t.Key().Size()+t.Elem().Size()))
+		for it := v.MapRange(); it.Next(); {
+			kn, ok := heapBytesOf(it.Key(), seen, follow)
+			if !ok {
+				return 0, false
+			}
+			vn, ok := heapBytesOf(it.Value(), seen, follow)
+			if !ok {
+				return 0, false
+			}
+			b += kn + vn
+		}
+		return b, true
+	case reflect.Pointer:
+		if v.IsNil() || !follow || seen[v.Pointer()] {
+			return 0, true
+		}
+		seen[v.Pointer()] = true
+		n, ok := heapBytesOf(v.Elem(), seen, follow)
+		return allocBytes(int(v.Type().Elem().Size())) + n, ok
+	case reflect.Interface:
+		if v.IsNil() || !follow {
+			return 0, true
+		}
+		e := v.Elem()
+		n, ok := heapBytesOf(e, seen, follow)
+		if k := e.Kind(); k != reflect.Pointer && k != reflect.Map && k != reflect.Slice {
+			n += allocBytes(int(e.Type().Size())) // boxed
+		}
+		return n, ok
+	case reflect.Struct:
+		var b int64
+		t := v.Type()
+		for i := range v.NumField() {
+			n, ok := heapBytesOf(v.Field(i), seen, follow && t.Field(i).IsExported())
+			if !ok {
+				return 0, false
+			}
+			b += n
+		}
+		return b, true
+	case reflect.Chan, reflect.Func, reflect.UnsafePointer:
+		if !follow || v.IsNil() {
+			return 0, true
+		}
+		return 0, false
+	default: // bools and numbers
+		return 0, true
 	}
 }

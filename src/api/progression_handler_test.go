@@ -19,8 +19,7 @@ func makePlayer(uid int64, name, age string, overall int, valueAmount, wageAmoun
 		Overall:             overall,
 		TransferValueAmount: valueAmount,
 		WageAmount:          wageAmount,
-		NumericAttributes:   map[string]int{"Passing": 12},
-	}
+	}.WithMaps(PlayerMaps{Attrs: map[string]int{"Passing": 12}})
 }
 
 func postProgressionAnalyze(t *testing.T, body ProgressionAnalyzeRequest, query string) *httptest.ResponseRecorder {

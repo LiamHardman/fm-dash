@@ -53,13 +53,13 @@ func BenchmarkOptimizedProtobufVsOriginal(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				// Use optimized protobuf conversion
-				protoDataset, err := dataset.ToProtoOptimized(ctx)
+				protoDataset, err := dataset.ToProto(ctx)
 				if err != nil {
 					b.Fatal(err)
 				}
 
 				// Convert back
-				_, err = DatasetDataFromProtoOptimized(ctx, protoDataset)
+				_, err = DatasetDataFromProto(ctx, protoDataset)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -131,12 +131,12 @@ func BenchmarkOptimizedProtobufMemoryUsage(b *testing.B) {
 
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				protoDataset, err := dataset.ToProtoOptimized(ctx)
+				protoDataset, err := dataset.ToProto(ctx)
 				if err != nil {
 					b.Fatal(err)
 				}
 
-				_, err = DatasetDataFromProtoOptimized(ctx, protoDataset)
+				_, err = DatasetDataFromProto(ctx, protoDataset)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -172,12 +172,12 @@ func BenchmarkOptimizedProtobufConcurrent(b *testing.B) {
 		b.ResetTimer()
 		b.RunParallel(func(pb *testing.PB) {
 			for pb.Next() {
-				protoDataset, err := dataset.ToProtoOptimized(ctx)
+				protoDataset, err := dataset.ToProto(ctx)
 				if err != nil {
 					b.Fatal(err)
 				}
 
-				_, err = DatasetDataFromProtoOptimized(ctx, protoDataset)
+				_, err = DatasetDataFromProto(ctx, protoDataset)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -200,12 +200,12 @@ func BenchmarkOptimizedProtobufObjectPools(b *testing.B) {
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
 			// Use optimized conversion with object pools
-			protoDataset, err := dataset.ToProtoOptimized(ctx)
+			protoDataset, err := dataset.ToProto(ctx)
 			if err != nil {
 				b.Fatal(err)
 			}
 
-			_, err = DatasetDataFromProtoOptimized(ctx, protoDataset)
+			_, err = DatasetDataFromProto(ctx, protoDataset)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -246,7 +246,7 @@ func TestOptimizedProtobufCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	optimizedProto, err := dataset.ToProtoOptimized(ctx)
+	optimizedProto, err := dataset.ToProto(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestOptimizedProtobufCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	optimizedResult, err := DatasetDataFromProtoOptimized(ctx, optimizedProto)
+	optimizedResult, err := DatasetDataFromProto(ctx, optimizedProto)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -627,7 +627,7 @@ func validatePlayerStructure(t *testing.T, player Player) {
 
 	// Raw Attributes are deliberately excluded from the JSON contract; numericAttributes are public.
 
-	if player.NumericAttributes == nil {
+	if !player.HasAttrs() {
 		t.Error("Player numeric attributes map should be initialized")
 	}
 }

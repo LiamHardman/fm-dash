@@ -132,17 +132,6 @@ func EstimateMemorySavings(originalCount int) (originalMB, optimizedMB, savingsP
 	return
 }
 
-// Helper functions to clamp integer values to prevent overflow
-func clampInt8(val int) int8 {
-	if val > 127 {
-		return 127
-	}
-	if val < -128 {
-		return -128
-	}
-	return int8(val)
-}
-
 func clampInt16(val int) int16 {
 	if val > 32767 {
 		return 32767

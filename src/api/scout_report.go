@@ -273,11 +273,12 @@ func getSubjectDivisionPercentiles(players []Player, subject Player) map[string]
 		filtered = append(filtered, subject)
 	}
 
+	resetPercentileOverlay(filtered)
 	CalculatePlayerPerformancePercentilesWithDivisionFilter(filtered, DivisionFilterAll, "")
 
 	for _, p := range filtered {
 		if p.UID == subject.UID {
-			return p.PerformancePercentiles
+			return p.PercentilesCopy()
 		}
 	}
 	return nil
@@ -399,7 +400,6 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 	if !found {
 		return nil, &whoToSignError{http.StatusNotFound, "dataset not found"}
 	}
-	players = RecalculateAllPlayersRatings(players)
 
 	var subject *Player
 	for i := range players {

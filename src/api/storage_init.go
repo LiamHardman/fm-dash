@@ -208,7 +208,7 @@ func initializeBaseStorage(ctx context.Context) StorageInterface {
 	if bucketName == "" {
 		bucketName = "v2fmdash"
 	}
-	s3Storage := CreateS3Storage(s3Endpoint, accessKey, secretKey, bucketName, useSSL, inMemory)
+	s3Storage := CreateS3Storage(s3Endpoint, accessKey, secretKey, bucketName, useSSL)
 
 	logInfo(ctx, "Base storage initialization completed",
 		"storage_type", "s3",

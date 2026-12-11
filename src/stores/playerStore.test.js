@@ -87,6 +87,28 @@ describe('playerStore', () => {
     vi.clearAllMocks()
   })
 
+  describe('releasePlayers', () => {
+    it('drops the players but keeps the Dataset, and a load in flight no longer commits', async () => {
+      let finish
+      playerService.getPlayersByDatasetId.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          })
+      )
+      store.setCurrentDatasetId('ds-1')
+      store.allPlayers = [{ uid: 1, name: 'Old' }]
+      const load = store.fetchPlayersByDatasetId('ds-1')
+      store.releasePlayers()
+      expect(store.allPlayers).toEqual([])
+      expect(store.currentDatasetId).toBe('ds-1')
+      expect(store.loading).toBe(false)
+      finish({ players: [{ uid: 2, name: 'Late' }] })
+      await load
+      expect(store.allPlayers).toEqual([])
+    })
+  })
+
   describe('fetchPlayersByDatasetId', () => {
     it('clears players when changing Dataset identity', () => {
       store.allPlayers = [{ uid: 1, name: 'Old' }]
@@ -128,6 +150,48 @@ describe('playerStore', () => {
       await old
       expect(store.currentDatasetId).toBe('new')
       expect(store.error).toBe('')
+    })
+    it('shares one request between concurrent loads of the same Dataset', async () => {
+      let finish
+      playerService.getPlayersByDatasetId.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          })
+      )
+      const page = store.fetchPlayersByDatasetId('ds-1')
+      const dialog = store.fetchPlayersByDatasetId('ds-1')
+      finish({ players: [{ uid: 1, name: 'Shared' }] })
+      await Promise.all([page, dialog])
+      expect(playerService.getPlayersByDatasetId).toHaveBeenCalledTimes(1)
+      expect(store.allPlayers[0].name).toBe('Shared')
+    })
+    it('loads again once the shared request has finished', async () => {
+      playerService.getPlayersByDatasetId.mockResolvedValue({ players: [{ uid: 1, name: 'A' }] })
+      await store.fetchPlayersByDatasetId('ds-1')
+      await store.fetchPlayersByDatasetId('ds-1')
+      expect(playerService.getPlayersByDatasetId).toHaveBeenCalledTimes(2)
+    })
+    it('does not share loads with different filters or an abort signal', async () => {
+      playerService.getPlayersByDatasetId.mockResolvedValue({ players: [] })
+      const controller = new AbortController()
+      await Promise.all([
+        store.fetchPlayersByDatasetId('ds-1'),
+        store.fetchPlayersByDatasetId('ds-1', 'ST'),
+        store.fetchPlayersByDatasetId('ds-1', null, null, null, null, null, 'all', null, 'all', {
+          signal: controller.signal,
+        }),
+      ])
+      expect(playerService.getPlayersByDatasetId).toHaveBeenCalledTimes(3)
+    })
+    it('lets a later load be shared after a failed one', async () => {
+      playerService.getPlayersByDatasetId.mockRejectedValueOnce(new Error('offline'))
+      await store.fetchPlayersByDatasetId('ds-1').catch(() => {})
+      playerService.getPlayersByDatasetId.mockResolvedValueOnce({ players: [{ uid: 1 }] })
+      const a = store.fetchPlayersByDatasetId('ds-1')
+      const b = store.fetchPlayersByDatasetId('ds-1')
+      await Promise.all([a, b])
+      expect(playerService.getPlayersByDatasetId).toHaveBeenCalledTimes(2)
     })
 
     it('should handle protobuf responses', async () => {

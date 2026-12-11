@@ -15,6 +15,7 @@ build/
 *.dylib
 *.dll
 bin/
+src/api/importbench-api
 
 # Environment files
 .env
@@ -119,3 +120,6 @@ codeql-databases/
 # Docker security scanning results
 docker-security-results/
 .scratch/
+
+# FM save files (too large for GitHub)
+*.fm

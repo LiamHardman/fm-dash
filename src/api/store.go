@@ -6,7 +6,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -14,22 +13,6 @@ import (
 
 // Global storage instance
 var storage StorageInterface
-
-// Deprecated: Use storage interface instead
-// playerDataStore holds the parsed player data in memory, keyed by a dataset ID.
-// Each dataset also stores the detected currency symbol.
-var playerDataStore = make(map[string]struct {
-	Players        []Player
-	CurrencySymbol string
-})
-
-// storeMutex protects concurrent access to playerDataStore.
-var storeMutex sync.RWMutex
-
-// When true, bypasses the in-process dataset cache (playerDataStore) entirely.
-// This reduces resident memory by avoiding duplication of full player slices in RAM.
-// Set via environment variable: DISABLE_IN_MEMORY_DATASET_CACHE=true
-var disableInMemoryDatasetCache = strings.ToLower(os.Getenv("DISABLE_IN_MEMORY_DATASET_CACHE")) == "true"
 
 // InitStore initializes the global storage instance and shared config storage.
 func InitStore() {
@@ -39,128 +22,14 @@ func InitStore() {
 	LoadOverridesFromStorage()
 }
 
-// StoreDataset stores player data using the storage interface
-func StoreDataset(datasetID string, players []Player, currencySymbol string) error {
-	ctx := context.Background()
-	ctx, span := StartSpan(ctx, "store.dataset")
-	defer span.End()
-
-	SetSpanAttributes(ctx,
-		attribute.String("dataset.id", datasetID),
-		attribute.Int("dataset.player_count", len(players)),
-		attribute.String("dataset.currency", currencySymbol),
-	)
-
-	data := DatasetData{
-		Players:        players,
-		CurrencySymbol: currencySymbol,
-	}
-
-	err := storage.Store(datasetID, data)
-	if err != nil {
-		RecordError(ctx, err, "Failed to store dataset")
-		return err
-	}
-
-	// Invalidate related cache entries when dataset is updated
-	invalidateDatasetCache(datasetID)
-
-	// Invalidate search index when dataset is updated
-	GetHybridSearchService().InvalidateIndex(datasetID)
-
-	// Invalidate role index for upgrade finder optimization
-	InvalidateRoleIndex()
-
-	RecordBusinessOperation(ctx, "dataset_store", true, nil)
-
-	return nil
-}
-
-// StoreDatasetAsync stores player data using the storage interface asynchronously
-func StoreDatasetAsync(datasetID string, players []Player, currencySymbol string) {
-	// Create a proper deep copy of players slice to avoid race conditions during async storage
-	// PERFORMANCE: Use FastDeepCopyPlayers for much better performance while staying thread-safe
-	playersCopy := FastDeepCopyPlayers(players)
-
-	// Ensure all players have their NumericAttributes populated before storage
-	// This is critical because the data might be stored before the workers finish enhancement
-	for i := range playersCopy {
-		if len(playersCopy[i].NumericAttributes) == 0 {
-			EnhancePlayerWithCalculations(&playersCopy[i])
-		}
-	}
-
-	go func() {
-		ctx := context.Background()
-		ctx, span := StartSpan(ctx, "store.dataset_async")
-		defer span.End()
-
-		SetSpanAttributes(ctx,
-			attribute.String("dataset.id", datasetID),
-			attribute.Int("dataset.player_count", len(playersCopy)),
-			attribute.String("dataset.currency", currencySymbol),
-			attribute.String("operation.type", "async"),
-		)
-
-		startTime := time.Now()
-
-		data := DatasetData{
-			Players:        playersCopy,
-			CurrencySymbol: currencySymbol,
-		}
-
-		err := storage.Store(datasetID, data)
-		duration := time.Since(startTime)
-
-		if err != nil {
-			RecordError(ctx, err, "Failed to store dataset asynchronously")
-			LogWarn("Error storing dataset %s asynchronously: %v", sanitizeForLogging(datasetID), err)
-			return
-		}
-
-		// Invalidate related cache entries when dataset is updated
-		invalidateDatasetCache(datasetID)
-
-		// Invalidate role index for upgrade finder optimization
-		InvalidateRoleIndex()
-
-		SetSpanAttributes(ctx,
-			attribute.Int64("operation.duration_ms", duration.Milliseconds()),
-			attribute.String("operation.status", "success"),
-		)
-
-		RecordBusinessOperation(ctx, "dataset_store_async", true, nil)
-
-		LogInfo("Successfully stored dataset %s asynchronously in %v", sanitizeForLogging(datasetID), duration)
-	}()
-}
-
-// RetrieveDataset retrieves player data using the storage interface
+// RetrieveDataset loads a Dataset from storage (not from the cache) and returns its players,
+// private to the caller, and its currency.
 func RetrieveDataset(datasetID string) ([]Player, string, error) {
-	ctx := context.Background()
-	ctx, span := StartSpan(ctx, "store.retrieve_dataset")
-	defer span.End()
-
-	SetSpanAttributes(ctx, attribute.String("dataset.id", datasetID))
-
-	data, err := storage.Retrieve(datasetID)
+	ds, err := OpenDataset(context.Background(), datasetID)
 	if err != nil {
-		RecordError(ctx, err, "Failed to retrieve dataset")
 		return nil, "", err
 	}
-
-	// Keep source player metadata intact. Club summaries derive their own metadata.
-	players := make([]Player, len(data.Players))
-	copy(players, data.Players)
-
-	SetSpanAttributes(ctx,
-		attribute.Int("dataset.player_count", len(data.Players)),
-		attribute.String("dataset.currency", data.CurrencySymbol),
-	)
-
-	RecordBusinessOperation(ctx, "dataset_retrieve", true, nil)
-
-	return players, data.CurrencySymbol, nil
+	return ds.Players, ds.Currency, nil
 }
 
 // DeleteDataset deletes player data using the storage interface
@@ -170,11 +39,8 @@ func DeleteDataset(datasetID string) error {
 		return err
 	}
 
-	// Also purge the legacy in-memory store, which GetPlayerData checks first —
-	// otherwise a deleted dataset keeps being served stale until server restart.
-	storeMutex.Lock()
-	delete(playerDataStore, datasetID)
-	storeMutex.Unlock()
+	// Drop the cached Dataset too, or a deleted Dataset keeps being served until evicted.
+	datasetCache.remove(datasetID)
 
 	// Remove the duplicate mapping after successful deletion
 	removeDuplicateMapping(datasetID)
@@ -234,8 +100,8 @@ func getRetentionPeriod() time.Duration {
 func runCleanup() {
 	LogDebug("Starting automatic cleanup of old datasets...")
 
-	// Define datasets to exclude from cleanup
-	excludeDatasets := []string{"demo", "1e0c8dcd-f6b8-4874-a72e-a2a3bdf20038"}
+	// Datasets that never expire (dataset_rewrite.go)
+	excludeDatasets := retentionExemptDatasets
 
 	// Get configured retention period
 	maxAge := getRetentionPeriod()
@@ -254,443 +120,140 @@ func runCleanup() {
 
 // Legacy functions for backward compatibility
 
-// GetPlayerData retrieves player data from the legacy store (for backward compatibility)
-func GetPlayerData(datasetID string) ([]Player, string, bool) {
-	ctx := context.Background()
-	ctx, span := StartSpan(ctx, "store.get_player_data_legacy")
+// GetDataset returns the published Dataset for datasetID, shared with every other reader and
+// read-only (see Dataset). Its rating fields follow the current rating settings: a cached
+// Dataset computed under older settings is rebuilt once (copy-on-write) and republished.
+// Concurrent loads or rebuilds of the same Dataset run once.
+func GetDataset(datasetID string) (*Dataset, bool) {
+	return GetDatasetContext(context.Background(), datasetID)
+}
+
+// GetDatasetContext is GetDataset, except that it stops waiting for a load or rebuild when
+// reqCtx ends (the shared work carries on for other readers and the cache).
+func GetDatasetContext(reqCtx context.Context, datasetID string) (*Dataset, bool) {
+	ctx, span := StartSpan(reqCtx, "store.get_dataset")
 	defer span.End()
+	SetSpanAttributes(ctx, attribute.String("dataset.id", datasetID))
 
-	SetSpanAttributes(ctx,
-		attribute.String("dataset.id", datasetID),
-		attribute.String("store.type", "legacy_compatible"),
-	)
-
-	if !disableInMemoryDatasetCache {
-		// Try fast in-memory cache first for performance
-		storeMutex.RLock()
-		if data, exists := playerDataStore[datasetID]; exists {
-			storeMutex.RUnlock()
+	version := currentRatingsVersion()
+	if cached := datasetCache.get(datasetID); cached != nil {
+		if cached.RatingsVersion == version {
 			AddSpanEvent(ctx, "store.memory_cache_hit")
-			SetSpanAttributes(ctx,
-				attribute.Int("dataset.player_count", len(data.Players)),
-				attribute.String("data.source", "memory_fast"),
-			)
-			// Return an optimized, safe deep copy to prevent race conditions
-			// PERFORMANCE: Use FastDeepCopyPlayers for much better performance while staying thread-safe
-			players := FastDeepCopyPlayers(data.Players)
-			// Skip re-enhancement when data already enhanced (typical path).
-			// Iterate all players rather than sampling only players[0]: if any single
-			// player is missing computed fields the whole slice is treated as needing
-			// enhancement so we never silently serve partial data.
-			needsEnhancement := false
-			for i := range players {
-				if len(players[i].NumericAttributes) == 0 || players[i].PerformanceStatsNumeric == nil {
-					needsEnhancement = true
-					break
-				}
-			}
-			if needsEnhancement {
-				enhancedCount := 0
-				for i := range players {
-					EnhancePlayerWithCalculations(&players[i])
-					enhancedCount++
-				}
-				if enhancedCount > 0 {
-					LogDebug("Enhanced %d retrieved players for dataset %s (memory cache path)", enhancedCount, datasetID)
-				}
-			}
-			return players, data.CurrencySymbol, true
+			return cached, true
 		}
-		storeMutex.RUnlock()
+		AddSpanEvent(ctx, "store.ratings_rebuild")
+		ds, err := datasetFlights.doContext(ctx, "rebuild:"+datasetID+":"+version, func() (*Dataset, error) {
+			rebuilt := rebuildRatingsLayer(cached, version)
+			datasetCache.replace(cached, rebuilt)
+			return rebuilt, nil
+		})
+		if err == nil {
+			return ds, true
+		}
 	}
 
-	// Fallback to persistent storage only if not in memory
+	// A miss: concurrent misses share one storage load, which publishes into the cache.
 	AddSpanEvent(ctx, "store.fallback_to_persistent")
-	players, currency, err := RetrieveDataset(datasetID)
-	if err == nil {
-		SetSpanAttributes(ctx,
-			attribute.Int("dataset.player_count", len(players)),
-			attribute.String("data.source", "persistent_fallback"),
-		)
-		// Return a deep copy to prevent race conditions
-		// PERFORMANCE: Use FastDeepCopyPlayers for much better performance while staying thread-safe
-		enhancedPlayers := FastDeepCopyPlayers(players)
-		// Avoid redundant enhancement if already stored enhanced.
-		// Iterate all players rather than sampling only enhancedPlayers[0] so that
-		// partially-enhanced datasets (e.g. after a mid-flight crash) are fully recovered.
-		needsEnhancement := false
-		for i := range enhancedPlayers {
-			if len(enhancedPlayers[i].NumericAttributes) == 0 || enhancedPlayers[i].PerformanceStatsNumeric == nil {
-				needsEnhancement = true
-				break
-			}
+	loadCtx := context.WithoutCancel(ctx) // the load is shared: one reader leaving must not stop it
+	ds, err := datasetFlights.doContext(ctx, "load:"+datasetID, func() (*Dataset, error) {
+		datasetRetrieves.Add(1)
+		ds, err := OpenDataset(loadCtx, datasetID)
+		if err != nil {
+			return nil, err
 		}
-		if needsEnhancement {
-			enhancedCount := 0
-			for i := range enhancedPlayers {
-				EnhancePlayerWithCalculations(&enhancedPlayers[i])
-				enhancedCount++
-			}
-			if enhancedCount > 0 {
-				LogDebug("Enhanced %d retrieved players for dataset %s (persistent path)", enhancedCount, datasetID)
-			}
-		}
-		if !disableInMemoryDatasetCache {
-			// Store the enhanced data in memory cache for future fast access
-			storeMutex.Lock()
-			playerDataStore[datasetID] = struct {
-				Players        []Player
-				CurrencySymbol string
-			}{
-				Players:        enhancedPlayers,
-				CurrencySymbol: currency,
-			}
-			storeMutex.Unlock()
-			LogInfo("Cached %d enhanced players from storage in memory for dataset %s", len(enhancedPlayers), datasetID)
-		}
-
-		return enhancedPlayers, currency, true
+		return datasetCache.putIfAbsent(ds), nil
+	})
+	if err != nil {
+		SetSpanAttributes(ctx, attribute.String("result", "not_found"))
+		return nil, false
 	}
-
-	SetSpanAttributes(ctx, attribute.String("result", "not_found"))
-	return nil, "", false
+	SetSpanAttributes(ctx, attribute.Int("dataset.player_count", len(ds.Players)))
+	return ds, true
 }
 
-// GetPlayerDataForUpgradeFinder retrieves player data optimized for upgrade finder (minimal copy, no enhancements)
+// GetPlayerData returns the shared, read-only players of a Dataset and its currency. The slice
+// and everything a player holds belong to the published Dataset: never write, sort or append
+// to them (see Dataset).
+func GetPlayerData(datasetID string) ([]Player, string, bool) {
+	return GetPlayerDataContext(context.Background(), datasetID)
+}
+
+// GetPlayerDataContext is GetPlayerData for a request: it gives up when ctx ends.
+func GetPlayerDataContext(ctx context.Context, datasetID string) ([]Player, string, bool) {
+	ds, ok := GetDatasetContext(ctx, datasetID)
+	if !ok {
+		return nil, "", false
+	}
+	return ds.Players, ds.Currency, true
+}
+
+// GetPlayerDataForUpgradeFinder is GetPlayerData; kept for the Upgrade Finder's callers.
 func GetPlayerDataForUpgradeFinder(datasetID string) ([]Player, string, bool) {
-	ctx := context.Background()
-	ctx, span := StartSpan(ctx, "store.get_player_data_for_upgrade_finder")
-	defer span.End()
-
-	SetSpanAttributes(ctx,
-		attribute.String("dataset.id", datasetID),
-		attribute.String("store.type", "upgrade_finder_optimized"),
-	)
-
-	// Try fast in-memory cache first
-	storeMutex.RLock()
-	if data, exists := playerDataStore[datasetID]; exists {
-		storeMutex.RUnlock()
-		AddSpanEvent(ctx, "store.memory_cache_hit_upgrade_finder")
-		SetSpanAttributes(ctx,
-			attribute.Int("dataset.player_count", len(data.Players)),
-			attribute.String("data.source", "memory_fast_upgrade_finder"),
-		)
-
-		// Return minimal copy - only fields needed for upgrade finder
-		// Skip deep copy and enhancement calculations for massive performance gain
-		players := make([]Player, len(data.Players))
-		for i, player := range data.Players {
-			players[i] = Player{
-				// Core identity fields
-				UID:      player.UID,
-				Name:     player.Name,
-				Club:     player.Club,
-				Position: player.Position,
-				Age:      player.Age,
-
-				// Position matching fields
-				ShortPositions:  player.ShortPositions,
-				ParsedPositions: player.ParsedPositions,
-
-				// Overall rating fields
-				Overall:              player.Overall,
-				RoleSpecificOveralls: player.RoleSpecificOveralls,
-
-				// Filter fields
-				TransferValue:       player.TransferValue,
-				TransferValueAmount: player.TransferValueAmount,
-				WageAmount:          player.WageAmount,
-
-				// FIFA Stats (outfield and goalkeeper) - uppercase and lowercase versions
-				PAC: player.PAC,
-				DRI: player.DRI,
-				SHO: player.SHO,
-				PAS: player.PAS,
-				DEF: player.DEF,
-				PHY: player.PHY,
-				GK:  player.GK,
-				DIV: player.DIV,
-				HAN: player.HAN,
-				REF: player.REF,
-				KIC: player.KIC,
-				SPD: player.SPD,
-				POS: player.POS,
-				// Additional fields for UI display
-				Nationality:    player.Nationality,
-				NationalityISO: player.NationalityISO,
-				Division:       player.Division,
-				Wage:           player.Wage,
-				Personality:    player.Personality,
-				MediaHandling:  player.MediaHandling,
-
-				// FM Attributes map (contains detailed attributes like crossing, finishing, etc.)
-				Attributes:        player.Attributes,
-				NumericAttributes: player.NumericAttributes,
-
-				// Performance stats and other display fields
-				PerformanceStatsNumeric: player.PerformanceStatsNumeric,
-				PerformancePercentiles:  player.PerformancePercentiles,
-				TotalStats:              player.TotalStats,
-				MBR:                     player.MBR,
-				BestRoleOverall:         player.BestRoleOverall,
-			}
-		}
-
-		logDebug(ctx, "Returned lightweight player data for upgrade finder",
-			"dataset_id", datasetID,
-			"player_count", len(players))
-
-		return players, data.CurrencySymbol, true
-	}
-	storeMutex.RUnlock()
-
-	// Fallback to persistent storage - but use lightweight loading
-	AddSpanEvent(ctx, "store.fallback_to_persistent_upgrade_finder")
-	players, currency, err := RetrieveDataset(datasetID)
-	if err == nil {
-		SetSpanAttributes(ctx,
-			attribute.Int("dataset.fallback_player_count", len(players)),
-			attribute.String("data.source", "persistent_upgrade_finder"),
-		)
-
-		logDebug(ctx, "Returned player data from persistent storage for upgrade finder",
-			"dataset_id", datasetID,
-			"player_count", len(players))
-
-		return players, currency, true
-	}
-
-	SetSpanAttributes(ctx,
-		attribute.String("error.type", "dataset_not_found"),
-		attribute.String("error.message", err.Error()),
-	)
-
-	return nil, "", false
+	return GetPlayerData(datasetID)
 }
 
-// GetPlayerDataForIndexing retrieves player data optimized for search indexing (no deep copy, no enhancements)
+// GetPlayerDataForIndexing is GetPlayerData; kept for the search indexers.
 func GetPlayerDataForIndexing(datasetID string) ([]Player, string, bool) {
-	ctx := context.Background()
-	ctx, span := StartSpan(ctx, "store.get_player_data_for_indexing")
-	defer span.End()
-
-	SetSpanAttributes(ctx,
-		attribute.String("dataset.id", datasetID),
-		attribute.String("store.type", "indexing_optimized"),
-	)
-
-	// Try fast in-memory cache first
-	storeMutex.RLock()
-	if data, exists := playerDataStore[datasetID]; exists {
-		storeMutex.RUnlock()
-		AddSpanEvent(ctx, "store.memory_cache_hit_indexing")
-		SetSpanAttributes(ctx,
-			attribute.Int("dataset.player_count", len(data.Players)),
-			attribute.String("data.source", "memory_fast_indexing"),
-		)
-
-		// Return shallow copy - safe for read-only indexing, much faster than deep copy
-		// For search indexing, we only need name, club, position, nationality, division fields
-		players := make([]Player, len(data.Players))
-		for i, player := range data.Players {
-			players[i] = Player{
-				UID:         player.UID,
-				Name:        player.Name,
-				Club:        player.Club,
-				Position:    player.Position,
-				Nationality: player.Nationality,
-				Division:    player.Division,
-				Overall:     player.Overall,
-				Age:         player.Age,
-			}
-		}
-
-		logDebug(ctx, "Returned lightweight player data for indexing",
-			"dataset_id", datasetID,
-			"player_count", len(players))
-
-		return players, data.CurrencySymbol, true
-	}
-	storeMutex.RUnlock()
-
-	// Fallback to persistent storage - but use lightweight loading
-	AddSpanEvent(ctx, "store.fallback_to_persistent_indexing")
-	players, currency, err := RetrieveDataset(datasetID)
-	if err == nil {
-		SetSpanAttributes(ctx,
-			attribute.Int("dataset.player_count", len(players)),
-			attribute.String("data.source", "persistent_fallback_indexing"),
-		)
-
-		// Return lightweight copy for indexing
-		lightPlayers := make([]Player, len(players))
-		for i, player := range players {
-			lightPlayers[i] = Player{
-				UID:         player.UID,
-				Name:        player.Name,
-				Club:        player.Club,
-				Position:    player.Position,
-				Nationality: player.Nationality,
-				Division:    player.Division,
-				Overall:     player.Overall,
-				Age:         player.Age,
-			}
-		}
-
-		return lightPlayers, currency, true
-	}
-
-	SetSpanAttributes(ctx, attribute.String("result", "not_found"))
-	return nil, "", false
+	return GetPlayerData(datasetID)
 }
 
-// SetPlayerData stores player data in the legacy store and new storage
+// enhanceForPublication fills the derived numeric maps of players that lack them. Players
+// that already have them are left untouched, so their maps, which an earlier publication may
+// share, are never written.
+func enhanceForPublication(players []Player) {
+	forEachPlayerParallel(players, func(p *Player) {
+		if p.AttrCount() == 0 || !p.HasStats() {
+			EnhancePlayerWithCalculations(p)
+		}
+	})
+}
+
+// cacheDataset publishes players (private to the caller, ratings computed under version) as
+// the current Dataset for datasetID.
+func cacheDataset(datasetID string, players []Player, currencySymbol, version string) *Dataset {
+	ds := publishDataset(datasetID, players, currencySymbol, version)
+	datasetCache.put(ds)
+	return ds
+}
+
+// publishPlayers publishes players as the current version of a Dataset, without persisting it.
+// players becomes part of the published Dataset: the caller must not write into a map or slice
+// of it afterwards (assigning a player's fields on its own []Player is fine, because the
+// published Dataset has its own header array).
+func publishPlayers(datasetID string, players []Player, currencySymbol string) *Dataset {
+	ctx, span := StartSpan(context.Background(), "store.publish_players")
+	defer span.End()
+	SetSpanAttributes(ctx,
+		attribute.String("dataset.id", datasetID),
+		attribute.Int("dataset.player_count", len(players)),
+	)
+	if err := EnsureConfigInitialized(10 * time.Second); err != nil {
+		LogWarn("Configuration initialization timed out while publishing a dataset, proceeding with default weights - error: %v, dataset_id: %s", err, datasetID)
+	}
+	published := make([]Player, len(players))
+	copy(published, players)
+	return publishOwnedPlayers(datasetID, published, currencySymbol)
+}
+
+// publishOwnedPlayers is publishPlayers for a []Player the caller hands over: the array itself
+// becomes the published Dataset's, with no copy, and the caller must not write to it afterwards.
+func publishOwnedPlayers(datasetID string, published []Player, currencySymbol string) *Dataset {
+	version := currentRatingsVersion()
+	enhanceForPublication(published)
+	ds := cacheDataset(datasetID, published, currencySymbol, version)
+	// Derived caches and indexes were built from the previous version.
+	invalidateDatasetCache(datasetID)
+	GetHybridSearchService().InvalidateIndex(datasetID)
+	InvalidateRoleIndex()
+	return ds
+}
+
+// SetPlayerData publishes a new version of a Dataset and persists it (see publishPlayers).
 func SetPlayerData(datasetID string, players []Player, currencySymbol string) {
-	ctx := context.Background()
-	ctx, span := StartSpan(ctx, "store.set_player_data_legacy")
-	defer span.End()
-
-	SetSpanAttributes(ctx,
-		attribute.String("dataset.id", datasetID),
-		attribute.Int("dataset.player_count", len(players)),
-		attribute.String("dataset.currency", currencySymbol),
-		attribute.String("store.type", "legacy_compatible"),
-	)
-
-	// Ensure configuration is loaded before enhancing players
-	// This is crucial for calculating role overall ratings and FM attributes
-	if err := EnsureConfigInitialized(10 * time.Second); err != nil {
-		LogWarn("Configuration initialization timed out during SetPlayerData, proceeding with default weights - error: %v, dataset_id: %s", err, datasetID)
-		// Continue with default weights rather than failing the operation
+	ds := publishPlayers(datasetID, players, currencySymbol)
+	if err := StoreDataset(context.Background(), ds); err != nil {
+		LogWarn("Error storing dataset %s: %v", sanitizeForLogging(datasetID), err)
 	}
-
-	// Ensure all players have their NumericAttributes populated before storage
-	enhancedPlayers := make([]Player, len(players))
-	enhancedCount := 0
-	for i, player := range players {
-		enhancedPlayers[i] = player
-		// Always enhance players to ensure TotalStats and other calculated fields are populated
-		LogDebug("Enhancing player %s (UID: %d) before legacy storage - NumericAttributes count: %d",
-			player.Name, player.UID, len(player.NumericAttributes))
-		EnhancePlayerWithCalculations(&enhancedPlayers[i])
-		enhancedCount++
-		LogDebug("Enhanced player %s (UID: %d) - NumericAttributes count after: %d",
-			enhancedPlayers[i].Name, enhancedPlayers[i].UID, len(enhancedPlayers[i].NumericAttributes))
-	}
-
-	if enhancedCount > 0 {
-		LogDebug("Enhanced %d players before legacy storage for dataset %s", enhancedCount, datasetID)
-	}
-
-	// Store in legacy format
-	AddSpanEvent(ctx, "store.legacy_store")
-	storeMutex.Lock()
-	playerDataStore[datasetID] = struct {
-		Players        []Player
-		CurrencySymbol string
-	}{
-		Players:        enhancedPlayers,
-		CurrencySymbol: currencySymbol,
-	}
-	storeMutex.Unlock()
-
-	// Store in new storage system
-	AddSpanEvent(ctx, "store.new_storage_store")
-	if err := StoreDataset(datasetID, enhancedPlayers, currencySymbol); err != nil {
-		RecordError(ctx, err, "Failed to store in new storage system")
-		// Log error but don't fail - legacy store still works
-		// (error logging is handled in storage implementation)
-	}
-}
-
-// SetPlayerDataAsync stores player data in both legacy store (immediately) and new storage (asynchronously)
-func SetPlayerDataAsync(datasetID string, players []Player, currencySymbol string) {
-	ctx := context.Background()
-	ctx, span := StartSpan(ctx, "store.set_player_data_async")
-	defer span.End()
-
-	SetSpanAttributes(ctx,
-		attribute.String("dataset.id", datasetID),
-		attribute.Int("dataset.player_count", len(players)),
-		attribute.String("dataset.currency", currencySymbol),
-		attribute.String("store.type", "legacy_compatible_async"),
-	)
-
-	// Ensure configuration is loaded before enhancing players
-	// This is crucial for calculating role overall ratings and FM attributes
-	if err := EnsureConfigInitialized(10 * time.Second); err != nil {
-		LogWarn("Configuration initialization timed out during SetPlayerDataAsync, proceeding with default weights - error: %v, dataset_id: %s", err, datasetID)
-		// Continue with default weights rather than failing the operation
-	}
-
-	// Ensure all players have their NumericAttributes populated before storage
-	// This is critical because the data is stored before the workers finish enhancement
-	enhancedPlayers := make([]Player, len(players))
-	enhancedCount := 0
-	for i, player := range players {
-		enhancedPlayers[i] = player
-		// Always enhance players to ensure TotalStats and other calculated fields are populated
-		LogDebug("Enhancing player %s (UID: %d) before storage - NumericAttributes count: %d",
-			player.Name, player.UID, len(player.NumericAttributes))
-		EnhancePlayerWithCalculations(&enhancedPlayers[i])
-		enhancedCount++
-		LogDebug("Enhanced player %s (UID: %d) - NumericAttributes count after: %d",
-			enhancedPlayers[i].Name, enhancedPlayers[i].UID, len(enhancedPlayers[i].NumericAttributes))
-	}
-
-	if enhancedCount > 0 {
-		LogDebug("Enhanced %d players before storage for dataset %s", enhancedCount, datasetID)
-	}
-
-	// Store in legacy format immediately (fast, in-memory operation)
-	AddSpanEvent(ctx, "store.legacy_store_immediate")
-	storeMutex.Lock()
-	playerDataStore[datasetID] = struct {
-		Players        []Player
-		CurrencySymbol string
-	}{
-		Players:        enhancedPlayers,
-		CurrencySymbol: currencySymbol,
-	}
-	storeMutex.Unlock()
-
-	// Store in new storage system asynchronously (potentially slow S3/disk operation)
-	AddSpanEvent(ctx, "store.new_storage_async_queued")
-
-	// Copy the enhanced data immediately to avoid races during async storage.
-	dataSnapshot := DatasetData{
-		Players:        FastDeepCopyPlayers(enhancedPlayers),
-		CurrencySymbol: currencySymbol,
-	}
-
-	go func() {
-		asyncCtx := context.Background()
-		asyncCtx, asyncSpan := StartSpan(asyncCtx, "store.new_storage_async_operation")
-		defer asyncSpan.End()
-
-		SetSpanAttributes(asyncCtx,
-			attribute.String("dataset.id", datasetID),
-			attribute.Int("dataset.player_count", len(dataSnapshot.Players)),
-			attribute.String("operation.type", "async_persistent_storage"),
-		)
-
-		startTime := time.Now()
-
-		if err := StoreDataset(datasetID, dataSnapshot.Players, dataSnapshot.CurrencySymbol); err != nil {
-			RecordError(asyncCtx, err, "Failed to store in new storage system asynchronously")
-			LogWarn("Error storing dataset %s to persistent storage asynchronously: %v", sanitizeForLogging(datasetID), err)
-			return
-		}
-
-		duration := time.Since(startTime)
-		SetSpanAttributes(asyncCtx,
-			attribute.Int64("async_storage.duration_ms", duration.Milliseconds()),
-			attribute.String("async_storage.status", "success"),
-		)
-
-		LogInfo("Successfully stored dataset %s to persistent storage asynchronously in %v", sanitizeForLogging(datasetID), duration)
-	}()
 }
 
 // invalidateDatasetCache clears cache entries related to a specific dataset
@@ -700,8 +263,6 @@ func invalidateDatasetCache(datasetID string) {
 		fmt.Sprintf("leagues_%s", datasetID),
 		fmt.Sprintf("teams_%s_*", datasetID), // Note: This is a pattern, we'll need to iterate through keys
 		fmt.Sprintf("players_%s", datasetID),
-		fmt.Sprintf("percentiles:%s:*", datasetID), // Percentile cache entries
-		fmt.Sprintf("filtered:%s:*", datasetID),    // Filtered result cache entries
 	}
 
 	for _, pattern := range patterns {

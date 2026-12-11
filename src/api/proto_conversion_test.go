@@ -152,16 +152,16 @@ func TestPlayerToProtoWithRoleSpecificOveralls(t *testing.T) {
 
 	result := PlayerToProto(ctx, player)
 
-	if len(result.RoleSpecificOveralls) != 2 {
-		t.Errorf("Expected 2 role-specific overalls, got %d", len(result.RoleSpecificOveralls))
+	if result.RoleOverallCount() != 2 {
+		t.Errorf("Expected 2 role-specific overalls, got %d", result.RoleOverallCount())
 	}
 
-	if result.RoleSpecificOveralls[0].RoleName != "ST" {
-		t.Errorf("Expected first role 'ST', got '%s'", result.RoleSpecificOveralls[0].RoleName)
+	if result.RoleOverallAt(0).RoleName != "ST" {
+		t.Errorf("Expected first role 'ST', got '%s'", result.RoleOverallAt(0).RoleName)
 	}
 
-	if result.RoleSpecificOveralls[0].Score != 85 {
-		t.Errorf("Expected first score 85, got %d", result.RoleSpecificOveralls[0].Score)
+	if result.RoleOverallAt(0).Score != 85 {
+		t.Errorf("Expected first score 85, got %d", result.RoleOverallAt(0).Score)
 	}
 }
 
@@ -280,9 +280,9 @@ func TestPlayerFromProto(t *testing.T) {
 			}
 
 			// Verify numeric attributes conversion
-			if len(result.NumericAttributes) != len(tt.protoPlayer.NumericAttributes) {
+			if result.AttrCount() != tt.protoPlayer.AttrCount() {
 				t.Errorf("PlayerFromProto() NumericAttributes length = %v, want %v",
-					len(result.NumericAttributes), len(tt.protoPlayer.NumericAttributes))
+					result.AttrCount(), tt.protoPlayer.AttrCount())
 			}
 		})
 	}
@@ -438,40 +438,35 @@ func TestDatasetDataFromProto(t *testing.T) {
 func TestRoundTripConversion(t *testing.T) {
 	ctx := context.Background()
 
-	original := &Player{
-		UID:      99999,
-		Name:     "Round Trip Player",
-		Position: "RW",
-		Age:      "22",
-		Club:     "Test United",
-		Overall:  88,
-		Attributes: map[string]string{
-			"Pace":     "18",
-			"Shooting": "16",
-		},
-		NumericAttributes: map[string]int{
-			"Pace":     18,
-			"Shooting": 16,
-		},
-		PerformanceStatsNumeric: map[string]float64{
-			"Goals":   15.0,
-			"Assists": 8.5,
-		},
-		PerformancePercentiles: map[string]map[string]float64{
-			"Attacking": {
-				"Goals":   95.2,
-				"Assists": 87.3,
-			},
-		},
+	original := ptrTo(Player{
+		UID:             99999,
+		Name:            "Round Trip Player",
+		Position:        "RW",
+		Age:             "22",
+		Club:            "Test United",
+		Overall:         88,
 		ParsedPositions: []string{"RW", "RM", "RF"},
-		RoleSpecificOveralls: []RoleOverallScore{
-			{RoleName: "Winger", Score: 90},
-			{RoleName: "Inside Forward", Score: 85},
+		PAC:             95,
+		SHO:             82,
+		PAS:             78,
+	}.WithRoles([]RoleOverallScore{
+		{RoleName: "Winger", Score: 90},
+		{RoleName: "Inside Forward", Score: 85},
+	}).WithMaps(PlayerMaps{Raw: map[string]string{
+		"Pace":     "18",
+		"Shooting": "16",
+	}, Attrs: map[string]int{
+		"Pace":     18,
+		"Shooting": 16,
+	}, Stats: map[string]float64{
+		"Goals":   15.0,
+		"Assists": 8.5,
+	}, Percentiles: map[string]map[string]float64{
+		"Attacking": {
+			"Goals":   95.2,
+			"Assists": 87.3,
 		},
-		PAC: 95,
-		SHO: 82,
-		PAS: 78,
-	}
+	}}))
 
 	// Convert to protobuf
 	protoPlayer, err := original.ToProto(ctx)
@@ -494,20 +489,20 @@ func TestRoundTripConversion(t *testing.T) {
 		t.Errorf("Round trip Name mismatch: got %v, want %v", converted.Name, original.Name)
 	}
 
-	if len(converted.RoleSpecificOveralls) != len(original.RoleSpecificOveralls) {
+	if converted.RoleOverallCount() != original.RoleOverallCount() {
 		t.Errorf("Round trip RoleSpecificOveralls length mismatch: got %v, want %v",
-			len(converted.RoleSpecificOveralls), len(original.RoleSpecificOveralls))
+			converted.RoleOverallCount(), original.RoleOverallCount())
 	}
 
 	// Verify role data integrity
-	for i, role := range converted.RoleSpecificOveralls {
-		if role.RoleName != original.RoleSpecificOveralls[i].RoleName {
+	for i, role := range converted.RoleOveralls() {
+		if role.RoleName != original.RoleOverallAt(i).RoleName {
 			t.Errorf("Round trip role name mismatch at index %d: got %v, want %v",
-				i, role.RoleName, original.RoleSpecificOveralls[i].RoleName)
+				i, role.RoleName, original.RoleOverallAt(i).RoleName)
 		}
-		if role.Score != original.RoleSpecificOveralls[i].Score {
+		if role.Score != original.RoleOverallAt(i).Score {
 			t.Errorf("Round trip role score mismatch at index %d: got %v, want %v",
-				i, role.Score, original.RoleSpecificOveralls[i].Score)
+				i, role.Score, original.RoleOverallAt(i).Score)
 		}
 	}
 }
@@ -599,30 +594,20 @@ func TestPlayerEdgeCases(t *testing.T) {
 	}{
 		{
 			name: "player with nil maps",
-			player: &Player{
-				UID:                     1,
-				Name:                    "Test Player",
-				Attributes:              nil,
-				NumericAttributes:       nil,
-				PerformanceStatsNumeric: nil,
-				PerformancePercentiles:  nil,
-				ParsedPositions:         nil,
-				RoleSpecificOveralls:    nil,
-			},
+			player: ptrTo(Player{
+				UID:             1,
+				Name:            "Test Player",
+				ParsedPositions: nil,
+			}.WithRoles(nil).WithMaps(PlayerMaps{Raw: nil, Attrs: nil, Stats: nil, Percentiles: nil})),
 			wantErr: false,
 		},
 		{
 			name: "player with empty maps",
-			player: &Player{
-				UID:                     2,
-				Name:                    "Empty Maps Player",
-				Attributes:              make(map[string]string),
-				NumericAttributes:       make(map[string]int),
-				PerformanceStatsNumeric: make(map[string]float64),
-				PerformancePercentiles:  make(map[string]map[string]float64),
-				ParsedPositions:         []string{},
-				RoleSpecificOveralls:    []RoleOverallScore{},
-			},
+			player: ptrTo(Player{
+				UID:             2,
+				Name:            "Empty Maps Player",
+				ParsedPositions: []string{},
+			}.WithRoles([]RoleOverallScore{}).WithMaps(PlayerMaps{Raw: make(map[string]string), Attrs: make(map[string]int), Stats: make(map[string]float64), Percentiles: make(map[string]map[string]float64)})),
 			wantErr: false,
 		},
 		{
@@ -640,54 +625,51 @@ func TestPlayerEdgeCases(t *testing.T) {
 		},
 		{
 			name: "player with special characters",
-			player: &Player{
+			player: ptrTo(Player{
 				UID:         3,
 				Name:        "Jürgen Müller-Øvergård 中文名字 🏆⚽",
 				Club:        "FC Zürich-München",
 				Nationality: "España/Deutschland",
-				Attributes: map[string]string{
-					"Técnica":    "18",
-					"Velocità":   "16",
-					"力量":         "14",
-					"🏃‍♂️ Speed": "20",
-				},
-			},
+			}.WithMaps(PlayerMaps{Raw: map[string]string{
+				"Técnica":    "18",
+				"Velocità":   "16",
+				"力量":         "14",
+				"🏃‍♂️ Speed": "20",
+			}})),
 			wantErr: false,
 		},
 		{
 			name: "player with large nested maps",
-			player: &Player{
+			player: ptrTo(Player{
 				UID:  4,
 				Name: "Large Data Player",
-				PerformancePercentiles: map[string]map[string]float64{
-					"Attacking": {
-						"Goals":         95.5,
-						"Assists":       87.2,
-						"Shots":         92.1,
-						"KeyPasses":     89.7,
-						"Dribbles":      91.3,
-						"OffensiveRuns": 88.9,
-					},
-					"Defending": {
-						"Tackles":       76.4,
-						"Interceptions": 82.1,
-						"Clearances":    79.8,
-						"Blocks":        74.2,
-					},
-					"Passing": {
-						"ShortPasses":   94.7,
-						"LongPasses":    87.3,
-						"CrossAccuracy": 85.9,
-					},
+			}.WithMaps(PlayerMaps{Percentiles: map[string]map[string]float64{
+				"Attacking": {
+					"Goals":         95.5,
+					"Assists":       87.2,
+					"Shots":         92.1,
+					"KeyPasses":     89.7,
+					"Dribbles":      91.3,
+					"OffensiveRuns": 88.9,
 				},
-				NumericAttributes: func() map[string]int {
-					attrs := make(map[string]int)
-					for i := 0; i < 100; i++ {
-						attrs[strings.Repeat("A", i+1)] = i
-					}
-					return attrs
-				}(),
-			},
+				"Defending": {
+					"Tackles":       76.4,
+					"Interceptions": 82.1,
+					"Clearances":    79.8,
+					"Blocks":        74.2,
+				},
+				"Passing": {
+					"ShortPasses":   94.7,
+					"LongPasses":    87.3,
+					"CrossAccuracy": 85.9,
+				},
+			}, Attrs: func() map[string]int {
+				attrs := make(map[string]int)
+				for i := 0; i < 100; i++ {
+					attrs[strings.Repeat("A", i+1)] = i
+				}
+				return attrs
+			}()})),
 			wantErr: false,
 		},
 	}
@@ -723,13 +705,13 @@ func TestPlayerEdgeCases(t *testing.T) {
 			}
 
 			// Verify map lengths
-			if len(converted.Attributes) != len(tt.player.Attributes) {
+			if converted.RawAttrCount() != tt.player.RawAttrCount() {
 				t.Errorf("Round trip Attributes length mismatch: got %v, want %v",
-					len(converted.Attributes), len(tt.player.Attributes))
+					converted.RawAttrCount(), tt.player.RawAttrCount())
 			}
-			if len(converted.NumericAttributes) != len(tt.player.NumericAttributes) {
+			if converted.AttrCount() != tt.player.AttrCount() {
 				t.Errorf("Round trip NumericAttributes length mismatch: got %v, want %v",
-					len(converted.NumericAttributes), len(tt.player.NumericAttributes))
+					converted.AttrCount(), tt.player.AttrCount())
 			}
 		})
 	}
@@ -815,41 +797,36 @@ func TestLargeDatasetConversion(t *testing.T) {
 	players := make([]Player, 1000)
 	for i := 0; i < 1000; i++ {
 		players[i] = Player{
-			UID:      int64(i + 1),
-			Name:     "Player " + strings.Repeat("X", i%50+1),
-			Position: []string{"ST", "CM", "CB", "GK"}[i%4],
-			Age:      "25",
-			Club:     "Club " + strings.Repeat("Y", i%20+1),
-			Overall:  i % 100,
-			Attributes: map[string]string{
-				"Pace":     "15",
-				"Shooting": "16",
-				"Passing":  "17",
-			},
-			NumericAttributes: map[string]int{
-				"Pace":     15 + i%5,
-				"Shooting": 16 + i%3,
-				"Passing":  17 + i%7,
-			},
-			PerformanceStatsNumeric: map[string]float64{
-				"Goals":   float64(i % 30),
-				"Assists": float64(i % 20),
-			},
-			PerformancePercentiles: map[string]map[string]float64{
-				"Attacking": {
-					"Goals":   float64(i%100) + 0.5,
-					"Assists": float64((i*2)%100) + 0.3,
-				},
-			},
+			UID:             int64(i + 1),
+			Name:            "Player " + strings.Repeat("X", i%50+1),
+			Position:        []string{"ST", "CM", "CB", "GK"}[i%4],
+			Age:             "25",
+			Club:            "Club " + strings.Repeat("Y", i%20+1),
+			Overall:         i % 100,
 			ParsedPositions: []string{[]string{"ST", "CM", "CB", "GK"}[i%4]},
-			RoleSpecificOveralls: []RoleOverallScore{
-				{RoleName: "Primary", Score: i % 100},
-				{RoleName: "Secondary", Score: (i + 10) % 100},
+			PAC:             i % 20,
+			SHO:             (i + 5) % 20,
+			PAS:             (i + 10) % 20,
+		}.WithRoles([]RoleOverallScore{
+			{RoleName: "Primary", Score: i % 100},
+			{RoleName: "Secondary", Score: (i + 10) % 100},
+		}).WithMaps(PlayerMaps{Raw: map[string]string{
+			"Pace":     "15",
+			"Shooting": "16",
+			"Passing":  "17",
+		}, Attrs: map[string]int{
+			"Pace":     15 + i%5,
+			"Shooting": 16 + i%3,
+			"Passing":  17 + i%7,
+		}, Stats: map[string]float64{
+			"Goals":   float64(i % 30),
+			"Assists": float64(i % 20),
+		}, Percentiles: map[string]map[string]float64{
+			"Attacking": {
+				"Goals":   float64(i%100) + 0.5,
+				"Assists": float64((i*2)%100) + 0.3,
 			},
-			PAC: i % 20,
-			SHO: (i + 5) % 20,
-			PAS: (i + 10) % 20,
-		}
+		}})
 	}
 
 	dataset := &PlayerDataWithCurrency{
@@ -895,9 +872,9 @@ func TestLargeDatasetConversion(t *testing.T) {
 			t.Errorf("Large dataset player %d Name mismatch: got %v, want %v",
 				idx, convertedPlayer.Name, original.Name)
 		}
-		if len(convertedPlayer.RoleSpecificOveralls) != len(original.RoleSpecificOveralls) {
+		if convertedPlayer.RoleOverallCount() != original.RoleOverallCount() {
 			t.Errorf("Large dataset player %d RoleSpecificOveralls length mismatch: got %v, want %v",
-				idx, len(convertedPlayer.RoleSpecificOveralls), len(original.RoleSpecificOveralls))
+				idx, convertedPlayer.RoleOverallCount(), original.RoleOverallCount())
 		}
 	}
 }
@@ -907,7 +884,7 @@ func TestCompleteRoundTripIntegrity(t *testing.T) {
 	ctx := context.Background()
 
 	// Create a comprehensive test player with all possible field types
-	original := &Player{
+	original := ptrTo(Player{
 		UID:                 123456789,
 		Name:                "Comprehensive Test Player",
 		Position:            "CAM",
@@ -922,105 +899,100 @@ func TestCompleteRoundTripIntegrity(t *testing.T) {
 		NationalityISO:      "ENG",
 		NationalityFIFACode: "ENG",
 		AttributeMasked:     true,
-		Attributes: map[string]string{
-			"Corners":          "15",
-			"Crossing":         "14",
-			"Dribbling":        "18",
-			"Finishing":        "16",
-			"First Touch":      "17",
-			"Free Kick Taking": "13",
-			"Heading":          "12",
-			"Long Shots":       "15",
-			"Long Throws":      "8",
-			"Marking":          "10",
-			"Passing":          "19",
-			"Penalty Taking":   "14",
-			"Tackling":         "9",
-			"Technique":        "18",
-		},
-		NumericAttributes: map[string]int{
-			"Corners":          15,
-			"Crossing":         14,
-			"Dribbling":        18,
-			"Finishing":        16,
-			"First Touch":      17,
-			"Free Kick Taking": 13,
-			"Heading":          12,
-			"Long Shots":       15,
-			"Long Throws":      8,
-			"Marking":          10,
-			"Passing":          19,
-			"Penalty Taking":   14,
-			"Tackling":         9,
-			"Technique":        18,
-		},
-		PerformanceStatsNumeric: map[string]float64{
-			"Goals":             12.0,
-			"Assists":           18.0,
-			"Key Passes":        3.2,
-			"Shots per Game":    2.8,
-			"Pass Completion":   89.5,
-			"Dribbles per Game": 4.1,
-			"Tackles per Game":  1.2,
-			"Interceptions":     0.8,
-		},
-		PerformancePercentiles: map[string]map[string]float64{
-			"Attacking": {
-				"Goals":            85.2,
-				"Assists":          92.7,
-				"Key Passes":       88.1,
-				"Shots per Game":   79.3,
-				"Expected Goals":   82.6,
-				"Expected Assists": 90.4,
-			},
-			"Passing": {
-				"Pass Completion":    94.1,
-				"Long Pass Accuracy": 87.3,
-				"Through Balls":      91.8,
-				"Crosses":            76.2,
-			},
-			"Dribbling": {
-				"Dribbles per Game":    89.7,
-				"Dribble Success Rate": 85.4,
-				"Take-ons":             88.2,
-			},
-			"Defending": {
-				"Tackles per Game": 45.2,
-				"Interceptions":    38.7,
-				"Clearances":       25.1,
-			},
-		},
-		ParsedPositions: []string{"CAM", "CM", "AMR", "AML"},
-		ShortPositions:  []string{"CAM", "CM"},
-		PositionGroups:  []string{"Midfielder", "Attacking Midfielder"},
-		PAC:             82,
-		SHO:             78,
-		PAS:             91,
-		DRI:             88,
-		DEF:             45,
-		PHY:             72,
-		GK:              15,
-		DIV:             12,
-		HAN:             8,
-		REF:             10,
-		KIC:             65,
-		SPD:             85,
-		POS:             88,
-		Overall:         84,
-		BestRoleOverall: "Advanced Playmaker (Support)",
-		RoleSpecificOveralls: []RoleOverallScore{
-			{RoleName: "Advanced Playmaker (Support)", Score: 89},
-			{RoleName: "Advanced Playmaker (Attack)", Score: 87},
-			{RoleName: "Attacking Midfielder (Support)", Score: 86},
-			{RoleName: "Attacking Midfielder (Attack)", Score: 85},
-			{RoleName: "Central Midfielder (Support)", Score: 82},
-			{RoleName: "Central Midfielder (Attack)", Score: 80},
-			{RoleName: "Wide Midfielder (Support)", Score: 78},
-			{RoleName: "Wide Midfielder (Attack)", Score: 76},
-		},
+		ParsedPositions:     []string{"CAM", "CM", "AMR", "AML"},
+		ShortPositions:      []string{"CAM", "CM"},
+		PositionGroups:      []string{"Midfielder", "Attacking Midfielder"},
+		PAC:                 82,
+		SHO:                 78,
+		PAS:                 91,
+		DRI:                 88,
+		DEF:                 45,
+		PHY:                 72,
+		GK:                  15,
+		DIV:                 12,
+		HAN:                 8,
+		REF:                 10,
+		KIC:                 65,
+		SPD:                 85,
+		POS:                 88,
+		Overall:             84,
+		BestRoleOverall:     "Advanced Playmaker (Support)",
 		TransferValueAmount: 50000000,
 		WageAmount:          200000,
-	}
+	}.WithRoles([]RoleOverallScore{
+		{RoleName: "Advanced Playmaker (Support)", Score: 89},
+		{RoleName: "Advanced Playmaker (Attack)", Score: 87},
+		{RoleName: "Attacking Midfielder (Support)", Score: 86},
+		{RoleName: "Attacking Midfielder (Attack)", Score: 85},
+		{RoleName: "Central Midfielder (Support)", Score: 82},
+		{RoleName: "Central Midfielder (Attack)", Score: 80},
+		{RoleName: "Wide Midfielder (Support)", Score: 78},
+		{RoleName: "Wide Midfielder (Attack)", Score: 76},
+	}).WithMaps(PlayerMaps{Raw: map[string]string{
+		"Corners":          "15",
+		"Crossing":         "14",
+		"Dribbling":        "18",
+		"Finishing":        "16",
+		"First Touch":      "17",
+		"Free Kick Taking": "13",
+		"Heading":          "12",
+		"Long Shots":       "15",
+		"Long Throws":      "8",
+		"Marking":          "10",
+		"Passing":          "19",
+		"Penalty Taking":   "14",
+		"Tackling":         "9",
+		"Technique":        "18",
+	}, Attrs: map[string]int{
+		"Corners":          15,
+		"Crossing":         14,
+		"Dribbling":        18,
+		"Finishing":        16,
+		"First Touch":      17,
+		"Free Kick Taking": 13,
+		"Heading":          12,
+		"Long Shots":       15,
+		"Long Throws":      8,
+		"Marking":          10,
+		"Passing":          19,
+		"Penalty Taking":   14,
+		"Tackling":         9,
+		"Technique":        18,
+	}, Stats: map[string]float64{
+		"Goals":             12.0,
+		"Assists":           18.0,
+		"Key Passes":        3.2,
+		"Shots per Game":    2.8,
+		"Pass Completion":   89.5,
+		"Dribbles per Game": 4.1,
+		"Tackles per Game":  1.2,
+		"Interceptions":     0.8,
+	}, Percentiles: map[string]map[string]float64{
+		"Attacking": {
+			"Goals":            85.2,
+			"Assists":          92.7,
+			"Key Passes":       88.1,
+			"Shots per Game":   79.3,
+			"Expected Goals":   82.6,
+			"Expected Assists": 90.4,
+		},
+		"Passing": {
+			"Pass Completion":    94.1,
+			"Long Pass Accuracy": 87.3,
+			"Through Balls":      91.8,
+			"Crosses":            76.2,
+		},
+		"Dribbling": {
+			"Dribbles per Game":    89.7,
+			"Dribble Success Rate": 85.4,
+			"Take-ons":             88.2,
+		},
+		"Defending": {
+			"Tackles per Game": 45.2,
+			"Interceptions":    38.7,
+			"Clearances":       25.1,
+		},
+	}}))
 
 	// Convert to protobuf
 	protoPlayer, err := original.ToProto(ctx)
@@ -1049,19 +1021,19 @@ func TestCompleteRoundTripIntegrity(t *testing.T) {
 	}
 
 	// Verify all attributes
-	if !reflect.DeepEqual(converted.Attributes, original.Attributes) {
-		t.Errorf("Attributes mismatch: got %v, want %v", converted.Attributes, original.Attributes)
+	if !reflect.DeepEqual(converted.RawAttrsCopy(), original.RawAttrsCopy()) {
+		t.Errorf("Attributes mismatch: got %v, want %v", converted.RawAttrsCopy(), original.RawAttrsCopy())
 	}
-	if !reflect.DeepEqual(converted.NumericAttributes, original.NumericAttributes) {
-		t.Errorf("NumericAttributes mismatch: got %v, want %v", converted.NumericAttributes, original.NumericAttributes)
+	if !reflect.DeepEqual(converted.AttrsCopy(), original.AttrsCopy()) {
+		t.Errorf("NumericAttributes mismatch: got %v, want %v", converted.AttrsCopy(), original.AttrsCopy())
 	}
-	if !reflect.DeepEqual(converted.PerformanceStatsNumeric, original.PerformanceStatsNumeric) {
-		t.Errorf("PerformanceStatsNumeric mismatch: got %v, want %v", converted.PerformanceStatsNumeric, original.PerformanceStatsNumeric)
+	if !reflect.DeepEqual(converted.StatsCopy(), original.StatsCopy()) {
+		t.Errorf("PerformanceStatsNumeric mismatch: got %v, want %v", converted.StatsCopy(), original.StatsCopy())
 	}
 
 	// Verify nested performance percentiles
-	if !reflect.DeepEqual(converted.PerformancePercentiles, original.PerformancePercentiles) {
-		t.Errorf("PerformancePercentiles mismatch: got %v, want %v", converted.PerformancePercentiles, original.PerformancePercentiles)
+	if !reflect.DeepEqual(converted.PercentilesCopy(), original.PercentilesCopy()) {
+		t.Errorf("PerformancePercentiles mismatch: got %v, want %v", converted.PercentilesCopy(), original.PercentilesCopy())
 	}
 
 	// Verify slices
@@ -1090,16 +1062,16 @@ func TestCompleteRoundTripIntegrity(t *testing.T) {
 	}
 
 	// Verify role-specific overalls
-	if len(converted.RoleSpecificOveralls) != len(original.RoleSpecificOveralls) {
+	if converted.RoleOverallCount() != original.RoleOverallCount() {
 		t.Errorf("RoleSpecificOveralls length mismatch: got %v, want %v",
-			len(converted.RoleSpecificOveralls), len(original.RoleSpecificOveralls))
+			converted.RoleOverallCount(), original.RoleOverallCount())
 	}
 
-	for i, role := range converted.RoleSpecificOveralls {
-		if i >= len(original.RoleSpecificOveralls) {
+	for i, role := range converted.RoleOveralls() {
+		if i >= original.RoleOverallCount() {
 			break
 		}
-		originalRole := original.RoleSpecificOveralls[i]
+		originalRole := original.RoleOverallAt(i)
 		if role.RoleName != originalRole.RoleName {
 			t.Errorf("Role %d name mismatch: got %v, want %v", i, role.RoleName, originalRole.RoleName)
 		}

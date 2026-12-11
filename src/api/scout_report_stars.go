@@ -121,12 +121,11 @@ func scoutReportStarsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	players, _, found := GetPlayerData(datasetID)
+	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
 	if !found {
 		WriteErrorResponse(w, r, "dataset_not_found", "Dataset not found", nil, http.StatusNotFound)
 		return
 	}
-	players = RecalculateAllPlayersRatings(players)
 
 	var subject *Player
 	for i := range players {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/klauspost/compress/gzip"
+	"github.com/klauspost/compress/zstd"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	semconv "go.opentelemetry.io/otel/semconv/v1.21.0"
@@ -78,7 +80,10 @@ func RequestTimeoutMiddlewareFunc(timeoutFor func(*http.Request) time.Duration) 
 			done := make(chan struct{})
 			var handlerPanic interface{}
 
-			// Run handler in goroutine
+			// Run handler in goroutine. It writes through tw, which stops passing its writes on
+			// once the timeout has answered, and its context is cancelled at the deadline, so
+			// handlers that check ctx stop working instead of running on unseen.
+			tw := &timeoutWriter{w: w, header: make(http.Header)}
 			go func() {
 				defer func() {
 					if p := recover(); p != nil {
@@ -86,7 +91,7 @@ func RequestTimeoutMiddlewareFunc(timeoutFor func(*http.Request) time.Duration) 
 					}
 					close(done)
 				}()
-				next.ServeHTTP(w, r.WithContext(timeoutCtx))
+				next.ServeHTTP(tw, r.WithContext(timeoutCtx))
 			}()
 
 			// Wait for handler completion or timeout
@@ -117,12 +122,12 @@ func RequestTimeoutMiddlewareFunc(timeoutFor func(*http.Request) time.Duration) 
 						)
 					}
 
-					http.Error(w, fmt.Sprintf("Request timeout after %v", timeout), http.StatusRequestTimeout)
+					tw.timeout(http.StatusRequestTimeout, fmt.Sprintf("Request timeout after %v", timeout))
 				} else {
 					// Context was cancelled for other reasons
 					span.SetStatus(codes.Error, "Request cancelled")
 					span.AddEvent("request.cancelled")
-					http.Error(w, "Request cancelled", http.StatusInternalServerError)
+					tw.timeout(http.StatusInternalServerError, "Request cancelled")
 				}
 				return
 			}
@@ -368,11 +373,69 @@ var compressionWriterPool = sync.Pool{
 	},
 }
 
-// CompressionMiddleware provides gzip compression for HTTP responses
+// pooledCompressor is what both pools hold: *gzip.Writer and *zstd.Encoder.
+type pooledCompressor interface {
+	io.WriteCloser
+	Reset(io.Writer)
+}
+
+// playerListZstdPool pools the zstd encoders of the two player-list bodies (see
+// playerListBody). A browser stores a response in its HTTP cache only below a per-entry
+// limit: Chrome's default is 40 MB (measured: a 39 MB body revalidates, a 40 MB one is
+// refetched in full). The real 112,613-player save lists at 296 MB raw, 51 MB at gzip
+// BestSpeed, so the ETag never reached a browser and every revisit re-downloaded it; at
+// SpeedBetterCompression it is 27.8 MB, in about the time BestSpeed takes (0.98 s against
+// 0.70 s single-threaded). The window is 8 MB, the most a browser's zstd decoder accepts
+// (RFC 9659). Each encoder holds about 12.5 MB against gzip's 0.8 MB, which is why only
+// these two routes use it.
+var playerListZstdPool = sync.Pool{
+	New: func() interface{} {
+		enc, _ := zstd.NewWriter(io.Discard,
+			zstd.WithEncoderLevel(zstd.SpeedBetterCompression),
+			zstd.WithEncoderConcurrency(1),
+			zstd.WithWindowSize(8<<20),
+			zstd.WithLowerEncoderMem(true))
+		return enc
+	},
+}
+
+// playerListBody reports whether r answers with a whole player list: GET /api/players/{id}
+// or the upload echo.
+func playerListBody(r *http.Request) bool {
+	if r.URL.Path == "/api/upload" {
+		return r.Method == http.MethodPost
+	}
+	rest, ok := strings.CutPrefix(r.URL.Path, "/api/players/")
+	return ok && rest != "" && !strings.Contains(rest, "/")
+}
+
+// acceptsEncoding reports whether an Accept-Encoding value lists coding without q=0.
+func acceptsEncoding(header, coding string) bool {
+	for part := range strings.SplitSeq(header, ",") {
+		name, params, _ := strings.Cut(part, ";")
+		if !strings.EqualFold(strings.TrimSpace(name), coding) {
+			continue
+		}
+		for param := range strings.SplitSeq(params, ";") {
+			key, value, _ := strings.Cut(strings.TrimSpace(param), "=")
+			if q, err := strconv.ParseFloat(strings.TrimSpace(value), 64); strings.EqualFold(key, "q") && err == nil && q == 0 {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// CompressionMiddleware compresses responses: zstd for the player-list bodies when the client
+// accepts it, otherwise gzip.
 func CompressionMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Check if client accepts gzip encoding
-		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		encoding, pool := "gzip", &compressionWriterPool
+		accept := r.Header.Get("Accept-Encoding")
+		if playerListBody(r) && acceptsEncoding(accept, "zstd") {
+			encoding, pool = "zstd", &playerListZstdPool
+		} else if !acceptsEncoding(accept, "gzip") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -389,32 +452,37 @@ func CompressionMiddleware(next http.Handler) http.Handler {
 		ctx, span := StartSpan(r.Context(), "http.middleware.compression")
 		defer span.End()
 
-		// Wrap the response writer with a pooled gzip writer
-		gw := compressionWriterPool.Get().(*gzip.Writer)
-		gw.Reset(w)
+		// Wrap the response writer with a pooled compressor
+		cw := pool.Get().(pooledCompressor)
+		cw.Reset(w)
+		var gzipWriter *gzipResponseWriter
 		defer func() {
-			if err := gw.Close(); err != nil {
+			if gzipWriter.bodyless {
+				cw.Reset(io.Discard) // a 304 or 204 has no body, not even a trailer
+			}
+			if err := cw.Close(); err != nil {
 				span.RecordError(err)
 				if GetMinLogLevel() <= LogLevelWarn {
-					slog.WarnContext(ctx, "Failed to close gzip writer", "error", err)
+					slog.WarnContext(ctx, "Failed to close compressed writer", "encoding", encoding, "error", err)
 				}
 			}
-			compressionWriterPool.Put(gw)
+			cw.Reset(io.Discard) // release w before pooling
+			pool.Put(cw)
 		}()
 
 		// Set compression headers
-		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Encoding", encoding)
 		w.Header().Set("Vary", "Accept-Encoding")
 
 		// Create a custom response writer that writes to gzip writer
-		gzipWriter := &gzipResponseWriter{
+		gzipWriter = &gzipResponseWriter{
 			ResponseWriter: w,
-			Writer:         gw,
+			Writer:         cw,
 		}
 
 		// Add compression metrics
 		span.SetAttributes(
-			attribute.String("compression.algorithm", "gzip"),
+			attribute.String("compression.algorithm", encoding),
 			attribute.Bool("compression.enabled", true),
 		)
 
@@ -422,10 +490,11 @@ func CompressionMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// gzipResponseWriter wraps http.ResponseWriter with gzip compression
+// gzipResponseWriter wraps http.ResponseWriter with the pooled compressor (gzip or zstd)
 type gzipResponseWriter struct {
 	http.ResponseWriter
-	Writer io.Writer
+	Writer   io.Writer
+	bodyless bool // the status allows no body: nothing is compressed
 }
 
 func (gzw *gzipResponseWriter) Write(data []byte) (int, error) {
@@ -435,5 +504,85 @@ func (gzw *gzipResponseWriter) Write(data []byte) (int, error) {
 func (gzw *gzipResponseWriter) WriteHeader(statusCode int) {
 	// Remove Content-Length header as it will be incorrect after compression
 	gzw.ResponseWriter.Header().Del("Content-Length")
+	if statusCode == http.StatusNotModified || statusCode == http.StatusNoContent {
+		gzw.bodyless = true
+		gzw.ResponseWriter.Header().Del("Content-Encoding")
+	}
 	gzw.ResponseWriter.WriteHeader(statusCode)
+}
+
+// timeoutWriter passes a handler's response straight through to w (nothing is buffered, so a
+// large response streams) until the timeout answers. After that, the handler's writes are
+// dropped with http.ErrHandlerTimeout. The handler gets its own header map, copied to w on its
+// first write, so the handler and the timeout never touch the same headers.
+type timeoutWriter struct {
+	mu          sync.Mutex
+	w           http.ResponseWriter
+	header      http.Header
+	wroteHeader bool
+	timedOut    bool
+}
+
+func (tw *timeoutWriter) Header() http.Header { return tw.header }
+
+func (tw *timeoutWriter) writeHeaderLocked(code int) {
+	if tw.wroteHeader {
+		return
+	}
+	tw.wroteHeader = true
+	dst := tw.w.Header()
+	for k, v := range tw.header {
+		dst[k] = v
+	}
+	tw.w.WriteHeader(code)
+}
+
+func (tw *timeoutWriter) WriteHeader(code int) {
+	tw.mu.Lock()
+	defer tw.mu.Unlock()
+	if tw.timedOut {
+		return
+	}
+	tw.writeHeaderLocked(code)
+}
+
+func (tw *timeoutWriter) Write(p []byte) (int, error) {
+	tw.mu.Lock()
+	defer tw.mu.Unlock()
+	if tw.timedOut {
+		return 0, http.ErrHandlerTimeout
+	}
+	tw.writeHeaderLocked(http.StatusOK)
+	return tw.w.Write(p)
+}
+
+// Flush lets a streaming handler push what it has written so far.
+func (tw *timeoutWriter) Flush() {
+	tw.mu.Lock()
+	defer tw.mu.Unlock()
+	if tw.timedOut {
+		return
+	}
+	if f, ok := tw.w.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// Unwrap exposes the underlying writer to http.ResponseController.
+func (tw *timeoutWriter) Unwrap() http.ResponseWriter { return tw.w }
+
+// timeout answers with code and message unless the handler has already started its response
+// (then the partial response stands and the connection ends with it), and stops all further
+// handler writes.
+func (tw *timeoutWriter) timeout(code int, message string) {
+	tw.mu.Lock()
+	defer tw.mu.Unlock()
+	if tw.timedOut {
+		return
+	}
+	tw.timedOut = true
+	if !tw.wroteHeader {
+		tw.wroteHeader = true
+		http.Error(tw.w, message, code)
+	}
 }

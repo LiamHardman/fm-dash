@@ -45,6 +45,27 @@ Only missing documents return defaults. Deploy frontend and backend together whe
 
 `POST /api/profile/player-references` resolves player references across Datasets. `POST /api/profile/validate-backup` validates a versioned profile backup without writing it. Restore writes each profile document independently using the revision contract above.
 
+### Readiness
+
+```http
+GET /api/ready
+```
+
+`200 {"status":"ready"}` when Dataset storage is reachable; `503 {"status":"unavailable","error":"..."}` otherwise. With S3 configured the API never falls back to in-memory storage, so an unreachable bucket makes the API unready (use this path as the readiness probe). Without S3 the local file storage directory is checked.
+
+### Dataset player list
+
+```http
+GET /api/players/{datasetId}
+```
+
+Returns a Dataset's players as **JSON**, streamed one player at a time. An `Accept: application/x-protobuf` request also gets JSON; the protobuf list encoding is retired. `POST /api/upload` returns the same player shape in its response (also when the file is a duplicate of an existing Dataset, which then echoes that Dataset).
+
+- **Envelope:** `players`, `currencySymbol` and `attributeFormats`. Each player carries its numeric fields (`numericAttributes`, `performanceStatsNumeric`, …) and a sparse `rawAttributes`. The `attributes` / `essentialAttributes` string maps are not sent: rebuild the export's raw text with `src/utils/playerAttributes.js` (`rebuildAttributes`). Each stat is rendered with its `attributeFormats` entry (`decimals`, optional `percent`, optional `commas`), or `String(v)` when it has none. Each numeric attribute is rendered as `String(v)`. Then `rawAttributes` is applied: a string replaces the text and `null` removes the key.
+- **Revalidation:** the response has a weak `ETag` (Dataset ID, its published version, the ratings version and the query) and `Cache-Control: private, no-cache`. A request with a matching `If-None-Match` gets `304 Not Modified` with no body. `clear_cache=true` always gets the list.
+- **Compression:** zstd (8 MB window) when `Accept-Encoding` lists it, otherwise gzip. zstd keeps a large save's list under a browser's HTTP-cache entry limit (Chrome's default is 40 MB), which the revalidation depends on: the 112,613-player test save is 28 MB as zstd and 51 MB as gzip. Other endpoints use gzip.
+- **Build:** the API is built with `GOEXPERIMENT=jsonv2` (Dockerfiles and CI). Without the experiment the list is identical but allocates far more per request.
+
 ### 1. Health Check
 
 Monitor API server health and performance metrics.

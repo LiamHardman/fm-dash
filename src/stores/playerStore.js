@@ -3,10 +3,13 @@ import { computed, ref, shallowRef } from 'vue'
 import playerService from '../services/playerService.js'
 import { PerformanceTracker } from '../utils/performance.js'
 import uploadFlowProfiler from '../utils/performanceProfiler.js'
+import { rebuildAttributes } from '../utils/playerAttributes.js'
 import { useRecentDatasetsStore } from './recentDatasetsStore.js'
 
 export const usePlayerStore = defineStore('player', () => {
   let datasetRequestGeneration = 0
+  // The identical, unsignalled Dataset load currently in flight, shared by concurrent callers.
+  let inFlightDatasetLoad = null
   const allPlayers = shallowRef([])
   const currentDatasetId = ref(sessionStorage.getItem('currentDatasetId') || null)
   const detectedCurrencySymbol = ref(sessionStorage.getItem('detectedCurrencySymbol') || '£')
@@ -66,8 +69,8 @@ export const usePlayerStore = defineStore('player', () => {
     uniqueDivisions.value = Array.from(divisions).sort()
   }
 
-  function setProcessedPlayers(playersData) {
-    const processedPlayers = processPlayersFromAPI(playersData)
+  function setProcessedPlayers(playersData, attributeFormats) {
+    const processedPlayers = processPlayersFromAPI(playersData, attributeFormats)
     allPlayers.value = processedPlayers
     updateDatasetFacets(processedPlayers)
     return processedPlayers
@@ -232,7 +235,7 @@ export const usePlayerStore = defineStore('player', () => {
         uploadFlowProfiler.markStep('data_processing_start')
 
         // Store data immediately from upload response
-        setProcessedPlayers(response.players)
+        setProcessedPlayers(response.players, response.attributeFormats)
         allAvailableRoles.value = response.roles
 
         uploadFlowProfiler.markStep('data_processing_end', {
@@ -259,6 +262,7 @@ export const usePlayerStore = defineStore('player', () => {
               )
             : {
                 players: response.players,
+                attributeFormats: response.attributeFormats,
                 roles: response.roles,
                 currencySymbol: response.detectedCurrencySymbol,
                 timestamp: Date.now(),
@@ -362,6 +366,68 @@ export const usePlayerStore = defineStore('player', () => {
       return
     }
 
+    // Share an identical load that is already in flight (for example the page and a dialog
+    // both asking for the same Dataset on a refresh): one request, one parse, one copy.
+    // Loads with an abort signal are the caller's own and are never shared.
+    const sharable = !options.signal
+    const inFlightKey = sharable
+      ? JSON.stringify([
+          datasetId,
+          positionFilter,
+          roleFilter,
+          ageRangeFilter,
+          transferValueRangeFilter,
+          maxSalaryFilter,
+          divisionFilter,
+          targetDivision,
+          positionCompare,
+          options,
+        ])
+      : null
+    if (sharable && inFlightDatasetLoad?.key === inFlightKey) {
+      return inFlightDatasetLoad.promise
+    }
+    const promise = loadPlayersByDatasetId(
+      datasetId,
+      positionFilter,
+      roleFilter,
+      ageRangeFilter,
+      transferValueRangeFilter,
+      maxSalaryFilter,
+      divisionFilter,
+      targetDivision,
+      positionCompare,
+      options
+    )
+    if (sharable) {
+      const entry = { key: inFlightKey, promise }
+      inFlightDatasetLoad = entry
+      promise.then(
+        () => {
+          if (inFlightDatasetLoad === entry) inFlightDatasetLoad = null
+        },
+        () => {
+          if (inFlightDatasetLoad === entry) inFlightDatasetLoad = null
+        }
+      )
+    } else {
+      inFlightDatasetLoad = null
+    }
+    return promise
+  }
+
+  async function loadPlayersByDatasetId(
+    datasetId,
+    positionFilter,
+    roleFilter,
+    ageRangeFilter,
+    transferValueRangeFilter,
+    maxSalaryFilter,
+    divisionFilter,
+    targetDivision,
+    positionCompare,
+    options
+  ) {
     const generation = ++datasetRequestGeneration
     const isCurrent = () => generation === datasetRequestGeneration && !options.signal?.aborted
     uploadFlowProfiler.markStep('fetch_players_start', { datasetId })
@@ -399,50 +465,9 @@ export const usePlayerStore = defineStore('player', () => {
 
       // Extract players from response (handle both protobuf and JSON formats)
       uploadFlowProfiler.markStep('player_processing_start')
-      let players = response.players || []
+      const players = response.players || []
 
-      // Normalize protobuf-decoded fields to expected frontend shape.
-      if (players.length > 0 && players[0]) {
-        players = players.map((p) => {
-          const normalized = { ...p }
-          const attributes = p.attributes || p.essentialAttributes || p.essential_attributes
-          if (attributes) {
-            normalized.attributes = attributes
-          }
-          normalized.media_handling = p.media_handling ?? p.mediaHandling ?? ''
-          normalized.nationalityIso = p.nationalityIso ?? p.nationality_iso ?? ''
-          normalized.nationality_fifa_code = p.nationality_fifa_code ?? p.nationalityFifaCode ?? ''
-          // Ensure roleSpecificOveralls stays as an array of { roleName, score }
-          if (Array.isArray(p.roleSpecificOveralls)) {
-            normalized.roleSpecificOveralls = p.roleSpecificOveralls.map((r) => ({
-              roleName: r.role_name ?? r.roleName,
-              score: Number(r.score) || 0,
-            }))
-          }
-          // Normalize positions (protobuf uses short_positions etc.)
-          if (!p.shortPositions && Array.isArray(p.short_positions)) {
-            normalized.shortPositions = p.short_positions
-          }
-          if (!p.parsedPositions && Array.isArray(p.parsed_positions)) {
-            normalized.parsedPositions = p.parsed_positions
-          }
-          if (!p.positionGroups && Array.isArray(p.position_groups)) {
-            normalized.positionGroups = p.position_groups
-          }
-          // Normalize overall capitalization variants
-          if (normalized.overall !== undefined && normalized.Overall === undefined) {
-            normalized.Overall = Number(normalized.overall) || 0
-          }
-          // Carry through numeric/perf maps if present
-          normalized.numericAttributes = normalized.numericAttributes || {}
-          normalized.performanceStatsNumeric = normalized.performanceStatsNumeric || {}
-          normalized.performancePercentiles = normalizePercentileGroups(
-            normalized.performancePercentiles
-          )
-          return normalized
-        })
-      }
-      setProcessedPlayers(players)
+      setProcessedPlayers(players, response.attributeFormats)
       uploadFlowProfiler.markStep('player_processing_end', {
         processedPlayerCount: allPlayers.value.length,
       })
@@ -498,13 +523,15 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
-  function processPlayersFromAPI(playersData) {
+  function processPlayersFromAPI(playersData, attributeFormats) {
     if (!Array.isArray(playersData)) {
       return []
     }
 
     const startTime = performance.now()
-    const processed = playersData.map((p) => {
+    const processed = playersData.map((listed) => {
+      // rawAttributes only serves the rebuild of `attributes` below.
+      const { rawAttributes: _rawAttributes, ...p } = listed
       // Ensure all required fields are present and properly formatted
       const processedPlayer = {
         ...p,
@@ -527,15 +554,11 @@ export const usePlayerStore = defineStore('player', () => {
 
         media_handling: p.media_handling ?? p.mediaHandling ?? '',
         personality: p.personality ?? '',
-        attributes: (() => {
-          if (p.attributes && Object.keys(p.attributes).length > 0) return p.attributes
-          const derived = {}
-          const numAttrs = p.numericAttributes || {}
-          const perfStats = p.performanceStatsNumeric || {}
-          for (const k in numAttrs) derived[k] = String(numAttrs[k])
-          for (const k in perfStats) derived[k] = String(perfStats[k])
-          return derived
-        })(),
+        // The export's raw strings, rebuilt from the list (src/utils/playerAttributes.js).
+        attributes:
+          p.attributes && Object.keys(p.attributes).length > 0
+            ? p.attributes
+            : rebuildAttributes(listed, attributeFormats),
 
         // Ensure FIFA-style stats are numbers (backend sends lowercase keys since struct tag change)
         pac: Number(p.pac) || Number(p.PAC) || 0,
@@ -639,7 +662,7 @@ export const usePlayerStore = defineStore('player', () => {
             // Use cached data
             if (parsed.players) {
               // Full cache available
-              setProcessedPlayers(parsed.players)
+              setProcessedPlayers(parsed.players, parsed.attributeFormats)
               allAvailableRoles.value = parsed.roles
               detectedCurrencySymbol.value = parsed.currencySymbol || storedCurrencySymbol || '£'
 
@@ -813,6 +836,18 @@ export const usePlayerStore = defineStore('player', () => {
     sessionStorage.setItem('detectedCurrencySymbol', symbol)
   }
 
+  // Drops the loaded player list and its facets but keeps the current Dataset's identity: a page
+  // that needs the players again fetches them. An import calls this first, so the old list is not
+  // held while the new one arrives (a re-import of a 112,613-player save otherwise peaks at
+  // 1.6 GB of JS heap, against 0.97 GB for a first import). A load still in flight is dropped.
+  function releasePlayers() {
+    datasetRequestGeneration++
+    inFlightDatasetLoad = null
+    loading.value = false
+    allPlayers.value = []
+    updateDatasetFacets([])
+  }
+
   function setCurrentDatasetId(datasetId) {
     if (datasetId !== currentDatasetId.value) resetState()
     currentDatasetId.value = datasetId
@@ -847,6 +882,7 @@ export const usePlayerStore = defineStore('player', () => {
     setPlayers,
     setCurrencySymbol,
     setCurrentDatasetId,
+    releasePlayers,
     AGE_SLIDER_MIN_DEFAULT,
     AGE_SLIDER_MAX_DEFAULT,
     forceClearCacheAndReload,

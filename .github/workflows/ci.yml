@@ -7,6 +7,11 @@ on:
     branches: [main, dev]
   workflow_dispatch:
 
+# encoding/json runs on json/v2 (Go 1.26 still gates it behind this experiment): the player
+# lists stream through it with almost no garbage (.scratch/import-memory-impl ticket 09).
+env:
+  GOEXPERIMENT: jsonv2
+
 jobs:
   # Frontend Code Quality
   frontend-linting:

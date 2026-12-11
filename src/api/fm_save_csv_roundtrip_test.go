@@ -77,11 +77,11 @@ func TestFMSaveExportCSVRoundTrip(t *testing.T) {
 	}
 	// Corners is the first attribute column (value 6); Natural Fitness must stay an
 	// attribute even though "Nation" also normalises to "Nat".
-	if outfield.NumericAttributes["Cor"] != 6 {
-		t.Errorf("Cor: got %d", outfield.NumericAttributes["Cor"])
+	if outfield.AttrValue("Cor") != 6 {
+		t.Errorf("Cor: got %d", outfield.AttrValue("Cor"))
 	}
-	if outfield.NumericAttributes["Nat"] < 1 || outfield.NumericAttributes["Nat"] > 20 {
-		t.Errorf("Natural Fitness: got %d", outfield.NumericAttributes["Nat"])
+	if outfield.AttrValue("Nat") < 1 || outfield.AttrValue("Nat") > 20 {
+		t.Errorf("Natural Fitness: got %d", outfield.AttrValue("Nat"))
 	}
 	if outfield.AttributeMasked {
 		t.Error("save exports carry exact attributes and must not be marked masked")
@@ -91,8 +91,8 @@ func TestFMSaveExportCSVRoundTrip(t *testing.T) {
 	}
 
 	// Save-only columns.
-	if outfield.SaveCA != 152 || outfield.PA != 171 || len(outfield.HiddenAttributes) != 13 {
-		t.Errorf("save-only fields: CA %d PA %d hidden %v", outfield.SaveCA, outfield.PA, outfield.HiddenAttributes)
+	if outfield.SaveCA != 152 || outfield.PA != 171 || outfield.HiddenCount() != 13 {
+		t.Errorf("save-only fields: CA %d PA %d hidden %v", outfield.SaveCA, outfield.PA, outfield.HiddenCopy())
 	}
 
 	// Season stats: the save export's 42 stat headers land in PerformanceStatsNumeric.
@@ -101,20 +101,20 @@ func TestFMSaveExportCSVRoundTrip(t *testing.T) {
 		want float64
 	}{{"Mins", 1800}, {"Ps A/90", 45}, {"Pas %", 90}, {"Mins/Gl", 360}, {"Dist/90", 10}}
 	for _, check := range statChecks {
-		if got, ok := outfield.PerformanceStatsNumeric[check.key]; !ok || got != check.want {
+		if got, ok := outfield.Stat(check.key); !ok || got != check.want {
 			t.Errorf("stat %s: got %v (present %v), want %v", check.key, got, ok, check.want)
 		}
 	}
 	// The keeper's advanced block is missing: blank cells must be absent, not zero.
 	for _, key := range []string{"Dist/90", "Sv %", "Saves/90", "Poss Lost/90"} {
-		if value, ok := keeper.PerformanceStatsNumeric[key]; ok {
+		if value, ok := keeper.Stat(key); ok {
 			t.Errorf("blank stat %s should be missing, got %v", key, value)
 		}
 	}
-	if keeper.PerformanceStatsNumeric["Mins"] != 900 {
-		t.Errorf("keeper minutes: got %v", keeper.PerformanceStatsNumeric["Mins"])
+	if keeper.StatValue("Mins") != 900 {
+		t.Errorf("keeper minutes: got %v", keeper.StatValue("Mins"))
 	}
-	if _, ok := keeper.PerformanceStatsNumeric["Average Rating Club"]; ok {
+	if _, ok := keeper.Stat("Average Rating Club"); ok {
 		t.Error("a '-' rating should be missing")
 	}
 }

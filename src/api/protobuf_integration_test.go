@@ -79,53 +79,27 @@ func TestProtobufRequestResponseCycle(t *testing.T) {
 		validateResponse func(t *testing.T, resp *http.Response)
 	}{
 		{
-			name:           "Player Data with Protobuf Accept",
+			// The player list is JSON whatever Accept says (impl 09 retired the protobuf list).
+			name:           "Player Data with Protobuf Accept gets JSON",
 			endpoint:       fmt.Sprintf("/api/players/%s", testDatasetID),
 			acceptHeader:   "application/x-protobuf",
 			expectedStatus: http.StatusOK,
 			validateResponse: func(t *testing.T, resp *http.Response) {
-				// Verify content type
-				contentType := resp.Header.Get("Content-Type")
-				if !strings.Contains(contentType, "application/x-protobuf") {
-					t.Errorf("Expected protobuf content type, got %s", contentType)
+				if contentType := resp.Header.Get("Content-Type"); !strings.Contains(contentType, "application/json") {
+					t.Errorf("Expected JSON content type, got %s", contentType)
 				}
-
-				// Read and decode the protobuf response
-				body, err := io.ReadAll(resp.Body)
-				if err != nil {
-					t.Fatalf("Failed to read response body: %v", err)
+				var playerData PlayerDataWithCurrency
+				if err := json.NewDecoder(resp.Body).Decode(&playerData); err != nil {
+					t.Fatalf("Failed to decode JSON response: %v", err)
 				}
-
-				playerData := &pb.PlayerDataResponse{}
-				if err := proto.Unmarshal(body, playerData); err != nil {
-					t.Fatalf("Failed to unmarshal protobuf response: %v", err)
-				}
-
-				// Verify response data
 				if len(playerData.Players) != 2 {
 					t.Errorf("Expected 2 players, got %d", len(playerData.Players))
 				}
-
 				if playerData.CurrencySymbol != testCurrency {
 					t.Errorf("Expected currency symbol %s, got %s", testCurrency, playerData.CurrencySymbol)
 				}
-
-				// Verify metadata
-				if playerData.Metadata == nil {
-					t.Error("Expected metadata in response")
-				} else {
-					if playerData.Metadata.TotalCount != 2 {
-						t.Errorf("Expected total count 2, got %d", playerData.Metadata.TotalCount)
-					}
-				}
-
-				// Verify first player data
-				player1 := playerData.Players[0]
-				if player1.Name != "Test Player 1" {
-					t.Errorf("Expected player name 'Test Player 1', got %s", player1.Name)
-				}
-				if player1.Overall != 85 {
-					t.Errorf("Expected overall 85, got %d", player1.Overall)
+				if playerData.Players[0].Name != "Test Player 1" {
+					t.Errorf("Expected player name 'Test Player 1', got %s", playerData.Players[0].Name)
 				}
 			},
 		},
@@ -335,10 +309,10 @@ func TestProtobufRequestResponseCycle(t *testing.T) {
 			acceptHeader:   "application/x-protobuf, application/json;q=0.8",
 			expectedStatus: http.StatusOK,
 			validateResponse: func(t *testing.T, resp *http.Response) {
-				// Should prefer protobuf
+				// The player list is JSON whatever Accept prefers.
 				contentType := resp.Header.Get("Content-Type")
-				if !strings.Contains(contentType, "application/x-protobuf") {
-					t.Errorf("Expected protobuf content type, got %s", contentType)
+				if !strings.Contains(contentType, "application/json") {
+					t.Errorf("Expected JSON content type, got %s", contentType)
 				}
 			},
 		},
@@ -992,27 +966,16 @@ func TestConcurrentProtobufRequests(t *testing.T) {
 				return
 			}
 
-			// Check content type
-			contentType := resp.Header.Get("Content-Type")
-			if !strings.Contains(contentType, "application/x-protobuf") {
-				errorCh <- fmt.Errorf("expected protobuf content type, got %s", contentType)
+			// The player list is JSON whatever Accept says (impl 09 retired the protobuf list).
+			if contentType := resp.Header.Get("Content-Type"); !strings.Contains(contentType, "application/json") {
+				errorCh <- fmt.Errorf("expected JSON content type, got %s", contentType)
 				return
 			}
-
-			// Read and decode the protobuf response
-			body, err := io.ReadAll(resp.Body)
-			if err != nil {
-				errorCh <- fmt.Errorf("failed to read response body: %v", err)
+			var playerData PlayerDataWithCurrency
+			if err := json.NewDecoder(resp.Body).Decode(&playerData); err != nil {
+				errorCh <- fmt.Errorf("failed to decode JSON response: %v", err)
 				return
 			}
-
-			playerData := &pb.PlayerDataResponse{}
-			if err := proto.Unmarshal(body, playerData); err != nil {
-				errorCh <- fmt.Errorf("failed to unmarshal protobuf response: %v", err)
-				return
-			}
-
-			// Verify response data
 			if len(playerData.Players) != len(testPlayers) {
 				errorCh <- fmt.Errorf("expected %d players, got %d", len(testPlayers), len(playerData.Players))
 				return

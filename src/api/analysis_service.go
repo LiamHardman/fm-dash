@@ -55,12 +55,12 @@ func PerformanceAnalysis(players []Player) any {
 	for _, key := range PerformanceStatKeys {
 		candidates := []Player{}
 		for _, p := range players {
-			if value, ok := p.PerformanceStatsNumeric[key]; ok && !math.IsNaN(value) {
+			if value, ok := p.Stat(key); ok && !math.IsNaN(value) {
 				candidates = append(candidates, p)
 			}
 		}
 		sort.SliceStable(candidates, func(i, j int) bool {
-			return candidates[i].PerformanceStatsNumeric[key] > candidates[j].PerformanceStatsNumeric[key]
+			return candidates[i].StatValue(key) > candidates[j].StatValue(key)
 		})
 		top[key] = candidates[:min(10, len(candidates))]
 	}
@@ -76,7 +76,7 @@ func PerformanceAnalysis(players []Player) any {
 	minutes := []float64{}
 	for _, p := range players {
 		if p.Overall >= threshold {
-			minutes = append(minutes, p.PerformanceStatsNumeric["Mins"])
+			minutes = append(minutes, p.StatValue("Mins"))
 		}
 	}
 	sort.Sort(sort.Reverse(sort.Float64Slice(minutes)))

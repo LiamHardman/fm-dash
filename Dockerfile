@@ -39,7 +39,7 @@ COPY src/api/ ./
 # Build with cache mounts for faster compilation
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o /app-go/v2fmdash-server .
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOEXPERIMENT=jsonv2 go build -ldflags="-w -s" -o /app-go/v2fmdash-server .
 
 # Use Alpine for the final image instead of Debian
 FROM alpine:3.23

@@ -297,11 +297,11 @@ func testDataIntegrity(t *testing.T, datasetID string, useProtobuf bool) {
 		}
 
 		// Check that maps are initialized
-		if player.Attributes == nil {
+		if !player.HasRawAttrs() {
 			t.Errorf("Player %d has nil Attributes map with %s backend", i, getBackendName(useProtobuf))
 		}
 
-		if player.NumericAttributes == nil {
+		if !player.HasAttrs() {
 			t.Errorf("Player %d has nil NumericAttributes map with %s backend", i, getBackendName(useProtobuf))
 		}
 
@@ -422,14 +422,14 @@ func comparePlayerDataResponses(t *testing.T, jsonDatasetID, protobufDatasetID s
 		}
 
 		// Compare attribute counts
-		if len(jsonPlayer.Attributes) != len(protobufPlayer.Attributes) {
+		if jsonPlayer.RawAttrCount() != protobufPlayer.RawAttrCount() {
 			t.Errorf("Player %d attribute count differs: JSON=%d, Protobuf=%d",
-				i, len(jsonPlayer.Attributes), len(protobufPlayer.Attributes))
+				i, jsonPlayer.RawAttrCount(), protobufPlayer.RawAttrCount())
 		}
 
-		if len(jsonPlayer.NumericAttributes) != len(protobufPlayer.NumericAttributes) {
+		if jsonPlayer.AttrCount() != protobufPlayer.AttrCount() {
 			t.Errorf("Player %d numeric attribute count differs: JSON=%d, Protobuf=%d",
-				i, len(jsonPlayer.NumericAttributes), len(protobufPlayer.NumericAttributes))
+				i, jsonPlayer.AttrCount(), protobufPlayer.AttrCount())
 		}
 	}
 

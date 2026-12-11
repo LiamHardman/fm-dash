@@ -208,13 +208,11 @@ func CalculateCAS(player *Player) int {
 		return 0
 	}
 
-	player.mu.RLock()
 	// Create a safe copy of numeric attributes to avoid concurrent map access
-	attrs := make(map[string]int, len(player.NumericAttributes))
-	for k, v := range player.NumericAttributes {
+	attrs := make(map[string]int, player.AttrCount())
+	for k, v := range player.Attrs() {
 		attrs[k] = v
 	}
-	player.mu.RUnlock()
 
 	maxCA := 0
 	for _, shortPos := range player.ShortPositions {

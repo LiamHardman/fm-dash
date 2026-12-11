@@ -1375,18 +1375,8 @@ export default {
     }
 
     onMounted(async () => {
-      // Ensure we have complete player data with positions and role-specific overalls
-      if (
-        props.datasetId &&
-        (!props.players || props.players.length === 0 || !hasCompletePlayerData(props.players))
-      ) {
-        try {
-          await playerStore.fetchPlayersByDatasetId(props.datasetId)
-        } catch (error) {
-          console.error('Failed to fetch complete player data:', error)
-        }
-      }
-
+      // The dialog is mounted (closed) with the page, so it must not load the Dataset here:
+      // the page already does. Complete player data is ensured when it opens (see below).
       if (playerStore.allAvailableRoles.length === 0 && playerStore.currentDatasetId) {
         await playerStore.fetchAllAvailableRoles()
       }
@@ -1421,6 +1411,28 @@ export default {
       }
       return true
     }
+
+    // Ensure complete player data (positions, role-specific overalls) only when the dialog
+    // opens. The store shares an in-flight load, so opening while the page is still loading
+    // the same Dataset waits for that request instead of starting another.
+    watch(
+      () => props.show,
+      async (isShowing) => {
+        if (
+          !isShowing ||
+          !props.datasetId ||
+          (props.players?.length > 0 && hasCompletePlayerData(props.players))
+        ) {
+          return
+        }
+        try {
+          await playerStore.fetchPlayersByDatasetId(props.datasetId)
+        } catch (error) {
+          console.error('Failed to fetch complete player data:', error)
+        }
+      },
+      { immediate: true }
+    )
 
     // Store the original main dataset ID when dialog opens to prevent it from changing during team uploads
     watch(

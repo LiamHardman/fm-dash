@@ -2,15 +2,19 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"sort"
+	"iter"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -48,7 +52,23 @@ type ParseTimings struct {
 	TotalMS   float64 `json:"totalMs"`
 }
 
+// ParsedPlayers is a parse's result. Its JSON form (the CLI's output and workspace files) also
+// carries each player's raw cell text as rawAttributes, which Player's own JSON leaves out: it is
+// built while marshalling and applied while unmarshalling, never held as a second copy.
 type ParsedPlayers struct {
+	Headers              []string
+	Players              []Player
+	SourceRows           []int
+	Currency             string
+	Options              ParseOptions
+	Counts               ParseCounts
+	Diagnostics          []ParseDiagnostic
+	DiagnosticsTruncated bool
+	Timings              ParseTimings
+}
+
+// parsedPlayersJSON is ParsedPlayers' JSON form, in its historical field order.
+type parsedPlayersJSON struct {
 	Headers              []string            `json:"headers"`
 	Players              []Player            `json:"players"`
 	SourceRows           []int               `json:"sourceRows"`
@@ -59,6 +79,28 @@ type ParsedPlayers struct {
 	Diagnostics          []ParseDiagnostic   `json:"diagnostics"`
 	DiagnosticsTruncated bool                `json:"diagnosticsTruncated"`
 	Timings              ParseTimings        `json:"timings"`
+}
+
+func (p ParsedPlayers) MarshalJSON() ([]byte, error) {
+	raw := make([]map[string]string, len(p.Players))
+	for i := range p.Players {
+		raw[i] = p.Players[i].RawAttrsCopy()
+	}
+	return json.Marshal(parsedPlayersJSON{p.Headers, p.Players, p.SourceRows, raw, p.Currency, p.Options, p.Counts, p.Diagnostics, p.DiagnosticsTruncated, p.Timings})
+}
+
+func (p *ParsedPlayers) UnmarshalJSON(b []byte) error {
+	var j parsedPlayersJSON
+	if err := json.Unmarshal(b, &j); err != nil {
+		return err
+	}
+	*p = ParsedPlayers{j.Headers, j.Players, j.SourceRows, j.Currency, j.Options, j.Counts, j.Diagnostics, j.DiagnosticsTruncated, j.Timings}
+	for i := range p.Players {
+		if i < len(j.RawAttributes) {
+			p.Players[i].ReplaceRawAttrs(j.RawAttributes[i])
+		}
+	}
+	return nil
 }
 
 var errStrictParse = errors.New("strict parsing rejected input; inspect diagnostics")
@@ -272,27 +314,25 @@ func ParsePlayers(ctx context.Context, input io.Reader, options ParseOptions) (*
 	if options.Stage != "parsed" && options.Stage != "enhanced" && options.Stage != "complete" {
 		return nil, errors.New("stage must be parsed, enhanced or complete")
 	}
-	result := &ParsedPlayers{Options: options, Players: []Player{}, SourceRows: []int{}, RawAttributes: []map[string]string{}, Diagnostics: []ParseDiagnostic{}, Currency: "$"}
+	result := &ParsedPlayers{Options: options, Players: []Player{}, SourceRows: []int{}, Diagnostics: []ParseDiagnostic{}, Currency: "$"}
 	type job struct {
 		row   int
 		cells []string
 	}
-	type decoded struct {
-		row    int
-		player Player
-		err    error
-		cells  int
-	}
-	jobs, outputs := make(chan job, options.Workers*2), make(chan decoded, options.Workers*2)
+	enhance := options.Stage != "parsed"
+	jobs, outputs := make(chan job, options.Workers*2), make(chan parsedRow, options.Workers*2)
 	var wg sync.WaitGroup
-	var records []decoded
+	var rows parsedRows
 	collected := make(chan struct{})
 	go func() {
 		defer close(collected)
 		for v := range outputs {
-			records = append(records, v)
+			rows.add(v)
 		}
 	}()
+	// One parse is one Dataset: its players share one set of raw-text format rules.
+	formats := newRawFormats()
+	var enhanceNanos atomic.Int64
 	for i := 0; i < options.Workers; i++ {
 		wg.Add(1)
 		go func() {
@@ -301,8 +341,17 @@ func ParsePlayers(ctx context.Context, input io.Reader, options ParseOptions) (*
 				if ctx.Err() != nil {
 					continue
 				}
-				p, err := parseCellsToPlayer(j.cells, result.Headers)
-				outputs <- decoded{j.row, p, err, len(j.cells)}
+				v := parsedRow{row: j.row, cells: len(j.cells)}
+				v.player, v.err = parseCellsToPlayer(j.cells, result.Headers)
+				v.player.useRawFormats(formats)
+				// Enhancing here compacts the player while its row is in hand, so no player
+				// keeps its parse scratch (about 2.6 KB of raw text entries) until collection ends.
+				if enhance && v.err == nil {
+					t := time.Now()
+					v.enhanceErr = enhancePlayerWithCalculations(&v.player)
+					enhanceNanos.Add(int64(time.Since(t)))
+				}
+				outputs <- v
 			}
 		}()
 	}
@@ -324,6 +373,10 @@ func ParsePlayers(ctx context.Context, input io.Reader, options ParseOptions) (*
 	close(outputs)
 	<-collected
 	result.Timings.DecodeMS = float64(time.Since(started).Nanoseconds()) / 1e6
+	if enhance {
+		// Enhancement now runs inside the decode workers: report its share of their time.
+		result.Timings.EnhanceMS = float64(enhanceNanos.Load()) / 1e6 / float64(options.Workers)
+	}
 	if err != nil {
 		return result, err
 	}
@@ -346,14 +399,23 @@ func ParsePlayers(ctx context.Context, input io.Reader, options ParseOptions) (*
 			result.diagnose("missing_header", "error", 1, required, "required player column is missing")
 		}
 	}
-	sort.Slice(records, func(i, j int) bool { return records[i].row < records[j].row })
-	// Decoding has finished, so the row count bounds the accepted output.
-	// Reserve once rather than repeatedly copying the large Player structs.
-	result.Players = make([]Player, 0, len(records))
-	result.RawAttributes = make([]map[string]string, 0, len(records))
-	result.SourceRows = make([]int, 0, len(records))
+	// Players are built once, in row order, straight from the collection chunks; each chunk is
+	// released as soon as its last row has been taken.
+	accepted := rows.len()
+	for v := range rows.inRowOrder() {
+		if v.err != nil {
+			accepted--
+		}
+	}
+	result.Players = make([]Player, 0, accepted)
+	result.SourceRows = make([]int, 0, accepted)
+	type failure struct {
+		row int
+		err error
+	}
+	var failed []failure
 	ids, currencies := make(map[int64]bool), make(map[string]bool)
-	for _, v := range records {
+	for v := range rows.drainInRowOrder() {
 		if v.err != nil {
 			result.Counts.Rejected++
 			result.diagnose("rejected_row", "error", v.row, "", v.err.Error())
@@ -384,54 +446,24 @@ func ParsePlayers(ctx context.Context, input io.Reader, options ParseOptions) (*
 				currencies[symbol] = true
 			}
 		}
+		if v.enhanceErr != nil {
+			failed = append(failed, failure{v.row, v.enhanceErr})
+			continue
+		}
 		result.Players = append(result.Players, v.player)
-		result.RawAttributes = append(result.RawAttributes, v.player.Attributes)
 		result.SourceRows = append(result.SourceRows, v.row)
 	}
-	result.Counts.Accepted = len(result.Players)
+	result.Counts.Accepted = len(result.Players) + len(failed)
 	if len(currencies) == 0 {
 		result.diagnose("currency_fallback", "warning", 0, "", "no currency detected; defaulting to $")
 	}
 	if len(currencies) > 1 {
 		result.diagnose("mixed_currencies", "warning", 0, "", "multiple currencies found; no conversion performed")
 	}
-	if options.Stage != "parsed" {
-		enhanceStart := time.Now()
-		enhanceErrors := make([]error, len(result.Players))
-		next := make(chan int)
-		for i := 0; i < options.Workers; i++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for index := range next {
-					if ctx.Err() == nil {
-						enhanceErrors[index] = enhancePlayerWithCalculations(&result.Players[index])
-					}
-				}
-			}()
-		}
-		for index := range result.Players {
-			if ctx.Err() != nil {
-				break
-			}
-			next <- index
-		}
-		close(next)
-		wg.Wait()
-		keptPlayers, keptRows, keptAttributes := result.Players[:0], result.SourceRows[:0], result.RawAttributes[:0]
-		for i, err := range enhanceErrors {
-			if err != nil {
-				result.Counts.Accepted--
-				result.Counts.Rejected++
-				result.diagnose("calculation_failed", "error", result.SourceRows[i], "", err.Error())
-				continue
-			}
-			keptPlayers = append(keptPlayers, result.Players[i])
-			keptRows = append(keptRows, result.SourceRows[i])
-			keptAttributes = append(keptAttributes, result.RawAttributes[i])
-		}
-		result.Players, result.SourceRows, result.RawAttributes = keptPlayers, keptRows, keptAttributes
-		result.Timings.EnhanceMS = float64(time.Since(enhanceStart).Nanoseconds()) / 1e6
+	for _, f := range failed {
+		result.Counts.Accepted--
+		result.Counts.Rejected++
+		result.diagnose("calculation_failed", "error", f.row, "", f.err.Error())
 	}
 	if err = ctx.Err(); err != nil {
 		return result, err
@@ -452,4 +484,87 @@ func ParsePlayers(ctx context.Context, input io.Reader, options ParseOptions) (*
 		return result, errStrictParse
 	}
 	return result, nil
+}
+
+// parsedRow is one decoded row on its way from a parse worker to the collector.
+type parsedRow struct {
+	row        int
+	cells      int
+	player     Player
+	err        error // the row was rejected
+	enhanceErr error // the row parsed, but its calculations failed
+}
+
+// parsedRowChunk is the collector's chunk size: rows are appended into fixed chunks, so
+// collection never doubles a slice of rows and copies it.
+const parsedRowChunk = 4096
+
+// parsedRows collects decoded rows in arrival order and hands them back in row order.
+type parsedRows struct {
+	chunks [][]parsedRow
+	n      int
+	order  []int32 // arrival positions, sorted by row (built on first use)
+}
+
+func (r *parsedRows) add(v parsedRow) {
+	if r.n%parsedRowChunk == 0 {
+		r.chunks = append(r.chunks, make([]parsedRow, 0, parsedRowChunk))
+	}
+	c := &r.chunks[len(r.chunks)-1]
+	*c = append(*c, v)
+	r.n++
+}
+
+func (r *parsedRows) len() int { return r.n }
+
+func (r *parsedRows) at(i int32) *parsedRow {
+	return &r.chunks[i/parsedRowChunk][i%parsedRowChunk]
+}
+
+func (r *parsedRows) sortOrder() {
+	if r.order != nil || r.n == 0 {
+		return
+	}
+	r.order = make([]int32, r.n)
+	for i := range r.order {
+		r.order[i] = int32(i)
+	}
+	slices.SortFunc(r.order, func(a, b int32) int { return cmp.Compare(r.at(a).row, r.at(b).row) })
+}
+
+// inRowOrder ranges over the rows in row order, leaving them in place.
+func (r *parsedRows) inRowOrder() iter.Seq[*parsedRow] {
+	return func(yield func(*parsedRow) bool) {
+		r.sortOrder()
+		for _, i := range r.order {
+			if !yield(r.at(i)) {
+				return
+			}
+		}
+	}
+}
+
+// drainInRowOrder ranges over the rows in row order, releasing each chunk once all of its rows
+// have been yielded. Rows arrive nearly in order, so chunks are released close to in turn.
+func (r *parsedRows) drainInRowOrder() iter.Seq[*parsedRow] {
+	return func(yield func(*parsedRow) bool) {
+		r.sortOrder()
+		left := make([]int, len(r.chunks))
+		for c := range r.chunks {
+			left[c] = len(r.chunks[c])
+		}
+		for _, i := range r.order {
+			v := r.at(i)
+			ok := yield(v)
+			*v = parsedRow{}
+			c := i / parsedRowChunk
+			if left[c]--; left[c] == 0 {
+				r.chunks[c] = nil
+			}
+			if !ok {
+				break
+			}
+		}
+		r.chunks, r.order, r.n = nil, nil, 0
+	}
 }

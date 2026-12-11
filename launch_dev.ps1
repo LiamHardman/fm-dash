@@ -444,7 +444,6 @@ try {
                 Set-Location -Path $path
                 $env:USE_PROTOBUF               = "true"
                 $env:MAX_UPLOAD_SIZE            = "100"
-                $env:FORMAT_AWARE_CACHE_ENABLED = "true"
                 $env:S3_ENDPOINT               = $using:s3Endpoint
                 $env:S3_ACCESS_KEY             = $using:s3AccessKey
                 $env:S3_SECRET_KEY             = $using:s3SecretKey

@@ -75,11 +75,6 @@ func (w *cliWorkspace) readDataset(ctx context.Context, id string) (*cliDataset,
 	if !d.Expires.IsZero() && time.Now().After(d.Expires) {
 		return nil, cliFail(5, "Dataset %s has expired", id)
 	}
-	for i := range d.Result.Players {
-		if i < len(d.Result.RawAttributes) {
-			d.Result.Players[i].Attributes = d.Result.RawAttributes[i]
-		}
-	}
 	return &d, nil
 }
 

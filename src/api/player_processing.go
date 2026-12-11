@@ -96,12 +96,11 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 		cells = append(cells, padding...)
 	}
 
-	player := Player{
-		Attributes:              make(map[string]string, defaultAttributeCapacity),
-		NumericAttributes:       make(map[string]int, defaultAttributeCapacity),
-		PerformanceStatsNumeric: make(map[string]float64, len(PerformanceStatKeys)),
-		PerformancePercentiles:  make(map[string]map[string]float64),
-	}
+	player := Player{}
+	player.InitRawAttrs(defaultAttributeCapacity)
+	player.InitAttrs(defaultAttributeCapacity)
+	player.InitStats(len(PerformanceStatKeys))
+	player.InitPercentiles()
 
 	// Headers that are known not to be player attributes (e.g., "Rec" for recommendations).
 	knownNonAttributeHeaders := map[string]bool{
@@ -138,7 +137,7 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 			position, role := SplitPositionAndRole(cellValue)
 			player.Position = position
 			if role != "" {
-				player.Attributes["Role"] = role
+				player.SetRawAttr("Role", role)
 			}
 			isAnAttributeField = false
 		case "Age":
@@ -177,7 +176,7 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 			// Handle masked Natural Fitness attribute first
 			if cellValue == "-" {
 				// This is a masked Natural Fitness attribute, store it as an attribute
-				player.Attributes[headerNameClean] = cellValue
+				player.SetRawAttr(headerNameClean, cellValue)
 				// Don't overwrite nationality if it's already been set
 				isAnAttributeField = true
 			} else {
@@ -187,7 +186,7 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 
 				if (err == nil && valInt >= 1 && valInt <= 20) || isValidRange {
 					// This is Natural Fitness (numeric attribute or range like "16-18")
-					player.Attributes[headerNameClean] = cellValue // Store "Nat" as an attribute
+					player.SetRawAttr(headerNameClean, cellValue) // Store "Nat" as an attribute
 					// Don't overwrite nationality if it's already been set
 					isAnAttributeField = true
 				} else {
@@ -215,7 +214,7 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 					} else {
 						// Nationality already set, this must be a non-numeric Natural Fitness value
 						// Store as attribute but don't overwrite nationality
-						player.Attributes[headerNameClean] = cellValue
+						player.SetRawAttr(headerNameClean, cellValue)
 						isAnAttributeField = true
 					}
 				}
@@ -234,17 +233,17 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 			"Sportsmanship", "Temperament":
 			// Hidden attributes stay out of NumericAttributes, which feeds ratings and the CA estimate.
 			if value := parseBoundedInt(cellValue, 1, 20); value != 0 {
-				if player.HiddenAttributes == nil {
-					player.HiddenAttributes = make(map[string]int, len(HiddenAttributeHeaders))
+				if !player.HasHidden() {
+					player.InitHidden(len(HiddenAttributeHeaders))
 				}
-				player.HiddenAttributes[headerNameClean] = value
+				player.SetHidden(headerNameClean, value)
 			}
 			isAnAttributeField = false
 		case "Left Foot", "Right Foot":
 			// These are often descriptive (e.g., "Very Strong") or ratings.
 			// Treat as attributes if not empty.
 			if cellValue != "" && cellValue != "-" {
-				player.Attributes[headerNameClean] = cellValue
+				player.SetRawAttr(headerNameClean, cellValue)
 			} else {
 				isAnAttributeField = false
 			}
@@ -259,7 +258,7 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 				if headerNameClean != "" && cellValue != "" {
 					// Include all attributes, even those with "-" (masked) values
 					// The frontend will handle displaying masked attributes appropriately
-					player.Attributes[headerNameClean] = cellValue
+					player.SetRawAttr(headerNameClean, cellValue)
 				}
 			}
 		}
@@ -301,12 +300,11 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 	}()
 	// Ensure maps are initialized and create working copies to prevent race conditions
 	// Use mutex to prevent race conditions during concurrent map initialization and processing
-	player.mu.Lock()
-	if player.NumericAttributes == nil {
-		player.NumericAttributes = make(map[string]int, len(player.Attributes))
+	if !player.HasAttrs() {
+		player.InitAttrs(player.RawAttrCount())
 	}
-	if player.PerformanceStatsNumeric == nil {
-		player.PerformanceStatsNumeric = make(map[string]float64, len(PerformanceStatKeys))
+	if !player.HasStats() {
+		player.InitStats(len(PerformanceStatKeys))
 	}
 
 	// Apply string interning optimization for memory efficiency (after all map operations)
@@ -321,7 +319,7 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 	// Converting here and back would negate the memory savings
 
 	// Convert string attributes to numeric and parse performance stats
-	for key, valStr := range player.Attributes {
+	for key, valStr := range player.RawAttrs() {
 		// Check if it's a known attribute that should be numeric (1-20)
 		// This list should match attributes used in calculations.
 		isNumericTechnicalAttribute := false
@@ -346,7 +344,7 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 			switch {
 			case valStr == "-":
 				// Completely masked attribute
-				player.NumericAttributes[key] = 0 // Default to 0 for completely masked
+				player.SetAttr(key, 0) // Default to 0 for completely masked
 				player.AttributeMasked = true
 			case strings.Contains(valStr, "-"):
 				parts := strings.Split(valStr, "-")
@@ -355,20 +353,20 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 					val2, err2 := fastParseInt(strings.TrimSpace(parts[1]))
 
 					if err1 == nil && err2 == nil {
-						player.NumericAttributes[key] = (val1 + val2) / 2
+						player.SetAttr(key, (val1+val2)/2)
 						player.AttributeMasked = true
 					} else {
-						player.NumericAttributes[key] = 0 // Default on parsing error
+						player.SetAttr(key, 0) // Default on parsing error
 					}
 				} else {
-					player.NumericAttributes[key] = 0 // Default if split is not two parts
+					player.SetAttr(key, 0) // Default if split is not two parts
 				}
 			default:
 				valInt, err := fastParseInt(valStr)
 				if err == nil {
-					player.NumericAttributes[key] = valInt
+					player.SetAttr(key, valInt)
 				} else {
-					player.NumericAttributes[key] = 0 // Default to 0 if not a valid number
+					player.SetAttr(key, 0) // Default to 0 if not a valid number
 				}
 			}
 		} else {
@@ -422,7 +420,7 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 
 					if err == nil {
 						// Note: We're already holding the mutex, so no additional locking needed
-						player.PerformanceStatsNumeric[key] = parsedValue
+						player.SetStat(key, parsedValue)
 					}
 					// Don't store anything for unparseable stats - absence from map indicates missing data
 				}
@@ -432,13 +430,12 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 		}
 	}
 
-	// Create a safe copy of NumericAttributes for calculations to prevent race conditions
-	// We'll use this copy for all calculation operations
-	numericAttrsCopy := make(map[string]int, len(player.NumericAttributes))
-	for k, v := range player.NumericAttributes {
-		numericAttrsCopy[k] = v
-	}
-	player.mu.Unlock()
+	// The player's per-player data is complete: trim it, and drop the raw text its values render
+	// back to.
+	player.compactStorage()
+
+	// The calculations below only read the attributes.
+	var numericAttrsCopy attrSource = player
 
 	// Parse positions
 	player.ParsedPositions = ParsePlayerPositionsGo(player.Position)          // from positions.go
@@ -676,19 +673,20 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 		// This case means player has no short positions, so maxRoleBasedOverall will naturally be 0.
 	}
 
-	player.RoleSpecificOveralls = calculatedRoleOveralls
-	sort.Slice(player.RoleSpecificOveralls, func(i, j int) bool {
-		if player.RoleSpecificOveralls[i].Score != player.RoleSpecificOveralls[j].Score {
-			return player.RoleSpecificOveralls[i].Score > player.RoleSpecificOveralls[j].Score
+	roles := calculatedRoleOveralls
+	sort.Slice(roles, func(i, j int) bool {
+		if roles[i].Score != roles[j].Score {
+			return roles[i].Score > roles[j].Score
 		}
-		return player.RoleSpecificOveralls[i].RoleName < player.RoleSpecificOveralls[j].RoleName
+		return roles[i].RoleName < roles[j].RoleName
 	})
+	player.SetRoleOveralls(roles)
 
 	// Set the best role name
 	player.BestRoleOverall = bestRoleName
-	if len(player.RoleSpecificOveralls) > 0 {
+	if player.RoleOverallCount() > 0 {
 		// Equal-scoring roles used to depend on randomized map iteration order.
-		player.BestRoleOverall = player.RoleSpecificOveralls[0].RoleName
+		player.BestRoleOverall = player.RoleOverallAt(0).RoleName
 	}
 
 	// Calculate overall as the mean of every distinct role-style category (duty variants like
@@ -713,7 +711,7 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 	// This is more comprehensive than only checking technical attributes above
 	player.AttributeMasked = false
 
-	for key, value := range player.Attributes {
+	for key, value := range player.RawAttrs() {
 		// Only check FM attributes, not performance stats
 		if !fmAttributeKeys[key] {
 			continue
@@ -746,7 +744,14 @@ func RecalculatePlayerRatings(player *Player) {
 	// First, ensure numeric attributes are properly converted from string attributes
 	// This is crucial for FIFA-style calculations
 	EnhancePlayerWithCalculations(player)
-	if len(player.NumericAttributes) == 0 && len(player.Attributes) == 0 && player.Overall > 0 {
+	recalculateRatingFields(player)
+}
+
+// recalculateRatingFields recomputes the FIFA stats, role-specific overalls, Overall,
+// BestRoleOverall and AttributeMasked from the player's numeric attributes and the current
+// rating settings. It writes struct fields and a new RoleSpecificOveralls slice only.
+func recalculateRatingFields(player *Player) {
+	if player.AttrCount() == 0 && player.RawAttrCount() == 0 && player.Overall > 0 {
 		return
 	}
 
@@ -763,25 +768,21 @@ func RecalculatePlayerRatings(player *Player) {
 	if isGoalkeeper {
 		// Goalkeepers get goalkeeper-specific stats
 		if GetUseScaledRatings() {
-			player.mu.RLock()
-			player.GK = CalculateFifaStatGo(player.NumericAttributes, "GK")
-			player.DIV = CalculateFifaStatGo(player.NumericAttributes, "DIV")
-			player.HAN = CalculateFifaStatGo(player.NumericAttributes, "HAN")
-			player.REF = CalculateFifaStatGo(player.NumericAttributes, "REF")
-			player.KIC = CalculateFifaStatGo(player.NumericAttributes, "KIC")
-			player.SPD = CalculateFifaStatGo(player.NumericAttributes, "SPD")
-			player.POS = CalculateFifaStatGo(player.NumericAttributes, "POS")
-			player.mu.RUnlock()
+			player.GK = CalculateFifaStatGo(player, "GK")
+			player.DIV = CalculateFifaStatGo(player, "DIV")
+			player.HAN = CalculateFifaStatGo(player, "HAN")
+			player.REF = CalculateFifaStatGo(player, "REF")
+			player.KIC = CalculateFifaStatGo(player, "KIC")
+			player.SPD = CalculateFifaStatGo(player, "SPD")
+			player.POS = CalculateFifaStatGo(player, "POS")
 		} else {
-			player.mu.RLock()
-			player.GK = CalculateFifaStatGoLinear(player.NumericAttributes, "GK")
-			player.DIV = CalculateFifaStatGoLinear(player.NumericAttributes, "DIV")
-			player.HAN = CalculateFifaStatGoLinear(player.NumericAttributes, "HAN")
-			player.REF = CalculateFifaStatGoLinear(player.NumericAttributes, "REF")
-			player.KIC = CalculateFifaStatGoLinear(player.NumericAttributes, "KIC")
-			player.SPD = CalculateFifaStatGoLinear(player.NumericAttributes, "SPD")
-			player.POS = CalculateFifaStatGoLinear(player.NumericAttributes, "POS")
-			player.mu.RUnlock()
+			player.GK = CalculateFifaStatGoLinear(player, "GK")
+			player.DIV = CalculateFifaStatGoLinear(player, "DIV")
+			player.HAN = CalculateFifaStatGoLinear(player, "HAN")
+			player.REF = CalculateFifaStatGoLinear(player, "REF")
+			player.KIC = CalculateFifaStatGoLinear(player, "KIC")
+			player.SPD = CalculateFifaStatGoLinear(player, "SPD")
+			player.POS = CalculateFifaStatGoLinear(player, "POS")
 		}
 		// Set outfield stats to 0 for goalkeepers
 		player.PAC = 0
@@ -793,23 +794,19 @@ func RecalculatePlayerRatings(player *Player) {
 	} else {
 		// Outfield players get outfield stats
 		if GetUseScaledRatings() {
-			player.mu.RLock()
-			player.PAC = CalculateFifaStatGo(player.NumericAttributes, "PAC")
-			player.SHO = CalculateFifaStatGo(player.NumericAttributes, "SHO")
-			player.PAS = CalculateFifaStatGo(player.NumericAttributes, "PAS")
-			player.DRI = CalculateFifaStatGo(player.NumericAttributes, "DRI")
-			player.DEF = CalculateFifaStatGo(player.NumericAttributes, "DEF")
-			player.PHY = CalculateFifaStatGo(player.NumericAttributes, "PHY")
-			player.mu.RUnlock()
+			player.PAC = CalculateFifaStatGo(player, "PAC")
+			player.SHO = CalculateFifaStatGo(player, "SHO")
+			player.PAS = CalculateFifaStatGo(player, "PAS")
+			player.DRI = CalculateFifaStatGo(player, "DRI")
+			player.DEF = CalculateFifaStatGo(player, "DEF")
+			player.PHY = CalculateFifaStatGo(player, "PHY")
 		} else {
-			player.mu.RLock()
-			player.PAC = CalculateFifaStatGoLinear(player.NumericAttributes, "PAC")
-			player.SHO = CalculateFifaStatGoLinear(player.NumericAttributes, "SHO")
-			player.PAS = CalculateFifaStatGoLinear(player.NumericAttributes, "PAS")
-			player.DRI = CalculateFifaStatGoLinear(player.NumericAttributes, "DRI")
-			player.DEF = CalculateFifaStatGoLinear(player.NumericAttributes, "DEF")
-			player.PHY = CalculateFifaStatGoLinear(player.NumericAttributes, "PHY")
-			player.mu.RUnlock()
+			player.PAC = CalculateFifaStatGoLinear(player, "PAC")
+			player.SHO = CalculateFifaStatGoLinear(player, "SHO")
+			player.PAS = CalculateFifaStatGoLinear(player, "PAS")
+			player.DRI = CalculateFifaStatGoLinear(player, "DRI")
+			player.DEF = CalculateFifaStatGoLinear(player, "DEF")
+			player.PHY = CalculateFifaStatGoLinear(player, "PHY")
 		}
 		// Set goalkeeper stats to 0 for outfield players
 		player.GK = 0
@@ -831,7 +828,7 @@ func RecalculatePlayerRatings(player *Player) {
 	muPrecomputedRoleWeights.RUnlock()
 
 	// Clear existing role overalls and recalculate
-	player.RoleSpecificOveralls = make([]RoleOverallScore, 0)
+	roles := make([]RoleOverallScore, 0)
 
 	// Process all applicable roles for this player
 	processedRoleNames := make(map[string]struct{})
@@ -844,15 +841,13 @@ func RecalculatePlayerRatings(player *Player) {
 				}
 
 				var overallForThisRole int
-				player.mu.RLock()
 				if GetUseScaledRatings() {
-					overallForThisRole = CalculateOverallForRoleGo(player.NumericAttributes, roleData.Weights)
+					overallForThisRole = CalculateOverallForRoleGo(player, roleData.Weights)
 				} else {
-					overallForThisRole = CalculateOverallForRoleGoLinear(player.NumericAttributes, roleData.Weights)
+					overallForThisRole = CalculateOverallForRoleGoLinear(player, roleData.Weights)
 				}
-				player.mu.RUnlock()
 
-				player.RoleSpecificOveralls = append(player.RoleSpecificOveralls, RoleOverallScore{
+				roles = append(roles, RoleOverallScore{
 					RoleName: roleData.RoleName,
 					Score:    overallForThisRole,
 				})
@@ -868,21 +863,22 @@ func RecalculatePlayerRatings(player *Player) {
 	}
 
 	// Sort role-specific overalls by score (highest first)
-	sort.Slice(player.RoleSpecificOveralls, func(i, j int) bool {
-		if player.RoleSpecificOveralls[i].Score != player.RoleSpecificOveralls[j].Score {
-			return player.RoleSpecificOveralls[i].Score > player.RoleSpecificOveralls[j].Score
+	sort.Slice(roles, func(i, j int) bool {
+		if roles[i].Score != roles[j].Score {
+			return roles[i].Score > roles[j].Score
 		}
-		return player.RoleSpecificOveralls[i].RoleName < player.RoleSpecificOveralls[j].RoleName
+		return roles[i].RoleName < roles[j].RoleName
 	})
+	player.SetRoleOveralls(roles)
 
 	// Calculate overall as the mean of every distinct role-style category (see
 	// CalculateMeanCategoryOverall).
-	meanRoleBasedOverall := CalculateMeanCategoryOverall(player.RoleSpecificOveralls)
+	meanRoleBasedOverall := CalculateMeanCategoryOverall(roles)
 
 	// Update overall and best role
 	player.BestRoleOverall = bestRoleName
-	if len(player.RoleSpecificOveralls) > 0 {
-		player.BestRoleOverall = player.RoleSpecificOveralls[0].RoleName
+	if player.RoleOverallCount() > 0 {
+		player.BestRoleOverall = player.RoleOverallAt(0).RoleName
 	}
 	if meanRoleBasedOverall > 0 || player.Overall == 0 {
 		player.Overall = meanRoleBasedOverall
@@ -891,7 +887,7 @@ func RecalculatePlayerRatings(player *Player) {
 	// This ensures the flag is updated even during recalculations
 	player.AttributeMasked = false
 
-	for key, value := range player.Attributes {
+	for key, value := range player.RawAttrs() {
 		// Only check FM attributes, not performance stats
 		if !fmAttributeKeys[key] {
 			continue
@@ -916,16 +912,6 @@ func RecalculatePlayerRatings(player *Player) {
 			}
 		}
 	}
-}
-
-// RecalculateAllPlayersRatings recalculates all ratings for all players
-func RecalculateAllPlayersRatings(players []Player) []Player {
-	// Process all players
-	for i := range players {
-		RecalculatePlayerRatings(&players[i])
-	}
-
-	return players
 }
 
 // HiddenAttributeHeaders are the hidden and personality attribute columns of a save

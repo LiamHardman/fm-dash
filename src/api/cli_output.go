@@ -18,7 +18,7 @@ func cliJSONLines(e cliEnvelope) ([]byte, error) {
 			return nil, err
 		}
 		for i, player := range p.Players {
-			if err := encoder.Encode(map[string]any{"type": "player", "sourceRow": p.SourceRows[i], "player": player, "rawAttributes": p.RawAttributes[i]}); err != nil {
+			if err := encoder.Encode(map[string]any{"type": "player", "sourceRow": p.SourceRows[i], "player": player, "rawAttributes": player.RawAttrsCopy()}); err != nil {
 				return nil, err
 			}
 		}

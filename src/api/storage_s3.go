@@ -4,170 +4,121 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"strings"
+	"slices"
 	"sync"
 	"time"
-
-	apperrors "api/errors"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 	"go.opentelemetry.io/otel/attribute"
 )
 
-// S3Storage provides S3-based storage for datasets
+// S3Storage provides S3-based storage for datasets. It never falls back to memory: when S3 is
+// unreachable its calls fail and readiness (GET /api/ready) reports it, because a memory
+// fallback would hold whole Datasets outside the Dataset cache's bound and lose them on restart.
 type S3Storage struct {
-	client     *minio.Client
-	bucketName string
-	fallback   StorageInterface
-	// Connection pool for async operations
-	operationsChan chan storageOperation
-	workerPool     sync.WaitGroup
-	shutdown       chan struct{}
-	formatCache    map[string]string
-	formatCacheMu  sync.RWMutex
+	client        *minio.Client
+	initErr       error // why there is no client
+	bucketName    string
+	formatCache   map[string]string
+	formatCacheMu sync.RWMutex
 }
 
-type storageOperation struct {
-	opType     string // "store", "retrieve", "delete"
-	datasetID  string
-	data       *DatasetData
-	resultChan chan storageResult
-}
+// s3StartupAttempts and s3StartupBackoff bound how long startup waits for the bucket before it
+// carries on unready (a background loop keeps trying).
+var (
+	s3StartupAttempts = 3
+	s3StartupBackoff  = time.Second
+	s3RetryInterval   = 15 * time.Second
+)
 
-type storageResult struct {
-	data DatasetData
-	err  error
-}
-
-// CreateS3Storage creates a new S3 storage instance with fallback
-func CreateS3Storage(endpoint, accessKey, secretKey, bucketName string, useSSL bool, fallback StorageInterface) *S3Storage {
-	const workerPoolSize = 10    // Increased worker pool size
-	const operationsBuffer = 200 // Increased buffer size
-
-	// Optimized MinIO client configuration
+// CreateS3Storage creates an S3 storage instance. If the bucket cannot be reached at startup it
+// retries a few times, then returns a store that fails readiness while a background loop keeps
+// trying to reach (or create) the bucket.
+func CreateS3Storage(endpoint, accessKey, secretKey, bucketName string, useSSL bool) *S3Storage {
 	client, err := minio.New(endpoint, &minio.Options{
 		Creds:  credentials.NewStaticV4(accessKey, secretKey, ""),
 		Secure: useSSL,
 		Region: "us-east-1", // Set a default region
 
-		// Custom transport for better performance
 		Transport: &http.Transport{
-			MaxIdleConns:          100,              // Increased connection pool
-			MaxIdleConnsPerHost:   20,               // More connections per host
-			IdleConnTimeout:       90 * time.Second, // Keep connections alive longer
-			DisableKeepAlives:     false,            // Enable keep-alives
+			MaxIdleConns:          100,
+			MaxIdleConnsPerHost:   20,
+			IdleConnTimeout:       90 * time.Second,
+			DisableKeepAlives:     false,
 			TLSHandshakeTimeout:   10 * time.Second,
 			ResponseHeaderTimeout: 30 * time.Second,
 		},
 	})
 	if err != nil {
-		LogWarn("Warning: Failed to create S3 client: %v. Using fallback storage.", err)
-		return &S3Storage{fallback: fallback}
+		LogWarn("Failed to create S3 client: %v. Storage is unavailable.", err)
+		return &S3Storage{initErr: err, bucketName: bucketName}
 	}
-
-	ctx := context.Background()
-
-	// Check if bucket exists (this tests authentication)
-	LogDebug("Testing S3 connection by checking bucket existence: %s", bucketName)
-	exists, err := client.BucketExists(ctx, bucketName)
-	if err != nil {
-		LogWarn("Warning: S3 bucket check failed - %v. Using fallback storage.", err)
-		return &S3Storage{fallback: fallback}
-	}
-
-	if !exists {
-		err = client.MakeBucket(ctx, bucketName, minio.MakeBucketOptions{})
-		if err != nil {
-			LogWarn("Warning: Failed to create bucket %s: %v. Using fallback storage.", bucketName, err)
-			return &S3Storage{fallback: fallback}
+	s := &S3Storage{client: client, bucketName: bucketName, formatCache: make(map[string]string)}
+	for attempt := 1; ; attempt++ {
+		err = s.ensureBucket(context.Background())
+		if err == nil {
+			LogDebug("Successfully connected to S3 at %s with bucket %s", endpoint, bucketName)
+			return s
 		}
-		LogInfo("Created S3 bucket: %s", bucketName)
-	} else {
-		LogDebug("S3 bucket %s already exists", bucketName)
+		if attempt >= s3StartupAttempts {
+			break
+		}
+		time.Sleep(s3StartupBackoff * time.Duration(attempt))
 	}
-
-	LogDebug("Successfully connected to S3 at %s with bucket %s", endpoint, bucketName)
-
-	s3Storage := &S3Storage{
-		client:         client,
-		bucketName:     bucketName,
-		fallback:       fallback,
-		operationsChan: make(chan storageOperation, operationsBuffer),
-		shutdown:       make(chan struct{}),
-		formatCache:    make(map[string]string),
-	}
-
-	// Start optimized worker pool
-	for i := 0; i < workerPoolSize; i++ {
-		s3Storage.workerPool.Add(1)
-		go s3Storage.asyncWorker()
-	}
-
-	LogDebug("S3 storage initialized with %d workers and %d operation buffer", workerPoolSize, operationsBuffer)
-	return s3Storage
-}
-
-// asyncWorker processes storage operations asynchronously
-func (s *S3Storage) asyncWorker() {
-	defer s.workerPool.Done()
-
-	for {
-		select {
-		case op := <-s.operationsChan:
-			switch op.opType {
-			case "store":
-				err := s.storeSync(op.datasetID, *op.data)
-				op.resultChan <- storageResult{err: err}
-			case "retrieve":
-				data, err := s.retrieveSync(op.datasetID)
-				op.resultChan <- storageResult{data: data, err: err}
-			case "delete":
-				err := s.deleteSync(op.datasetID)
-				op.resultChan <- storageResult{err: err}
+	LogWarn("S3 bucket %s is unreachable at startup: %v. The API is not ready until it is reachable.", bucketName, err)
+	go func() {
+		for {
+			time.Sleep(s3RetryInterval)
+			if err := s.ensureBucket(context.Background()); err == nil {
+				LogInfo("S3 bucket %s is reachable", bucketName)
+				return
 			}
-		case <-s.shutdown:
-			return
 		}
-	}
+	}()
+	return s
 }
 
-// Shutdown gracefully stops the async workers
-func (s *S3Storage) Shutdown() {
-	close(s.shutdown)
-	s.workerPool.Wait()
-	close(s.operationsChan)
+// ensureBucket checks the bucket exists, creating it if not.
+func (s *S3Storage) ensureBucket(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	exists, err := s.client.BucketExists(ctx, s.bucketName)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		if err := s.client.MakeBucket(ctx, s.bucketName, minio.MakeBucketOptions{}); err != nil {
+			return fmt.Errorf("create bucket %s: %w", s.bucketName, err)
+		}
+		LogInfo("Created S3 bucket: %s", s.bucketName)
+	}
+	return nil
 }
 
-// StoreAsync performs asynchronous storage operation
-func (s *S3Storage) StoreAsync(datasetID string, data DatasetData) <-chan error {
-	resultChan := make(chan storageResult, 1)
-	errorChan := make(chan error, 1)
+// unavailable is the error of every call made without a client.
+func (s *S3Storage) unavailable() error {
+	return fmt.Errorf("S3 storage is unavailable: %w", s.initErr)
+}
 
-	select {
-	case s.operationsChan <- storageOperation{
-		opType:     "store",
-		datasetID:  datasetID,
-		data:       &data,
-		resultChan: resultChan,
-	}:
-		go func() {
-			result := <-resultChan
-			errorChan <- result.err
-			close(errorChan)
-		}()
-		return errorChan
-	default:
-		// If channel is full, fall back to synchronous operation
-		go func() {
-			errorChan <- s.Store(datasetID, data)
-			close(errorChan)
-		}()
-		return errorChan
+// ready implements readinessChecker: the bucket answers within 3 s.
+func (s *S3Storage) ready(ctx context.Context) error {
+	if s.client == nil {
+		return s.unavailable()
 	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	exists, err := s.client.BucketExists(ctx, s.bucketName)
+	if err != nil {
+		return fmt.Errorf("S3 bucket %s is unreachable: %w", s.bucketName, err)
+	}
+	if !exists {
+		return fmt.Errorf("S3 bucket %s does not exist", s.bucketName)
+	}
+	return nil
 }
 
 // Store is the public synchronous interface
@@ -188,19 +139,10 @@ func (s *S3Storage) storeSync(datasetID string, data DatasetData) error {
 	)
 
 	if s.client == nil {
-		AddSpanEvent(ctx, "storage.fallback_to_memory")
-		return s.fallback.Store(datasetID, data)
+		return s.unavailable()
 	}
 
 	start := time.Now()
-
-	// Add defensive programming for JSON marshaling to catch race conditions
-	defer func() {
-		if r := recover(); r != nil {
-			RecordError(ctx, apperrors.WrapErrJSONMarshalPanic(r), "JSON marshal panic recovered")
-			LogWarn("PANIC during JSON marshaling for dataset %s: %v", sanitizeForLogging(datasetID), r)
-		}
-	}()
 
 	var fileData []byte
 	var objectName string
@@ -235,9 +177,7 @@ func (s *S3Storage) storeSync(datasetID string, data DatasetData) error {
 	})
 	if err != nil {
 		RecordError(ctx, err, "Failed to store to S3")
-		LogWarn("Warning: Failed to store to S3: %v. Using fallback storage.", err)
-		AddSpanEvent(ctx, "storage.fallback_to_memory", attribute.String("reason", "s3_store_failed"))
-		return s.fallback.Store(datasetID, data)
+		return fmt.Errorf("failed to store %s: %w", objectName, err)
 	}
 
 	RecordDBOperation(ctx, "store", "s3_datasets", time.Since(start), 1)
@@ -277,14 +217,14 @@ func (s *S3Storage) clearCachedFormat(datasetID string) {
 	delete(s.formatCache, datasetID)
 }
 
-func (s *S3Storage) getDatasetObject(ctx context.Context, datasetID string) (*minio.Object, string, error) {
-	objectNames := []string{
-		fmt.Sprintf("%s%s%s", datasetObjectPrefix, datasetID, datasetExtProtobuf),
-		fmt.Sprintf("%s%s%s", datasetObjectPrefix, datasetID, datasetExtJSON),
-		fmt.Sprintf("%s%s%s", datasetObjectPrefix, datasetID, datasetExtJSONGzip),
+// getDatasetObject opens the first of datasetID's objects with one of exts that exists.
+func (s *S3Storage) getDatasetObject(ctx context.Context, datasetID string, exts []string) (*minio.Object, string, error) {
+	objectNames := make([]string, 0, len(exts)+1)
+	for _, ext := range exts {
+		objectNames = append(objectNames, datasetObjectPrefix+datasetID+ext)
 	}
 
-	if cachedObjectName, ok := s.cachedFormat(datasetID); ok {
+	if cachedObjectName, ok := s.cachedFormat(datasetID); ok && slices.Contains(objectNames, cachedObjectName) {
 		objectNames = append([]string{cachedObjectName}, objectNames...)
 	}
 
@@ -332,7 +272,8 @@ func (s *S3Storage) getDatasetObject(ctx context.Context, datasetID string) (*mi
 	return nil, "", lastErr
 }
 
-// retrieveSync performs synchronous retrieval operation
+// retrieveSync reads a generic object: a small blob (cache entries), or a legacy Dataset. Datasets
+// are read with openDatasetObject, which streams.
 func (s *S3Storage) retrieveSync(datasetID string) (DatasetData, error) {
 	ctx := context.Background()
 	ctx, span := StartSpan(ctx, "storage.s3.retrieve")
@@ -344,72 +285,32 @@ func (s *S3Storage) retrieveSync(datasetID string) (DatasetData, error) {
 	)
 
 	if s.client == nil {
-		AddSpanEvent(ctx, "storage.fallback_to_memory")
-		return s.fallback.Retrieve(datasetID)
+		return DatasetData{}, s.unavailable()
 	}
 
 	start := time.Now()
-	object, objectName, err := s.getDatasetObject(ctx, datasetID)
+	object, objectName, err := s.getDatasetObject(ctx, datasetID, legacyDatasetExtensions)
 	if err != nil {
 		RecordError(ctx, err, "Failed to retrieve from S3")
-		LogWarn("Warning: Failed to retrieve from S3: %v. Trying fallback storage.", err)
-		AddSpanEvent(ctx, "storage.fallback_to_memory", attribute.String("reason", "s3_get_failed"))
-		return s.fallback.Retrieve(datasetID)
+		return DatasetData{}, err
 	}
-	isCompressed := strings.HasSuffix(objectName, datasetExtJSONGzip)
-	isProtobuf := strings.HasSuffix(objectName, datasetExtProtobuf)
-	objectFormat := datasetFormatFromStorageName(objectName)
-
 	defer func() {
 		if closeErr := object.Close(); closeErr != nil {
 			LogWarn("Failed to close S3 object: %v", closeErr)
 		}
 	}()
+	objectFormat := datasetFormatFromStorageName(objectName)
+	SetSpanAttributes(ctx, attribute.String("storage.object_format", objectFormat))
 
-	data, err := io.ReadAll(object)
+	dataset, err := readGenericObject(object, objectName)
 	if err != nil {
-		RecordError(ctx, err, "Failed to read S3 object data")
-		LogWarn("Warning: Failed to read from S3 object: %v. Trying fallback storage.", err)
-		AddSpanEvent(ctx, "storage.fallback_to_memory", attribute.String("reason", "s3_read_failed"))
-		return s.fallback.Retrieve(datasetID)
-	}
-
-	SetSpanAttributes(ctx,
-		attribute.Int("data.size_bytes", len(data)),
-		attribute.Bool("data.compressed", isCompressed),
-		attribute.String("storage.object_format", objectFormat),
-	)
-
-	// Decompress only if legacy compressed object was used
-	var jsonData []byte
-	if isCompressed {
-		jsonData, err = decompressData(data)
-		if err != nil {
-			RecordError(ctx, err, "Failed to decompress S3 data")
-			LogWarn("Warning: Failed to decompress S3 data: %v. Trying fallback storage.", err)
-			AddSpanEvent(ctx, "storage.fallback_to_memory", attribute.String("reason", "decompress_failed"))
-			return s.fallback.Retrieve(datasetID)
-		}
-		SetSpanAttributes(ctx, attribute.Int("data.decompressed_size_bytes", len(jsonData)))
-	} else {
-		jsonData = data
-	}
-
-	var dataset DatasetData
-	if isProtobuf {
-		dataset.RawBytes = jsonData
-	} else {
-		if err := json.Unmarshal(jsonData, &dataset); err != nil {
-			RecordError(ctx, err, "Failed to unmarshal S3 data")
-			LogWarn("Warning: Failed to unmarshal S3 data: %v. Trying fallback storage.", err)
-			AddSpanEvent(ctx, "storage.fallback_to_memory", attribute.String("reason", "unmarshal_failed"))
-			return s.fallback.Retrieve(datasetID)
-		}
+		RecordError(ctx, err, "Failed to read S3 object")
+		return DatasetData{}, fmt.Errorf("failed to read %s: %w", objectName, err)
 	}
 
 	SetSpanAttributes(ctx, attribute.Int("dataset.player_count", len(dataset.Players)))
 	RecordDBOperation(ctx, "retrieve", "s3_datasets", time.Since(start), 1)
-	LogInfo("Retrieved dataset %s from S3 using %s format", sanitizeForLogging(datasetID), objectFormat)
+	LogDebug("Retrieved %s from S3 using %s format", sanitizeForLogging(datasetID), objectFormat)
 	return dataset, nil
 }
 
@@ -421,31 +322,23 @@ func (s *S3Storage) Delete(datasetID string) error {
 // deleteSync performs synchronous deletion operation
 func (s *S3Storage) deleteSync(datasetID string) error {
 	if s.client == nil {
-		return s.fallback.Delete(datasetID)
+		return s.unavailable()
 	}
 
 	ctx := context.Background()
 
-	// Attempt to delete pb, uncompressed, and legacy compressed objects
-	pbObject := fmt.Sprintf("%s%s%s", datasetObjectPrefix, datasetID, datasetExtProtobuf)
-	jsonObject := fmt.Sprintf("%s%s%s", datasetObjectPrefix, datasetID, datasetExtJSON)
-	gzObject := fmt.Sprintf("%s%s%s", datasetObjectPrefix, datasetID, datasetExtJSONGzip)
-
-	if err := s.client.RemoveObject(ctx, s.bucketName, pbObject, minio.RemoveObjectOptions{}); err != nil {
-		LogWarn("Warning: Failed to delete pb from S3: %v", err)
-	}
-	if err := s.client.RemoveObject(ctx, s.bucketName, jsonObject, minio.RemoveObjectOptions{}); err != nil {
-		LogWarn("Warning: Failed to delete JSON object from S3: %v", err)
-	}
-	if err := s.client.RemoveObject(ctx, s.bucketName, gzObject, minio.RemoveObjectOptions{}); err != nil {
-		LogWarn("Warning: Failed to delete legacy GZIP object from S3: %v", err)
-	}
-
-	if err := s.fallback.Delete(datasetID); err != nil {
-		LogWarn("Warning: Failed to delete from fallback storage: %v", err)
-		// Don't return error since S3 deletion succeeded
+	// Every format the Dataset may be stored in. Removing a missing object is not an error.
+	var errs []error
+	for _, ext := range datasetFileExtensions {
+		name := datasetObjectPrefix + datasetID + ext
+		if err := s.client.RemoveObject(ctx, s.bucketName, name, minio.RemoveObjectOptions{}); err != nil {
+			errs = append(errs, fmt.Errorf("delete %s: %w", name, err))
+		}
 	}
 	s.clearCachedFormat(datasetID)
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
 	LogDebug("Deleted dataset %s from S3", sanitizeForLogging(datasetID))
 	return nil
 }
@@ -453,7 +346,7 @@ func (s *S3Storage) deleteSync(datasetID string) error {
 // List returns all dataset IDs stored in S3
 func (s *S3Storage) List() ([]string, error) {
 	if s.client == nil {
-		return s.fallback.List()
+		return nil, s.unavailable()
 	}
 
 	ctx := context.Background()
@@ -466,8 +359,7 @@ func (s *S3Storage) List() ([]string, error) {
 	seen := make(map[string]struct{})
 	for object := range objectCh {
 		if object.Err != nil {
-			LogWarn("Warning: Error listing S3 objects: %v. Using fallback storage.", object.Err)
-			return s.fallback.List()
+			return nil, fmt.Errorf("list S3 objects: %w", object.Err)
 		}
 
 		id, ok := datasetIDFromStorageName(object.Key)
@@ -483,7 +375,7 @@ func (s *S3Storage) List() ([]string, error) {
 // CleanupOldDatasets removes datasets older than the specified duration from S3
 func (s *S3Storage) CleanupOldDatasets(maxAge time.Duration, excludeDatasets []string) error {
 	if s.client == nil {
-		return s.fallback.CleanupOldDatasets(maxAge, excludeDatasets)
+		return s.unavailable()
 	}
 
 	ctx := context.Background()

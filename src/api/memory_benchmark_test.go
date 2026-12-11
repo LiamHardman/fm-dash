@@ -13,32 +13,15 @@ func BenchmarkPlayerCreation(b *testing.B) {
 	b.Run("WithoutObjectPool", func(b *testing.B) {
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			player := &Player{
-				Attributes:              make(map[string]string, defaultAttributeCapacity),
-				NumericAttributes:       make(map[string]int, defaultAttributeCapacity),
-				PerformanceStatsNumeric: make(map[string]float64, 50),
-				PerformancePercentiles:  make(map[string]map[string]float64),
-				ParsedPositions:         make([]string, 0, 4),
-				ShortPositions:          make([]string, 0, 4),
-				PositionGroups:          make([]string, 0, 2),
-				RoleSpecificOveralls:    make([]RoleOverallScore, 0, 10),
-			}
+			player := ptrTo(Player{
+				ParsedPositions: make([]string, 0, 4),
+				ShortPositions:  make([]string, 0, 4),
+				PositionGroups:  make([]string, 0, 2),
+			}.WithRoles(make([]RoleOverallScore, 0, 10)).WithMaps(PlayerMaps{Raw: make(map[string]string, defaultAttributeCapacity), Attrs: make(map[string]int, defaultAttributeCapacity), Stats: make(map[string]float64, 50), Percentiles: make(map[string]map[string]float64)}))
 			// Simulate some work
 			player.Name = "Test Player"
 			player.Position = "ST"
 			player.Club = "Test Club"
-		}
-	})
-}
-
-// BenchmarkPlayerDeepCopy benchmarks deep copy operations
-func BenchmarkPlayerDeepCopy(b *testing.B) {
-	players := createTestPlayers(1000)
-
-	b.Run("RegularDeepCopy", func(b *testing.B) {
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
-			_ = deepCopyPlayers(players)
 		}
 	})
 }
@@ -138,57 +121,51 @@ func createTestPlayers(count int) []Player {
 
 func createTestPlayer() Player {
 	return Player{
-		UID:            int64(123456 + len("test")),
-		Name:           "Test Player",
-		Position:       "ST",
-		Age:            "25",
-		Club:           "Test FC",
-		Division:       "Premier League",
-		TransferValue:  "£10M",
-		Wage:           "£50K",
-		Nationality:    "England",
-		NationalityISO: "ENG",
-		Overall:        85,
-		PAC:            90,
-		SHO:            85,
-		PAS:            75,
-		DRI:            80,
-		DEF:            35,
-		PHY:            85,
-		Attributes: map[string]string{
-			"Corners":     "15",
-			"Crossing":    "12",
-			"Dribbling":   "16",
-			"Finishing":   "18",
-			"First Touch": "16",
-		},
-		NumericAttributes: map[string]int{
-			"Corners":     15,
-			"Crossing":    12,
-			"Dribbling":   16,
-			"Finishing":   18,
-			"First Touch": 16,
-		},
-		PerformanceStatsNumeric: map[string]float64{
-			"Goals":   25.0,
-			"Assists": 10.0,
-			"Matches": 35.0,
-		},
-		PerformancePercentiles: map[string]map[string]float64{
-			"Attacking": {
-				"Goals":   95.0,
-				"Assists": 80.0,
-			},
-		},
-		ParsedPositions: []string{"ST", "CF"},
-		ShortPositions:  []string{"ST"},
-		PositionGroups:  []string{"Attack"},
-		RoleSpecificOveralls: []RoleOverallScore{
-			{RoleName: "Advanced Forward", Score: 87},
-			{RoleName: "Complete Forward", Score: 85},
-		},
+		UID:                 int64(123456 + len("test")),
+		Name:                "Test Player",
+		Position:            "ST",
+		Age:                 "25",
+		Club:                "Test FC",
+		Division:            "Premier League",
+		TransferValue:       "£10M",
+		Wage:                "£50K",
+		Nationality:         "England",
+		NationalityISO:      "ENG",
+		Overall:             85,
+		PAC:                 90,
+		SHO:                 85,
+		PAS:                 75,
+		DRI:                 80,
+		DEF:                 35,
+		PHY:                 85,
+		ParsedPositions:     []string{"ST", "CF"},
+		ShortPositions:      []string{"ST"},
+		PositionGroups:      []string{"Attack"},
 		TransferValueAmount: 10000000,
 		WageAmount:          50000,
-	}
+	}.WithRoles([]RoleOverallScore{
+		{RoleName: "Advanced Forward", Score: 87},
+		{RoleName: "Complete Forward", Score: 85},
+	}).WithMaps(PlayerMaps{Raw: map[string]string{
+		"Corners":     "15",
+		"Crossing":    "12",
+		"Dribbling":   "16",
+		"Finishing":   "18",
+		"First Touch": "16",
+	}, Attrs: map[string]int{
+		"Corners":     15,
+		"Crossing":    12,
+		"Dribbling":   16,
+		"Finishing":   18,
+		"First Touch": 16,
+	}, Stats: map[string]float64{
+		"Goals":   25.0,
+		"Assists": 10.0,
+		"Matches": 35.0,
+	}, Percentiles: map[string]map[string]float64{
+		"Attacking": {
+			"Goals":   95.0,
+			"Assists": 80.0,
+		},
+	}})
 }
-

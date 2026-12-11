@@ -63,7 +63,7 @@ func progressionFieldValue(p Player, field string) (float64, bool) {
 	if accessor, ok := progressionFieldAccessors[field]; ok {
 		return accessor(p)
 	}
-	if v, ok := p.NumericAttributes[field]; ok {
+	if v, ok := p.Attr(field); ok {
 		return float64(v), true
 	}
 	return 0, false
@@ -159,7 +159,7 @@ func progressionAnalyzeHandler(w http.ResponseWriter, r *http.Request) {
 	datasetPlayers := make(map[string][]Player, len(req.DatasetIDs))
 	var currencySymbol string
 	for _, id := range req.DatasetIDs {
-		players, currency, found := GetPlayerData(id)
+		players, currency, found := GetPlayerDataContext(r.Context(), id)
 		if !found {
 			logWarn(ctx, "Progression dataset not found", "dataset_id", id)
 			WriteErrorResponse(w, r, "dataset_not_found", "Dataset not found: "+id, []string{"datasetId: " + id}, http.StatusNotFound)

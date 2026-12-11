@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"runtime"
@@ -15,7 +17,7 @@ import (
 // setLogLevelForBenchmarks sets the log level to INFO to reduce benchmark noise
 func setLogLevelForBenchmarks(ctx context.Context) func() {
 	logInfo(ctx, "Setting log level for benchmarks", "target_level", "INFO")
-	
+
 	// Set LOG_LEVEL environment variable to INFO to suppress DEBUG messages
 	originalLogLevel := os.Getenv("LOG_LEVEL")
 	if err := os.Setenv("LOG_LEVEL", "INFO"); err != nil {
@@ -36,7 +38,7 @@ func setLogLevelForBenchmarks(ctx context.Context) func() {
 	// Return a function to restore original settings
 	return func() {
 		logInfo(ctx, "Restoring original log level", "original_level", originalLogLevel)
-		
+
 		if originalLogLevel == "" {
 			if err := os.Unsetenv("LOG_LEVEL"); err != nil {
 				logError(ctx, "Failed to unset LOG_LEVEL environment variable", "error", err)
@@ -49,7 +51,7 @@ func setLogLevelForBenchmarks(ctx context.Context) func() {
 			}
 		}
 		slog.SetDefault(originalLogger)
-		
+
 		logDebug(ctx, "Log level restored successfully", "restored_level", originalLogLevel)
 	}
 }
@@ -457,90 +459,85 @@ func createBenchmarkPlayers(count int) []Player {
 			NationalityISO:      []string{"ENG", "ESP", "GER", "FRA", "ITA", "BRA", "ARG"}[i%7],
 			NationalityFIFACode: []string{"ENG", "ESP", "GER", "FRA", "ITA", "BRA", "ARG"}[i%7],
 			AttributeMasked:     i%2 == 0,
-			Attributes: map[string]string{
-				"Pace":      fmt.Sprintf("%d", 10+(i%11)),
-				"Shooting":  fmt.Sprintf("%d", 8+(i%13)),
-				"Passing":   fmt.Sprintf("%d", 12+(i%9)),
-				"Dribbling": fmt.Sprintf("%d", 9+(i%12)),
-				"Defending": fmt.Sprintf("%d", 7+(i%14)),
-				"Physical":  fmt.Sprintf("%d", 11+(i%10)),
-				"Crossing":  fmt.Sprintf("%d", 6+(i%15)),
-				"Finishing": fmt.Sprintf("%d", 13+(i%8)),
-				"Heading":   fmt.Sprintf("%d", 14+(i%7)),
-				"Technique": fmt.Sprintf("%d", 15+(i%6)),
-			},
-			NumericAttributes: map[string]int{
-				"Pace":      10 + (i % 11),
-				"Shooting":  8 + (i % 13),
-				"Passing":   12 + (i % 9),
-				"Dribbling": 9 + (i % 12),
-				"Defending": 7 + (i % 14),
-				"Physical":  11 + (i % 10),
-				"Crossing":  6 + (i % 15),
-				"Finishing": 13 + (i % 8),
-				"Heading":   14 + (i % 7),
-				"Technique": 15 + (i % 6),
-			},
-			PerformanceStatsNumeric: map[string]float64{
-				"Goals":         float64(i%30) + 0.5,
-				"Assists":       float64(i%20) + 0.3,
-				"KeyPasses":     float64(i%10) + 1.2,
-				"Tackles":       float64(i%15) + 0.8,
-				"Interceptions": float64(i%12) + 0.4,
-				"Saves":         float64(i%25) + 2.1,
-				"CleanSheets":   float64(i%8) + 0.1,
-			},
-			PerformancePercentiles: map[string]map[string]float64{
-				"Attacking": {
-					"Goals":     float64((i*7)%100) + 0.1,
-					"Assists":   float64((i*11)%100) + 0.2,
-					"KeyPasses": float64((i*13)%100) + 0.3,
-					"Shots":     float64((i*17)%100) + 0.4,
-				},
-				"Defending": {
-					"Tackles":       float64((i*19)%100) + 0.5,
-					"Interceptions": float64((i*23)%100) + 0.6,
-					"Clearances":    float64((i*29)%100) + 0.7,
-					"Blocks":        float64((i*31)%100) + 0.8,
-				},
-				"Passing": {
-					"PassAccuracy":  float64((i*37)%100) + 0.9,
-					"LongPasses":    float64((i*41)%100) + 0.1,
-					"ThroughBalls":  float64((i*43)%100) + 0.2,
-					"CrossAccuracy": float64((i*47)%100) + 0.3,
-				},
-				"Goalkeeping": {
-					"Saves":        float64((i*53)%100) + 0.4,
-					"CleanSheets":  float64((i*59)%100) + 0.5,
-					"Distribution": float64((i*61)%100) + 0.6,
-				},
-			},
-			ParsedPositions: []string{[]string{"ST", "CM", "CB", "GK", "RW", "LW", "CAM", "CDM"}[i%8]},
-			ShortPositions:  []string{[]string{"ST", "CM", "CB", "GK", "RW", "LW", "CAM", "CDM"}[i%8]},
-			PositionGroups:  []string{[]string{"Forward", "Midfielder", "Defender", "Goalkeeper"}[i%4]},
-			PAC:             10 + (i % 11),
-			SHO:             8 + (i % 13),
-			PAS:             12 + (i % 9),
-			DRI:             9 + (i % 12),
-			DEF:             7 + (i % 14),
-			PHY:             11 + (i % 10),
-			GK:              (i % 20) + 1,
-			DIV:             (i % 18) + 2,
-			HAN:             (i % 16) + 3,
-			REF:             (i % 14) + 4,
-			KIC:             (i % 12) + 5,
-			SPD:             (i % 10) + 6,
-			POS:             (i % 8) + 7,
-			Overall:         50 + (i % 40),
-			BestRoleOverall: fmt.Sprintf("Best Role %d", i%10),
-			RoleSpecificOveralls: []RoleOverallScore{
-				{RoleName: fmt.Sprintf("Primary Role %d", i%5), Score: 60 + (i % 30)},
-				{RoleName: fmt.Sprintf("Secondary Role %d", i%5), Score: 55 + (i % 35)},
-				{RoleName: fmt.Sprintf("Tertiary Role %d", i%3), Score: 50 + (i % 40)},
-			},
+			ParsedPositions:     []string{[]string{"ST", "CM", "CB", "GK", "RW", "LW", "CAM", "CDM"}[i%8]},
+			ShortPositions:      []string{[]string{"ST", "CM", "CB", "GK", "RW", "LW", "CAM", "CDM"}[i%8]},
+			PositionGroups:      []string{[]string{"Forward", "Midfielder", "Defender", "Goalkeeper"}[i%4]},
+			PAC:                 10 + (i % 11),
+			SHO:                 8 + (i % 13),
+			PAS:                 12 + (i % 9),
+			DRI:                 9 + (i % 12),
+			DEF:                 7 + (i % 14),
+			PHY:                 11 + (i % 10),
+			GK:                  (i % 20) + 1,
+			DIV:                 (i % 18) + 2,
+			HAN:                 (i % 16) + 3,
+			REF:                 (i % 14) + 4,
+			KIC:                 (i % 12) + 5,
+			SPD:                 (i % 10) + 6,
+			POS:                 (i % 8) + 7,
+			Overall:             50 + (i % 40),
+			BestRoleOverall:     fmt.Sprintf("Best Role %d", i%10),
 			TransferValueAmount: int64((i%50 + 1) * 1000000),
 			WageAmount:          int64((i%100 + 10) * 1000),
-		}
+		}.WithRoles([]RoleOverallScore{
+			{RoleName: fmt.Sprintf("Primary Role %d", i%5), Score: 60 + (i % 30)},
+			{RoleName: fmt.Sprintf("Secondary Role %d", i%5), Score: 55 + (i % 35)},
+			{RoleName: fmt.Sprintf("Tertiary Role %d", i%3), Score: 50 + (i % 40)},
+		}).WithMaps(PlayerMaps{Raw: map[string]string{
+			"Pace":      fmt.Sprintf("%d", 10+(i%11)),
+			"Shooting":  fmt.Sprintf("%d", 8+(i%13)),
+			"Passing":   fmt.Sprintf("%d", 12+(i%9)),
+			"Dribbling": fmt.Sprintf("%d", 9+(i%12)),
+			"Defending": fmt.Sprintf("%d", 7+(i%14)),
+			"Physical":  fmt.Sprintf("%d", 11+(i%10)),
+			"Crossing":  fmt.Sprintf("%d", 6+(i%15)),
+			"Finishing": fmt.Sprintf("%d", 13+(i%8)),
+			"Heading":   fmt.Sprintf("%d", 14+(i%7)),
+			"Technique": fmt.Sprintf("%d", 15+(i%6)),
+		}, Attrs: map[string]int{
+			"Pace":      10 + (i % 11),
+			"Shooting":  8 + (i % 13),
+			"Passing":   12 + (i % 9),
+			"Dribbling": 9 + (i % 12),
+			"Defending": 7 + (i % 14),
+			"Physical":  11 + (i % 10),
+			"Crossing":  6 + (i % 15),
+			"Finishing": 13 + (i % 8),
+			"Heading":   14 + (i % 7),
+			"Technique": 15 + (i % 6),
+		}, Stats: map[string]float64{
+			"Goals":         float64(i%30) + 0.5,
+			"Assists":       float64(i%20) + 0.3,
+			"KeyPasses":     float64(i%10) + 1.2,
+			"Tackles":       float64(i%15) + 0.8,
+			"Interceptions": float64(i%12) + 0.4,
+			"Saves":         float64(i%25) + 2.1,
+			"CleanSheets":   float64(i%8) + 0.1,
+		}, Percentiles: map[string]map[string]float64{
+			"Attacking": {
+				"Goals":     float64((i*7)%100) + 0.1,
+				"Assists":   float64((i*11)%100) + 0.2,
+				"KeyPasses": float64((i*13)%100) + 0.3,
+				"Shots":     float64((i*17)%100) + 0.4,
+			},
+			"Defending": {
+				"Tackles":       float64((i*19)%100) + 0.5,
+				"Interceptions": float64((i*23)%100) + 0.6,
+				"Clearances":    float64((i*29)%100) + 0.7,
+				"Blocks":        float64((i*31)%100) + 0.8,
+			},
+			"Passing": {
+				"PassAccuracy":  float64((i*37)%100) + 0.9,
+				"LongPasses":    float64((i*41)%100) + 0.1,
+				"ThroughBalls":  float64((i*43)%100) + 0.2,
+				"CrossAccuracy": float64((i*47)%100) + 0.3,
+			},
+			"Goalkeeping": {
+				"Saves":        float64((i*53)%100) + 0.4,
+				"CleanSheets":  float64((i*59)%100) + 0.5,
+				"Distribution": float64((i*61)%100) + 0.6,
+			},
+		}})
 	}
 
 	return players
@@ -592,7 +589,7 @@ func BenchmarkProtobufVsJSON_CompressionEfficiency(b *testing.B) {
 		b.Run(fmt.Sprintf("JSON_Compression_%s", tc.name), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				_, err := compressData(jsonData)
+				_, err := benchGzip(jsonData)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -603,7 +600,7 @@ func BenchmarkProtobufVsJSON_CompressionEfficiency(b *testing.B) {
 		b.Run(fmt.Sprintf("Protobuf_Compression_%s", tc.name), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				_, err := compressData(protoData)
+				_, err := benchGzip(protoData)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -612,13 +609,13 @@ func BenchmarkProtobufVsJSON_CompressionEfficiency(b *testing.B) {
 		})
 
 		// Test decompression
-		compressedJSON, _ := compressData(jsonData)
-		compressedProto, _ := compressData(protoData)
+		compressedJSON, _ := benchGzip(jsonData)
+		compressedProto, _ := benchGzip(protoData)
 
 		b.Run(fmt.Sprintf("JSON_Decompression_%s", tc.name), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				_, err := decompressData(compressedJSON)
+				_, err := benchGunzip(compressedJSON)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -629,7 +626,7 @@ func BenchmarkProtobufVsJSON_CompressionEfficiency(b *testing.B) {
 		b.Run(fmt.Sprintf("Protobuf_Decompression_%s", tc.name), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				_, err := decompressData(compressedProto)
+				_, err := benchGunzip(compressedProto)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -857,4 +854,20 @@ func BenchmarkProtobufVsJSON_LargeDatasetScaling(b *testing.B) {
 			b.ReportMetric(float64(tc.playerCount), "player_count")
 		})
 	}
+}
+
+// benchGzip and benchGunzip are the gzip round trip these benchmarks compare formats with.
+func benchGzip(data []byte) ([]byte, error) {
+	var buf bytes.Buffer
+	err := withGzipWriter(&buf, func(w io.Writer) error { _, err := w.Write(data); return err })
+	return buf.Bytes(), err
+}
+
+func benchGunzip(data []byte) ([]byte, error) {
+	gz, release, err := openGzip(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return io.ReadAll(gz)
 }

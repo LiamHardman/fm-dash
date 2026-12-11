@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+package player;
+
+option go_package = "api/proto";
+
+// The persisted form of one Dataset: datasets/<id>.cpb.gz. The object is gzip over a stream of
+// length-delimited records (a varint byte length, then the message, as protodelim writes them):
+// one StoredDatasetHeader, then player_count StoredPlayer records.
+//
+// Key names are written once, in the header's tables; a record refers to them by their index
+// in the table ("wire index"). Masks are little-endian bitsets over wire indices.
+
+message StoredDatasetHeader {
+  // format_version is 1. A reader refuses any other version.
+  uint32 format_version = 1;
+  string currency = 2;
+  uint64 player_count = 3;
+  // ratings_version is the ratingsVersion (a content hash of the rating settings) the rating
+  // fields were computed under. A reader recomputes them only when it differs.
+  string ratings_version = 4;
+  // columns names numeric attributes, hidden attributes, performance stats and raw-text columns.
+  repeated string columns = 5;
+  repeated string pct_groups = 6;
+  repeated string pct_stats = 7;
+  repeated string roles = 8;
+  // raw_formats are the raw-text format rules, one table per set of rules in the Dataset
+  // (normally one); StoredPlayer.raw_formats picks one.
+  repeated StoredFormatTable raw_formats = 9;
+}
+
+// StoredFormatTable holds a statFormat word per wire column (0: no rule yet).
+message StoredFormatTable {
+  repeated uint32 rules = 1;
+}
+
+message StoredRawEntry {
+  // col is the wire column + 1; 0 means key names the column.
+  uint32 col = 1;
+  string key = 2;
+  string val = 3;
+}
+
+message StoredWidePercentile {
+  uint32 group = 1;
+  uint32 stat = 2;
+  double value = 3;
+}
+
+message StoredPlayer {
+  int64 uid = 1;
+  string name = 2;
+  string position = 3;
+  string age = 4;
+  string club = 5;
+  string division = 6;
+  string based_in = 7;
+  string transfer_value = 8;
+  string wage = 9;
+  string personality = 10;
+  string media_handling = 11;
+  string nationality = 12;
+  string nationality_iso = 13;
+  string nationality_fifa_code = 14;
+  bool attribute_masked = 15;
+  repeated string parsed_positions = 16;
+  repeated string short_positions = 17;
+  repeated string position_groups = 18;
+  // The rating fields and the other integers, in Player field order: PAC, SHO, PAS, DRI, DEF,
+  // PHY, GK, DIV, HAN, REF, KIC, SPD, POS, Overall, TotalStats, MBR, CA, SaveCA, PA.
+  repeated sint64 ints = 19;
+  string best_role_overall = 20;
+  int64 transfer_value_amount = 21;
+  int64 wage_amount = 22;
+  string inf = 23;
+
+  // present: which stores exist (an existing store may be empty), and which position slices
+  // are non-nil. Bits: 0 raw text, 1 numeric attributes, 2 stats, 3 percentiles, 4 hidden
+  // attributes, 5 role overalls, 6 parsed_positions, 7 short_positions, 8 position_groups.
+  uint32 present = 24;
+
+  // Numeric attributes: a byte per column in the mask, in column order; 255 means the next
+  // value of attr_wide.
+  bytes attr_mask = 25;
+  bytes attr_vals = 26;
+  repeated sint64 attr_wide = 27;
+
+  // Hidden attributes, laid out as the numeric attributes.
+  bytes hidden_mask = 28;
+  bytes hidden_vals = 29;
+  repeated sint64 hidden_wide = 30;
+
+  // Performance stats: a value per column in the mask, in column order.
+  bytes stat_mask = 31;
+  repeated double stat_vals = 32;
+
+  // Percentiles: a row of pct_stats-table-length cells per group in the mask, in group order.
+  // A cell is the whole-number percentile, -128 when absent, -127 when it is in pct_wide.
+  bytes pct_group_mask = 33;
+  bytes pct_cells = 34;
+  repeated StoredWidePercentile pct_wide = 35;
+
+  // Role overalls, in order: role_names[i] (wire role) scored role_scores[i].
+  repeated uint32 role_names = 36;
+  repeated sint64 role_scores = 37;
+
+  // Raw text: columns rebuilt from the player's own values with format table raw_formats, then
+  // the verbatim entries in their stored order.
+  bytes raw_derived = 38;
+  repeated StoredRawEntry raw_exc = 39;
+  uint32 raw_formats = 40;
+}

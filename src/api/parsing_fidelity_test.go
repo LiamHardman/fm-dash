@@ -66,13 +66,13 @@ func TestParserSourceFidelityStatistics(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, c := range columns {
-					if got, ok := player.PerformanceStatsNumeric[c.canonical]; !ok || got != c.numeric {
+					if got, ok := player.Stat(c.canonical); !ok || got != c.numeric {
 						t.Errorf("%s: expected numeric %v, got %v (present=%v)", c.source, c.numeric, got, ok)
 					}
-					if got := p.RawAttributes[0][c.canonical]; got != c.value {
+					if got, _ := player.RawAttr(c.canonical); got != c.value {
 						t.Errorf("raw %s: %q != %q", c.source, got, c.value)
 					}
-					if got, ok := player.PerformancePercentiles["Global"][c.canonical]; !ok || got != 50 {
+					if got, ok := player.Percentile("Global", c.canonical); !ok || got != 50 {
 						t.Errorf("percentile %s: %v (present=%v)", c.source, got, ok)
 					}
 					if got := protoPlayer.EssentialAttributes[c.canonical]; got != c.value {
@@ -110,12 +110,12 @@ func TestParserPreservesDistinctRatings(t *testing.T) {
 			t.Fatal(err)
 		}
 		for key, want := range map[string]float64{"Av Rat": 7.1, "Average Rating Club": 6.2} {
-			if got, ok := p.Players[0].PerformanceStatsNumeric[key]; !ok || got != want {
+			if got, ok := p.Players[0].Stat(key); !ok || got != want {
 				t.Errorf("%s: %v (present=%v), want %v", key, got, ok, want)
 			}
 		}
-		if p.RawAttributes[0]["Av Rat"] != "7.10" || p.RawAttributes[0]["Average Rating Club"] != "6.20" {
-			t.Errorf("ratings lost: %+v", p.RawAttributes[0])
+		if raw := p.Players[0].RawAttrsCopy(); raw["Av Rat"] != "7.10" || raw["Average Rating Club"] != "6.20" {
+			t.Errorf("ratings lost: %+v", raw)
 		}
 	}
 }
@@ -164,9 +164,7 @@ func TestStoragePreservesPlayerSourceMetadata(t *testing.T) {
 	}
 	const datasetID = "source-metadata-regression"
 	t.Cleanup(func() {
-		storeMutex.Lock()
-		delete(playerDataStore, datasetID)
-		storeMutex.Unlock()
+		datasetCache.remove(datasetID)
 	})
 	SetPlayerData(datasetID, p.Players, "£")
 	stored, _, err := RetrieveDataset(datasetID)

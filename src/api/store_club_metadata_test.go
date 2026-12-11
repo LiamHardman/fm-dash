@@ -4,11 +4,7 @@ import "testing"
 
 func TestStoredDatasetClubMetadata(t *testing.T) {
 	originalStorage := storage
-	originalCacheDisabled := disableInMemoryDatasetCache
-	t.Cleanup(func() {
-		storage = originalStorage
-		disableInMemoryDatasetCache = originalCacheDisabled
-	})
+	t.Cleanup(func() { storage = originalStorage })
 
 	for _, cacheDisabled := range []bool{false, true} {
 		name := "cache_enabled"
@@ -16,13 +12,13 @@ func TestStoredDatasetClubMetadata(t *testing.T) {
 			name = "cache_disabled"
 		}
 		t.Run(name, func(t *testing.T) {
-			disableInMemoryDatasetCache = cacheDisabled
+			if cacheDisabled {
+				withDatasetCacheMaxBytes(t, 0)
+			}
 			storage = CreateInMemoryStorage()
 			datasetID := "club-metadata-" + name
 			t.Cleanup(func() {
-				storeMutex.Lock()
-				delete(playerDataStore, datasetID)
-				storeMutex.Unlock()
+				datasetCache.remove(datasetID)
 			})
 			// Player metadata must survive retrieval, caching and lightweight readers.
 			// Club aggregation separately derives the majority from the whole squad.
@@ -32,8 +28,7 @@ func TestStoredDatasetClubMetadata(t *testing.T) {
 				{UID: 3, Name: "Squad player B", Club: "Schalke 04", Division: "2. Bundesliga", BasedIn: "Germany"},
 			}
 			for i := range players {
-				players[i].NumericAttributes = map[string]int{"Pac": 12}
-				players[i].PerformanceStatsNumeric = map[string]float64{}
+				players[i].SetMaps(PlayerMaps{Attrs: map[string]int{"Pac": 12}, Stats: map[string]float64{}})
 			}
 			if err := storage.Store(datasetID, DatasetData{Players: players, CurrencySymbol: "GBP"}); err != nil {
 				t.Fatal(err)

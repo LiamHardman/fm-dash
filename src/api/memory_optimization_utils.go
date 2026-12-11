@@ -127,15 +127,10 @@ func GetMemoryOptimizationHandler() func(w http.ResponseWriter, r *http.Request)
 		// Get all datasets for analysis
 		totalPlayers := 0
 
-		// Use the storage interface to get all datasets
-		if storage != nil {
-			if datasetIDs, err := storage.List(); err == nil {
-				for _, datasetID := range datasetIDs {
-					if players, _, found := GetPlayerData(datasetID); found {
-						totalPlayers += len(players)
-					}
-				}
-			}
+		// Count the resident Datasets only: loading every stored Dataset to count its players
+		// would cost far more memory than this report is about.
+		for _, ds := range datasetCache.snapshot() {
+			totalPlayers += len(ds.Players)
 		}
 
 		// Generate mock player data for estimation if no real data
@@ -143,12 +138,11 @@ func GetMemoryOptimizationHandler() func(w http.ResponseWriter, r *http.Request)
 		if totalPlayers == 0 {
 			logDebug(ctx, "No real player data found, using sample data for estimation")
 			// Create a representative sample for estimation
-			samplePlayers = []Player{{
+			samplePlayers = []Player{Player{
 				UID: 123456789, Name: "Sample Player", Position: "Centre Back",
 				Age: "25", Club: "Sample FC", Division: "Premier League",
-				Nationality: "England", Attributes: make(map[string]string, 100),
-				NumericAttributes: make(map[string]int, 100),
-			}}
+				Nationality: "England",
+			}.WithMaps(PlayerMaps{Raw: make(map[string]string, 100), Attrs: make(map[string]int, 100)})}
 			totalPlayers = 10000 // Estimate for 10k players
 		}
 

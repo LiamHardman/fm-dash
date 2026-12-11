@@ -57,13 +57,13 @@ func cliExport(ctx context.Context, players []Player, d *cliDataset, o cliOption
 			}
 		}
 		if options.Options["fmStats"] {
-			row["attributes"] = p.Attributes
+			row["attributes"] = p.RawAttrsCopy()
 		}
 		if options.Options["roleRatings"] {
-			row["roleSpecificOveralls"] = p.RoleSpecificOveralls
+			row["roleSpecificOveralls"] = p.RoleOverallsCopy()
 		}
 		if options.Options["performancePercentiles"] {
-			row["performancePercentiles"] = p.PerformancePercentiles
+			row["performancePercentiles"] = p.PercentilesCopy()
 		}
 		if options.Options["contractInfo"] {
 			row["transferValue"] = p.TransferValue
@@ -76,7 +76,7 @@ func cliExport(ctx context.Context, players []Player, d *cliDataset, o cliOption
 			row["media_handling"] = p.MediaHandling
 			row["attributeMasked"] = p.AttributeMasked
 			for _, key := range []string{"foot", "height", "weight"} {
-				if value, ok := p.Attributes[key]; ok {
+				if value, ok := p.RawAttr(key); ok {
 					row[key] = value
 				}
 			}

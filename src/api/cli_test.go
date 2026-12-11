@@ -452,15 +452,15 @@ func TestNativeSaveCoverageAndTruncationErrors(t *testing.T) {
 
 func TestRepeatedPercentileCalculationPreservesActualRanks(t *testing.T) {
 	makePlayers := func() []Player {
-		return []Player{{Name: "one", PerformanceStatsNumeric: map[string]float64{"Gls/90": 1}, PositionGroups: []string{"Midfielders"}, ShortPositions: []string{"MC"}}, {Name: "two", PerformanceStatsNumeric: map[string]float64{"Gls/90": 3}, PositionGroups: []string{"Midfielders"}, ShortPositions: []string{"MC"}}}
+		return []Player{Player{Name: "one", PositionGroups: []string{"Midfielders"}, ShortPositions: []string{"MC"}}.WithMaps(PlayerMaps{Stats: map[string]float64{"Gls/90": 1}}), Player{Name: "two", PositionGroups: []string{"Midfielders"}, ShortPositions: []string{"MC"}}.WithMaps(PlayerMaps{Stats: map[string]float64{"Gls/90": 3}})}
 	}
 	a, b := makePlayers(), makePlayers()
 	CalculatePlayerPerformancePercentiles(a)
 	CalculatePlayerPerformancePercentiles(b)
-	if a[0].PerformancePercentiles["Global"]["Gls/90"] >= a[1].PerformancePercentiles["Global"]["Gls/90"] {
+	if a[0].PercentileValue("Global", "Gls/90") >= a[1].PercentileValue("Global", "Gls/90") {
 		t.Fatal("different values must produce different ranks")
 	}
-	if !reflect.DeepEqual(a[0].PerformancePercentiles, b[0].PerformancePercentiles) || !reflect.DeepEqual(a[1].PerformancePercentiles, b[1].PerformancePercentiles) {
+	if !reflect.DeepEqual(a[0].PercentilesCopy(), b[0].PercentilesCopy()) || !reflect.DeepEqual(a[1].PercentilesCopy(), b[1].PercentilesCopy()) {
 		t.Fatal("repeated calculation changed ranks")
 	}
 }

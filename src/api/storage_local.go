@@ -113,81 +113,37 @@ func (s *LocalFileStorage) Retrieve(datasetID string) (DatasetData, error) {
 	s.mutex.RLock()
 	defer s.mutex.RUnlock()
 
-	// Try protobuf first, then current JSON, then legacy compressed JSON.
-	filename, err := validateAndJoinPath(s.datasetDir, fmt.Sprintf("%s%s", datasetID, datasetExtProtobuf))
-	if err != nil {
-		err := apperrors.WrapErrInvalidFilePathForDataset(sanitizeForLogging(datasetID), err)
-		RecordError(ctx, err, "Path validation failed")
-		return DatasetData{}, err
-	}
-	isCompressed := false
-	isProtobuf := false
-
-	// Check if file exists; if not, try others
-	if _, err := os.Stat(filename); os.IsNotExist(err) {
-		jsonFilename, errJSON := validateAndJoinPath(s.datasetDir, fmt.Sprintf("%s%s", datasetID, datasetExtJSON))
-		if errJSON != nil {
-			err := apperrors.WrapErrInvalidFilePathForDataset(sanitizeForLogging(datasetID), errJSON)
+	// Generic objects only: protobuf blobs, then JSON, then legacy compressed JSON. Datasets in
+	// the compact format are read with openDatasetObject, which streams.
+	var f *os.File
+	var filename string
+	for _, ext := range legacyDatasetExtensions {
+		name, err := validateAndJoinPath(s.datasetDir, datasetID+ext)
+		if err != nil {
+			err := apperrors.WrapErrInvalidFilePathForDataset(sanitizeForLogging(datasetID), err)
 			RecordError(ctx, err, "Path validation failed")
 			return DatasetData{}, err
 		}
-		if _, statErr := os.Stat(jsonFilename); statErr == nil {
-			filename = jsonFilename
-		} else {
-			legacyFilename, err2 := validateAndJoinPath(s.datasetDir, fmt.Sprintf("%s%s", datasetID, datasetExtJSONGzip))
-			if err2 != nil {
-				err := apperrors.WrapErrInvalidFilePathForDataset(sanitizeForLogging(datasetID), err2)
-				RecordError(ctx, err, "Path validation failed")
-				return DatasetData{}, err
-			}
-			if _, statErr := os.Stat(legacyFilename); os.IsNotExist(statErr) {
-				err := apperrors.WrapErrDatasetNotFound(sanitizeForLogging(datasetID))
-				RecordError(ctx, err, "Dataset not found")
-				return DatasetData{}, err
-			}
-			filename = legacyFilename
-			isCompressed = true
+		//nolint:gosec // name is validated by validateAndJoinPath
+		if f, err = os.Open(name); err == nil {
+			filename = name
+			break
+		} else if !os.IsNotExist(err) {
+			return DatasetData{}, fmt.Errorf("failed to open dataset file: %w", err)
 		}
-	} else {
-		isProtobuf = true
 	}
-
-	// Read the file
-	//nolint:gosec // filename is validated by validateAndJoinPath
-	data, err := os.ReadFile(filename)
-	if err != nil {
-		err := apperrors.WrapErrInvalidFilePathForDataset(sanitizeForLogging(datasetID), err)
-		RecordError(ctx, err, "Path validation failed")
+	if f == nil {
+		err := apperrors.WrapErrDatasetNotFound(sanitizeForLogging(datasetID))
+		RecordError(ctx, err, "Dataset not found")
 		return DatasetData{}, err
 	}
+	defer func() { _ = f.Close() }()
+	SetSpanAttributes(ctx, attribute.String("file.path", sanitizeForLogging(filename)))
 
-	SetSpanAttributes(ctx,
-		attribute.String("file.path", sanitizeForLogging(filename)),
-		attribute.Int("data.size_bytes", len(data)),
-		attribute.Bool("data.compressed", isCompressed),
-	)
-
-	// Decompress only if legacy compressed file was used
-	var jsonData []byte
-	if isCompressed {
-		jsonData, err = decompressData(data)
-		if err != nil {
-			RecordError(ctx, err, "Failed to decompress dataset data")
-			return DatasetData{}, fmt.Errorf("failed to decompress data: %w", err)
-		}
-		SetSpanAttributes(ctx, attribute.Int("data.decompressed_size_bytes", len(jsonData)))
-	} else {
-		jsonData = data
-	}
-
-	var dataset DatasetData
-	if isProtobuf {
-		dataset.RawBytes = jsonData
-	} else {
-		if err := json.Unmarshal(jsonData, &dataset); err != nil {
-			RecordError(ctx, err, "Failed to unmarshal dataset data")
-			return DatasetData{}, fmt.Errorf("failed to unmarshal data: %w", err)
-		}
+	dataset, err := readGenericObject(f, filename)
+	if err != nil {
+		RecordError(ctx, err, "Failed to read dataset file")
+		return DatasetData{}, fmt.Errorf("failed to read %s: %w", sanitizeForLogging(filename), err)
 	}
 
 	SetSpanAttributes(ctx, attribute.Int("dataset.player_count", len(dataset.Players)))
@@ -205,25 +161,14 @@ func (s *LocalFileStorage) Delete(datasetID string) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 
-	// Try to delete both compressed and uncompressed versions - safely construct paths
-	pbFile, _ := validateAndJoinPath(s.datasetDir, fmt.Sprintf("%s%s", datasetID, datasetExtProtobuf))
-	compressedFile, _ := validateAndJoinPath(s.datasetDir, fmt.Sprintf("%s%s", datasetID, datasetExtJSONGzip))
-	uncompressedFile, _ := validateAndJoinPath(s.datasetDir, fmt.Sprintf("%s%s", datasetID, datasetExtJSON))
-
-	// Don't treat "file not found" as an error
-	if pbFile != "" {
-		if err := os.Remove(pbFile); err != nil && !os.IsNotExist(err) {
-			LogWarn("Warning: Failed to remove pb file %s: %v", sanitizeForLogging(pbFile), err)
+	// Every format the Dataset may be stored in. Don't treat "file not found" as an error.
+	for _, ext := range datasetFileExtensions {
+		name, err := validateAndJoinPath(s.datasetDir, datasetID+ext)
+		if err != nil {
+			continue
 		}
-	}
-	if compressedFile != "" {
-		if err := os.Remove(compressedFile); err != nil && !os.IsNotExist(err) {
-			LogWarn("Warning: Failed to remove compressed file %s: %v", sanitizeForLogging(compressedFile), err)
-		}
-	}
-	if uncompressedFile != "" {
-		if err := os.Remove(uncompressedFile); err != nil && !os.IsNotExist(err) {
-			LogWarn("Warning: Failed to remove uncompressed file %s: %v", sanitizeForLogging(uncompressedFile), err)
+		if err := os.Remove(name); err != nil && !os.IsNotExist(err) {
+			LogWarn("Warning: Failed to remove dataset file %s: %v", sanitizeForLogging(name), err)
 		}
 	}
 

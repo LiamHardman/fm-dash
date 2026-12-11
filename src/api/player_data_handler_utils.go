@@ -76,7 +76,7 @@ func ApplyAllFilters(ctx context.Context, players []Player,
 		var roleFiltered []Player
 		for _, player := range filteredPlayers {
 			hasRole := false
-			for _, role := range player.RoleSpecificOveralls {
+			for _, role := range player.RoleOveralls() {
 				if strings.Contains(role.RoleName, filterRole) {
 					hasRole = true
 					break
@@ -234,7 +234,7 @@ func FastFilterAndCopyPlayers(players []Player, filterPosition, filterRole, minA
 
 		if filterRole != "" {
 			hasRole := false
-			for _, role := range p.RoleSpecificOveralls {
+			for _, role := range p.RoleOveralls() {
 				if strings.Contains(role.RoleName, filterRole) {
 					hasRole = true
 					break

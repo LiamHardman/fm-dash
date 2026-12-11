@@ -15,11 +15,13 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
@@ -76,6 +78,17 @@ func storeDuplicateMapping(fileHash, datasetID string) {
 	fileHashToDatasetMap[fileHash] = datasetID
 }
 
+// persistUploadedDataset persists a freshly uploaded Dataset, then records its file hash for
+// duplicate detection: only a persisted Dataset may be found by a later upload of the same file.
+func persistUploadedDataset(ctx context.Context, ds *Dataset, fileHash string) error {
+	if err := StoreDataset(ctx, ds); err != nil {
+		LogWarn("Dataset %s was not persisted; it lives only in memory: %v", sanitizeForLogging(ds.ID), err)
+		return err
+	}
+	storeDuplicateMapping(fileHash, ds.ID)
+	return nil
+}
+
 func removeDuplicateMapping(datasetID string) {
 	hashMapMutex.Lock()
 	defer hashMapMutex.Unlock()
@@ -100,10 +113,10 @@ func cleanupStaleDuplicateMappings() {
 	}
 	hashMapMutex.RUnlock()
 
-	// Step 2: check dataset existence outside any lock.
+	// Step 2: check dataset existence outside any lock, without loading any Dataset.
 	var staleMappings []string
 	for hash, datasetID := range snapshot {
-		if _, _, found := GetPlayerData(datasetID); !found {
+		if !DatasetExists(datasetID) {
 			staleMappings = append(staleMappings, hash)
 		}
 	}
@@ -590,7 +603,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 
 	if isDuplicate {
 		// Verify the existing dataset still exists in storage
-		if _, _, found := GetPlayerData(existingDatasetID); found {
+		if existing, found := GetDatasetContext(r.Context(), existingDatasetID); found {
 			logInfo(ctx, "Duplicate upload detected, redirecting to existing dataset",
 				"filename", handler.Filename,
 				"existing_dataset_id", existingDatasetID,
@@ -602,24 +615,19 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 			)
 			duplicateSpan.End()
 
-			// Return the existing dataset info without reprocessing
+			// Answer with the existing Dataset's echo, in the normal upload shape, so the client
+			// needs no load afterwards. A duplicate mapping exists only once the Dataset has
+			// been persisted, which is after its percentiles.
 			response := UploadResponse{
 				DatasetID:              existingDatasetID,
 				Message:                "Duplicate file detected. Redirected to existing dataset.",
-				DetectedCurrencySymbol: "$", // Will be updated with actual value from existing dataset
+				DetectedCurrencySymbol: existing.Currency,
+				Roles:                  extractRolesFromPlayers(existing.Players),
+				PercentilesReady:       true,
+				PlayerCount:            len(existing.Players),
 			}
-
-			// Get the actual currency symbol from the existing dataset
-			if _, currencySymbol, found := GetPlayerData(existingDatasetID); found {
-				response.DetectedCurrencySymbol = currencySymbol
-			}
-
-			w.Header().Set("Content-Type", "application/json")
-			setCORSHeaders(w, r)
-
-			if err := json.NewEncoder(w).Encode(response); err != nil {
-				WriteErrorResponse(w, r, "response_encoding_failed", "Error encoding response: "+err.Error(), nil, http.StatusInternalServerError)
-				return
+			if err := writeUploadEcho(ctx, w, r, response, existing); err != nil {
+				logWarn(ctx, "Duplicate upload response stream ended early", "dataset_id", existingDatasetID, "error", err)
 			}
 
 			RecordBusinessOperation(ctx, "duplicate_upload_detected", true, nil)
@@ -671,64 +679,44 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		"currency", finalDatasetCurrencySymbol,
 		"parse_duration_ms", parseDuration.Milliseconds())
 
-	// Store data immediately in memory for fast access (without percentiles initially)
-	ctx, storageSpan := StartSpan(ctx, "storage.save_dataset_async")
+	// Publish at once, without percentiles; the Dataset is persisted once, after percentiles
+	// (below). Normalise MBR first: the published Dataset is read-only.
+	ctx, storageSpan := StartSpan(ctx, "storage.publish_upload")
 	SetSpanAttributes(ctx,
 		attribute.String("dataset.id", datasetID),
 		attribute.Int("dataset.player_count", len(playersList)),
 		attribute.String("dataset.currency", finalDatasetCurrencySymbol),
-		attribute.String("storage.method", "async"),
 	)
-
-	// Use async storage for performance - data available immediately in memory
-	SetPlayerDataAsync(datasetID, playersList, finalDatasetCurrencySymbol)
+	// The parsed array becomes the published Dataset's (no copy): from here on it is read-only.
+	NormalizeMBRScoresRelativeToMax(playersList)
+	published := publishOwnedPlayers(datasetID, playersList, finalDatasetCurrencySymbol)
 	storageSpan.End()
 
-	// Store the file hash mapping for duplicate detection
-	storeDuplicateMapping(fileHash, datasetID)
-
-	logDebug(ctx, "Duplicate detection mapping stored",
-		"dataset_id", datasetID,
-		"file_hash", fileHash[:16]+"...")
-
-	logDebug(ctx, "Player data stored successfully",
+	logDebug(ctx, "Player data published",
 		"dataset_id", datasetID,
 		"player_count", len(playersList),
 		"parse_duration", parseDuration,
 		"currency_symbol", finalDatasetCurrencySymbol)
 
-	// Normalize MBR scores relative to the maximum (best player gets 100)
-	NormalizeMBRScoresRelativeToMax(playersList)
-
 	// Extract roles from processed players for immediate response
 	roles := extractRolesFromPlayers(playersList)
 
-	// Create enhanced response with processed data
+	// The response echoes every player, streamed from the published Dataset.
 	response := UploadResponse{
 		DatasetID:              datasetID,
 		Message:                "File uploaded and processed successfully.",
 		DetectedCurrencySymbol: finalDatasetCurrencySymbol,
-		Players:                processBasicPlayerData(playersList), // Return processed players
-		Roles:                  roles,                               // Return available roles
-		PercentilesReady:       false,                               // Percentiles will be calculated asynchronously
+		Roles:                  roles, // Return available roles
+		PercentilesReady:       false, // Percentiles will be calculated asynchronously
 
 		PlayerCount:      len(playersList),
 		ParseCounts:      &parsed.Counts,
 		ParseDiagnostics: parsed.Diagnostics,
 	}
-
-	// Debug logging for upload response
-	logDebug(ctx, "Upload response generated",
-		"dataset_id", datasetID,
-		"player_count", len(playersList),
-		"response_ready", true)
-
-	w.Header().Set("Content-Type", "application/json")
-	setCORSHeaders(w, r)
-
-	if err := json.NewEncoder(w).Encode(response); err != nil {
-		WriteErrorResponse(w, r, "response_encoding_failed", "Error encoding response: "+err.Error(), nil, http.StatusInternalServerError)
-		return
+	if err := writeUploadEcho(ctx, w, r, response, published); err != nil {
+		// The status line has gone: the client sees a truncated body. The Dataset is
+		// published, so its percentiles and persist still go ahead.
+		logWarn(ctx, "Upload response stream ended early", "dataset_id", datasetID, "error", err)
 	}
 
 	// Register the in-progress calculation so the first GET request waits for it
@@ -748,19 +736,23 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		logInfo(ctx, "Starting async percentile calculation for dataset %s", datasetID)
 		startTime := time.Now()
 
-		// Calculate percentiles for all division filters to ensure stability
-		CalculatePlayerPerformancePercentiles(playersList)
+		// Copy-on-write: the enriched version is a new header array over the published players,
+		// each with fresh percentile storage; everything else stays shared (and unwritten).
+		enriched := slices.Clone(published.Players)
+		resetPercentileOverlay(enriched)
+		CalculatePlayerPerformancePercentiles(enriched)
 
 		// Log top 25 MBR players after calculations are complete
-		logTop25OverallPlayers(playersList)
+		logTop25OverallPlayers(enriched)
 
-		// Update the stored data with calculated percentiles, then signal completion.
-		// The order matters: SetPlayerData must finish before completePendingPercentileCalc
-		// unblocks any waiting GET handler.
-		SetPlayerData(datasetID, playersList, finalDatasetCurrencySymbol)
+		// Publish the enriched Dataset, then signal completion: the publication must come
+		// before completePendingPercentileCalc unblocks any waiting GET handler. The persist
+		// comes last; readers do not wait for it.
+		ds := publishOwnedPlayers(datasetID, enriched, finalDatasetCurrencySymbol)
 		completePendingPercentileCalc(datasetID, asyncDoneCh)
-
 		calculationTime := time.Since(startTime)
+		_ = persistUploadedDataset(ctx, ds, fileHash)
+
 		logInfo(ctx, "Completed async percentile calculation for dataset %s in %v", datasetID, calculationTime)
 
 		if fileProcessingDuration != nil {
@@ -804,23 +796,12 @@ func playerDataHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Initialize content negotiation
-	negotiator := NewContentNegotiator(r)
-	serializer := negotiator.SelectSerializer()
-	supportsProtobuf := negotiator.SupportsProtobuf()
-
-	// Get request ID for response metadata
-	requestID := r.Header.Get("X-Request-ID")
-	if requestID == "" {
-		requestID = generateRequestID()
-	}
-
+	// The player list is always JSON, streamed (player_list_stream.go): a protobuf Accept gets
+	// JSON too.
 	SetSpanAttributes(ctx,
 		attribute.String("http.method", r.Method),
 		attribute.String("http.route", "/api/players"),
-		attribute.String("response.format", serializer.ContentType()),
-		attribute.Bool("client.supports_protobuf", supportsProtobuf),
-		attribute.String("request.id", requestID),
+		attribute.String("response.format", "application/json"),
 	)
 
 	pathParts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/players/"), "/")
@@ -837,31 +818,11 @@ func playerDataHandler(w http.ResponseWriter, r *http.Request) {
 	queryValues := r.URL.Query()
 
 	// Check for cache-busting parameter to fix field name compatibility issues
-	if queryValues.Get("clear_cache") == "true" {
+	clearCache := queryValues.Get("clear_cache") == "true"
+	if clearCache {
 		invalidateDatasetCache(datasetID)
 		logInfo(ctx, "Dataset cache cleared due to clear_cache parameter", "dataset_id", datasetID)
 	}
-
-	// OPTIMIZATION: Create query fingerprint for result caching
-	queryFingerprint := fmt.Sprintf("%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s",
-		datasetID, queryValues.Get("position"), queryValues.Get("role"),
-		queryValues.Get("minAge"), queryValues.Get("maxAge"),
-		queryValues.Get("minTransferValue"), queryValues.Get("maxTransferValue"),
-		queryValues.Get("maxSalary"), queryValues.Get("division_filter"),
-		queryValues.Get("target_division"), queryValues.Get("include"))
-
-	resultCacheKey := "result:" + queryFingerprint
-	if cachedResult, found := getFromMemCache(resultCacheKey); found {
-		if cacheData, ok := cachedResult.(map[string]interface{}); ok {
-			SetSpanAttributes(ctx, attribute.Bool("result_cache.hit", true))
-			logDebug(ctx, "Result cache hit", "cache_key", resultCacheKey)
-			if err := WriteResponse(w, r, cacheData); err != nil {
-				logWarn(ctx, "Failed to write cached response", "error", err)
-			}
-			return
-		}
-	}
-	SetSpanAttributes(ctx, attribute.Bool("result_cache.hit", false))
 
 	filterPosition := queryValues.Get("position")
 	filterRole := queryValues.Get("role")
@@ -888,9 +849,6 @@ func playerDataHandler(w http.ResponseWriter, r *http.Request) {
 		"target_division", targetDivision,
 		"position_compare", positionCompare)
 
-	// Create cache key for percentile-calculated data (separate from final filtered result)
-	percentileCacheKey := fmt.Sprintf("percentiles:%s:%s:%s", datasetID, divisionFilterStr, targetDivision)
-
 	// Parse division filter early
 	var divisionFilter DivisionFilter
 	switch divisionFilterStr {
@@ -902,132 +860,45 @@ func playerDataHandler(w http.ResponseWriter, r *http.Request) {
 		divisionFilter = DivisionFilterAll
 	}
 
-	// Check cache for percentile-calculated players first
-	var players []Player
-	var currencySymbol string
-	var found bool
-
-	if cachedData, cacheFound := getFromMemCache(percentileCacheKey); cacheFound {
-		if cachedResult, ok := cachedData.(struct {
-			Players        []Player
-			CurrencySymbol string
-		}); ok {
-			players = cachedResult.Players
-			currencySymbol = cachedResult.CurrencySymbol
-			found = true
-			logDebug(ctx, "Using cached percentile data", "dataset_id", datasetID, "division_filter", divisionFilterStr)
-			SetSpanAttributes(ctx, attribute.Bool("percentile_cache.hit", true))
-		}
-	}
-
+	// The Dataset is shared and read-only: its ratings already follow the current settings
+	// (GetDataset rebuilds them once per settings change), so nothing is copied or recalculated
+	// here. The role overall and division-filtered percentiles are a per-row overlay.
+	ctx, dataSpan := StartSpan(ctx, "storage.get_dataset")
+	ds, found := GetDatasetContext(r.Context(), datasetID)
+	dataSpan.End()
 	if !found {
-		// Cache miss - need to load and calculate percentiles
-		SetSpanAttributes(ctx, attribute.Bool("percentile_cache.hit", false))
+		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
+		SetSpanAttributes(ctx, attribute.String("error.type", "dataset_not_found"))
+		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
+		return
+	}
+	players, currencySymbol := ds.Players, ds.Currency
+	SetSpanAttributes(ctx,
+		attribute.Int("dataset.initial_player_count", len(players)),
+		attribute.String("dataset.currency", currencySymbol),
+	)
 
-		// Use the new storage interface to get player data
-		ctx, dataSpan := StartSpan(ctx, "storage.get_dataset")
-		players, currencySymbol, found = GetPlayerData(datasetID)
-		dataSpan.End()
-
-		if !found {
-			logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-			SetSpanAttributes(ctx, attribute.String("error.type", "dataset_not_found"))
-			WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
-			return
-		}
-
-		SetSpanAttributes(ctx,
-			attribute.Int("dataset.initial_player_count", len(players)),
-			attribute.String("dataset.currency", currencySymbol),
-		)
-
-		// Make a deep copy of players to avoid modifying the stored data and prevent race conditions
-		// CRITICAL: Use simple deepCopyPlayers instead of OptimizedDeepCopyPlayers (COW has race conditions)
-		playersCopy := deepCopyPlayers(players)
-
-		// Recalculate all player ratings based on the current calculation method setting
-		ctx, recalcSpan := StartSpan(ctx, "ratings.recalculate")
-		playersCopy = RecalculateAllPlayersRatings(playersCopy)
-		recalcSpan.End()
-
-		// Normalize MBR scores relative to the maximum (best player gets 100)
-		NormalizeMBRScoresRelativeToMax(playersCopy)
-
-		// Calculate percentiles with appropriate filtering using optimized algorithm
-		ctx, percentileSpan := StartSpan(ctx, "percentiles.calculate")
-
-		// Fast path: if divisionFilter is ALL and players already have global percentiles, skip recomputation
-		hasGlobal := false
-		if len(playersCopy) > 0 && playersCopy[0].PerformancePercentiles != nil {
-			if _, ok := playersCopy[0].PerformancePercentiles["Global"]; ok {
-				hasGlobal = true
-			}
-		}
-
-		// Try loading reusable percentile distributions from persistent cache
-		distributions, foundDists := loadPercentileDistributionsFromCache(ctx, datasetID, divisionFilterStr, targetDivision)
-
-		if divisionFilter == DivisionFilterAll && hasGlobal {
-			// Skip recalculation entirely when global percentiles exist
-		} else if foundDists {
-			// Apply precomputed distributions
-			ApplyPercentilesFromDistributions(playersCopy, distributions)
-		} else {
-			// Compute distributions, apply, and persist reusable cache
-			dists := BuildPercentileDistributions(playersCopy, divisionFilter, targetDivision)
-			ApplyPercentilesFromDistributions(playersCopy, dists)
-			// Persist for reuse
-			savePercentileDistributionsToCache(ctx, datasetID, divisionFilterStr, targetDivision, dists)
-		}
-
-		players = playersCopy
-		percentileSpan.End()
-
-		// Cache only light wrapper; heavy work is now in reusable distributions cache
-		cacheData := struct {
-			Players        []Player
-			CurrencySymbol string
-		}{
-			Players:        playersCopy,
-			CurrencySymbol: currencySymbol,
-		}
-		setInMemCacheForDataset(percentileCacheKey, cacheData, 10*time.Minute) // Cache for 10 minutes
-
-		logDebug(ctx, "Calculated and cached percentiles",
-			"dataset_id", datasetID,
-			"division_filter", divisionFilterStr,
-			"player_count", len(players))
+	// An unchanged revisit revalidates: same published Dataset, ratings and query.
+	etag := listETag(ds, queryValues)
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if !clearCache && notModified(r, etag) {
+		SetSpanAttributes(ctx, attribute.Bool("response.not_modified", true))
+		w.WriteHeader(http.StatusNotModified)
+		return
 	}
 
-	// Create cache key for final filtered result
-	finalCacheKey := fmt.Sprintf("filtered:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%v",
-		datasetID, filterPosition, filterRole, minAgeStr, maxAgeStr,
-		minTransferValueStr, maxTransferValueStr, maxSalaryStr, divisionFilterStr, targetDivision, includePercentiles)
-
-	// Check cache for final filtered result
-	if cachedFiltered, cacheFound := getFromMemCache(finalCacheKey); cacheFound {
-		if jsonData, ok := cachedFiltered.([]byte); ok {
-			logDebug(ctx, "Serving filtered player data from cache", "dataset_id", datasetID)
-
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Cache-Control", "public, max-age=180") // Cache for 3 minutes
-			setCORSHeaders(w, r)
-			if _, err := w.Write(jsonData); err != nil {
-				logError(ctx, "Error writing cached response", "error", err)
-			}
-			SetSpanAttributes(ctx, attribute.Bool("final_cache.hit", true))
-			return
+	// Percentiles for divisionFilter=all are stored on the players. Any other filter gets
+	// distributions built from the shared Dataset, applied to the returned rows below.
+	var percentileDists PercentileDistributions
+	if includePercentiles {
+		hasGlobal := len(players) > 0 && players[0].HasPercentiles() && players[0].HasPercentileGroup("Global")
+		if divisionFilter != DivisionFilterAll || !hasGlobal {
+			_, percentileSpan := StartSpan(ctx, "percentiles.calculate")
+			percentileDists = BuildPercentileDistributions(players, divisionFilter, targetDivision)
+			percentileSpan.End()
 		}
 	}
-
-	SetSpanAttributes(ctx, attribute.Bool("final_cache.hit", false))
-
-	data := struct {
-		Players        []Player
-		CurrencySymbol string
-	}{Players: players, CurrencySymbol: currencySymbol}
-
-	processedPlayers := make([]Player, 0, len(data.Players))
 
 	var minAge, maxAge = -1, -1
 	var minTransferValue, maxTransferValue int64 = -1, -1
@@ -1049,149 +920,89 @@ func playerDataHandler(w http.ResponseWriter, r *http.Request) {
 		maxSalary = val
 	}
 
-	for i := range data.Players {
-		playerCopy := data.Players[i]
+	// roleOverall is the role overall a role-filtered row shows as its Overall.
+	roleOverall := func(p *Player) (int, bool) {
+		for _, ro := range p.RoleOveralls() {
+			if ro.RoleName == filterRole || strings.Contains(ro.RoleName, filterRole) {
+				return ro.Score, true
+			}
+		}
+		return 0, false
+	}
 
-		if filterPosition != "" {
-			canPlayPosition := false
-			for _, shortPos := range playerCopy.ShortPositions {
-				if shortPos == filterPosition {
-					canPlayPosition = true
-					break
+	list := playerList{players: players}
+	if filterPosition != "" || minAge != -1 || maxAge != -1 || minTransferValue != -1 || maxTransferValue != -1 || maxSalary != -1 || filterRole != "" {
+		list.rows = make([]int32, 0, len(players))
+		for i := range players {
+			p := &players[i]
+			if filterPosition != "" && !slices.Contains(p.ShortPositions, filterPosition) {
+				continue
+			}
+			playerAgeVal, ageErr := strconv.Atoi(p.Age)
+			if ageErr == nil {
+				if minAge != -1 && playerAgeVal < minAge {
+					continue
+				}
+				if maxAge != -1 && playerAgeVal > maxAge {
+					continue
+				}
+			} else if minAge != -1 || maxAge != -1 {
+				logWarn(ctx, "Skipping player due to unparsable age while age filters are active", "player_name", p.Name, "age", p.Age)
+				continue
+			}
+			if minTransferValue != -1 && p.TransferValueAmount < minTransferValue {
+				continue
+			}
+			if maxTransferValue != -1 && p.TransferValueAmount > maxTransferValue {
+				continue
+			}
+			if maxSalary != -1 && p.WageAmount > maxSalary {
+				continue
+			}
+			if filterRole != "" {
+				if _, ok := roleOverall(p); !ok {
+					continue
 				}
 			}
-			if !canPlayPosition {
-				continue
-			}
+			list.rows = append(list.rows, int32(i))
 		}
-
-		playerAgeVal, ageErr := strconv.Atoi(playerCopy.Age)
-		if ageErr == nil {
-			if minAge != -1 && playerAgeVal < minAge {
-				continue
-			}
-			if maxAge != -1 && playerAgeVal > maxAge {
-				continue
-			}
-		} else if minAge != -1 || maxAge != -1 {
-			logWarn(ctx, "Skipping player due to unparsable age while age filters are active", "player_name", playerCopy.Name, "age", playerCopy.Age)
-			continue
-		}
-
-		if minTransferValue != -1 && playerCopy.TransferValueAmount < minTransferValue {
-			continue
-		}
-		if maxTransferValue != -1 && playerCopy.TransferValueAmount > maxTransferValue {
-			continue
-		}
-
-		if maxSalary != -1 && playerCopy.WageAmount > maxSalary {
-			continue
-		}
-
+	}
+	list.overlay = func(row *Player) {
 		if filterRole != "" {
-			roleMatched := false
-			for _, roleOverall := range playerCopy.RoleSpecificOveralls {
-				if roleOverall.RoleName == filterRole || strings.Contains(roleOverall.RoleName, filterRole) {
-					playerCopy.Overall = roleOverall.Score // Update player's main overall to the role-specific one for display
-					roleMatched = true
-					break
-				}
-			}
-			if !roleMatched {
-				continue
-			}
+			row.Overall, _ = roleOverall(row) // the role's overall, shown as the main overall
 		}
-		processedPlayers = append(processedPlayers, playerCopy)
-	}
-
-	if !includePercentiles {
-		for i := range processedPlayers {
-			processedPlayers[i].PerformancePercentiles = nil
+		if percentileDists != nil {
+			applyPercentileOverlay(unsafe.Slice(row, 1), percentileDists)
+		}
+		if !includePercentiles {
+			row.ClearPercentiles()
 		}
 	}
 
-	logDebug(ctx, "Returning processed players", "dataset_id", datasetID, "player_count", len(processedPlayers))
-
-	// Create response data structure
-	responseData := PlayerDataWithCurrency{Players: processedPlayers, CurrencySymbol: currencySymbol}
-
-	// Use the content negotiation system to write the response
-	if supportsProtobuf {
-		// Create protobuf response with metadata
-		metadata := CreateResponseMetadata(requestID, safeInt32(len(processedPlayers)), found)
-		protoResponse := &pb.PlayerDataResponse{
-			Players:        make([]*pb.Player, len(processedPlayers)),
-			CurrencySymbol: currencySymbol,
-			Metadata:       metadata,
-		}
-
-		// Convert players to protobuf format
-		for i, player := range processedPlayers {
-			protoPlayer, err := player.ToProto(ctx)
-			if err != nil {
-				logError(ctx, "Failed to convert player to protobuf",
-					"error", err,
-					"player_uid", player.UID,
-					"player_name", player.Name)
-				// Fallback to JSON on conversion error
-				break
-			}
-			protoResponse.Players[i] = protoPlayer
-		}
-
-		// Try to write protobuf response using content negotiation
-		if err := WriteResponse(w, r, protoResponse); err == nil {
-			// Protobuf response written successfully
-			SetSpanAttributes(ctx,
-				attribute.String("response.serialization", "protobuf"),
-				attribute.Int("response.size_bytes", len(processedPlayers)*1024), // Rough estimate
-			)
-
-			logDebug(ctx, "Protobuf response written successfully",
-				"player_count", len(processedPlayers))
-			return
-		} else {
-			logWarn(ctx, "Protobuf serialization failed, falling back to JSON",
-				"error", err,
-				"dataset_id", datasetID)
-			SetSpanAttributes(ctx,
-				attribute.String("fallback.reason", "protobuf_serialization_failed"),
-				attribute.String("fallback.error", err.Error()),
-			)
-		}
-	}
-
-	// Fallback to JSON response
-	SetSpanAttributes(ctx,
-		attribute.String("response.serialization", "json"),
-		attribute.Int("response.size_bytes", len(processedPlayers)*1024), // Rough estimate
-	)
-
-	logDebug(ctx, "Writing JSON response",
-		"player_count", len(processedPlayers))
-
-	// Write JSON response using content negotiation
-	if err := WriteResponse(w, r, responseData); err != nil {
-		WriteErrorResponse(w, r, "SERIALIZATION_ERROR",
-			"Failed to serialize response data",
-			[]string{err.Error()},
-			http.StatusInternalServerError)
+	logDebug(ctx, "Streaming players", "dataset_id", datasetID, "player_count", list.len())
+	SetSpanAttributes(ctx, attribute.String("response.serialization", "json"))
+	w.Header().Set("Content-Type", "application/json")
+	setCORSHeaders(w, r)
+	out := &jsonObjectWriter{w: w}
+	out.players(ctx, "players", list)
+	out.field("currencySymbol", currencySymbol)
+	out.field("attributeFormats", list.formats().listFormats())
+	if err := out.close(); err != nil {
+		// The status line has gone: the client sees a truncated body.
+		logWarn(ctx, "Player list stream ended early", "dataset_id", datasetID, "error", err)
+		RecordBusinessOperation(ctx, "player_data_served", false, nil)
 		return
 	}
 
 	logDebug(ctx, "Player data processed and served",
 		"dataset_id", datasetID,
-		"processed_count", len(processedPlayers),
-		"original_count", len(data.Players),
-		"response_format", serializer.ContentType(),
+		"processed_count", list.len(),
+		"original_count", len(players),
 		"processing_time_ms", time.Since(startTime).Milliseconds())
 
 	SetSpanAttributes(ctx,
 		attribute.String("dataset.id", datasetID),
-		attribute.Int("dataset.player_count", len(processedPlayers)),
-		attribute.String("response.format", serializer.ContentType()),
-		attribute.Bool("percentile.cache_hit", found),
+		attribute.Int("dataset.player_count", list.len()),
 		attribute.String("filter.division", divisionFilterStr),
 		attribute.Bool("filter.has_filters", filterPosition != "" || filterRole != "" || minAgeStr != "" || maxAgeStr != ""),
 	)
@@ -1309,15 +1120,12 @@ func leaguesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get player data from storage
-	players, _, found := GetPlayerData(datasetID)
+	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
 	if !found {
 		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
 		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
 		return
 	}
-
-	// Recalculate all player ratings based on the current calculation method setting
-	players = RecalculateAllPlayersRatings(players)
 
 	// Process leagues data with concurrent processing
 	processor := CreateConcurrentLeagueProcessor(runtime.NumCPU())
@@ -1503,15 +1311,12 @@ func teamsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get player data from storage
-	players, _, found := GetPlayerData(datasetID)
+	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
 	if !found {
 		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
 		http.Error(w, "Player data not found for the given ID.", http.StatusNotFound)
 		return
 	}
-
-	// Recalculate all player ratings based on the current calculation method setting
-	players = RecalculateAllPlayersRatings(players)
 
 	// Process teams data for the specific division
 	teamsData := processTeamsData(players, division, country)
@@ -1678,7 +1483,7 @@ func percentilesHandler(w http.ResponseWriter, r *http.Request) {
 		"target_division", req.TargetDivision)
 
 	// Get the full dataset
-	players, _, found := GetPlayerData(datasetID)
+	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
 	if !found {
 		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
 		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
@@ -1777,6 +1582,7 @@ func percentilesHandler(w http.ResponseWriter, r *http.Request) {
 	copy(playersCopy, filteredPlayers)
 
 	// Calculate percentiles only for the filtered subset
+	resetPercentileOverlay(playersCopy)
 	CalculatePlayerPerformancePercentilesWithDivisionFilter(playersCopy, DivisionFilterAll, "")
 
 	// Find the target player in the filtered copy
@@ -1794,7 +1600,7 @@ func percentilesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get the updated percentiles for the target player
-	updatedPercentiles := updatedPlayer.PerformancePercentiles
+	updatedPercentiles := updatedPlayer.PercentilesCopy()
 
 	// NEW: Save to cache for future requests
 	go func() {
@@ -1838,7 +1644,7 @@ func playerPercentilesHandler(w http.ResponseWriter, r *http.Request) {
 		"compare_position", req.ComparePosition)
 
 	// Get the full dataset
-	players, _, found := GetPlayerData(datasetID)
+	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
 	if !found {
 		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
 		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
@@ -1951,6 +1757,7 @@ func playerPercentilesHandler(w http.ResponseWriter, r *http.Request) {
 	copy(playersCopy, filteredPlayers)
 
 	// Calculate percentiles only for the filtered subset
+	resetPercentileOverlay(playersCopy)
 	CalculatePlayerPerformancePercentilesWithDivisionFilter(playersCopy, DivisionFilterAll, "")
 
 	// Find the target player in the filtered copy
@@ -1972,14 +1779,14 @@ func playerPercentilesHandler(w http.ResponseWriter, r *http.Request) {
 	if req.ComparePosition == "Global" || req.ComparePosition == "" {
 		// Return all percentiles
 		resultPercentiles = make(map[string]interface{})
-		for group, percentiles := range updatedPlayer.PerformancePercentiles {
-			resultPercentiles[group] = percentiles
+		for group := range updatedPlayer.PercentileGroupNames() {
+			resultPercentiles[group] = updatedPlayer.PercentileGroupCopy(group)
 		}
 	} else {
 		// Return only the specific position group
-		if percentiles, exists := updatedPlayer.PerformancePercentiles[req.ComparePosition]; exists {
+		if updatedPlayer.HasPercentileGroup(req.ComparePosition) {
 			resultPercentiles = map[string]interface{}{
-				req.ComparePosition: percentiles,
+				req.ComparePosition: updatedPlayer.PercentileGroupCopy(req.ComparePosition),
 			}
 		} else {
 			// Position group not found, return empty result
@@ -2021,7 +1828,7 @@ func percentilesStatusHandler(w http.ResponseWriter, r *http.Request) {
 	logInfo(ctx, "Checking percentiles status", "dataset_id", datasetID)
 
 	// Get the dataset
-	players, _, found := GetPlayerData(datasetID)
+	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
 	if !found {
 		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
 		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
@@ -2034,14 +1841,13 @@ func percentilesStatusHandler(w http.ResponseWriter, r *http.Request) {
 	playersWithValidPercentiles := 0
 
 	for i := range players {
-		if players[i].PerformancePercentiles != nil {
+		if players[i].HasPercentiles() {
 			playersWithPercentiles++
 
 			// Check if the player has valid percentiles (not all -1 or 0)
-			globalPercentiles := players[i].PerformancePercentiles["Global"]
-			if globalPercentiles != nil {
+			if players[i].HasPercentileGroup("Global") {
 				validCount := 0
-				for _, percentile := range globalPercentiles {
+				for _, percentile := range players[i].PercentileGroup("Global") {
 					if percentile >= 0 {
 						validCount++
 					}
@@ -2388,13 +2194,13 @@ func getPlayerOverallForRoleGo(player Player, role string, positionSideMap, fall
 	bestScoreForRole := 0
 
 	// Check if player has role-specific overalls
-	if len(player.RoleSpecificOveralls) == 0 {
+	if player.RoleOverallCount() == 0 {
 		// If no role-specific overalls, use player's general Overall as fallback
 		return player.Overall
 	}
 
 	// Check if player has role-specific overalls (same logic as frontend)
-	hasRoleOveralls := len(player.RoleSpecificOveralls) > 0
+	hasRoleOveralls := player.RoleOverallCount() > 0
 	if !hasRoleOveralls {
 		// If no role-specific overalls, use player's general Overall as fallback
 		return player.Overall
@@ -2420,7 +2226,7 @@ func getPlayerOverallForRoleGo(player Player, role string, positionSideMap, fall
 
 		if len(exactPositionMatches) > 0 {
 			// Find best role-specific rating for exact matches
-			for _, rso := range player.RoleSpecificOveralls {
+			for _, rso := range player.RoleOveralls() {
 				rsoBasePosition := strings.Split(rso.RoleName, " - ")[0]
 				for _, exactMatch := range exactPositionMatches {
 					if rsoBasePosition == exactMatch {
@@ -2467,7 +2273,7 @@ func getPlayerOverallForRoleGo(player Player, role string, positionSideMap, fall
 		}
 
 		// Check role-specific overalls against target prefixes
-		for _, rso := range player.RoleSpecificOveralls {
+		for _, rso := range player.RoleOveralls() {
 			rsoBasePosition := strings.Split(rso.RoleName, " - ")[0]
 			for _, targetPrefix := range targetRoleKeyPrefixes {
 				if rsoBasePosition == targetPrefix {
@@ -3044,15 +2850,12 @@ func bargainHunterHandler(w http.ResponseWriter, r *http.Request) {
 		"min_overall", req.MinOverall)
 
 	// Get player data from storage
-	players, _, found := GetPlayerData(datasetID)
+	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
 	if !found {
 		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
 		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
 		return
 	}
-
-	// Recalculate all player ratings based on the current calculation method setting
-	players = RecalculateAllPlayersRatings(players)
 
 	// NEW: Generate cache key and try to load from cache first
 	cacheKey := generateBargainHunterCacheKey(ctx, datasetID, req.MaxBudget, req.MaxSalary, req.MinAge, req.MaxAge, req.MinOverall, players)
@@ -3686,106 +3489,6 @@ func clubLogoOverridesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// deepCopyPlayers creates a deep copy of the players slice including all nested maps
-func deepCopyPlayers(players []Player) []Player {
-	if players == nil {
-		return nil
-	}
-
-	// CRITICAL: Use safe implementation instead of OptimizedDeepCopyPlayers
-	// OptimizedDeepCopyPlayers has COW race conditions with concurrent access
-	playersCopy := make([]Player, len(players))
-	for i := range players {
-		playersCopy[i] = players[i]
-
-		// Deep copy PerformancePercentiles map
-		if players[i].PerformancePercentiles != nil {
-			playersCopy[i].PerformancePercentiles = make(map[string]map[string]float64)
-			for group, stats := range players[i].PerformancePercentiles {
-				playersCopy[i].PerformancePercentiles[group] = make(map[string]float64)
-				for stat, value := range stats {
-					playersCopy[i].PerformancePercentiles[group][stat] = value
-				}
-			}
-		}
-
-		// Deep copy NumericAttributes map - CRITICAL for race condition prevention
-		if players[i].NumericAttributes != nil {
-			playersCopy[i].NumericAttributes = make(map[string]int)
-			for key, value := range players[i].NumericAttributes {
-				playersCopy[i].NumericAttributes[key] = value
-			}
-		}
-
-		// Deep copy Attributes map
-		if players[i].Attributes != nil {
-			playersCopy[i].Attributes = make(map[string]string)
-			for key, value := range players[i].Attributes {
-				playersCopy[i].Attributes[key] = value
-			}
-		}
-
-		// Deep copy HiddenAttributes map (save imports)
-		if players[i].HiddenAttributes != nil {
-			playersCopy[i].HiddenAttributes = make(map[string]int, len(players[i].HiddenAttributes))
-			for key, value := range players[i].HiddenAttributes {
-				playersCopy[i].HiddenAttributes[key] = value
-			}
-		}
-
-		// Deep copy PerformanceStatsNumeric map
-		if players[i].PerformanceStatsNumeric != nil {
-			playersCopy[i].PerformanceStatsNumeric = make(map[string]float64)
-			for key, value := range players[i].PerformanceStatsNumeric {
-				playersCopy[i].PerformanceStatsNumeric[key] = value
-			}
-		}
-
-		// Deep copy StringSlice fields (these are safe but let's be thorough)
-		if players[i].ParsedPositions != nil {
-			playersCopy[i].ParsedPositions = make([]string, len(players[i].ParsedPositions))
-			copy(playersCopy[i].ParsedPositions, players[i].ParsedPositions)
-		}
-
-		if players[i].ShortPositions != nil {
-			playersCopy[i].ShortPositions = make([]string, len(players[i].ShortPositions))
-			copy(playersCopy[i].ShortPositions, players[i].ShortPositions)
-		}
-
-		if players[i].PositionGroups != nil {
-			playersCopy[i].PositionGroups = make([]string, len(players[i].PositionGroups))
-			copy(playersCopy[i].PositionGroups, players[i].PositionGroups)
-		}
-
-		// Initialize mutex for the copied player - CRITICAL for thread safety
-		playersCopy[i].mu = sync.RWMutex{}
-
-		// Deep copy RoleSpecificOveralls slice
-		if players[i].RoleSpecificOveralls != nil {
-			playersCopy[i].RoleSpecificOveralls = make([]RoleOverallScore, len(players[i].RoleSpecificOveralls))
-			copy(playersCopy[i].RoleSpecificOveralls, players[i].RoleSpecificOveralls)
-		}
-
-		// Deep copy Attributes map
-		if players[i].Attributes != nil {
-			playersCopy[i].Attributes = make(map[string]string)
-			for key, value := range players[i].Attributes {
-				playersCopy[i].Attributes[key] = value
-			}
-		}
-
-		// Deep copy NumericAttributes map
-		if players[i].NumericAttributes != nil {
-			playersCopy[i].NumericAttributes = make(map[string]int)
-			for key, value := range players[i].NumericAttributes {
-				playersCopy[i].NumericAttributes[key] = value
-			}
-		}
-	}
-
-	return playersCopy
-}
-
 // fullPlayerStatsHandler returns detailed stats for a single player
 func fullPlayerStatsHandler(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -3819,7 +3522,7 @@ func fullPlayerStatsHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Get dataset
 	ctx, dataSpan := StartSpan(ctx, "storage.get_dataset")
-	players, currencySymbol, found := GetPlayerData(datasetID)
+	players, currencySymbol, found := GetPlayerDataContext(r.Context(), datasetID)
 	dataSpan.End()
 
 	if !found {
@@ -3855,7 +3558,7 @@ func fullPlayerStatsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// OPTIMIZATION: Only calculate percentiles for this specific player if missing
-	if len(targetPlayer.PerformancePercentiles) == 0 {
+	if targetPlayer.PercentileGroupCount() == 0 {
 		logInfo(ctx, "Player missing percentiles, calculating for this player only",
 			"dataset_id", datasetID,
 			"player_uid", playerUID,
@@ -3906,6 +3609,7 @@ func fullPlayerStatsHandler(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Calculate percentiles only for the filtered comparison group
+		resetPercentileOverlay(filteredPlayers)
 		CalculatePlayerPerformancePercentiles(filteredPlayers)
 
 		// Find the updated player with percentiles
@@ -3922,7 +3626,7 @@ func fullPlayerStatsHandler(w http.ResponseWriter, r *http.Request) {
 			"dataset_id", datasetID,
 			"player_uid", playerUID,
 			"player_name", targetPlayer.Name,
-			"percentile_groups", len(targetPlayer.PerformancePercentiles),
+			"percentile_groups", targetPlayer.PercentileGroupCount(),
 			"comparison_players", len(filteredPlayers),
 			"target_division", targetDivision)
 	}
@@ -4047,7 +3751,7 @@ func teamDataHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get dataset
-	players, currencySymbol, found := GetPlayerData(datasetID)
+	players, currencySymbol, found := GetPlayerDataContext(r.Context(), datasetID)
 	if !found {
 		logError(ctx, "Failed to get dataset for team data",
 			"dataset_id", datasetID,
@@ -4080,19 +3784,12 @@ func teamDataHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Ensure all players have percentile data and are properly enhanced
-	playersWithPercentiles := make([]Player, len(filteredPlayers))
-	copy(playersWithPercentiles, filteredPlayers)
-
-	// Enhance players with calculations (FIFA stats, overall, position parsing)
+	// filteredPlayers holds row copies of shared players. Percentiles relative to this team or
+	// nation are a per-request overlay: each row gets new percentile maps.
+	playersWithPercentiles := filteredPlayers
 	for i := range playersWithPercentiles {
-		EnhancePlayerWithCalculations(&playersWithPercentiles[i])
+		playersWithPercentiles[i].ClearPercentiles()
 	}
-
-	// Recalculate all player ratings based on the current calculation method setting
-	playersWithPercentiles = RecalculateAllPlayersRatings(playersWithPercentiles)
-
-	// Calculate percentiles for the filtered players
 	CalculatePlayerPerformancePercentiles(playersWithPercentiles)
 
 	// Create response with full team/nation data
@@ -4172,7 +3869,7 @@ func nationTopPlayersHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	players, currencySymbol, found := GetPlayerData(datasetID)
+	players, currencySymbol, found := GetPlayerDataContext(r.Context(), datasetID)
 	if !found {
 		logError(ctx, "Failed to get dataset for nation top players",
 			"dataset_id", datasetID,
@@ -4686,20 +4383,11 @@ func prepareNationPlayersForRatings(players []Player, nationName string) []Playe
 			continue
 		}
 
-		player := players[i]
-		if playerNeedsRatingEnhancement(player) {
-			EnhancePlayerWithCalculations(&player)
-		}
-		nationPlayers = append(nationPlayers, player)
+		nationPlayers = append(nationPlayers, players[i])
 	}
 
-	return RecalculateAllPlayersRatings(nationPlayers)
-}
-
-func playerNeedsRatingEnhancement(player Player) bool {
-	return len(player.ShortPositions) == 0 ||
-		len(player.RoleSpecificOveralls) == 0 ||
-		player.PAC == 0 && player.SHO == 0 && player.PAS == 0 && player.DRI == 0 && player.DEF == 0 && player.PHY == 0 && player.GK == 0
+	// Rows share the published Dataset's maps; ratings are already current (GetDataset).
+	return nationPlayers
 }
 
 func isNationTopPlayerPosition(position string) bool {
@@ -4729,7 +4417,7 @@ func insertRankedPlayer(players []Player, candidate Player, position string, lim
 
 func playerScoreForPosition(player Player, position string) int {
 	bestScore := 0
-	for _, roleOverall := range player.RoleSpecificOveralls {
+	for _, roleOverall := range player.RoleOveralls() {
 		roleName := strings.ToUpper(roleOverall.RoleName)
 		if strings.Contains(roleName, position) && roleOverall.Score > bestScore {
 			bestScore = roleOverall.Score
@@ -4747,6 +4435,11 @@ func playerScoreForPosition(player Player, position string) int {
 type cachedPerformanceResponse struct {
 	Body        []byte
 	ContentType string
+}
+
+// Size implements cacheSizer.
+func (c *cachedPerformanceResponse) Size() int64 {
+	return 64 + allocBytes(cap(c.Body)) + allocBytes(len(c.ContentType))
 }
 
 // performanceDataHandler handles GET requests for retrieving detailed performance data by dataset ID.
@@ -4854,7 +4547,7 @@ func performanceDataHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Use the storage interface to get player data
 	ctx, dataSpan := StartSpan(ctx, "storage.get_dataset")
-	players, currencySymbol, found := GetPlayerData(datasetID)
+	players, currencySymbol, found := GetPlayerDataContext(r.Context(), datasetID)
 	dataSpan.End()
 
 	if !found {
@@ -4869,32 +4562,13 @@ func performanceDataHandler(w http.ResponseWriter, r *http.Request) {
 		attribute.String("dataset.currency", currencySymbol),
 	)
 
-	// Enhance only if necessary (most datasets are stored already enhanced)
-	ctx, enhanceSpan := StartSpan(ctx, "players.enhance")
-	needsEnhancement := false
-	if len(players) > 0 {
-		if len(players[0].NumericAttributes) == 0 || players[0].PerformanceStatsNumeric == nil {
-			needsEnhancement = true
-		}
-	}
-	if needsEnhancement {
-		logInfo(ctx, "Enhancing players with calculations", "player_count", len(players))
-		for i := range players {
-			EnhancePlayerWithCalculations(&players[i])
-		}
-		logInfo(ctx, "Enhanced players with calculations", "player_count", len(players))
-	} else {
-		logDebug(ctx, "Skipping enhancement; dataset already enhanced", "player_count", len(players))
-	}
-	enhanceSpan.End()
+	// Published Datasets are already enhanced and rated (GetDataset); nothing to do here.
 
 	// Recalculate all player ratings based on the current calculation method setting
 	ctx, recalcSpan := StartSpan(ctx, "ratings.recalculate")
-	players = RecalculateAllPlayersRatings(players)
 	recalcSpan.End()
 
-	// Normalize MBR scores relative to the maximum (best player gets 100)
-	NormalizeMBRScoresRelativeToMax(players)
+	// MBR is normalised when the Dataset is published (GetDataset); players is shared.
 
 	// Parse filters
 	var minAge, maxAge int
@@ -4939,24 +4613,21 @@ func performanceDataHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Calculate percentiles with appropriate filtering
 	ctx, percentileSpan := StartSpan(ctx, "percentiles.calculate")
-	// Make a deep copy of players to avoid modifying the stored data
-	// PERFORMANCE: Use FastDeepCopyPlayers for much better performance while staying thread-safe
-	playersCopy := FastDeepCopyPlayers(players)
-
-	if divisionFilter != DivisionFilterAll {
-		// Recalculate percentiles with division filter
-		CalculatePlayerPerformancePercentilesWithDivisionFilter(playersCopy, divisionFilter, targetDivision)
-	} else {
-		// Calculate global percentiles using optimized algorithm
-		CalculatePlayerPerformancePercentiles(playersCopy)
+	// Percentiles over the whole shared Dataset: stored for divisionFilter=all, otherwise built
+	// from it and applied as an overlay to the returned rows only.
+	var percentileDists PercentileDistributions
+	hasGlobal := len(players) > 0 && players[0].HasPercentiles() && players[0].HasPercentileGroup("Global")
+	if divisionFilter != DivisionFilterAll || !hasGlobal {
+		percentileDists = BuildPercentileDistributions(players, divisionFilter, targetDivision)
 	}
-
-	players = playersCopy
 	percentileSpan.End()
 
-	// Apply filters to get final performance data
+	// Apply filters to get final performance data (row copies of shared players)
 	ctx, filterSpan := StartSpan(ctx, "performance.filter")
 	filteredPlayers := filterPlayersForPerformance(players, filterPosition, filterRole, minAge, maxAge, minTransferValue, maxTransferValue, maxSalary, positionCompare)
+	if percentileDists != nil {
+		applyPercentileOverlay(filteredPlayers, percentileDists)
+	}
 	filterSpan.End()
 
 	SetSpanAttributes(ctx, attribute.Int("performance.filtered_player_count", len(filteredPlayers)))
@@ -5014,7 +4685,7 @@ func performanceDataHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Cache the performance data alongside the Content-Type it was serialized as, since the same
 	// cache key can be hit by both JSON- and protobuf-negotiated requests.
-	setInMemCacheForDataset(performanceCacheKey, &cachedPerformanceResponse{
+	setInMemCache(performanceCacheKey, &cachedPerformanceResponse{
 		Body:        responseData,
 		ContentType: serializer.ContentType(),
 	}, 5*time.Minute) // Cache for 5 minutes
@@ -5107,7 +4778,7 @@ func exportDataHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Use the storage interface to get player data
 	ctx, dataSpan := StartSpan(ctx, "storage.get_dataset")
-	players, currencySymbol, found := GetPlayerData(datasetID)
+	players, currencySymbol, found := GetPlayerDataContext(r.Context(), datasetID)
 	dataSpan.End()
 
 	if !found {
@@ -5122,36 +4793,11 @@ func exportDataHandler(w http.ResponseWriter, r *http.Request) {
 		attribute.String("dataset.currency", currencySymbol),
 	)
 
-	// Enhance only if needed for export
-	ctx, enhanceSpan := StartSpan(ctx, "players.enhance")
-	needsEnhancement := false
-	if len(players) > 0 {
-		if len(players[0].NumericAttributes) == 0 || players[0].PerformanceStatsNumeric == nil {
-			needsEnhancement = true
-		}
-	}
-	if needsEnhancement {
-		logInfo(ctx, "Enhancing players with calculations for export", "player_count", len(players))
-		for i := range players {
-			EnhancePlayerWithCalculations(&players[i])
-		}
-		logInfo(ctx, "Enhanced players with calculations for export", "player_count", len(players))
-	} else {
-		logDebug(ctx, "Skipping enhancement for export; dataset already enhanced", "player_count", len(players))
-	}
-	enhanceSpan.End()
+	// Published Datasets are already enhanced and rated (GetDataset); nothing to do here.
 
-	// Recalculate all player ratings
-	ctx, recalcSpan := StartSpan(ctx, "ratings.recalculate")
-	players = RecalculateAllPlayersRatings(players)
-	recalcSpan.End()
-
-	// Normalize MBR scores relative to the maximum (best player gets 100)
-	NormalizeMBRScoresRelativeToMax(players)
-
-	// Calculate performance percentiles
+	// Ratings, normalised MBR and the divisionFilter=all percentiles are part of the published
+	// Dataset, so the export writes them as they are.
 	ctx, percentileSpan := StartSpan(ctx, "percentiles.calculate")
-	CalculatePlayerPerformancePercentiles(players)
 	percentileSpan.End()
 
 	SetSpanAttributes(ctx, attribute.Int("export.player_count", len(players)))
@@ -5283,8 +4929,8 @@ func matchesRole(player Player, role string) bool {
 	}
 
 	// Check if player has the specific role in their role-specific overalls
-	if player.RoleSpecificOveralls != nil {
-		for _, rso := range player.RoleSpecificOveralls {
+	if player.HasRoleOveralls() {
+		for _, rso := range player.RoleOveralls() {
 			if strings.Contains(strings.ToLower(rso.RoleName), strings.ToLower(role)) {
 				return true
 			}
@@ -5397,17 +5043,17 @@ func generateCSVContent(players []Player) string {
 
 	for _, player := range players {
 		// Collect role names
-		for _, role := range player.RoleSpecificOveralls {
+		for _, role := range player.RoleOveralls() {
 			roleNames[role.RoleName] = true
 		}
 
 		// Collect performance percentile groups
-		for group := range player.PerformancePercentiles {
+		for group := range player.PercentileGroupNames() {
 			percentileGroups[group] = true
 		}
 
 		// Collect attribute names
-		for attr := range player.Attributes {
+		for attr := range player.RawAttrs() {
 			attributeNames[attr] = true
 		}
 	}
@@ -5543,13 +5189,12 @@ func generateCSVContent(players []Player) string {
 
 		// FM Attributes (individual columns) right after Attributes Masked (Technical -> Mental -> Physical -> Goalkeeper)
 		// Protect attribute map access with read lock
-		player.mu.RLock()
 
 		// Technical attributes
 		technicalAttrs := []string{"Cor", "Cro", "Dri", "Fin", "Fir", "Fre", "Hea", "Lon", "L Th", "Mar", "Pas", "Pen", "Tck", "Tec"}
 		for _, attrName := range technicalAttrs {
 			if attributeNames[attrName] {
-				if value, exists := player.Attributes[attrName]; exists {
+				if value, exists := player.RawAttr(attrName); exists {
 					row = append(row, escapeCSVField(value))
 				} else {
 					row = append(row, "") // Empty for players without this attribute
@@ -5561,7 +5206,7 @@ func generateCSVContent(players []Player) string {
 		mentalAttrs := []string{"Agg", "Ant", "Bra", "Cmp", "Cnt", "Dec", "Det", "Fla", "Ldr", "OtB", "Pos", "Tea", "Vis", "Wor"}
 		for _, attrName := range mentalAttrs {
 			if attributeNames[attrName] {
-				if value, exists := player.Attributes[attrName]; exists {
+				if value, exists := player.RawAttr(attrName); exists {
 					row = append(row, escapeCSVField(value))
 				} else {
 					row = append(row, "") // Empty for players without this attribute
@@ -5573,7 +5218,7 @@ func generateCSVContent(players []Player) string {
 		physicalAttrs := []string{"Acc", "Agi", "Bal", "Jum", "Nat", "Pac", "Sta", "Str"}
 		for _, attrName := range physicalAttrs {
 			if attributeNames[attrName] {
-				if value, exists := player.Attributes[attrName]; exists {
+				if value, exists := player.RawAttr(attrName); exists {
 					row = append(row, escapeCSVField(value))
 				} else {
 					row = append(row, "") // Empty for players without this attribute
@@ -5585,7 +5230,7 @@ func generateCSVContent(players []Player) string {
 		gkAttrs := []string{"Aer", "Cmd", "Com", "Ecc", "Han", "Kic", "1v1", "Pun", "Ref", "TRO", "Thr"}
 		for _, attrName := range gkAttrs {
 			if attributeNames[attrName] {
-				if value, exists := player.Attributes[attrName]; exists {
+				if value, exists := player.RawAttr(attrName); exists {
 					row = append(row, escapeCSVField(value))
 				} else {
 					row = append(row, "") // Empty for players without this attribute
@@ -5597,7 +5242,7 @@ func generateCSVContent(players []Player) string {
 		for _, attrName := range attributeNamesList {
 			if !contains(technicalAttrs, attrName) && !contains(mentalAttrs, attrName) &&
 				!contains(physicalAttrs, attrName) && !contains(gkAttrs, attrName) {
-				if value, exists := player.Attributes[attrName]; exists {
+				if value, exists := player.RawAttr(attrName); exists {
 					row = append(row, escapeCSVField(value))
 				} else {
 					row = append(row, "") // Empty for players without this attribute
@@ -5607,7 +5252,7 @@ func generateCSVContent(players []Player) string {
 
 		// Role ratings (individual columns)
 		roleMap := make(map[string]int)
-		for _, role := range player.RoleSpecificOveralls {
+		for _, role := range player.RoleOveralls() {
 			roleMap[role.RoleName] = role.Score
 		}
 		for _, roleName := range roleNamesList {
@@ -5620,8 +5265,8 @@ func generateCSVContent(players []Player) string {
 
 		// Performance percentiles (individual columns)
 		for _, group := range percentileGroupsList {
-			if percentiles, exists := player.PerformancePercentiles[group]; exists {
-				percentilesJSON, _ := json.Marshal(percentiles)
+			if player.HasPercentileGroup(group) {
+				percentilesJSON, _ := json.Marshal(player.PercentileGroupCopy(group))
 				row = append(row, escapeCSVField(string(percentilesJSON)))
 			} else {
 				row = append(row, "") // Empty for players without this percentile group
@@ -5629,7 +5274,6 @@ func generateCSVContent(players []Player) string {
 		}
 
 		// Release the read lock after all map access is complete
-		player.mu.RUnlock()
 
 		csvLines = append(csvLines, strings.Join(row, ","))
 	}
@@ -5687,7 +5331,7 @@ func extractRolesFromPlayers(players []Player) []string {
 
 	for _, player := range players {
 		// Extract roles from role-specific overalls
-		for _, roleOverall := range player.RoleSpecificOveralls {
+		for _, roleOverall := range player.RoleOveralls() {
 			if roleOverall.RoleName != "" {
 				roleSet[roleOverall.RoleName] = true
 			}
@@ -5712,47 +5356,71 @@ func extractRolesFromPlayers(players []Player) []string {
 	return roles
 }
 
-// processBasicPlayerData performs basic processing on players without heavy calculations
-func processBasicPlayerData(players []Player) []Player {
-	processedPlayers := make([]Player, len(players))
-
-	for i, player := range players {
-		// Copy the player
-		processedPlayers[i] = player
-
-		// Ensure basic fields are properly set
-		if processedPlayers[i].Attributes == nil {
-			processedPlayers[i].Attributes = make(map[string]string)
-		}
-		if processedPlayers[i].NumericAttributes == nil {
-			processedPlayers[i].NumericAttributes = make(map[string]int)
-		}
-		if processedPlayers[i].PerformanceStatsNumeric == nil {
-			processedPlayers[i].PerformanceStatsNumeric = make(map[string]float64)
-		}
-		if processedPlayers[i].PerformancePercentiles == nil {
-			processedPlayers[i].PerformancePercentiles = make(map[string]map[string]float64)
-		}
-		if processedPlayers[i].ShortPositions == nil {
-			processedPlayers[i].ShortPositions = make([]string, 0)
-		}
-		if processedPlayers[i].ParsedPositions == nil {
-			processedPlayers[i].ParsedPositions = make([]string, 0)
-		}
-		if processedPlayers[i].PositionGroups == nil {
-			processedPlayers[i].PositionGroups = make([]string, 0)
-		}
-		if processedPlayers[i].RoleSpecificOveralls == nil {
-			processedPlayers[i].RoleSpecificOveralls = make([]RoleOverallScore, 0)
-		}
-
-		// Ensure numeric fields are properly set
-		if processedPlayers[i].Overall == 0 {
-			processedPlayers[i].Overall = 50 // Default value
-		}
+// basicEchoPlayer fills the upload echo's defaults into the echo's copy of a player: empty
+// storage and slices for missing ones, and 50 for an Overall of 0. It gives the copy new storage,
+// never writing into the shared player's.
+func basicEchoPlayer(p *Player) {
+	if !p.HasRawAttrs() {
+		p.InitRawAttrs(0)
 	}
+	if !p.HasAttrs() {
+		p.InitAttrs(0)
+	}
+	if !p.HasStats() {
+		p.InitStats(0)
+	}
+	if !p.HasPercentiles() {
+		p.InitPercentiles()
+	}
+	if p.ShortPositions == nil {
+		p.ShortPositions = make([]string, 0)
+	}
+	if p.ParsedPositions == nil {
+		p.ParsedPositions = make([]string, 0)
+	}
+	if p.PositionGroups == nil {
+		p.PositionGroups = make([]string, 0)
+	}
+	if !p.HasRoleOveralls() {
+		p.SetRoleOveralls(make([]RoleOverallScore, 0))
+	}
+	if p.Overall == 0 {
+		p.Overall = 50 // Default value
+	}
+}
 
-	return processedPlayers
+// writeUploadEcho streams an upload response: response's fields, in UploadResponse's order, with
+// ds's players as the echo (each with the upload defaults, and without percentiles: the echo
+// never carries them) and the list's attributeFormats.
+func writeUploadEcho(ctx context.Context, w http.ResponseWriter, r *http.Request, response UploadResponse, ds *Dataset) error {
+	w.Header().Set("Content-Type", "application/json")
+	setCORSHeaders(w, r)
+	o := &jsonObjectWriter{w: w}
+	o.field("datasetId", response.DatasetID)
+	o.field("message", response.Message)
+	if response.DetectedCurrencySymbol != "" {
+		o.field("detectedCurrencySymbol", response.DetectedCurrencySymbol)
+	}
+	list := playerList{players: ds.Players, overlay: func(row *Player) {
+		row.ClearPercentiles()
+		basicEchoPlayer(row)
+	}}
+	if list.len() > 0 {
+		o.players(ctx, "players", list)
+	}
+	if len(response.Roles) > 0 {
+		o.field("roles", response.Roles)
+	}
+	o.field("percentilesReady", response.PercentilesReady)
+	o.field("playerCount", response.PlayerCount)
+	if response.ParseCounts != nil {
+		o.field("parseCounts", response.ParseCounts)
+	}
+	if len(response.ParseDiagnostics) > 0 {
+		o.field("parseDiagnostics", response.ParseDiagnostics)
+	}
+	o.field("attributeFormats", list.formats().listFormats())
+	return o.close()
 }
 
 // --- END: Struct Definitions ---
@@ -5991,7 +5659,7 @@ func matchesPositionForUpgrade(player Player, position string) bool {
 func getPlayerOverallForRole(player Player, role, position string) int {
 	// If role is specified, try to get role-specific overall
 	if role != "" {
-		for _, roleOverall := range player.RoleSpecificOveralls {
+		for _, roleOverall := range player.RoleOveralls() {
 			if roleOverall.RoleName == role {
 				return roleOverall.Score
 			}
@@ -6001,7 +5669,7 @@ func getPlayerOverallForRole(player Player, role, position string) int {
 	// If position is specified, find the best role-specific overall for that position
 	if position != "" {
 		bestOverall := 0
-		for _, roleOverall := range player.RoleSpecificOveralls {
+		for _, roleOverall := range player.RoleOveralls() {
 			if strings.HasPrefix(roleOverall.RoleName, position+" - ") {
 				if roleOverall.Score > bestOverall {
 					bestOverall = roleOverall.Score
@@ -6176,18 +5844,14 @@ func topTeamsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get player data from storage
-	players, _, found := GetPlayerData(datasetID)
+	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
 	if !found {
 		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
 		http.Error(w, "Player data not found for the given ID.", http.StatusNotFound)
 		return
 	}
 
-	// Recalculate all player ratings based on the current calculation method setting
-	players = RecalculateAllPlayersRatings(players)
-
-	// Normalize MBR scores relative to the maximum (best player gets 100)
-	NormalizeMBRScoresRelativeToMax(players)
+	// MBR is normalised when the Dataset is published (GetDataset); players is shared.
 
 	// Process top teams data
 	teamsData := processTopTeamsData(players, limit)
@@ -6285,7 +5949,7 @@ func nationsSummaryHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	players, _, found := GetPlayerData(datasetID)
+	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
 	if !found {
 		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
 		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
@@ -6321,9 +5985,6 @@ func processNationsSummaryData(players []Player) []NationSummary {
 		if nationName == "" {
 			continue
 		}
-		if playerNeedsRatingEnhancement(player) {
-			EnhancePlayerWithCalculations(&player)
-		}
 		nations[nationName] = append(nations[nationName], player)
 		if nationISO[nationName] == "" && player.NationalityISO != "" {
 			nationISO[nationName] = player.NationalityISO
@@ -6332,7 +5993,6 @@ func processNationsSummaryData(players []Player) []NationSummary {
 
 	summaries := make([]NationSummary, 0, len(nations))
 	for nationName, nationPlayers := range nations {
-		nationPlayers = RecalculateAllPlayersRatings(nationPlayers)
 		ratings := calculateTeamRatings(selectTopNationPlayers(nationPlayers, nationName, 35))
 		summaries = append(summaries, NationSummary{
 			Name:                 nationName,
@@ -6432,7 +6092,7 @@ func divisionsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get player data from storage
-	players, _, found := GetPlayerData(datasetID)
+	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
 	if !found {
 		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
 		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
@@ -6489,7 +6149,7 @@ func debugPlayerDataHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	players, _, found := GetPlayerData(datasetID)
+	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
 	if !found {
 		http.Error(w, "Dataset not found", http.StatusNotFound)
 		return
@@ -6512,19 +6172,16 @@ func debugPlayerDataHandler(w http.ResponseWriter, r *http.Request) {
 
 // logTop25OverallPlayers logs the top 25 players by overall rating with their MBR breakdown
 func logTop25OverallPlayers(players []Player) {
-	// Create a proper deep copy of players for sorting to prevent any potential race conditions
-	// PERFORMANCE: Use FastDeepCopyPlayers for much better performance while staying thread-safe
-	playersCopy := FastDeepCopyPlayers(players)
-
-	// Sort by overall rating in descending order
-	sort.Slice(playersCopy, func(i, j int) bool {
-		return playersCopy[i].Overall > playersCopy[j].Overall
+	// Sort an index slice: players may be a shared Dataset.
+	order := datasetIndices(len(players))
+	sort.Slice(order, func(i, j int) bool {
+		return players[order[i]].Overall > players[order[j]].Overall
 	})
 
 	// Log top 25
 	LogInfo("=== TOP 25 OVERALL RATING PLAYERS (WITH MBR BREAKDOWN) ===")
-	for i := 0; i < 25 && i < len(playersCopy); i++ {
-		player := playersCopy[i]
+	for i := 0; i < 25 && i < len(order); i++ {
+		player := players[order[i]]
 		ageInt, _ := strconv.Atoi(player.Age)
 		valueScore := getExpectedValuePerRating(float64(player.Overall))
 		baseRating := player.Overall / 2

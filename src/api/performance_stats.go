@@ -2,26 +2,12 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
-)
-
-// PercentileCache provides caching for percentile calculations
-type PercentileCache struct {
-	dataHash    string
-	percentiles map[string]map[string]float64
-	calculated  time.Time
-}
-
-var (
-	percentileCache      = make(map[string]*PercentileCache)
-	percentileCacheMutex sync.RWMutex
-	maxCacheAge          = 30 * time.Minute
 )
 
 // Global mutex for protecting concurrent percentile calculations
@@ -63,7 +49,7 @@ func BuildPercentileDistributions(players []Player, divisionFilter DivisionFilte
 	for _, statKey := range PerformanceStatKeys {
 		values := make([]float64, 0, len(eligibleIndices))
 		for _, idx := range eligibleIndices {
-			if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
+			if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
 				values = append(values, val)
 			}
 		}
@@ -113,7 +99,7 @@ func BuildPercentileDistributions(players []Player, divisionFilter DivisionFilte
 		for _, statKey := range PerformanceStatKeys {
 			values := make([]float64, 0, len(groupIndices))
 			for _, idx := range groupIndices {
-				if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
+				if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
 					values = append(values, val)
 				}
 			}
@@ -167,7 +153,7 @@ func BuildPercentileDistributions(players []Player, divisionFilter DivisionFilte
 		for _, statKey := range PerformanceStatKeys {
 			values := make([]float64, 0, len(groupIndices))
 			for _, idx := range groupIndices {
-				if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
+				if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
 					values = append(values, val)
 				}
 			}
@@ -191,11 +177,11 @@ func ApplyPercentilesFromDistributions(players []Player, distributions Percentil
 
 	// Initialize maps
 	for i := range players {
-		if players[i].PerformancePercentiles == nil {
-			players[i].PerformancePercentiles = make(map[string]map[string]float64)
+		if !players[i].HasPercentiles() {
+			players[i].InitPercentiles()
 		}
-		if players[i].PerformancePercentiles["Global"] == nil {
-			players[i].PerformancePercentiles["Global"] = make(map[string]float64)
+		if !players[i].HasPercentileGroup("Global") {
+			players[i].EnsurePercentileGroup("Global")
 		}
 	}
 
@@ -205,13 +191,13 @@ func ApplyPercentilesFromDistributions(players []Player, distributions Percentil
 			sortedValues, has := global[statKey]
 			for i := range players {
 				if !has {
-					players[i].PerformancePercentiles["Global"][statKey] = -1
+					players[i].SetPercentile("Global", statKey, -1)
 					continue
 				}
-				if val, ok := players[i].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
-					players[i].PerformancePercentiles["Global"][statKey] = calculatePercentileValue(val, sortedValues)
+				if val, ok := players[i].Stat(statKey); ok && !math.IsNaN(val) {
+					players[i].SetPercentile("Global", statKey, calculatePercentileValue(val, sortedValues))
 				} else {
-					players[i].PerformancePercentiles["Global"][statKey] = -1
+					players[i].SetPercentile("Global", statKey, -1)
 				}
 			}
 		}
@@ -245,8 +231,8 @@ func ApplyPercentilesFromDistributions(players []Player, distributions Percentil
 		if groupStats, ok := distributions[groupName]; ok {
 			// Ensure map exists
 			for i := range players {
-				if players[i].PerformancePercentiles[groupName] == nil {
-					players[i].PerformancePercentiles[groupName] = make(map[string]float64)
+				if !players[i].HasPercentileGroup(groupName) {
+					players[i].EnsurePercentileGroup(groupName)
 				}
 			}
 			indices := playersByGroup[groupName]
@@ -254,13 +240,13 @@ func ApplyPercentilesFromDistributions(players []Player, distributions Percentil
 				sortedValues, has := groupStats[statKey]
 				for _, idx := range indices {
 					if !has {
-						players[idx].PerformancePercentiles[groupName][statKey] = -1
+						players[idx].SetPercentile(groupName, statKey, -1)
 						continue
 					}
-					if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
-						players[idx].PerformancePercentiles[groupName][statKey] = calculatePercentileValue(val, sortedValues)
+					if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
+						players[idx].SetPercentile(groupName, statKey, calculatePercentileValue(val, sortedValues))
 					} else {
-						players[idx].PerformancePercentiles[groupName][statKey] = -1
+						players[idx].SetPercentile(groupName, statKey, -1)
 					}
 				}
 			}
@@ -271,96 +257,24 @@ func ApplyPercentilesFromDistributions(players []Player, distributions Percentil
 	for detailedGroupName, indices := range playersByDetailedGroup {
 		if groupStats, ok := distributions[detailedGroupName]; ok {
 			for _, idx := range indices {
-				if players[idx].PerformancePercentiles[detailedGroupName] == nil {
-					players[idx].PerformancePercentiles[detailedGroupName] = make(map[string]float64)
+				if !players[idx].HasPercentileGroup(detailedGroupName) {
+					players[idx].EnsurePercentileGroup(detailedGroupName)
 				}
 			}
 			for _, statKey := range PerformanceStatKeys {
 				sortedValues, has := groupStats[statKey]
 				for _, idx := range indices {
 					if !has {
-						players[idx].PerformancePercentiles[detailedGroupName][statKey] = -1
+						players[idx].SetPercentile(detailedGroupName, statKey, -1)
 						continue
 					}
-					if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
-						players[idx].PerformancePercentiles[detailedGroupName][statKey] = calculatePercentileValue(val, sortedValues)
+					if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
+						players[idx].SetPercentile(detailedGroupName, statKey, calculatePercentileValue(val, sortedValues))
 					} else {
-						players[idx].PerformancePercentiles[detailedGroupName][statKey] = -1
+						players[idx].SetPercentile(detailedGroupName, statKey, -1)
 					}
 				}
 			}
-		}
-	}
-}
-
-// generateDatasetHash creates a hash of the dataset for cache invalidation
-func generateDatasetHash(players []Player) string {
-	hasher := sha256.New()
-
-	// Hash player count and key attributes for quick change detection
-	if _, err := fmt.Fprintf(hasher, "%d", len(players)); err != nil {
-		LogWarn("Failed to write player count to hash: %v", err)
-	}
-
-	// Sample a subset of players for hash to balance speed vs accuracy
-	sampleSize := len(players)
-	if sampleSize > 100 {
-		sampleSize = 100 // Sample first and last 50 players
-	}
-
-	for i := 0; i < sampleSize; i++ {
-		player := &players[i]
-		if i < 50 || i >= len(players)-50 {
-			if _, err := fmt.Fprintf(hasher, "%s:%s:%d", player.Name, player.Division, player.Overall); err != nil {
-				LogWarn("Failed to write player data to hash: %v", err)
-			}
-		}
-	}
-
-	return fmt.Sprintf("%x", hasher.Sum(nil))
-}
-
-// getCachedPercentiles retrieves cached percentiles if valid
-func getCachedPercentiles(datasetID string, players []Player) (map[string]map[string]float64, bool) {
-	percentileCacheMutex.RLock()
-	defer percentileCacheMutex.RUnlock()
-
-	cache, exists := percentileCache[datasetID]
-	if !exists {
-		return nil, false
-	}
-
-	// Check if cache is too old
-	if time.Since(cache.calculated) > maxCacheAge {
-		return nil, false
-	}
-
-	// Check if data has changed by comparing hash
-	currentHash := generateDatasetHash(players)
-	if cache.dataHash != currentHash {
-		return nil, false
-	}
-
-	return cache.percentiles, true
-}
-
-// setCachedPercentiles stores percentiles in cache
-func setCachedPercentiles(datasetID string, players []Player, percentiles map[string]map[string]float64) {
-	percentileCacheMutex.Lock()
-	defer percentileCacheMutex.Unlock()
-
-	dataHash := generateDatasetHash(players)
-
-	percentileCache[datasetID] = &PercentileCache{
-		dataHash:    dataHash,
-		percentiles: percentiles,
-		calculated:  time.Now(),
-	}
-
-	// Cleanup old cache entries (keep only recent ones)
-	for id, cache := range percentileCache {
-		if time.Since(cache.calculated) > maxCacheAge*2 {
-			delete(percentileCache, id)
 		}
 	}
 }
@@ -471,235 +385,82 @@ func CalculatePlayerPerformancePercentilesContext(ctx context.Context, players [
 
 	// Player-specific ranks cannot be cached as one shared template: the old
 	// template contained zero placeholders and corrupted every repeated parse.
-	// Initialize PerformancePercentiles maps for all players if not already done
+	// Every player gets the Global group and every broad positional group (empty ones are
+	// dropped at the end); detailed groups go only to their members.
+	broadMembers := make(map[string][]int)
 	for i := range players {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if players[i].PerformancePercentiles == nil {
-			players[i].PerformancePercentiles = make(map[string]map[string]float64)
+		if !players[i].HasPercentiles() {
+			players[i].InitPercentiles()
 		}
-		// Ensure "Global" map is initialized
-		if players[i].PerformancePercentiles["Global"] == nil {
-			players[i].PerformancePercentiles["Global"] = make(map[string]float64)
-		}
-	}
-
-	// Pre-allocate and collect all stat values once to avoid repeated iterations
-	statValues := make(map[string][]float64, len(PerformanceStatKeys))
-
-	// Collect all global stat values in one pass
-	for _, statKey := range PerformanceStatKeys {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		values := make([]float64, 0, len(players))
-		for i := range players {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if val, ok := players[i].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
-				values = append(values, val)
-			}
-		}
-		if len(values) > 0 {
-			sort.Float64s(values)
-			statValues[statKey] = values
-		}
-	}
-
-	// --- Global Percentiles ---
-	for _, statKey := range PerformanceStatKeys {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		sortedValues, hasData := statValues[statKey]
-
-		for i := range players {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if !hasData {
-				players[i].PerformancePercentiles["Global"][statKey] = -1
-				continue
-			}
-
-			if val, ok := players[i].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
-				players[i].PerformancePercentiles["Global"][statKey] = calculatePercentileValue(val, sortedValues)
-			} else {
-				players[i].PerformancePercentiles["Global"][statKey] = -1
-			}
-		}
-	}
-
-	// --- Broad Positional Group Percentiles ---
-	// Pre-group players by position groups to avoid repeated checks
-	playersByGroup := make(map[string][]int)
-	for i := range players {
-		if err := ctx.Err(); err != nil {
-			return err
+		players[i].EnsurePercentileGroup("Global")
+		for _, groupName := range PositionGroupsForPercentiles {
+			players[i].EnsurePercentileGroup(groupName)
 		}
 		for _, groupName := range players[i].PositionGroups {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			playersByGroup[groupName] = append(playersByGroup[groupName], i)
+			broadMembers[groupName] = append(broadMembers[groupName], i)
 		}
 	}
-
-	for _, groupName := range PositionGroupsForPercentiles {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		groupPlayerIndices := playersByGroup[groupName]
-
-		// Initialize percentile maps for this group
-		for i := range players {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if players[i].PerformancePercentiles[groupName] == nil {
-				players[i].PerformancePercentiles[groupName] = make(map[string]float64)
-			}
-		}
-
-		// Collect stat values for this group
-		groupStatValues := make(map[string][]float64, len(PerformanceStatKeys))
-		for _, statKey := range PerformanceStatKeys {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			values := make([]float64, 0, len(groupPlayerIndices))
-			for _, idx := range groupPlayerIndices {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
-					values = append(values, val)
-				}
-			}
-			if len(values) > 0 {
-				sort.Float64s(values)
-				groupStatValues[statKey] = values
-			}
-		}
-
-		// Calculate percentiles for this group
-		for _, statKey := range PerformanceStatKeys {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			sortedValues, hasData := groupStatValues[statKey]
-
-			// Only process players in this group
-			for _, idx := range groupPlayerIndices {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				if !hasData {
-					players[idx].PerformancePercentiles[groupName][statKey] = -1
-					continue
-				}
-
-				if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
-					players[idx].PerformancePercentiles[groupName][statKey] = calculatePercentileValue(val, sortedValues)
-				} else {
-					players[idx].PerformancePercentiles[groupName][statKey] = -1
-				}
-			}
-		}
-	}
-
-	// --- Detailed Positional Group Percentiles ---
-	// Pre-group players by detailed position groups
-	playersByDetailedGroup := make(map[string][]int)
+	detailedMembers := make(map[string][]int)
 	for i := range players {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		for detailedGroupName, shortPositions := range DetailedPositionGroupsForPercentiles {
-			if err := ctx.Err(); err != nil {
-				return err
+			if slices.ContainsFunc(players[i].ShortPositions, func(pos string) bool { return slices.Contains(shortPositions, pos) }) {
+				detailedMembers[detailedGroupName] = append(detailedMembers[detailedGroupName], i)
+				players[i].EnsurePercentileGroup(detailedGroupName)
 			}
-			for _, playerShortPos := range players[i].ShortPositions {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				for _, requiredShortPos := range shortPositions {
-					if err := ctx.Err(); err != nil {
-						return err
-					}
-					if playerShortPos == requiredShortPos {
-						playersByDetailedGroup[detailedGroupName] = append(playersByDetailedGroup[detailedGroupName], i)
-						goto nextDetailedGroup // Break out of nested loops
-					}
-				}
-			}
-		nextDetailedGroup:
 		}
 	}
 
-	for detailedGroupName, groupPlayerIndices := range playersByDetailedGroup {
+	// One stat at a time: rank it within every group, then let its sorted values go. Only one
+	// stat's arrays are alive at once (about 3 MB for 112k players), not every group × stat.
+	var values []float64
+	rank := func(groupName, statKey string, members func(yield func(int) bool)) {
+		values = values[:0]
+		for i := range members {
+			if val, ok := players[i].Stat(statKey); ok && !math.IsNaN(val) {
+				values = append(values, val)
+			}
+		}
+		sort.Float64s(values)
+		for i := range members {
+			if val, ok := players[i].Stat(statKey); ok && !math.IsNaN(val) {
+				players[i].SetPercentile(groupName, statKey, calculatePercentileValue(val, values))
+			} else {
+				players[i].SetPercentile(groupName, statKey, -1)
+			}
+		}
+	}
+	all := func(yield func(int) bool) {
+		for i := range players {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+	of := func(idx []int) func(yield func(int) bool) {
+		return func(yield func(int) bool) {
+			for _, i := range idx {
+				if !yield(i) {
+					return
+				}
+			}
+		}
+	}
+	for _, statKey := range PerformanceStatKeys {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if len(groupPlayerIndices) == 0 {
-			continue
+		rank("Global", statKey, all)
+		for _, groupName := range PositionGroupsForPercentiles {
+			rank(groupName, statKey, of(broadMembers[groupName]))
 		}
-
-		// Initialize percentile maps for this detailed group
-		for _, idx := range groupPlayerIndices {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if players[idx].PerformancePercentiles[detailedGroupName] == nil {
-				players[idx].PerformancePercentiles[detailedGroupName] = make(map[string]float64)
-			}
-		}
-
-		// Collect stat values for this detailed group
-		detailedGroupStatValues := make(map[string][]float64, len(PerformanceStatKeys))
-		for _, statKey := range PerformanceStatKeys {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			values := make([]float64, 0, len(groupPlayerIndices))
-			for _, idx := range groupPlayerIndices {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
-					values = append(values, val)
-				}
-			}
-			if len(values) > 0 {
-				sort.Float64s(values)
-				detailedGroupStatValues[statKey] = values
-			}
-		}
-
-		// Calculate percentiles for this detailed group
-		for _, statKey := range PerformanceStatKeys {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			sortedValues, hasData := detailedGroupStatValues[statKey]
-
-			for _, idx := range groupPlayerIndices {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				if !hasData {
-					players[idx].PerformancePercentiles[detailedGroupName][statKey] = -1
-					continue
-				}
-
-				if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
-					players[idx].PerformancePercentiles[detailedGroupName][statKey] = calculatePercentileValue(val, sortedValues)
-				} else {
-					players[idx].PerformancePercentiles[detailedGroupName][statKey] = -1
-				}
-			}
+		for detailedGroupName, idx := range detailedMembers {
+			rank(detailedGroupName, statKey, of(idx))
 		}
 	}
 
@@ -708,16 +469,7 @@ func CalculatePlayerPerformancePercentilesContext(ctx context.Context, players [
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if players[i].PerformancePercentiles != nil {
-			for group, stats := range players[i].PerformancePercentiles {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				if len(stats) == 0 {
-					delete(players[i].PerformancePercentiles, group)
-				}
-			}
-		}
+		players[i].DropEmptyPercentileGroups()
 	}
 
 	duration := time.Since(startTime)
@@ -750,12 +502,12 @@ func CalculatePlayerPerformancePercentilesWithDivisionFilter(players []Player, d
 
 	// Initialize PerformancePercentiles maps for all players if not already done
 	for i := range players {
-		if players[i].PerformancePercentiles == nil {
-			players[i].PerformancePercentiles = make(map[string]map[string]float64)
+		if !players[i].HasPercentiles() {
+			players[i].InitPercentiles()
 		}
 		// Ensure "Global" map is initialized
-		if players[i].PerformancePercentiles["Global"] == nil {
-			players[i].PerformancePercentiles["Global"] = make(map[string]float64)
+		if !players[i].HasPercentileGroup("Global") {
+			players[i].EnsurePercentileGroup("Global")
 		}
 	}
 
@@ -766,7 +518,7 @@ func CalculatePlayerPerformancePercentilesWithDivisionFilter(players []Player, d
 	for _, statKey := range PerformanceStatKeys {
 		values := make([]float64, 0, len(filteredPlayerIndices))
 		for _, idx := range filteredPlayerIndices {
-			if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
+			if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
 				values = append(values, val)
 			}
 		}
@@ -782,14 +534,14 @@ func CalculatePlayerPerformancePercentilesWithDivisionFilter(players []Player, d
 
 		for i := range players {
 			if !hasData {
-				players[i].PerformancePercentiles["Global"][statKey] = -1
+				players[i].SetPercentile("Global", statKey, -1)
 				continue
 			}
 
-			if val, ok := players[i].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
-				players[i].PerformancePercentiles["Global"][statKey] = calculatePercentileValue(val, sortedValues)
+			if val, ok := players[i].Stat(statKey); ok && !math.IsNaN(val) {
+				players[i].SetPercentile("Global", statKey, calculatePercentileValue(val, sortedValues))
 			} else {
-				players[i].PerformancePercentiles["Global"][statKey] = -1
+				players[i].SetPercentile("Global", statKey, -1)
 			}
 		}
 	}
@@ -808,8 +560,8 @@ func CalculatePlayerPerformancePercentilesWithDivisionFilter(players []Player, d
 
 		// Initialize percentile maps for this group
 		for i := range players {
-			if players[i].PerformancePercentiles[groupName] == nil {
-				players[i].PerformancePercentiles[groupName] = make(map[string]float64)
+			if !players[i].HasPercentileGroup(groupName) {
+				players[i].EnsurePercentileGroup(groupName)
 			}
 		}
 
@@ -818,7 +570,7 @@ func CalculatePlayerPerformancePercentilesWithDivisionFilter(players []Player, d
 		for _, statKey := range PerformanceStatKeys {
 			values := make([]float64, 0, len(groupPlayerIndices))
 			for _, idx := range groupPlayerIndices {
-				if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
+				if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
 					values = append(values, val)
 				}
 			}
@@ -835,14 +587,14 @@ func CalculatePlayerPerformancePercentilesWithDivisionFilter(players []Player, d
 			// Only process players in this group
 			for _, idx := range groupPlayerIndices {
 				if !hasData {
-					players[idx].PerformancePercentiles[groupName][statKey] = -1
+					players[idx].SetPercentile(groupName, statKey, -1)
 					continue
 				}
 
-				if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
-					players[idx].PerformancePercentiles[groupName][statKey] = calculatePercentileValue(val, sortedValues)
+				if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
+					players[idx].SetPercentile(groupName, statKey, calculatePercentileValue(val, sortedValues))
 				} else {
-					players[idx].PerformancePercentiles[groupName][statKey] = -1
+					players[idx].SetPercentile(groupName, statKey, -1)
 				}
 			}
 		}
@@ -872,8 +624,8 @@ func CalculatePlayerPerformancePercentilesWithDivisionFilter(players []Player, d
 
 		// Initialize percentile maps for this detailed group
 		for _, idx := range groupPlayerIndices {
-			if players[idx].PerformancePercentiles[detailedGroupName] == nil {
-				players[idx].PerformancePercentiles[detailedGroupName] = make(map[string]float64)
+			if !players[idx].HasPercentileGroup(detailedGroupName) {
+				players[idx].EnsurePercentileGroup(detailedGroupName)
 			}
 		}
 
@@ -882,7 +634,7 @@ func CalculatePlayerPerformancePercentilesWithDivisionFilter(players []Player, d
 		for _, statKey := range PerformanceStatKeys {
 			values := make([]float64, 0, len(groupPlayerIndices))
 			for _, idx := range groupPlayerIndices {
-				if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
+				if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
 					values = append(values, val)
 				}
 			}
@@ -898,14 +650,14 @@ func CalculatePlayerPerformancePercentilesWithDivisionFilter(players []Player, d
 
 			for _, idx := range groupPlayerIndices {
 				if !hasData {
-					players[idx].PerformancePercentiles[detailedGroupName][statKey] = -1
+					players[idx].SetPercentile(detailedGroupName, statKey, -1)
 					continue
 				}
 
-				if val, ok := players[idx].PerformanceStatsNumeric[statKey]; ok && !math.IsNaN(val) {
-					players[idx].PerformancePercentiles[detailedGroupName][statKey] = calculatePercentileValue(val, sortedValues)
+				if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
+					players[idx].SetPercentile(detailedGroupName, statKey, calculatePercentileValue(val, sortedValues))
 				} else {
-					players[idx].PerformancePercentiles[detailedGroupName][statKey] = -1
+					players[idx].SetPercentile(detailedGroupName, statKey, -1)
 				}
 			}
 		}
@@ -913,13 +665,7 @@ func CalculatePlayerPerformancePercentilesWithDivisionFilter(players []Player, d
 
 	// Final cleanup: remove empty percentile groups
 	for i := range players {
-		if players[i].PerformancePercentiles != nil {
-			for group, stats := range players[i].PerformancePercentiles {
-				if len(stats) == 0 {
-					delete(players[i].PerformancePercentiles, group)
-				}
-			}
-		}
+		players[i].DropEmptyPercentileGroups()
 	}
 
 	duration := time.Since(startTime)
@@ -965,9 +711,7 @@ func (spc *StreamingPercentileCalculator) CalculatePercentilesOptimized(players 
 	playerIndices := make([]int, 0, len(players))
 	for i, player := range players {
 		// Protect map access with read lock
-		player.mu.RLock()
-		value, exists := player.NumericAttributes[statKey]
-		player.mu.RUnlock()
+		value, exists := player.Attr(statKey)
 
 		if exists && value > 0 {
 			buffer = append(buffer, float64(value))
@@ -985,13 +729,13 @@ func (spc *StreamingPercentileCalculator) CalculatePercentilesOptimized(players 
 	// Calculate percentiles using interpolation for better accuracy
 	for j, playerIdx := range playerIndices {
 		percentile := calculateInterpolatedPercentile(buffer, buffer[j])
-		if players[playerIdx].PerformancePercentiles == nil {
-			players[playerIdx].PerformancePercentiles = make(map[string]map[string]float64)
+		if !players[playerIdx].HasPercentiles() {
+			players[playerIdx].InitPercentiles()
 		}
-		if players[playerIdx].PerformancePercentiles["Global"] == nil {
-			players[playerIdx].PerformancePercentiles["Global"] = make(map[string]float64)
+		if !players[playerIdx].HasPercentileGroup("Global") {
+			players[playerIdx].EnsurePercentileGroup("Global")
 		}
-		players[playerIdx].PerformancePercentiles["Global"][statKey] = percentile
+		players[playerIdx].SetPercentile("Global", statKey, percentile)
 	}
 }
 

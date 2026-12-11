@@ -492,6 +492,8 @@ export default {
         const formData = new FormData()
         formData.append('playerFile', playerFile.value)
 
+        // Nothing on this page shows the previous Dataset's players: let them go first.
+        playerStore.releasePlayers()
         // The player store will now handle all progress stages
         const response = await playerStore.uploadPlayerFile(
           formData,

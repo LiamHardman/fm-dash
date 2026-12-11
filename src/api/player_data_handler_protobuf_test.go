@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strings"
 	"testing"
 	"time"
 
@@ -19,72 +18,62 @@ func TestPlayerDataHandlerProtobufSupport(t *testing.T) {
 	// Setup test data
 	testDatasetID := "test-dataset-123"
 	testPlayers := []Player{
-		{
-			UID:                     1,
-			Name:                    "Test Player 1",
-			Position:                "ST",
-			Age:                     "25",
-			Club:                    "Test FC",
-			Division:                "Premier League",
-			TransferValue:           "£50M",
-			Wage:                    "£100K",
-			Nationality:             "England",
-			NationalityISO:          "ENG",
-			NationalityFIFACode:     "ENG",
-			Overall:                 85,
-			PAC:                     90,
-			SHO:                     88,
-			PAS:                     75,
-			DRI:                     82,
-			DEF:                     30,
-			PHY:                     85,
-			TransferValueAmount:     50000000,
-			WageAmount:              100000,
-			Attributes:              map[string]string{"Finishing": "18", "Pace": "17"},
-			NumericAttributes:       map[string]int{"Finishing": 18, "Pace": 17},
-			PerformanceStatsNumeric: map[string]float64{"Goals": 25.5, "Assists": 8.2},
-			PerformancePercentiles:  map[string]map[string]float64{"Attacking": {"Goals": 95.5, "Assists": 78.3}},
-			ParsedPositions:         []string{"ST", "CF"},
-			ShortPositions:          []string{"ST"},
-			PositionGroups:          []string{"Forward"},
-			RoleSpecificOveralls: []RoleOverallScore{
-				{RoleName: "Advanced Forward", Score: 87},
-				{RoleName: "Poacher", Score: 85},
-			},
-		},
-		{
-			UID:                     2,
-			Name:                    "Test Player 2",
-			Position:                "CM",
-			Age:                     "28",
-			Club:                    "Test United",
-			Division:                "Premier League",
-			TransferValue:           "£30M",
-			Wage:                    "£80K",
-			Nationality:             "Spain",
-			NationalityISO:          "ESP",
-			NationalityFIFACode:     "ESP",
-			Overall:                 82,
-			PAC:                     70,
-			SHO:                     75,
-			PAS:                     90,
-			DRI:                     85,
-			DEF:                     78,
-			PHY:                     80,
-			TransferValueAmount:     30000000,
-			WageAmount:              80000,
-			Attributes:              map[string]string{"Passing": "19", "Vision": "18"},
-			NumericAttributes:       map[string]int{"Passing": 19, "Vision": 18},
-			PerformanceStatsNumeric: map[string]float64{"Passes": 85.2, "KeyPasses": 3.8},
-			PerformancePercentiles:  map[string]map[string]float64{"Midfield": {"Passes": 88.7, "KeyPasses": 82.1}},
-			ParsedPositions:         []string{"CM", "CAM"},
-			ShortPositions:          []string{"CM"},
-			PositionGroups:          []string{"Midfielder"},
-			RoleSpecificOveralls: []RoleOverallScore{
-				{RoleName: "Deep Lying Playmaker", Score: 84},
-				{RoleName: "Box to Box Midfielder", Score: 81},
-			},
-		},
+		Player{
+			UID:                 1,
+			Name:                "Test Player 1",
+			Position:            "ST",
+			Age:                 "25",
+			Club:                "Test FC",
+			Division:            "Premier League",
+			TransferValue:       "£50M",
+			Wage:                "£100K",
+			Nationality:         "England",
+			NationalityISO:      "ENG",
+			NationalityFIFACode: "ENG",
+			Overall:             85,
+			PAC:                 90,
+			SHO:                 88,
+			PAS:                 75,
+			DRI:                 82,
+			DEF:                 30,
+			PHY:                 85,
+			TransferValueAmount: 50000000,
+			WageAmount:          100000,
+			ParsedPositions:     []string{"ST", "CF"},
+			ShortPositions:      []string{"ST"},
+			PositionGroups:      []string{"Forward"},
+		}.WithRoles([]RoleOverallScore{
+			{RoleName: "Advanced Forward", Score: 87},
+			{RoleName: "Poacher", Score: 85},
+		}).WithMaps(PlayerMaps{Raw: map[string]string{"Finishing": "18", "Pace": "17"}, Attrs: map[string]int{"Finishing": 18, "Pace": 17}, Stats: map[string]float64{"Goals": 25.5, "Assists": 8.2}, Percentiles: map[string]map[string]float64{"Attacking": {"Goals": 95.5, "Assists": 78.3}}}),
+		Player{
+			UID:                 2,
+			Name:                "Test Player 2",
+			Position:            "CM",
+			Age:                 "28",
+			Club:                "Test United",
+			Division:            "Premier League",
+			TransferValue:       "£30M",
+			Wage:                "£80K",
+			Nationality:         "Spain",
+			NationalityISO:      "ESP",
+			NationalityFIFACode: "ESP",
+			Overall:             82,
+			PAC:                 70,
+			SHO:                 75,
+			PAS:                 90,
+			DRI:                 85,
+			DEF:                 78,
+			PHY:                 80,
+			TransferValueAmount: 30000000,
+			WageAmount:          80000,
+			ParsedPositions:     []string{"CM", "CAM"},
+			ShortPositions:      []string{"CM"},
+			PositionGroups:      []string{"Midfielder"},
+		}.WithRoles([]RoleOverallScore{
+			{RoleName: "Deep Lying Playmaker", Score: 84},
+			{RoleName: "Box to Box Midfielder", Score: 81},
+		}).WithMaps(PlayerMaps{Raw: map[string]string{"Passing": "19", "Vision": "18"}, Attrs: map[string]int{"Passing": 19, "Vision": 18}, Stats: map[string]float64{"Passes": 85.2, "KeyPasses": 3.8}, Percentiles: map[string]map[string]float64{"Midfield": {"Passes": 88.7, "KeyPasses": 82.1}}}),
 	}
 	testCurrency := "£"
 
@@ -108,16 +97,17 @@ func TestPlayerDataHandlerProtobufSupport(t *testing.T) {
 			expectProtobuf: false,
 		},
 		{
-			name:           "Protobuf request",
+			// The player list is JSON whatever Accept says (impl 09 retired the protobuf list).
+			name:           "Protobuf request gets JSON",
 			acceptHeader:   "application/x-protobuf",
-			expectedFormat: "application/x-protobuf",
-			expectProtobuf: true,
+			expectedFormat: "application/json",
+			expectProtobuf: false,
 		},
 		{
-			name:           "Protobuf with quality",
+			name:           "Protobuf with quality gets JSON",
 			acceptHeader:   "application/x-protobuf;q=0.9, application/json;q=0.8",
-			expectedFormat: "application/x-protobuf",
-			expectProtobuf: true,
+			expectedFormat: "application/json",
+			expectProtobuf: false,
 		},
 		{
 			name:           "JSON fallback",
@@ -333,28 +323,26 @@ func TestPlayerDataHandlerFiltering(t *testing.T) {
 
 	// Create test data with different positions and roles
 	testPlayers := []Player{
-		{
+		Player{
 			UID:            1,
 			Name:           "Striker",
 			Position:       "ST",
 			Age:            "25",
 			Overall:        85,
 			ShortPositions: []string{"ST"},
-			RoleSpecificOveralls: []RoleOverallScore{
-				{RoleName: "Advanced Forward", Score: 87},
-			},
-		},
-		{
+		}.WithRoles([]RoleOverallScore{
+			{RoleName: "Advanced Forward", Score: 87},
+		}),
+		Player{
 			UID:            2,
 			Name:           "Midfielder",
 			Position:       "CM",
 			Age:            "28",
 			Overall:        82,
 			ShortPositions: []string{"CM"},
-			RoleSpecificOveralls: []RoleOverallScore{
-				{RoleName: "Deep Lying Playmaker", Score: 84},
-			},
-		},
+		}.WithRoles([]RoleOverallScore{
+			{RoleName: "Deep Lying Playmaker", Score: 84},
+		}),
 	}
 	testCurrency := "£"
 
@@ -429,22 +417,12 @@ func TestPlayerDataHandlerFiltering(t *testing.T) {
 				return
 			}
 
-			var playerCount int
-			if strings.Contains(tt.acceptHeader, "protobuf") {
-				var protoResponse pb.PlayerDataResponse
-				err := proto.Unmarshal(w.Body.Bytes(), &protoResponse)
-				if err != nil {
-					t.Fatalf("Failed to unmarshal protobuf response: %v", err)
-				}
-				playerCount = len(protoResponse.Players)
-			} else {
-				var jsonResponse PlayerDataWithCurrency
-				err := json.Unmarshal(w.Body.Bytes(), &jsonResponse)
-				if err != nil {
-					t.Fatalf("Failed to unmarshal JSON response: %v", err)
-				}
-				playerCount = len(jsonResponse.Players)
+			// JSON for every Accept (impl 09 retired the protobuf list).
+			var jsonResponse PlayerDataWithCurrency
+			if err := json.Unmarshal(w.Body.Bytes(), &jsonResponse); err != nil {
+				t.Fatalf("Failed to unmarshal JSON response: %v", err)
 			}
+			playerCount := len(jsonResponse.Players)
 
 			if playerCount != tt.expectedCount {
 				t.Errorf("Expected %d players, got %d", tt.expectedCount, playerCount)
@@ -469,10 +447,8 @@ func TestPlayerDataHandlerPerformanceMetrics(t *testing.T) {
 			Overall:             80 + (i % 20),
 			TransferValueAmount: int64(1000000 * (i + 1)),
 			WageAmount:          int64(10000 * (i + 1)),
-			Attributes:          map[string]string{"Finishing": "15", "Pace": "16"},
-			NumericAttributes:   map[string]int{"Finishing": 15, "Pace": 16},
 			ShortPositions:      []string{"ST"},
-		}
+		}.WithMaps(PlayerMaps{Raw: map[string]string{"Finishing": "15", "Pace": "16"}, Attrs: map[string]int{"Finishing": 15, "Pace": 16}})
 	}
 	testCurrency := "£"
 

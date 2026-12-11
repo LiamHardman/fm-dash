@@ -167,12 +167,13 @@ export default {
         params.positionCompare = positionCompare
       }
 
-      // Use protobuf-aware API for player data
-      const { getPlayerData } = useProtobufApi('')
+      // The player list is JSON (streamed by the server; a protobuf Accept would get JSON too).
+      const query = new URLSearchParams(params).toString()
+      const url = `/api/players/${encodeURIComponent(datasetId)}${query ? `?${query}` : ''}`
       const { withRetry } = useErrorHandling()
 
       // Use withRetry to handle potential race conditions with exponential backoff
-      return await withRetry(() => getPlayerData(datasetId, params, options), {
+      return await withRetry(() => fetchJsonResponse(url, { signal: options.signal }), {
         retries: maxRetries,
         initialDelay: 200,
         onRetry: (attempt) => {

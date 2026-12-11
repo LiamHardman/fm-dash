@@ -102,7 +102,7 @@ func buildScoutPlayerSummary(player Player, attributeLongNames []string) ScoutPl
 	attrs := make(map[string]int, len(attributeLongNames))
 	for _, longName := range attributeLongNames {
 		if code, ok := whoToSignAttributeShortCodes[longName]; ok {
-			attrs[longName] = player.NumericAttributes[code]
+			attrs[longName] = player.AttrValue(code)
 		}
 	}
 	return ScoutPlayerSummary{

@@ -87,8 +87,8 @@ func TestFM27ModCSVParses(t *testing.T) {
 	if fuentes == nil {
 		t.Fatal("Joseph Fuentes not parsed")
 	}
-	if fuentes.Position != "D (L)" || fuentes.Attributes["Role"] != "Full-Back" {
-		t.Errorf("position/role = %q/%q", fuentes.Position, fuentes.Attributes["Role"])
+	if fuentes.Position != "D (L)" || fuentes.RawAttrValue("Role") != "Full-Back" {
+		t.Errorf("position/role = %q/%q", fuentes.Position, fuentes.RawAttrValue("Role"))
 	}
 	if fuentes.UID != 2002198107 || fuentes.Club != "CD Universitario (Panama)" || fuentes.BasedIn != "Panama" {
 		t.Errorf("identity fields wrong: uid=%d club=%q basedIn=%q", fuentes.UID, fuentes.Club, fuentes.BasedIn)
@@ -97,14 +97,14 @@ func TestFM27ModCSVParses(t *testing.T) {
 		t.Errorf("nationality code = %q, want PAN", fuentes.NationalityFIFACode)
 	}
 	// Natural Fitness is the second "Nat" column and must not clobber nationality.
-	if fuentes.NumericAttributes["Nat"] != 5 || fuentes.NumericAttributes["Ant"] != 11 || fuentes.NumericAttributes["Tec"] != 13 {
-		t.Errorf("attributes: Nat=%d Ant=%d Tec=%d", fuentes.NumericAttributes["Nat"], fuentes.NumericAttributes["Ant"], fuentes.NumericAttributes["Tec"])
+	if fuentes.AttrValue("Nat") != 5 || fuentes.AttrValue("Ant") != 11 || fuentes.AttrValue("Tec") != 13 {
+		t.Errorf("attributes: Nat=%d Ant=%d Tec=%d", fuentes.AttrValue("Nat"), fuentes.AttrValue("Ant"), fuentes.AttrValue("Tec"))
 	}
 	if fuentes.WageAmount != 55 || fuentes.TransferValueAmount != 26000 {
 		t.Errorf("money: wage=%d value=%d", fuentes.WageAmount, fuentes.TransferValueAmount)
 	}
-	if fuentes.PerformanceStatsNumeric["Av Rat"] != 6.76 || fuentes.PerformanceStatsNumeric["Mins"] != 3960 || fuentes.PerformanceStatsNumeric["K Ps/90"] != 0.77 {
-		t.Errorf("performance stats: %+v", fuentes.PerformanceStatsNumeric)
+	if fuentes.StatValue("Av Rat") != 6.76 || fuentes.StatValue("Mins") != 3960 || fuentes.StatValue("K Ps/90") != 0.77 {
+		t.Errorf("performance stats: %+v", fuentes.StatsCopy())
 	}
 	if len(fuentes.ShortPositions) == 0 {
 		t.Error("expected parsed short positions for D (L)")
@@ -116,7 +116,7 @@ func TestFM27ModCSVParses(t *testing.T) {
 	}
 
 	multi := byName["Lindell Sween"]
-	if multi == nil || multi.Position != "M (C), AM (RLC), ST (C)" || multi.Attributes["Role"] != "Inside Forward" {
+	if multi == nil || multi.Position != "M (C), AM (RLC), ST (C)" || multi.RawAttrValue("Role") != "Inside Forward" {
 		t.Fatalf("quoted multi-position cell not parsed: %+v", multi)
 	}
 }

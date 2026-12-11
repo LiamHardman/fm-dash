@@ -249,25 +249,6 @@ export function useProtobufApi(initialBaseURL) {
   }
 
   /**
-   * Get player data with protobuf support
-   * @param {string} datasetId - Dataset ID
-   * @param {Object} params - Query parameters
-   */
-  const getPlayerData = async (datasetId, params = {}, options = {}) => {
-    if (!datasetId) {
-      throw new Error('Dataset ID is required.')
-    }
-
-    try {
-      const url = `/api/players/${datasetId}`
-      return await get(url, params, 'api.PlayerDataResponse', options)
-    } catch (error) {
-      logger.error('Error fetching player data:', error)
-      throw error
-    }
-  }
-
-  /**
    * Get available roles with protobuf support
    */
   const getRoles = async () => {
@@ -417,7 +398,6 @@ export function useProtobufApi(initialBaseURL) {
     post,
     put,
     del,
-    getPlayerData,
     getRoles,
     getConfig,
     uploadPlayerFile,

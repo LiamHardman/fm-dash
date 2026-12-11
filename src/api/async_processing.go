@@ -578,7 +578,7 @@ func (f *AsyncPlayerFilter) filterPlayersSync(players []Player, filter PlayerFil
 			// Apply role-specific overall if role filter is active
 			playerCopy := players[i]
 			if filter.Role != "" {
-				for _, roleOverall := range playerCopy.RoleSpecificOveralls {
+				for _, roleOverall := range playerCopy.RoleOveralls() {
 					if roleOverall.RoleName == filter.Role {
 						playerCopy.Overall = roleOverall.Score
 						break
@@ -646,7 +646,7 @@ func (f *AsyncPlayerFilter) matchesFilter(player *Player, filter PlayerFilter) b
 	// Role filter (check if player has this role)
 	if filter.Role != "" {
 		hasRole := false
-		for _, roleOverall := range player.RoleSpecificOveralls {
+		for _, roleOverall := range player.RoleOveralls() {
 			if roleOverall.RoleName == filter.Role {
 				hasRole = true
 				break

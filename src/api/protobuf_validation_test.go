@@ -20,28 +20,26 @@ func TestProtobufStorageValidation(t *testing.T) {
 
 	// Test data integrity between JSON and Protobuf storage
 	testData := []Player{
-		{
-			UID:           12345,
-			Name:          "Test Player",
-			Position:      "GK",
-			Age:           "25",
-			Club:          "Test FC",
-			Division:      "Test League",
-			TransferValue: "£5M",
-			Wage:          "£50K",
-			Overall:       15,
-			Attributes: map[string]string{
-				"Ability":   "15",
-				"Potential": "18",
-			},
-			NumericAttributes: map[string]int{
-				"Pac": 12,
-				"Sho": 8,
-				"Pas": 14,
-			},
+		Player{
+			UID:             12345,
+			Name:            "Test Player",
+			Position:        "GK",
+			Age:             "25",
+			Club:            "Test FC",
+			Division:        "Test League",
+			TransferValue:   "£5M",
+			Wage:            "£50K",
+			Overall:         15,
 			ParsedPositions: []string{"GK"},
 			ShortPositions:  []string{"GK"},
-		},
+		}.WithMaps(PlayerMaps{Raw: map[string]string{
+			"Ability":   "15",
+			"Potential": "18",
+		}, Attrs: map[string]int{
+			"Pac": 12,
+			"Sho": 8,
+			"Pas": 14,
+		}}),
 	}
 
 	currency := "£"
@@ -155,12 +153,12 @@ func validateDataIntegrity(t *testing.T, backend string, original []Player, retr
 		// so it is not expected to round-trip unchanged — not a storage integrity concern.
 
 		// Check maps
-		if len(originalPlayer.Attributes) != len(retrievedPlayer.Attributes) {
-			t.Errorf("%s: Player %d Attributes count mismatch: original=%d, retrieved=%d", backend, i, len(originalPlayer.Attributes), len(retrievedPlayer.Attributes))
+		if originalPlayer.RawAttrCount() != retrievedPlayer.RawAttrCount() {
+			t.Errorf("%s: Player %d Attributes count mismatch: original=%d, retrieved=%d", backend, i, originalPlayer.RawAttrCount(), retrievedPlayer.RawAttrCount())
 		}
 
-		if len(originalPlayer.NumericAttributes) != len(retrievedPlayer.NumericAttributes) {
-			t.Errorf("%s: Player %d NumericAttributes count mismatch: original=%d, retrieved=%d", backend, i, len(originalPlayer.NumericAttributes), len(retrievedPlayer.NumericAttributes))
+		if originalPlayer.AttrCount() != retrievedPlayer.AttrCount() {
+			t.Errorf("%s: Player %d NumericAttributes count mismatch: original=%d, retrieved=%d", backend, i, originalPlayer.AttrCount(), retrievedPlayer.AttrCount())
 		}
 
 		// Check slices
@@ -186,8 +184,8 @@ func comparePlayerData(t *testing.T, jsonPlayer, protobufPlayer Player) {
 	}
 
 	// Compare attributes
-	for key, jsonValue := range jsonPlayer.Attributes {
-		if protobufValue, exists := protobufPlayer.Attributes[key]; !exists {
+	for key, jsonValue := range jsonPlayer.RawAttrs() {
+		if protobufValue, exists := protobufPlayer.RawAttr(key); !exists {
 			t.Errorf("Cross-backend missing attribute in Protobuf: %s", key)
 		} else if jsonValue != protobufValue {
 			t.Errorf("Cross-backend attribute mismatch for %s: JSON=%s, Protobuf=%s", key, jsonValue, protobufValue)
@@ -195,8 +193,8 @@ func comparePlayerData(t *testing.T, jsonPlayer, protobufPlayer Player) {
 	}
 
 	// Compare numeric attributes
-	for key, jsonValue := range jsonPlayer.NumericAttributes {
-		if protobufValue, exists := protobufPlayer.NumericAttributes[key]; !exists {
+	for key, jsonValue := range jsonPlayer.Attrs() {
+		if protobufValue, exists := protobufPlayer.Attr(key); !exists {
 			t.Errorf("Cross-backend missing numeric attribute in Protobuf: %s", key)
 		} else if jsonValue != protobufValue {
 			t.Errorf("Cross-backend numeric attribute mismatch for %s: JSON=%d, Protobuf=%d", key, jsonValue, protobufValue)
@@ -210,24 +208,22 @@ func comparePlayerData(t *testing.T, jsonPlayer, protobufPlayer Player) {
 func TestProtobufConversionDirectly(t *testing.T) {
 	// Test player conversion
 	originalPlayer := Player{
-		UID:      67890,
-		Name:     "Direct Test Player",
-		Position: "D (C)",
-		Age:      "28",
-		Club:     "Direct FC",
-		Division: "Direct League",
-		Overall:  16,
-		Attributes: map[string]string{
-			"Personality": "Balanced",
-			"Media":       "Evasive",
-		},
-		NumericAttributes: map[string]int{
-			"Pac": 15,
-			"Def": 17,
-		},
+		UID:             67890,
+		Name:            "Direct Test Player",
+		Position:        "D (C)",
+		Age:             "28",
+		Club:            "Direct FC",
+		Division:        "Direct League",
+		Overall:         16,
 		ParsedPositions: []string{"DC"},
 		ShortPositions:  []string{"DC"},
-	}
+	}.WithMaps(PlayerMaps{Raw: map[string]string{
+		"Personality": "Balanced",
+		"Media":       "Evasive",
+	}, Attrs: map[string]int{
+		"Pac": 15,
+		"Def": 17,
+	}})
 
 	// Test conversion to protobuf and back
 	ctx := context.Background()
@@ -258,8 +254,8 @@ func TestProtobufConversionDirectly(t *testing.T) {
 	}
 
 	// Test attributes
-	for key, originalValue := range originalPlayer.Attributes {
-		if convertedValue, exists := convertedPlayer.Attributes[key]; !exists {
+	for key, originalValue := range originalPlayer.RawAttrs() {
+		if convertedValue, exists := convertedPlayer.RawAttr(key); !exists {
 			t.Errorf("Missing attribute after conversion: %s", key)
 		} else if originalValue != convertedValue {
 			t.Errorf("Attribute conversion failed for %s: original=%s, converted=%s", key, originalValue, convertedValue)
@@ -275,26 +271,24 @@ func TestProtobufSerializationSize(t *testing.T) {
 	players := make([]Player, 10)
 	for i := 0; i < 10; i++ {
 		players[i] = Player{
-			UID:      int64(i + 1000),
-			Name:     fmt.Sprintf("Size Test Player %d", i),
-			Position: "M (C)",
-			Age:      "25",
-			Club:     "Size Test FC",
-			Division: "Size Test League",
-			Overall:  15 + i,
-			Attributes: map[string]string{
-				"Personality": "Balanced",
-				"Media":       "Evasive",
-				"Ability":     fmt.Sprintf("%d", 15+i),
-			},
-			NumericAttributes: map[string]int{
-				"Pac": 12 + i,
-				"Sho": 10 + i,
-				"Pas": 14 + i,
-			},
+			UID:             int64(i + 1000),
+			Name:            fmt.Sprintf("Size Test Player %d", i),
+			Position:        "M (C)",
+			Age:             "25",
+			Club:            "Size Test FC",
+			Division:        "Size Test League",
+			Overall:         15 + i,
 			ParsedPositions: []string{"MC"},
 			ShortPositions:  []string{"MC"},
-		}
+		}.WithMaps(PlayerMaps{Raw: map[string]string{
+			"Personality": "Balanced",
+			"Media":       "Evasive",
+			"Ability":     fmt.Sprintf("%d", 15+i),
+		}, Attrs: map[string]int{
+			"Pac": 12 + i,
+			"Sho": 10 + i,
+			"Pas": 14 + i,
+		}})
 	}
 
 	datasetData := PlayerDataWithCurrency{

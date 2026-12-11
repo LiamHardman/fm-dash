@@ -96,50 +96,10 @@ func fastDeepCopyPlayer(original *Player) Player {
 		SaveCA:              original.SaveCA,
 		PA:                  original.PA,
 		Inf:                 original.Inf,
-
-		// Initialize new mutex
-		mu: sync.RWMutex{},
 	}
 
-	// Efficiently copy maps only if they exist
-	if original.HiddenAttributes != nil {
-		player.HiddenAttributes = make(map[string]int, len(original.HiddenAttributes))
-		for k, v := range original.HiddenAttributes {
-			player.HiddenAttributes[k] = v
-		}
-	}
-
-	if original.NumericAttributes != nil {
-		player.NumericAttributes = make(map[string]int, len(original.NumericAttributes))
-		for k, v := range original.NumericAttributes {
-			player.NumericAttributes[k] = v
-		}
-	}
-
-	if original.Attributes != nil {
-		player.Attributes = make(map[string]string, len(original.Attributes))
-		for k, v := range original.Attributes {
-			player.Attributes[k] = v
-		}
-	}
-
-	if original.PerformanceStatsNumeric != nil {
-		player.PerformanceStatsNumeric = make(map[string]float64, len(original.PerformanceStatsNumeric))
-		for k, v := range original.PerformanceStatsNumeric {
-			player.PerformanceStatsNumeric[k] = v
-		}
-	}
-
-	// Copy nested maps efficiently
-	if original.PerformancePercentiles != nil {
-		player.PerformancePercentiles = make(map[string]map[string]float64, len(original.PerformancePercentiles))
-		for group, stats := range original.PerformancePercentiles {
-			player.PerformancePercentiles[group] = make(map[string]float64, len(stats))
-			for stat, value := range stats {
-				player.PerformancePercentiles[group][stat] = value
-			}
-		}
-	}
+	// The per-player data, copied so nothing is shared with the original.
+	player.copyDataFrom(original)
 
 	// Efficiently copy slices
 	if original.ParsedPositions != nil {
@@ -155,11 +115,6 @@ func fastDeepCopyPlayer(original *Player) Player {
 	if original.PositionGroups != nil {
 		player.PositionGroups = make([]string, len(original.PositionGroups))
 		copy(player.PositionGroups, original.PositionGroups)
-	}
-
-	if original.RoleSpecificOveralls != nil {
-		player.RoleSpecificOveralls = make([]RoleOverallScore, len(original.RoleSpecificOveralls))
-		copy(player.RoleSpecificOveralls, original.RoleSpecificOveralls)
 	}
 
 	return player

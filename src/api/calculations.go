@@ -18,7 +18,7 @@ func getDefaultWeightsForCategory(categoryName string) map[string]int {
 }
 
 // calculateWeightedAverageLinear calculates a weighted average using linear scaling
-func calculateWeightedAverageLinear(playerNumericAttributes, categoryAttributeWeights map[string]int) (result int) {
+func calculateWeightedAverageLinear(playerNumericAttributes attrSource, categoryAttributeWeights map[string]int) (result int) {
 	if len(categoryAttributeWeights) == 0 {
 		result = 0
 		return
@@ -28,7 +28,7 @@ func calculateWeightedAverageLinear(playerNumericAttributes, categoryAttributeWe
 	var totalApplicableWeightsSum float64
 
 	for attrKey, weightForAttribute := range categoryAttributeWeights {
-		attributeValue, exists := playerNumericAttributes[attrKey]
+		attributeValue, exists := playerNumericAttributes.Attr(attrKey)
 		if !exists || attributeValue < 1 || attributeValue > 20 {
 			continue
 		}
@@ -126,11 +126,11 @@ func applyNonLinearScaling(linearRating float64) int {
 }
 
 // calculateWeightedAverage calculates the weighted average for a set of player attributes.
-func calculateWeightedAverage(playerNumericAttributes, categoryAttributeWeights map[string]int) float64 {
+func calculateWeightedAverage(playerNumericAttributes attrSource, categoryAttributeWeights map[string]int) float64 {
 	var weightedSum, totalWeightOfPresentAttributes int64
 
 	for attrName, attrWeight := range categoryAttributeWeights {
-		attrValue, exists := playerNumericAttributes[attrName]
+		attrValue, exists := playerNumericAttributes.Attr(attrName)
 		if exists && attrValue >= 1 && attrValue <= 20 {
 			// Use int64 for calculations to prevent overflow.
 			weightedSum += int64(attrValue * attrWeight)
@@ -148,7 +148,7 @@ func calculateWeightedAverage(playerNumericAttributes, categoryAttributeWeights 
 // CalculateFifaStatGo calculates a FIFA-style category stat (e.g., PHY, SHO) from individual attributes.
 // The playerNumericAttributes map should contain attributes on a 1-20 scale.
 // The result is scaled using non-linear scaling and clamped at 99.
-func CalculateFifaStatGo(playerNumericAttributes map[string]int, categoryName string) int {
+func CalculateFifaStatGo(playerNumericAttributes attrSource, categoryName string) int {
 	muAttributeWeights.RLock()
 	// Prefer loaded attributeWeights, fallback to defaultAttributeWeightsGo if the first is nil or category is missing
 	var currentCategoryWeightsSource map[string]map[string]int
@@ -224,7 +224,7 @@ func CalculateFifaStatGo(playerNumericAttributes map[string]int, categoryName st
 }
 
 // CalculateFifaStatGoLinear calculates a FIFA-style category stat using linear scaling (legacy method)
-func CalculateFifaStatGoLinear(playerNumericAttributes map[string]int, categoryName string) int {
+func CalculateFifaStatGoLinear(playerNumericAttributes attrSource, categoryName string) int {
 	if globalAttributeWeights == nil {
 		LogWarn("Warning: global attributeWeights is nil in CalculateFifaStatGoLinear. Using default for %s.", categoryName)
 		// Use default weights for this category
@@ -252,17 +252,17 @@ func CalculateFifaStatGoLinear(playerNumericAttributes map[string]int, categoryN
 }
 
 // CalculateOverallForRoleGoLinear calculates a player's suitability for a specific role using linear scaling (legacy method)
-func CalculateOverallForRoleGoLinear(playerNumericAttributes, roleSpecificAttrWeights map[string]int) (result int) {
-	if len(roleSpecificAttrWeights) == 0 || len(playerNumericAttributes) == 0 {
+func CalculateOverallForRoleGoLinear(playerNumericAttributes attrSource, roleSpecificAttrWeights map[string]int) (result int) {
+	if len(roleSpecificAttrWeights) == 0 || playerNumericAttributes.AttrCount() == 0 {
 		return 0
 	}
 
 	var weightedAttributeSum float64
 	var totalApplicableWeightsSum float64
 
-	// Caller holds player.mu.RLock(); iterate weights directly, look up each in attributes.
+	// Iterate weights directly, look up each in attributes.
 	for attrKey, weightForAttribute := range roleSpecificAttrWeights {
-		attributeValue, exists := playerNumericAttributes[attrKey]
+		attributeValue, exists := playerNumericAttributes.Attr(attrKey)
 		if !exists || attributeValue <= 0 {
 			continue
 		}
@@ -296,17 +296,17 @@ func CalculateOverallForRoleGoLinear(playerNumericAttributes, roleSpecificAttrWe
 // CalculateOverallForRoleGo calculates a player's suitability for a specific role.
 // playerNumericAttributes are 1-20. roleSpecificAttrWeights define importance.
 // The result is scaled using non-linear scaling and clamped to 0-99.
-func CalculateOverallForRoleGo(playerNumericAttributes, roleSpecificAttrWeights map[string]int) (result int) {
-	if len(roleSpecificAttrWeights) == 0 || len(playerNumericAttributes) == 0 {
+func CalculateOverallForRoleGo(playerNumericAttributes attrSource, roleSpecificAttrWeights map[string]int) (result int) {
+	if len(roleSpecificAttrWeights) == 0 || playerNumericAttributes.AttrCount() == 0 {
 		return 0
 	}
 
 	var weightedAttributeSum float64
 	var totalApplicableWeightsSum float64
 
-	// Caller holds player.mu.RLock(); iterate weights directly, look up each in attributes.
+	// Iterate weights directly, look up each in attributes.
 	for attrKey, weightForAttribute := range roleSpecificAttrWeights {
-		attributeValue, exists := playerNumericAttributes[attrKey]
+		attributeValue, exists := playerNumericAttributes.Attr(attrKey)
 		if !exists || attributeValue <= 0 {
 			continue
 		}
@@ -418,13 +418,13 @@ func CalculateCategoryBasedOverall(player *Player, categoryWeights map[string]in
 }
 
 // CalculateTotalStats calculates the sum of all physical, mental, and technical attributes
-func CalculateTotalStats(playerNumericAttributes map[string]int) int {
+func CalculateTotalStats(playerNumericAttributes attrSource) int {
 	total := 0
 
 	// Physical attributes
 	physicalAttrs := []string{"Acc", "Agi", "Bal", "Jum", "Nat", "Pac", "Sta", "Str"}
 	for _, attr := range physicalAttrs {
-		if value, exists := playerNumericAttributes[attr]; exists && value > 0 {
+		if value, exists := playerNumericAttributes.Attr(attr); exists && value > 0 {
 			total += value
 		}
 	}
@@ -432,7 +432,7 @@ func CalculateTotalStats(playerNumericAttributes map[string]int) int {
 	// Mental attributes
 	mentalAttrs := []string{"Agg", "Ant", "Bra", "Cmp", "Cnt", "Dec", "Det", "Fla", "Ldr", "OtB", "Pos", "Tea", "Vis", "Wor"}
 	for _, attr := range mentalAttrs {
-		if value, exists := playerNumericAttributes[attr]; exists && value > 0 {
+		if value, exists := playerNumericAttributes.Attr(attr); exists && value > 0 {
 			total += value
 		}
 	}
@@ -440,7 +440,7 @@ func CalculateTotalStats(playerNumericAttributes map[string]int) int {
 	// Technical attributes
 	technicalAttrs := []string{"Cor", "Cro", "Dri", "Fin", "Fir", "Fre", "Hea", "Lon", "L Th", "Mar", "Pas", "Pen", "Tck", "Tec"}
 	for _, attr := range technicalAttrs {
-		if value, exists := playerNumericAttributes[attr]; exists && value > 0 {
+		if value, exists := playerNumericAttributes.Attr(attr); exists && value > 0 {
 			total += value
 		}
 	}

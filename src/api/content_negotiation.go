@@ -28,25 +28,10 @@ type ResponseSerializer interface {
 type ProtobufSerializer struct{}
 
 func (p *ProtobufSerializer) Serialize(data interface{}) ([]byte, error) {
-	// Convert data to protobuf message based on type
-	switch v := data.(type) {
-	case *pb.PlayerDataResponse:
-		return proto.Marshal(v)
-	case *pb.RolesResponse:
-		return proto.Marshal(v)
-	case *pb.LeaguesResponse:
-		return proto.Marshal(v)
-	case *pb.TeamsResponse:
-		return proto.Marshal(v)
-	case *pb.SearchResponse:
-		return proto.Marshal(v)
-	case *pb.ErrorResponse:
-		return proto.Marshal(v)
-	case *pb.GenericResponse:
-		return proto.Marshal(v)
-	default:
-		return nil, WrapErrorf(ErrUnsupportedDataType, "data type: %T", data)
+	if m, ok := data.(proto.Message); ok {
+		return proto.Marshal(m)
 	}
+	return nil, WrapErrorf(ErrUnsupportedDataType, "data type: %T", data)
 }
 
 func (p *ProtobufSerializer) ContentType() string {

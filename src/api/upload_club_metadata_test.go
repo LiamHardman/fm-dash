@@ -61,18 +61,14 @@ func TestFreshUploadClubMetadata(t *testing.T) {
 			}
 			t.Cleanup(func() {
 				removeDuplicateMapping(response.DatasetID)
-				storeMutex.Lock()
-				delete(playerDataStore, response.DatasetID)
-				storeMutex.Unlock()
+				datasetCache.remove(response.DatasetID)
 			})
-			// Wait for both the initial persistence and the background percentile save
-			// before restoring global storage. The upload response is already captured.
-			for i := 0; i < 2; i++ {
-				select {
-				case <-backend.stored:
-				case <-time.After(5 * time.Second):
-					t.Fatal("timed out waiting for upload persistence")
-				}
+			// Wait for the persist (after percentiles) before restoring global storage. The
+			// upload response is already captured.
+			select {
+			case <-backend.stored:
+			case <-time.After(5 * time.Second):
+				t.Fatal("timed out waiting for upload persistence")
 			}
 			waitForPendingPercentileCalc(response.DatasetID)
 

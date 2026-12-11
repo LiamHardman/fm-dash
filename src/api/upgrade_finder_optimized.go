@@ -2,7 +2,6 @@ package main
 
 import (
 	"container/heap"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -70,7 +69,7 @@ func (idx *RoleOverallIndex) BuildIndex(players []Player) {
 
 	for i := range players {
 		playerRoles := make(map[string]int)
-		for _, roleOverall := range players[i].RoleSpecificOveralls {
+		for _, roleOverall := range players[i].RoleOveralls() {
 			playerRoles[roleOverall.RoleName] = roleOverall.Score
 		}
 		idx.data[players[i].UID] = playerRoles
@@ -415,61 +414,6 @@ func passesAdvancedFiltersOptimized(player *Player, req UpgradeFinderRequest, ro
 
 	// Attribute filters (batch check for efficiency)
 	return passesAttributeFilters(player, req)
-}
-
-// roleOverallCache caches role calculations to avoid repeated computation
-var roleOverallCache = struct {
-	sync.RWMutex
-	cache map[string]int
-}{cache: make(map[string]int)}
-
-// getCachedPlayerOverallForRole gets player overall with caching
-//
-//nolint:unused // Retained for non-pointer role scoring callers.
-func getCachedPlayerOverallForRole(player Player, role, position string) int {
-	// Create cache key
-	key := strconv.FormatInt(player.UID, 10) + "|" + role + "|" + position
-
-	// Try to get from cache
-	roleOverallCache.RLock()
-	if cached, exists := roleOverallCache.cache[key]; exists {
-		roleOverallCache.RUnlock()
-		return cached
-	}
-	roleOverallCache.RUnlock()
-
-	// Calculate and cache
-	overall := getPlayerOverallForRole(player, role, position)
-
-	roleOverallCache.Lock()
-	// Prevent cache from growing too large
-	if len(roleOverallCache.cache) > 10000 {
-		// Clear cache if it gets too large (simple eviction)
-		roleOverallCache.cache = make(map[string]int)
-	}
-	roleOverallCache.cache[key] = overall
-	roleOverallCache.Unlock()
-
-	return overall
-}
-
-// sortPlayersByRole sorts players by role-specific overall with efficient caching
-//
-//nolint:unused // Retained for callers that sort full player values instead of heap candidates.
-func sortPlayersByRole(players []Player, role, position string) {
-	// Sort by role-specific overall (descending) - same logic as original but with caching
-	sort.Slice(players, func(i, j int) bool {
-		overallI := getCachedPlayerOverallForRolePtr(&players[i], role, position)
-		overallJ := getCachedPlayerOverallForRolePtr(&players[j], role, position)
-		return overallI > overallJ
-	})
-}
-
-// ClearRoleOverallCache clears the role calculation cache (call periodically to prevent memory leaks)
-func ClearRoleOverallCache() {
-	roleOverallCache.Lock()
-	roleOverallCache.cache = make(map[string]int)
-	roleOverallCache.Unlock()
 }
 
 // InvalidateRoleIndex clears the global role index (call when datasets change)

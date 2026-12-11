@@ -223,6 +223,9 @@ async function importPlayers() {
     new File([csvBlob.value], `${baseName}.csv.gz`, { type: 'application/gzip' })
   )
   try {
+    // Nothing on this page shows the previous Dataset's players: let them go before the new
+    // list arrives instead of holding both.
+    playerStore.releasePlayers()
     await playerStore.uploadPlayerFile(formData, maxUploadBytes.value)
     if (playerStore.error) throw new Error(playerStore.error)
     await setManagedClubIfAbsent(playerStore.currentDatasetId, summary.value.managedClub)

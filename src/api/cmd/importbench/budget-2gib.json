@@ -1,0 +1,10 @@
+{
+  "description": "Release gate for the 2 GiB pod (plan: .scratch/import-memory/plan.md). Run with -gomemlimit 1610612736 -cap 2147483648 -cold-load. Working-set limits are MiB, as the report prints them.",
+  "phases": {
+    "upload": { "max_peak_working_set_mib": 1000, "max_seconds": 15 },
+    "persist": { "max_peak_working_set_mib": 800, "max_seconds": 10 },
+    "load1": { "max_peak_working_set_mib": 1000, "max_seconds": 5 },
+    "cold-load": { "max_peak_working_set_mib": 900, "max_seconds": 5 }
+  },
+  "max_os_peak_working_set_mib": 1536
+}

@@ -214,9 +214,9 @@ func TestCalculateFifaStatGoLinear(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := CalculateFifaStatGoLinear(tt.attributes, tt.category)
+			result := CalculateFifaStatGoLinear(attrMap(tt.attributes), tt.category)
 			if result != tt.expected {
-				t.Errorf("CalculateFifaStatGoLinear(%v, %s) = %d; want %d", tt.attributes, tt.category, result, tt.expected)
+				t.Errorf("CalculateFifaStatGoLinear(attrMap(%v), %s) = %d; want %d", tt.attributes, tt.category, result, tt.expected)
 			}
 		})
 	}
@@ -225,14 +225,14 @@ func TestCalculateFifaStatGoLinear(t *testing.T) {
 // Extended tests for CalculateFifaStatGoLinear
 func TestCalculateFifaStatGoLinearExtensive(t *testing.T) {
 	t.Run("empty_attributes", func(t *testing.T) {
-		result := CalculateFifaStatGoLinear(map[string]int{}, "PHY")
+		result := CalculateFifaStatGoLinear(attrMap(map[string]int{}), "PHY")
 		if result != 0 {
 			t.Errorf("CalculateFifaStatGoLinear with empty attributes should return 0, got %d", result)
 		}
 	})
 
 	t.Run("nil_attributes", func(t *testing.T) {
-		result := CalculateFifaStatGoLinear(nil, "PHY")
+		result := CalculateFifaStatGoLinear(attrMap(nil), "PHY")
 		if result != 0 {
 			t.Errorf("CalculateFifaStatGoLinear with nil attributes should return 0, got %d", result)
 		}
@@ -240,7 +240,7 @@ func TestCalculateFifaStatGoLinearExtensive(t *testing.T) {
 
 	t.Run("empty_category", func(t *testing.T) {
 		attributes := map[string]int{"Str": 15}
-		result := CalculateFifaStatGoLinear(attributes, "")
+		result := CalculateFifaStatGoLinear(attrMap(attributes), "")
 		if result != 0 {
 			t.Errorf("CalculateFifaStatGoLinear with empty category should return 0, got %d", result)
 		}
@@ -259,9 +259,9 @@ func TestCalculateFifaStatGoLinearExtensive(t *testing.T) {
 		}
 
 		for category, attributes := range testCases {
-			result := CalculateFifaStatGoLinear(attributes, category)
+			result := CalculateFifaStatGoLinear(attrMap(attributes), category)
 			if result < 0 || result > 99 {
-				t.Errorf("CalculateFifaStatGoLinear(%s) = %d; should be between 0 and 99", category, result)
+				t.Errorf("CalculateFifaStatGoLinear(attrMap(%s)) = %d; should be between 0 and 99", category, result)
 			}
 		}
 	})
@@ -271,8 +271,8 @@ func TestCalculateFifaStatGoLinearExtensive(t *testing.T) {
 		minAttributes := map[string]int{"Str": 1, "Sta": 1, "Nat": 1}
 		maxAttributes := map[string]int{"Str": 20, "Sta": 20, "Nat": 20}
 
-		minResult := CalculateFifaStatGoLinear(minAttributes, "PHY")
-		maxResult := CalculateFifaStatGoLinear(maxAttributes, "PHY")
+		minResult := CalculateFifaStatGoLinear(attrMap(minAttributes), "PHY")
+		maxResult := CalculateFifaStatGoLinear(attrMap(maxAttributes), "PHY")
 
 		if minResult >= maxResult {
 			t.Errorf("Min attributes should give lower result than max attributes: min=%d, max=%d", minResult, maxResult)
@@ -292,7 +292,7 @@ func TestCalculateFifaStatGoLinearExtensive(t *testing.T) {
 			"InvalidAttr": 15, // Invalid attribute name
 		}
 
-		result := CalculateFifaStatGoLinear(attributes, "PHY")
+		result := CalculateFifaStatGoLinear(attrMap(attributes), "PHY")
 		// Should only count Str and Jum
 		expected := int(math.Round(float64(15*8+10*5) / float64(8+5) * 5.3)) // Str weight=8, Jum weight=5
 		if absInt(result-expected) > 1 {                                     // Allow for rounding differences
@@ -359,9 +359,9 @@ func TestCalculateFifaStatGo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := CalculateFifaStatGo(tt.attributes, tt.category)
+			result := CalculateFifaStatGo(attrMap(tt.attributes), tt.category)
 			if result < tt.minExpected || result > tt.maxExpected {
-				t.Errorf("CalculateFifaStatGo(%v, %s) = %d; want between %d and %d", tt.attributes, tt.category, result, tt.minExpected, tt.maxExpected)
+				t.Errorf("CalculateFifaStatGo(attrMap(%v), %s) = %d; want between %d and %d", tt.attributes, tt.category, result, tt.minExpected, tt.maxExpected)
 			}
 		})
 	}
@@ -382,8 +382,8 @@ func TestCalculateFifaStatGoExtensive(t *testing.T) {
 	t.Run("compression_comparison_with_linear", func(t *testing.T) {
 		testAttributes := map[string]int{"Str": 10, "Sta": 10, "Nat": 10}
 
-		linearResult := CalculateFifaStatGoLinear(testAttributes, "PHY")
-		nonLinearResult := CalculateFifaStatGo(testAttributes, "PHY")
+		linearResult := CalculateFifaStatGoLinear(attrMap(testAttributes), "PHY")
+		nonLinearResult := CalculateFifaStatGo(attrMap(testAttributes), "PHY")
 
 		// Non-linear should generally be lower for medium values
 		if nonLinearResult > linearResult {
@@ -397,7 +397,7 @@ func TestCalculateFifaStatGoExtensive(t *testing.T) {
 		// Call multiple times to ensure consistency
 		results := make([]int, 10)
 		for i := 0; i < 10; i++ {
-			results[i] = CalculateFifaStatGo(attributes, "PHY")
+			results[i] = CalculateFifaStatGo(attrMap(attributes), "PHY")
 		}
 
 		// All results should be identical
@@ -414,7 +414,7 @@ func TestCalculateFifaStatGoExtensive(t *testing.T) {
 		defer func() { attributeWeights = testWeights }()
 
 		attributes := map[string]int{"Str": 15, "Sta": 12, "Nat": 10}
-		result := CalculateFifaStatGo(attributes, "PHY")
+		result := CalculateFifaStatGo(attrMap(attributes), "PHY")
 
 		// Should use default weights and return a reasonable value
 		if result < 0 || result > 99 {
@@ -478,9 +478,9 @@ func TestCalculateOverallForRoleGoLinear(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := CalculateOverallForRoleGoLinear(tt.attributes, tt.roleWeights)
+			result := CalculateOverallForRoleGoLinear(attrMap(tt.attributes), tt.roleWeights)
 			if result != tt.expected {
-				t.Errorf("CalculateOverallForRoleGoLinear(%v, %v) = %d; want %d", tt.attributes, tt.roleWeights, result, tt.expected)
+				t.Errorf("CalculateOverallForRoleGoLinear(attrMap(%v), %v) = %d; want %d", tt.attributes, tt.roleWeights, result, tt.expected)
 			}
 		})
 	}
@@ -490,19 +490,19 @@ func TestCalculateOverallForRoleGoLinear(t *testing.T) {
 func TestCalculateOverallForRoleExtensive(t *testing.T) {
 	t.Run("nil_inputs", func(t *testing.T) {
 		// Test nil attributes
-		result1 := CalculateOverallForRoleGoLinear(nil, map[string]int{"Fin": 10})
+		result1 := CalculateOverallForRoleGoLinear(attrMap(nil), map[string]int{"Fin": 10})
 		if result1 != 0 {
 			t.Errorf("CalculateOverallForRoleGoLinear with nil attributes should return 0, got %d", result1)
 		}
 
 		// Test nil role weights
-		result2 := CalculateOverallForRoleGoLinear(map[string]int{"Fin": 15}, nil)
+		result2 := CalculateOverallForRoleGoLinear(attrMap(map[string]int{"Fin": 15}), nil)
 		if result2 != 0 {
 			t.Errorf("CalculateOverallForRoleGoLinear with nil role weights should return 0, got %d", result2)
 		}
 
 		// Test both nil
-		result3 := CalculateOverallForRoleGoLinear(nil, nil)
+		result3 := CalculateOverallForRoleGoLinear(attrMap(nil), nil)
 		if result3 != 0 {
 			t.Errorf("CalculateOverallForRoleGoLinear with both nil should return 0, got %d", result3)
 		}
@@ -512,7 +512,7 @@ func TestCalculateOverallForRoleExtensive(t *testing.T) {
 		attributes := map[string]int{"Fin": 15}
 		roleWeights := map[string]int{"Fin": 100}
 
-		result := CalculateOverallForRoleGoLinear(attributes, roleWeights)
+		result := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights)
 		expected := int(math.Round(15.0 * overallScalingFactor)) // Should be close to this
 
 		if absInt(result-expected) > 2 { // Allow small variance
@@ -524,7 +524,7 @@ func TestCalculateOverallForRoleExtensive(t *testing.T) {
 		attributes := map[string]int{"Fin": 15, "Pac": 20, "Dri": 10}
 		roleWeights := map[string]int{"Fin": 0, "Pac": 10, "Dri": 0}
 
-		result := CalculateOverallForRoleGoLinear(attributes, roleWeights)
+		result := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights)
 		expected := 99 // The function clamps values to a maximum of 99
 
 		if result != expected {
@@ -536,7 +536,7 @@ func TestCalculateOverallForRoleExtensive(t *testing.T) {
 		attributes := map[string]int{"Fin": -5, "Pac": 15, "Dri": 20}
 		roleWeights := map[string]int{"Fin": 10, "Pac": 10, "Dri": 10}
 
-		result := CalculateOverallForRoleGoLinear(attributes, roleWeights)
+		result := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights)
 		// Negative values should be ignored, so only Pac and Dri should count
 		if result <= 0 {
 			t.Errorf("Calculation with negative attributes should still return positive value, got %d", result)
@@ -547,7 +547,7 @@ func TestCalculateOverallForRoleExtensive(t *testing.T) {
 		attributes := map[string]int{"Fin": 1000, "Pac": 500}
 		roleWeights := map[string]int{"Fin": 10, "Pac": 10}
 
-		result := CalculateOverallForRoleGoLinear(attributes, roleWeights)
+		result := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights)
 		// Should be clamped to reasonable range
 		if result < 0 || result > 99 {
 			t.Errorf("Large attribute values should be handled gracefully, got %d", result)
@@ -604,9 +604,9 @@ func TestCalculateOverallForRoleGo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := CalculateOverallForRoleGo(tt.attributes, tt.roleWeights)
+			result := CalculateOverallForRoleGo(attrMap(tt.attributes), tt.roleWeights)
 			if result < tt.minExpected || result > tt.maxExpected {
-				t.Errorf("CalculateOverallForRoleGo(%v, %v) = %d; want between %d and %d", tt.attributes, tt.roleWeights, result, tt.minExpected, tt.maxExpected)
+				t.Errorf("CalculateOverallForRoleGo(attrMap(%v), %v) = %d; want between %d and %d", tt.attributes, tt.roleWeights, result, tt.minExpected, tt.maxExpected)
 			}
 		})
 	}
@@ -794,7 +794,7 @@ func TestCalculationPerformance(t *testing.T) {
 		start := time.Now()
 		// Reduced from 10k to 1k iterations to avoid JSON file loading timeouts
 		for i := 0; i < 1000; i++ {
-			CalculateFifaStatGoLinear(attributes, "PHY")
+			CalculateFifaStatGoLinear(attrMap(attributes), "PHY")
 		}
 		duration := time.Since(start)
 
@@ -817,7 +817,7 @@ func TestCalculationPerformance(t *testing.T) {
 			go func(offset int) {
 				defer wg.Done()
 				for j := 0; j < calculationsPerGoroutine; j++ {
-					results[offset*calculationsPerGoroutine+j] = CalculateFifaStatGoLinear(attributes, "PHY")
+					results[offset*calculationsPerGoroutine+j] = CalculateFifaStatGoLinear(attrMap(attributes), "PHY")
 				}
 			}(i)
 		}
@@ -841,8 +841,8 @@ func TestCalculationMathematicalProperties(t *testing.T) {
 		baseAttributes := map[string]int{"Str": 5, "Sta": 5, "Nat": 5}
 		doubledAttributes := map[string]int{"Str": 10, "Sta": 10, "Nat": 10}
 
-		baseResult := CalculateFifaStatGoLinear(baseAttributes, "PHY")
-		doubledResult := CalculateFifaStatGoLinear(doubledAttributes, "PHY")
+		baseResult := CalculateFifaStatGoLinear(attrMap(baseAttributes), "PHY")
+		doubledResult := CalculateFifaStatGoLinear(attrMap(doubledAttributes), "PHY")
 
 		ratio := float64(doubledResult) / float64(baseResult)
 		if ratio < 1.5 || ratio > 2.5 {
@@ -859,7 +859,7 @@ func TestCalculationMathematicalProperties(t *testing.T) {
 				"Nat": ((i * 7) % 20) + 1,
 			}
 
-			result := CalculateFifaStatGoLinear(attributes, "PHY")
+			result := CalculateFifaStatGoLinear(attrMap(attributes), "PHY")
 			if result < 0 || result > 99 {
 				t.Errorf("Result %d out of bounds for attributes %v", result, attributes)
 			}
@@ -875,8 +875,8 @@ func TestCalculationMathematicalProperties(t *testing.T) {
 				for dri := 1; dri <= 20; dri += 5 {
 					attributes := map[string]int{"Fin": fin, "Pac": pac, "Dri": dri}
 
-					linearResult := CalculateOverallForRoleGoLinear(attributes, roleWeights)
-					nonLinearResult := CalculateOverallForRoleGo(attributes, roleWeights)
+					linearResult := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights)
+					nonLinearResult := CalculateOverallForRoleGo(attrMap(attributes), roleWeights)
 
 					if linearResult < 0 || linearResult > 99 {
 						t.Errorf("Linear result %d out of bounds for %v", linearResult, attributes)
@@ -923,7 +923,7 @@ func TestCalculationEdgeCases(t *testing.T) {
 		largeAttributes["Sta"] = 12
 		largeAttributes["Nat"] = 10
 
-		result := CalculateFifaStatGoLinear(largeAttributes, "PHY")
+		result := CalculateFifaStatGoLinear(attrMap(largeAttributes), "PHY")
 		if result < 0 || result > 99 {
 			t.Errorf("Large attribute map should be handled gracefully, got %d", result)
 		}
@@ -938,7 +938,7 @@ func TestCalculationEdgeCases(t *testing.T) {
 			"Forza": 6,  // Italian
 		}
 
-		result := CalculateFifaStatGoLinear(unicodeAttributes, "PHY")
+		result := CalculateFifaStatGoLinear(attrMap(unicodeAttributes), "PHY")
 		// Should only count the valid attributes (Str, Sta)
 		if result <= 0 {
 			t.Errorf("Should handle unicode gracefully and calculate based on valid attributes, got %d", result)

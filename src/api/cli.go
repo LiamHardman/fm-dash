@@ -103,7 +103,8 @@ var cliCommands = map[string]string{
 	"recruitment who-to-sign": "Request backend squad recruitment advice",
 	"cache status":            "Read backend cache status", "cache clear": "Clear a named backend cache",
 	"debug player": "Inspect backend player data", "club-match resolve": "Resolve a club identity through the backend",
-	"club-match overrides": "Read or change backend identity overrides",
+	"club-match overrides":   "Read or change backend identity overrides",
+	"storage rewrite-exempt": "Rewrite the retention-exempt Datasets (the demo) in this server's own storage to the compact format: run once, in the API pod, before lowering its memory limit",
 }
 
 func cliFlagSet(o *cliOptions) *flag.FlagSet {
@@ -434,6 +435,8 @@ func cliExecute(ctx context.Context, command string, args []string, o cliOptions
 		return map[string]any{"schemaVersion": 1, "flags": flags, "envelope": []string{"schemaVersion", "command", "status", "data", "diagnostics", "provenance"}, "exitCodes": map[string]int{"success": 0, "internal": 1, "usage": 2, "invalidInput": 3, "gate": 4, "unavailable": 5, "io": 6, "conflict": 7, "deadline": 124, "interrupted": 130}}, nil
 	case "api":
 		return cliAPI(ctx, args, o, stdin)
+	case "storage rewrite-exempt":
+		return cliRewriteExemptDatasets(ctx)
 	case "datasets upload":
 		if len(args) != 1 {
 			return nil, cliFail(2, "datasets upload requires one export path")

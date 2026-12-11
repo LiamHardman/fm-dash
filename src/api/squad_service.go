@@ -26,13 +26,13 @@ type SquadComposition struct {
 }
 
 func squadRoleScore(p Player, role string) int {
-	if len(p.RoleSpecificOveralls) == 0 {
+	if p.RoleOverallCount() == 0 {
 		return p.Overall
 	}
 	exact, fallback, matchers, prefixes := nationSelectionRoleMaps()
 	best := func(positions []string) int {
 		score := 0
-		for _, r := range p.RoleSpecificOveralls {
+		for _, r := range p.RoleOveralls() {
 			base := strings.TrimSpace(strings.Split(r.RoleName, " - ")[0])
 			for _, pos := range positions {
 				if pos == base {

@@ -97,55 +97,55 @@ func (p *Player) ToProto(ctx context.Context) (*proto.Player, error) {
 
 	// Include both FM attributes and performance statistics for calculations
 	essentialAttributes := make(map[string]string)
-	if p.Attributes != nil {
+	if p.HasRawAttrs() {
 		// Include FM attributes for FIFA stat calculations
 		fmAttrs := []string{"Acc", "Aer", "Agg", "Agi", "Ant", "Bal", "Bra", "Cmd", "Cmp", "Cnt", "Com", "Cor", "Cro", "Dec", "Det", "Dri", "Ecc", "Fin", "Fir", "Fla", "Fre", "Han", "Hea", "Jum", "Kic", "1v1", "L Th", "Ldr", "Lon", "Mar", "Nat", "OtB", "Pac", "Pas", "Pen", "Pos", "Pun", "Ref", "Sta", "Str", "TRO", "Tck", "Tea", "Tec", "Thr", "Vis", "Wor"}
 		// Add FM attributes first
 		for _, attr := range fmAttrs {
-			if value, exists := p.Attributes[attr]; exists {
+			if value, exists := p.RawAttr(attr); exists {
 				essentialAttributes[attr] = value
 			}
 		}
 		// Use the parser's complete statistic list so protobuf coverage cannot drift.
 		for _, attr := range PerformanceStatKeys {
-			if value, exists := p.Attributes[attr]; exists {
+			if value, exists := p.RawAttr(attr); exists {
 				essentialAttributes[attr] = value
 			}
 		}
 	}
 
 	var attributes map[string]string
-	if len(p.Attributes) > 0 {
-		attributes = make(map[string]string, len(p.Attributes))
-		for key, value := range p.Attributes {
+	if p.RawAttrCount() > 0 {
+		attributes = make(map[string]string, p.RawAttrCount())
+		for key, value := range p.RawAttrs() {
 			attributes[key] = value
 		}
 	}
 
 	var numericAttributes map[string]int32
-	if len(p.NumericAttributes) > 0 {
-		numericAttributes = make(map[string]int32, len(p.NumericAttributes))
-		for key, value := range p.NumericAttributes {
+	if p.AttrCount() > 0 {
+		numericAttributes = make(map[string]int32, p.AttrCount())
+		for key, value := range p.Attrs() {
 			numericAttributes[key] = safeIntToInt32(value)
 		}
 	}
 
 	var performanceStatsNumeric map[string]float64
-	if len(p.PerformanceStatsNumeric) > 0 {
-		performanceStatsNumeric = make(map[string]float64, len(p.PerformanceStatsNumeric))
-		for key, value := range p.PerformanceStatsNumeric {
+	if p.StatCount() > 0 {
+		performanceStatsNumeric = make(map[string]float64, p.StatCount())
+		for key, value := range p.Stats() {
 			performanceStatsNumeric[key] = value
 		}
 	}
 
 	var performancePercentiles map[string]*proto.PerformancePercentileMap
-	if len(p.PerformancePercentiles) > 0 {
-		performancePercentiles = make(map[string]*proto.PerformancePercentileMap, len(p.PerformancePercentiles))
-		for category, percentiles := range p.PerformancePercentiles {
+	if p.PercentileGroupCount() > 0 {
+		performancePercentiles = make(map[string]*proto.PerformancePercentileMap, p.PercentileGroupCount())
+		for category := range p.PercentileGroupNames() {
 			protoPercentiles := &proto.PerformancePercentileMap{}
-			if len(percentiles) > 0 {
-				protoPercentiles.Percentiles = make(map[string]float64, len(percentiles))
-				for key, value := range percentiles {
+			if n := p.PercentileGroupLen(category); n > 0 {
+				protoPercentiles.Percentiles = make(map[string]float64, n)
+				for key, value := range p.PercentileGroup(category) {
 					protoPercentiles.Percentiles[key] = value
 				}
 			}
@@ -211,8 +211,8 @@ func (p *Player) ToProto(ctx context.Context) (*proto.Player, error) {
 
 		// Role-specific overall scores for tactical analysis
 		RoleSpecificOveralls: func() []*proto.RoleOverallScore {
-			protoRoleOveralls := make([]*proto.RoleOverallScore, 0, len(p.RoleSpecificOveralls))
-			for _, roleOverall := range p.RoleSpecificOveralls {
+			protoRoleOveralls := make([]*proto.RoleOverallScore, 0, p.RoleOverallCount())
+			for _, roleOverall := range p.RoleOveralls() {
 				protoRoleOveralls = append(protoRoleOveralls, &proto.RoleOverallScore{
 					RoleName: roleOverall.RoleName,
 					Score:    int32(roleOverall.Score),
@@ -226,7 +226,7 @@ func (p *Player) ToProto(ctx context.Context) (*proto.Player, error) {
 
 		SaveCa:           safeIntToInt32(p.SaveCA),
 		Pa:               safeIntToInt32(p.PA),
-		HiddenAttributes: hiddenAttributesToProto(p.HiddenAttributes),
+		HiddenAttributes: hiddenAttributesToProto(p),
 		Inf:              p.Inf,
 	}
 
@@ -235,6 +235,12 @@ func (p *Player) ToProto(ctx context.Context) (*proto.Player, error) {
 
 // PlayerFromProto converts a protobuf Player to the native struct
 func PlayerFromProto(ctx context.Context, protoPlayer *proto.Player) (*Player, error) {
+	return playerFromProto(ctx, protoPlayer, nil)
+}
+
+// playerFromProto converts one player; formats are the raw-text format rules of the Dataset
+// being loaded (nil: defaultRawFormats).
+func playerFromProto(ctx context.Context, protoPlayer *proto.Player, formats *rawFormats) (*Player, error) {
 	ctx, span := StartSpanWithAttributes(ctx, "protobuf.conversion.player_from_proto", []attribute.KeyValue{
 		attribute.String("conversion.type", "player"),
 		attribute.String("conversion.direction", "from_protobuf"),
@@ -264,126 +270,90 @@ func PlayerFromProto(ctx context.Context, protoPlayer *proto.Player) (*Player, e
 		"conversion_direction", "from_protobuf",
 		"essential_attributes_count", len(protoPlayer.GetEssentialAttributes()))
 
-	var attributes map[string]string
-	if len(protoPlayer.GetAttributes()) > 0 {
-		attributes = make(map[string]string, len(protoPlayer.GetAttributes()))
-		for key, value := range protoPlayer.GetAttributes() {
-			attributes[key] = value
-		}
-	} else if len(protoPlayer.GetEssentialAttributes()) > 0 {
-		attributes = make(map[string]string, len(protoPlayer.GetEssentialAttributes()))
-		for key, value := range protoPlayer.GetEssentialAttributes() {
-			attributes[key] = value
-		}
-	}
-
-	var numericAttributes map[string]int
-	if len(protoPlayer.GetNumericAttributes()) > 0 {
-		numericAttributes = make(map[string]int, len(protoPlayer.GetNumericAttributes()))
-		for key, value := range protoPlayer.GetNumericAttributes() {
-			numericAttributes[key] = int(value)
-		}
-	}
-
-	var performanceStatsNumeric map[string]float64
-	if len(protoPlayer.GetPerformanceStatsNumeric()) > 0 {
-		performanceStatsNumeric = make(map[string]float64, len(protoPlayer.GetPerformanceStatsNumeric()))
-		for key, value := range protoPlayer.GetPerformanceStatsNumeric() {
-			performanceStatsNumeric[key] = value
-		}
-	}
-
-	var performancePercentiles map[string]map[string]float64
-	if len(protoPlayer.GetPerformancePercentiles()) > 0 {
-		performancePercentiles = make(map[string]map[string]float64, len(protoPlayer.GetPerformancePercentiles()))
-		for category, protoPercentiles := range protoPlayer.GetPerformancePercentiles() {
-			percentiles := make(map[string]float64, len(protoPercentiles.GetPercentiles()))
-			for key, value := range protoPercentiles.GetPercentiles() {
-				percentiles[key] = value
-			}
-			performancePercentiles[category] = percentiles
-		}
-	}
-
-	player := &Player{
-		UID:                     protoPlayer.GetUid(),
-		Name:                    protoPlayer.GetName(),
-		Position:                protoPlayer.GetPosition(),
-		Age:                     protoPlayer.GetAge(),
-		Club:                    protoPlayer.GetClub(),
-		Division:                protoPlayer.GetDivision(),
-		TransferValue:           protoPlayer.GetTransferValue(),
-		Wage:                    protoPlayer.GetWage(),
-		Personality:             protoPlayer.GetPersonality(),
-		MediaHandling:           protoPlayer.GetMediaHandling(),
-		Nationality:             protoPlayer.GetNationality(),
-		NationalityISO:          protoPlayer.GetNationalityIso(),
-		NationalityFIFACode:     protoPlayer.GetNationalityFifaCode(),
-		AttributeMasked:         protoPlayer.GetAttributeMasked(),
-		Attributes:              attributes,
-		NumericAttributes:       numericAttributes,
-		PerformanceStatsNumeric: performanceStatsNumeric,
-		PerformancePercentiles:  performancePercentiles,
-		ParsedPositions:         protoPlayer.GetParsedPositions(),
-		ShortPositions:          protoPlayer.GetShortPositions(),
-		PositionGroups:          protoPlayer.GetPositionGroups(),
-		PAC:                     int(protoPlayer.GetPac()),
-		SHO:                     int(protoPlayer.GetSho()),
-		PAS:                     int(protoPlayer.GetPas()),
-		DRI:                     int(protoPlayer.GetDri()),
-		DEF:                     int(protoPlayer.GetDef()),
-		PHY:                     int(protoPlayer.GetPhy()),
-		GK:                      int(protoPlayer.GetGk()),
-		DIV:                     int(protoPlayer.GetDiv()),
-		HAN:                     int(protoPlayer.GetHan()),
-		REF:                     int(protoPlayer.GetRef()),
-		KIC:                     int(protoPlayer.GetKic()),
-		SPD:                     int(protoPlayer.GetSpd()),
-		POS:                     int(protoPlayer.GetPos()),
-		Overall:                 int(protoPlayer.GetOverall()),
-		BestRoleOverall:         protoPlayer.GetBestRoleOverall(),
-		TransferValueAmount:     protoPlayer.GetTransferValueAmount(),
-		WageAmount:              protoPlayer.GetWageAmount(),
-		TotalStats:              int(protoPlayer.GetTotalStats()),
-		MBR:                     int(protoPlayer.GetMbr()),
-
-		// Role-specific overall scores for tactical analysis
-		RoleSpecificOveralls: func() []RoleOverallScore {
-			roleSpecificOveralls := make([]RoleOverallScore, 0, len(protoPlayer.GetRoleSpecificOveralls()))
-			for _, protoRoleOverall := range protoPlayer.GetRoleSpecificOveralls() {
-				roleSpecificOveralls = append(roleSpecificOveralls, RoleOverallScore{
-					RoleName: protoRoleOverall.GetRoleName(),
-					Score:    int(protoRoleOverall.GetScore()),
-				})
-			}
-			return roleSpecificOveralls
-		}(),
-
-		BasedIn: protoPlayer.GetBasedIn(),
-
-		SaveCA:           int(protoPlayer.GetSaveCa()),
-		PA:               int(protoPlayer.GetPa()),
-		HiddenAttributes: hiddenAttributesFromProto(protoPlayer.GetHiddenAttributes()),
-		Inf:              protoPlayer.GetInf(),
-	}
-
-	// Use cached CA from protobuf
-	player.CA = int(protoPlayer.GetCa())
+	player := new(Player)
+	attributeCount := fillPlayerFromProto(player, protoPlayer, formats)
 
 	duration := time.Since(start)
 	SetSpanAttributes(ctx,
 		attribute.Float64("conversion.duration_ms", float64(duration.Nanoseconds())/1e6),
 		attribute.Bool("conversion.success", true),
-		attribute.Int("conversion.essential_attributes_count", len(attributes)),
+		attribute.Int("conversion.essential_attributes_count", attributeCount),
 	)
 
 	logDebug(ctx, "Protobuf Player conversion completed (optimized)",
 		"player_uid", player.UID,
 		"player_name", player.Name,
-		"essential_attributes_count", len(attributes),
+		"essential_attributes_count", attributeCount,
 		"duration_ms", duration.Milliseconds())
 
 	return player, nil
+}
+
+// fillPlayerFromProto sets *player from a protobuf Player, with no tracing or logging (the
+// streaming legacy reader converts players by the hundred thousand), and returns the number of
+// raw attributes. formats are the raw-text format rules of the Dataset being loaded (nil:
+// defaultRawFormats).
+func fillPlayerFromProto(player *Player, protoPlayer *proto.Player, formats *rawFormats) int {
+	*player = Player{
+		UID:                 protoPlayer.GetUid(),
+		Name:                protoPlayer.GetName(),
+		Position:            protoPlayer.GetPosition(),
+		Age:                 protoPlayer.GetAge(),
+		Club:                protoPlayer.GetClub(),
+		Division:            protoPlayer.GetDivision(),
+		TransferValue:       protoPlayer.GetTransferValue(),
+		Wage:                protoPlayer.GetWage(),
+		Personality:         protoPlayer.GetPersonality(),
+		MediaHandling:       protoPlayer.GetMediaHandling(),
+		Nationality:         protoPlayer.GetNationality(),
+		NationalityISO:      protoPlayer.GetNationalityIso(),
+		NationalityFIFACode: protoPlayer.GetNationalityFifaCode(),
+		AttributeMasked:     protoPlayer.GetAttributeMasked(),
+		ParsedPositions:     protoPlayer.GetParsedPositions(),
+		ShortPositions:      protoPlayer.GetShortPositions(),
+		PositionGroups:      protoPlayer.GetPositionGroups(),
+		PAC:                 int(protoPlayer.GetPac()),
+		SHO:                 int(protoPlayer.GetSho()),
+		PAS:                 int(protoPlayer.GetPas()),
+		DRI:                 int(protoPlayer.GetDri()),
+		DEF:                 int(protoPlayer.GetDef()),
+		PHY:                 int(protoPlayer.GetPhy()),
+		GK:                  int(protoPlayer.GetGk()),
+		DIV:                 int(protoPlayer.GetDiv()),
+		HAN:                 int(protoPlayer.GetHan()),
+		REF:                 int(protoPlayer.GetRef()),
+		KIC:                 int(protoPlayer.GetKic()),
+		SPD:                 int(protoPlayer.GetSpd()),
+		POS:                 int(protoPlayer.GetPos()),
+		Overall:             int(protoPlayer.GetOverall()),
+		BestRoleOverall:     protoPlayer.GetBestRoleOverall(),
+		TransferValueAmount: protoPlayer.GetTransferValueAmount(),
+		WageAmount:          protoPlayer.GetWageAmount(),
+		TotalStats:          int(protoPlayer.GetTotalStats()),
+		MBR:                 int(protoPlayer.GetMbr()),
+
+		// Role-specific overall scores for tactical analysis
+		BasedIn: protoPlayer.GetBasedIn(),
+
+		SaveCA: int(protoPlayer.GetSaveCa()),
+		PA:     int(protoPlayer.GetPa()),
+		Inf:    protoPlayer.GetInf(),
+	}.WithRoles(func() []RoleOverallScore {
+		roleSpecificOveralls := make([]RoleOverallScore, 0, len(protoPlayer.GetRoleSpecificOveralls()))
+		for _, protoRoleOverall := range protoPlayer.GetRoleSpecificOveralls() {
+			roleSpecificOveralls = append(roleSpecificOveralls, RoleOverallScore{
+				RoleName: protoRoleOverall.GetRoleName(),
+				Score:    int(protoRoleOverall.GetScore()),
+			})
+		}
+		return roleSpecificOveralls
+	}())
+	player.useRawFormats(formats)
+	attributeCount := setPlayerDataFromProto(player, protoPlayer)
+
+	// Use cached CA from protobuf
+	player.CA = int(protoPlayer.GetCa())
+	return attributeCount
 }
 
 // --- DatasetData Conversion Functions ---
@@ -478,8 +448,9 @@ func DatasetDataFromProto(ctx context.Context, protoDataset *proto.DatasetData) 
 		"currency_symbol", protoDataset.GetCurrencySymbol())
 
 	players := make([]Player, 0, len(protoDataset.GetPlayers()))
+	formats := newRawFormats() // one Dataset: one set of raw-text format rules
 	for i, protoPlayer := range protoDataset.GetPlayers() {
-		player, err := PlayerFromProto(ctx, protoPlayer)
+		player, err := playerFromProto(ctx, protoPlayer, formats)
 		if err != nil {
 			logError(ctx, "Failed to convert protobuf player",
 				"error", err,
@@ -510,38 +481,60 @@ func DatasetDataFromProto(ctx context.Context, protoDataset *proto.DatasetData) 
 	return dataset, nil
 }
 
-// --- Optimized Conversion Methods ---
-
-// ToProtoOptimized converts a PlayerDataWithCurrency to protobuf format with optimizations
-func (d *PlayerDataWithCurrency) ToProtoOptimized(ctx context.Context) (*proto.DatasetData, error) {
-	return d.ToProto(ctx)
-}
-
-// DatasetDataFromProtoOptimized converts a protobuf DatasetData to the native struct with optimizations
-func DatasetDataFromProtoOptimized(ctx context.Context, protoDataset *proto.DatasetData) (*PlayerDataWithCurrency, error) {
-	return DatasetDataFromProto(ctx, protoDataset)
-}
-
 // hiddenAttributesToProto copies a player's hidden attributes for the wire (nil when empty).
-func hiddenAttributesToProto(hidden map[string]int) map[string]int32 {
-	if len(hidden) == 0 {
+func hiddenAttributesToProto(p *Player) map[string]int32 {
+	if p.HiddenCount() == 0 {
 		return nil
 	}
-	out := make(map[string]int32, len(hidden))
-	for key, value := range hidden {
+	out := make(map[string]int32, p.HiddenCount())
+	for key, value := range p.HiddenAttrs() {
 		out[key] = safeIntToInt32(value)
 	}
 	return out
 }
 
 // hiddenAttributesFromProto is the inverse of hiddenAttributesToProto.
-func hiddenAttributesFromProto(hidden map[string]int32) map[string]int {
-	if len(hidden) == 0 {
-		return nil
+// setPlayerDataFromProto fills the player's per-player data straight from the message, with no
+// intermediate maps, and returns the number of raw attributes. An empty map in the message
+// becomes absent storage (JSON null), as it always has.
+func setPlayerDataFromProto(player *Player, pp *proto.Player) int {
+	raw := pp.GetAttributes()
+	if len(raw) == 0 {
+		raw = pp.GetEssentialAttributes()
 	}
-	out := make(map[string]int, len(hidden))
-	for key, value := range hidden {
-		out[key] = int(value)
+	if len(raw) > 0 {
+		player.InitRawAttrs(len(raw))
+		for key, value := range raw {
+			player.SetRawAttr(key, value)
+		}
 	}
-	return out
+	if attrs := pp.GetNumericAttributes(); len(attrs) > 0 {
+		player.InitAttrs(len(attrs))
+		for key, value := range attrs {
+			player.SetAttr(key, int(value))
+		}
+	}
+	if stats := pp.GetPerformanceStatsNumeric(); len(stats) > 0 {
+		player.InitStats(len(stats))
+		for key, value := range stats {
+			player.SetStat(key, value)
+		}
+	}
+	if groups := pp.GetPerformancePercentiles(); len(groups) > 0 {
+		player.InitPercentiles()
+		for group, percentiles := range groups {
+			player.EnsurePercentileGroup(group)
+			for key, value := range percentiles.GetPercentiles() {
+				player.SetPercentile(group, key, value)
+			}
+		}
+	}
+	if hidden := pp.GetHiddenAttributes(); len(hidden) > 0 {
+		player.InitHidden(len(hidden))
+		for key, value := range hidden {
+			player.SetHidden(key, int(value))
+		}
+	}
+	player.compactStorage()
+	return len(raw)
 }

@@ -250,9 +250,11 @@ func main() {
 	// Re-register all routes with the new mux
 	mux.Handle("/", wrapHandler(indexHandler, "index"))
 	mux.Handle("/public/", http.StripPrefix("/public/", fsPublic))
+	// Readiness: unwrapped, so probes add no spans.
+	mux.Handle("/api/ready", http.HandlerFunc(readyHandler))
 	mux.Handle("/api/upload", wrapHandler(http.HandlerFunc(uploadHandler), "upload"))
 	mux.Handle("/api/upload/preflight", wrapHandler(http.HandlerFunc(uploadPreflightHandler), "upload-preflight"))
-	mux.Handle("/api/players/", wrapHandler(GetFormatAwareCacheHandler(), "player-data"))
+	mux.Handle("/api/players/", wrapHandler(http.HandlerFunc(playerDataHandler), "player-data"))
 	mux.Handle("/api/roles", wrapHandler(http.HandlerFunc(cachedRolesHandler), "roles"))
 	mux.Handle("/api/leagues/", wrapHandler(http.HandlerFunc(leaguesHandler), "leagues"))
 	mux.Handle("/api/divisions/", wrapHandler(http.HandlerFunc(divisionsHandler), "divisions"))

@@ -14,9 +14,6 @@ func TestFormatAwareCacheIntegration(t *testing.T) {
 	defer StopMemCache()
 
 	// Enable format-aware caching for the test
-	formatAwareCacheEnabled = true
-	formatAwareCacheConfig.EnableProtobufOptimization = true
-	formatAwareCacheConfig.SeparateCacheKeys = true
 
 	// We don't need a context for this test
 
