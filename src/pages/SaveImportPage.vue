@@ -65,6 +65,13 @@
                     <div><dt>Read in</dt><dd>{{ (summary.elapsedMs / 1000).toFixed(1) }} s</dd></div>
                 </dl>
 
+                <q-banner v-if="summary.warnings?.length" class="bg-warning text-dark q-mt-md" rounded>
+                    Parts of this save could not be read:
+                    <ul class="q-my-xs">
+                        <li v-for="warning in summary.warnings" :key="warning">{{ warning }}</li>
+                    </ul>
+                </q-banner>
+
                 <ul class="caveats">
                     <li>Attributes are exact for every player in the database: no scouting fog.</li>
                     <li>Personality and media handling are derived from the hidden personality attributes; current-season statistics come from the save. Advanced statistics FM didn't record for a player are left blank rather than zero.</li>

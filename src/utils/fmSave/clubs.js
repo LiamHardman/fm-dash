@@ -49,7 +49,7 @@ const AFTER_NAMES = [
   [1, 4],
 ]
 const BASE_FINANCE_BYTES = 45
-const FULL_FINANCE = [
+const FULL_FINANCE_HEAD = [
   [0, 66],
   [0, 235],
   [1, 8],
@@ -68,8 +68,10 @@ const FULL_FINANCE = [
   [4, 49],
   [0, 71],
   [1, 19],
-  [0, 67],
 ]
+// The full finance block ends in a fixed run that is 67 bytes in the 27.0 builds and 72 in
+// 27.2.0+2531741. The counted table walk tries each, so either build reads.
+const FULL_FINANCE_LAYOUTS = [67, 72].map((tail) => [...FULL_FINANCE_HEAD, [0, tail]])
 const AFTER_FINANCE = [
   [1, 25],
   [1, 12],
@@ -208,7 +210,9 @@ function readCountedTable(gameDb, anchorRecords) {
       const head = body - 5
       if (head < 0 || head + 5 > gameDb.length || gameDb[head + 4] !== 0) continue
       if (gameDb[body] !== (extra === 0 ? 0 : 12)) continue
-      const row = clubTableRecord(gameDb, body)
+      const row = FULL_FINANCE_LAYOUTS.map((layout) => clubTableRecord(gameDb, body, layout)).find(
+        Boolean
+      )
       if (!row) continue
       const count = readU32(gameDb, head) ?? 0
       const plausible = count >= 1 && count <= 200_000
@@ -270,6 +274,14 @@ function matchesAt(bytes, at, needle) {
 }
 
 function walkClubTable(gameDb, head) {
+  for (const layout of FULL_FINANCE_LAYOUTS) {
+    const rows = walkClubTableWith(gameDb, head, layout)
+    if (rows) return rows
+  }
+  return undefined
+}
+
+function walkClubTableWith(gameDb, head, fullFinance) {
   const count = readU32(gameDb, head)
   if (count === undefined || count < 1 || count > 200_000 || readU8(gameDb, head + 4) !== 0)
     return undefined
@@ -277,7 +289,7 @@ function walkClubTable(gameDb, head) {
   const rows = []
   const seen = new Set()
   for (let ordinal = 0; ordinal < count; ordinal++) {
-    const row = clubTableRecord(gameDb, cursor)
+    const row = clubTableRecord(gameDb, cursor, fullFinance)
     if (!row) return undefined
     if (
       readU32(gameDb, row.footerStart) !== ordinal ||
@@ -294,7 +306,7 @@ function walkClubTable(gameDb, head) {
   return rows
 }
 
-function clubTableRecord(gameDb, body) {
+function clubTableRecord(gameDb, body, fullFinance) {
   const kind = gameDb[body]
   if (kind !== 0 && kind !== 12) return undefined
   let cursor = body + 1 + 26 + (kind === 12 ? 4 : 0)
@@ -309,7 +321,7 @@ function clubTableRecord(gameDb, body) {
   const finance = gameDb[cursor]
   cursor += 1
   if (finance === 0) cursor += BASE_FINANCE_BYTES
-  else if (finance === 1) cursor = walkSteps(gameDb, cursor, FULL_FINANCE)
+  else if (finance === 1) cursor = walkSteps(gameDb, cursor, fullFinance)
   else if (finance !== 2) return undefined
   if (cursor === undefined || cursor > gameDb.length) return undefined
   const teamCountsStart = cursor
@@ -436,6 +448,8 @@ function parseTeamList(gameDb, listStart, recordEnd) {
     if (teamId === undefined || !inRange(teamId, TEAM_ID_RANGE)) return undefined
     teamIds.push(teamId)
   }
+  // A club never fields the same team twice: a repeat means the anchor scan misread the list.
+  if (new Set(teamIds).size !== teamIds.length) return undefined
   const affiliateTeamIds = []
   const affiliateCount = readU8(gameDb, teamIdsEnd)
   if (affiliateCount > 0 && affiliateCount <= AFFILIATE_COUNT_MAX) {
