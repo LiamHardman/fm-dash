@@ -338,6 +338,8 @@ export default {
     watch(
       () => route.query.datasetId,
       async (newId, oldId) => {
+        // The mount handler adds this query param itself; that dataset is already loading.
+        if (newId === currentDatasetId.value) return
         if (newId && newId !== oldId) {
           sessionStorage.setItem('currentDatasetId', newId)
           playerStore.setCurrentDatasetId(newId)

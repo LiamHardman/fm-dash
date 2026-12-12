@@ -1077,20 +1077,11 @@ func leaguesHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Get player data from storage
-	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
+	leaguesData, err := sharedAggregate(ctx, cacheKey, datasetID, CreateConcurrentLeagueProcessor(runtime.NumCPU()).ProcessLeaguesAsync)
+	if err != nil {
+		writeAggregateError(ctx, w, r, datasetID, err)
 		return
 	}
-
-	// Process leagues data with concurrent processing
-	processor := CreateConcurrentLeagueProcessor(runtime.NumCPU())
-	leaguesData := processor.ProcessLeaguesAsync(ctx, players)
-
-	// Cache the result for 5 minutes
-	setInMemCache(cacheKey, leaguesData, 5*time.Minute)
 
 	// Set CORS headers
 	setCORSHeaders(w, r)
@@ -1189,7 +1180,8 @@ func teamsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pathParts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/teams/"), "/")
+	// The division is the rest of the path: names can contain "/" ("Italian Serie C1/A").
+	pathParts := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/api/teams/"), "/", 2)
 	if len(pathParts) < 2 || pathParts[0] == "" || pathParts[1] == "" {
 		WriteErrorResponse(w, r, "missing_parameters", "Dataset ID and Division are required in the request path", nil, http.StatusBadRequest)
 		return
@@ -1875,274 +1867,6 @@ type TeamRatings struct {
 	DefRating   int
 }
 
-// calculateTeamRatings calculates the overall and section ratings for a team
-// using formation-based optimization similar to the frontend approach
-func calculateTeamRatings(players []Player) TeamRatings {
-	if len(players) < 11 {
-		return TeamRatings{}
-	}
-
-	// Define common formations to test (same as frontend)
-	formations := []struct {
-		name   string
-		layout [][]string
-	}{
-		{"4-4-2", [][]string{
-			{"GK"},
-			{"D (R)", "D (C)", "D (C)", "D (L)"},
-			{"M (R)", "M (C)", "M (C)", "M (L)"},
-			{"ST (C)", "ST (C)"},
-		}},
-		{"4-3-3", [][]string{
-			{"GK"},
-			{"D (R)", "D (C)", "D (C)", "D (L)"},
-			{"M (C)", "M (C)", "M (C)"},
-			{"AM (R)", "ST (C)", "AM (L)"},
-		}},
-		{"4-2-3-1", [][]string{
-			{"GK"},
-			{"D (R)", "D (C)", "D (C)", "D (L)"},
-			{"DM (C)", "DM (C)"},
-			{"AM (R)", "AM (C)", "AM (L)"},
-			{"ST (C)"},
-		}},
-		{"3-5-2", [][]string{
-			{"GK"},
-			{"D (C)", "D (C)", "D (C)"},
-			{"WB (R)", "M (C)", "M (C)", "M (C)", "WB (L)"},
-			{"ST (C)", "ST (C)"},
-		}},
-		{"4-1-4-1", [][]string{
-			{"GK"},
-			{"D (R)", "D (C)", "D (C)", "D (L)"},
-			{"DM (C)"},
-			{"M (R)", "M (C)", "M (C)", "M (L)"},
-			{"ST (C)"},
-		}},
-	}
-
-	// Position mappings (EXACT same as frontend)
-	positionSideMap := map[string][]string{
-		"D (R)":  {"DR"},
-		"D (L)":  {"DL"},
-		"D (C)":  {"DC"},
-		"WB (R)": {"WBR"},
-		"WB (L)": {"WBL"},
-		"DM (C)": {"DM"},
-		"M (R)":  {"MR"},
-		"M (L)":  {"ML"},
-		"M (C)":  {"MC"},
-		"AM (R)": {"AMR"},
-		"AM (L)": {"AML"},
-		"AM (C)": {"AMC"},
-		"ST (C)": {"ST"},
-		"GK":     {"GK"},
-	}
-
-	fallbackPositionMap := map[string][]string{
-		"D (R)":  {"DR", "WBR", "MR"},
-		"D (L)":  {"DL", "WBL", "ML"},
-		"D (C)":  {"DC", "DM"},
-		"WB (R)": {"WBR", "DR", "MR"},
-		"WB (L)": {"WBL", "DL", "ML"},
-		"DM (C)": {"DM", "DC", "MC"},
-		"M (R)":  {"MR", "WBR", "AMR"},
-		"M (L)":  {"ML", "WBL", "AML"},
-		"M (C)":  {"MC", "DM"},
-		"AM (R)": {"AMR", "MR"},
-		"AM (L)": {"AML", "ML"},
-		"AM (C)": {"AMC", "MC"},
-		"ST (C)": {"ST", "AMC"},
-		"GK":     {"GK"},
-	}
-
-	// FM slot role matcher (EXACT same as frontend)
-	fmSlotRoleMatcher := map[string][]string{
-		"GK":     {"Goalkeeper"},
-		"D (R)":  {"Defender (Right)", "Right Back"},
-		"D (L)":  {"Defender (Left)", "Left Back"},
-		"D (C)":  {"Defender (Centre)", "Centre Back"},
-		"WB (R)": {"Wing-Back (Right)", "Right Wing-Back"},
-		"WB (L)": {"Wing-Back (Left)", "Left Wing-Back"},
-		"DM (C)": {"Defensive Midfielder (Centre)", "Centre Defensive Midfielder"},
-		"M (R)":  {"Midfielder (Right)", "Right Midfielder"},
-		"M (L)":  {"Midfielder (Left)", "Left Midfielder"},
-		"M (C)":  {"Midfielder (Centre)", "Centre Midfielder"},
-		"AM (R)": {"Attacking Midfielder (Right)", "Right Attacking Midfielder", "Winger (Right)"},
-		"AM (L)": {"Attacking Midfielder (Left)", "Left Attacking Midfielder", "Winger (Left)"},
-		"AM (C)": {"Attacking Midfielder (Centre)", "Centre Attacking Midfielder"},
-		"ST (C)": {"Striker (Centre)", "Striker"},
-	}
-
-	fmMatcherToRoleKeyPrefix := map[string]string{
-		"GOALKEEPER":                    "GK",
-		"SWEEPER":                       "DC",
-		"DEFENDER (RIGHT)":              "DR",
-		"RIGHT BACK":                    "DR",
-		"DEFENDER (LEFT)":               "DL",
-		"LEFT BACK":                     "DL",
-		"DEFENDER (CENTRE)":             "DC",
-		"CENTRE BACK":                   "DC",
-		"WING-BACK (RIGHT)":             "WBR",
-		"RIGHT WING-BACK":               "WBR",
-		"WING-BACK (LEFT)":              "WBL",
-		"LEFT WING-BACK":                "WBL",
-		"DEFENSIVE MIDFIELDER (CENTRE)": "DM",
-		"CENTRE DEFENSIVE MIDFIELDER":   "DM",
-		"MIDFIELDER (RIGHT)":            "MR",
-		"RIGHT MIDFIELDER":              "MR",
-		"MIDFIELDER (LEFT)":             "ML",
-		"LEFT MIDFIELDER":               "ML",
-		"MIDFIELDER (CENTRE)":           "MC",
-		"CENTRE MIDFIELDER":             "MC",
-		"ATTACKING MIDFIELDER (RIGHT)":  "AMR",
-		"RIGHT ATTACKING MIDFIELDER":    "AMR",
-		"WINGER (RIGHT)":                "AMR",
-		"ATTACKING MIDFIELDER (LEFT)":   "AML",
-		"LEFT ATTACKING MIDFIELDER":     "AML",
-		"WINGER (LEFT)":                 "AML",
-		"ATTACKING MIDFIELDER (CENTRE)": "AMC",
-		"CENTRE ATTACKING MIDFIELDER":   "AMC",
-		"STRIKER (CENTRE)":              "ST",
-		"STRIKER":                       "ST",
-	}
-
-	// Section position definitions (same as frontend)
-	attackingPositions := []string{"AM (R)", "AM (L)", "ST (C)"}
-	midfielderPositions := []string{"DM (C)", "M (R)", "M (L)", "M (C)", "AM (C)"}
-	defensivePositions := []string{"GK", "D (R)", "D (L)", "D (C)", "WB (R)", "WB (L)"}
-
-	const MIN_SUITABILITY_THRESHOLD = 10
-
-	var bestOverall int
-	var bestSectionRatings TeamRatings
-
-	// Test each formation
-	for _, formation := range formations {
-		formationSlots := []string{}
-		for _, row := range formation.layout {
-			formationSlots = append(formationSlots, row...)
-		}
-
-		// Calculate best team for this formation
-		teamComposition := make(map[string]Player)
-		usedPlayers := make(map[string]bool)
-
-		// Fill each position with the best available player (same logic as frontend)
-		for _, slot := range formationSlots {
-			var bestPlayer Player
-			var bestRating int
-
-			for _, player := range players {
-				if usedPlayers[player.Name] {
-					continue
-				}
-
-				// Get position-specific rating for this player in this role (EXACT same as frontend)
-				rating := getPlayerOverallForRoleGo(player, slot, positionSideMap, fallbackPositionMap, fmSlotRoleMatcher, fmMatcherToRoleKeyPrefix)
-
-				if rating >= MIN_SUITABILITY_THRESHOLD {
-					// Check if player can play this position (EXACT same as frontend)
-					slotPositions := positionSideMap[slot] // Note: frontend uses toUpperCase()
-					fallbackPositions := fallbackPositionMap[slot]
-					playerPositions := player.ShortPositions
-
-					isExactMatch := false
-					isFallbackMatch := false
-
-					for _, pos := range playerPositions {
-						for _, slotPos := range slotPositions {
-							if pos == slotPos {
-								isExactMatch = true
-								break
-							}
-						}
-						for _, fallbackPos := range fallbackPositions {
-							if pos == fallbackPos {
-								isFallbackMatch = true
-								break
-							}
-						}
-					}
-
-					if isExactMatch || isFallbackMatch {
-						// Sort score logic (same as frontend)
-						sortScore := rating
-						if isExactMatch {
-							sortScore += 10000
-						} else {
-							sortScore -= 5000
-						}
-
-						if sortScore > bestRating {
-							bestRating = sortScore
-							bestPlayer = player
-						}
-					}
-				}
-			}
-
-			if bestPlayer.Name != "" {
-				teamComposition[slot] = bestPlayer
-				usedPlayers[bestPlayer.Name] = true
-			}
-		}
-
-		// Calculate average overall for this formation
-		var totalRating int
-		var playerCount int
-		var attSum, midSum, defSum int
-		var attCount, midCount, defCount int
-
-		for slot, player := range teamComposition {
-			rating := getPlayerOverallForRoleGo(player, slot, positionSideMap, fallbackPositionMap, fmSlotRoleMatcher, fmMatcherToRoleKeyPrefix)
-			totalRating += rating
-			playerCount++
-
-			// Categorize by position (same as frontend)
-			if contains(attackingPositions, slot) {
-				attSum += rating
-				attCount++
-			} else if contains(midfielderPositions, slot) {
-				midSum += rating
-				midCount++
-			} else if contains(defensivePositions, slot) {
-				defSum += rating
-				defCount++
-			}
-		}
-
-		if playerCount >= 5 { // Minimum viable team
-			averageOverall := totalRating / playerCount
-			if averageOverall > bestOverall {
-				bestOverall = averageOverall
-				// Calculate section ratings
-				attRating := 0
-				if attCount > 0 {
-					attRating = attSum / attCount
-				}
-				midRating := 0
-				if midCount > 0 {
-					midRating = midSum / midCount
-				}
-				defRating := 0
-				if defCount > 0 {
-					defRating = defSum / defCount
-				}
-
-				bestSectionRatings = TeamRatings{
-					BestOverall: averageOverall,
-					AttRating:   attRating,
-					MidRating:   midRating,
-					DefRating:   defRating,
-				}
-			}
-		}
-	}
-
-	return bestSectionRatings
-}
-
 // getPlayerOverallForRoleGo calculates the rating for a player in a specific role (EXACT same logic as frontend)
 func getPlayerOverallForRoleGo(player Player, role string, positionSideMap, fallbackPositionMap, fmSlotRoleMatcher map[string][]string, fmMatcherToRoleKeyPrefix map[string]string) int {
 	if player.Name == "" || role == "" {
@@ -2253,20 +1977,6 @@ func getPlayerOverallForRoleGo(player Player, role string, positionSideMap, fall
 	}
 
 	return bestScoreForRole
-}
-
-// calculateAverage calculates the average of a slice of integers
-func calculateAverage(numbers []int) int {
-	if len(numbers) == 0 {
-		return 0
-	}
-
-	sum := 0
-	for _, num := range numbers {
-		sum += num
-	}
-
-	return sum / len(numbers)
 }
 
 // SearchResult represents a search result item
@@ -3692,7 +3402,8 @@ func teamDataHandler(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	// Expected format: /api/team-data/{datasetID}/{type}/{name}
-	pathParts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/team-data/"), "/")
+	// The name is the rest of the path: names can contain "/" ("Bodø/Glimt").
+	pathParts := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/api/team-data/"), "/", 3)
 	if len(pathParts) < 3 {
 		WriteErrorResponse(w, r, "invalid_url", "Invalid URL format. Expected: /api/team-data/{datasetID}/{type}/{name}", nil, http.StatusBadRequest)
 		return
@@ -3798,7 +3509,7 @@ func teamDataHandler(w http.ResponseWriter, r *http.Request) {
 func nationTopPlayersHandler(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
-	pathParts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/nation-top-players/"), "/")
+	pathParts := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/api/nation-top-players/"), "/", 2)
 	if len(pathParts) < 2 || pathParts[0] == "" || pathParts[1] == "" {
 		WriteErrorResponse(w, r, "invalid_url", "Invalid URL format. Expected: /api/nation-top-players/{datasetID}/{nationName}", nil, http.StatusBadRequest)
 		return
@@ -3921,11 +3632,12 @@ func selectTopNationPlayers(players []Player, nationName string, limit int) []Pl
 		"AMC": 6,
 		"ST":  6,
 	}
-	topByPosition := make(map[string][]Player, len(positionOrder))
+	topByPosition := make(map[string]*rankedPlayers, len(positionOrder))
+	upperNames := make(map[string]string)
 	nationPlayerCount := 0
 
 	for i := range players {
-		player := players[i]
+		player := &players[i]
 		if player.Nationality != nationName {
 			continue
 		}
@@ -3945,12 +3657,12 @@ func selectTopNationPlayers(players []Player, nationName string, limit int) []Pl
 				continue
 			}
 
-			topByPosition[canonicalPosition] = insertRankedPlayer(
-				topByPosition[canonicalPosition],
-				player,
-				canonicalPosition,
-				positionQuotas[canonicalPosition],
-			)
+			ranked := topByPosition[canonicalPosition]
+			if ranked == nil {
+				ranked = &rankedPlayers{}
+				topByPosition[canonicalPosition] = ranked
+			}
+			ranked.insert(player, playerScoreForPosition(player, canonicalPosition, upperNames), positionQuotas[canonicalPosition])
 		}
 	}
 
@@ -3979,8 +3691,12 @@ func selectTopNationPlayers(players []Player, nationName string, limit int) []Pl
 	}
 
 	for _, position := range positionOrder {
-		for _, player := range topByPosition[position] {
-			addProvisionalPlayer(player)
+		ranked := topByPosition[position]
+		if ranked == nil {
+			continue
+		}
+		for _, player := range ranked.players {
+			addProvisionalPlayer(*player)
 		}
 	}
 
@@ -4357,27 +4073,20 @@ func isNationTopPlayerPosition(position string) bool {
 	}
 }
 
-func insertRankedPlayer(players []Player, candidate Player, position string, limit int) []Player {
-	players = append(players, candidate)
-	sort.Slice(players, func(i, j int) bool {
-		iScore := playerScoreForPosition(players[i], position)
-		jScore := playerScoreForPosition(players[j], position)
-		if iScore != jScore {
-			return iScore > jScore
-		}
-		return players[i].Overall > players[j].Overall
-	})
-	if len(players) > limit {
-		return players[:limit]
-	}
-	return players
-}
-
-func playerScoreForPosition(player Player, position string) int {
+// playerScoreForPosition is the player's best role overall at position, or their general
+// Overall without one. upperNames caches upper-cased role names between calls.
+func playerScoreForPosition(player *Player, position string, upperNames map[string]string) int {
 	bestScore := 0
 	for _, roleOverall := range player.RoleOveralls() {
-		roleName := strings.ToUpper(roleOverall.RoleName)
-		if strings.Contains(roleName, position) && roleOverall.Score > bestScore {
+		if roleOverall.Score <= bestScore {
+			continue
+		}
+		roleName, ok := upperNames[roleOverall.RoleName]
+		if !ok {
+			roleName = strings.ToUpper(roleOverall.RoleName)
+			upperNames[roleOverall.RoleName] = roleName
+		}
+		if strings.Contains(roleName, position) {
 			bestScore = roleOverall.Score
 		}
 	}
@@ -5801,21 +5510,13 @@ func topTeamsHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Get player data from storage
-	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-		http.Error(w, "Player data not found for the given ID.", http.StatusNotFound)
+	teamsData, err := sharedAggregate(ctx, cacheKey, datasetID, func(_ context.Context, players []Player) []Team {
+		return processTopTeamsData(players, limit)
+	})
+	if err != nil {
+		writeAggregateError(ctx, w, r, datasetID, err)
 		return
 	}
-
-	// MBR is normalised when the Dataset is published (GetDataset); players is shared.
-
-	// Process top teams data
-	teamsData := processTopTeamsData(players, limit)
-
-	// Cache the result for 5 minutes
-	setInMemCache(cacheKey, teamsData, 5*time.Minute)
 
 	// Set CORS headers
 	setCORSHeaders(w, r)
@@ -5907,15 +5608,13 @@ func nationsSummaryHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
+	summaryData, err := sharedAggregate(ctx, cacheKey, datasetID, func(_ context.Context, players []Player) []NationSummary {
+		return processNationsSummaryData(players)
+	})
+	if err != nil {
+		writeAggregateError(ctx, w, r, datasetID, err)
 		return
 	}
-
-	summaryData := processNationsSummaryData(players)
-	setInMemCache(cacheKey, summaryData, 5*time.Minute)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Cache-Source", "computed")
@@ -5934,23 +5633,27 @@ func nationsSummaryHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func processNationsSummaryData(players []Player) []NationSummary {
-	nations := make(map[string][]Player)
+	nations := make(map[string][]int32) // indices into players: rows are large to copy
 	nationISO := make(map[string]string)
 
 	for i := range players {
-		player := players[i]
+		player := &players[i]
 		nationName := strings.TrimSpace(player.Nationality)
 		if nationName == "" {
 			continue
 		}
-		nations[nationName] = append(nations[nationName], player)
+		nations[nationName] = append(nations[nationName], int32(i))
 		if nationISO[nationName] == "" && player.NationalityISO != "" {
 			nationISO[nationName] = player.NationalityISO
 		}
 	}
 
 	summaries := make([]NationSummary, 0, len(nations))
-	for nationName, nationPlayers := range nations {
+	for nationName, indices := range nations {
+		nationPlayers := make([]Player, len(indices))
+		for i, index := range indices {
+			nationPlayers[i] = players[index]
+		}
 		ratings := calculateTeamRatings(selectTopNationPlayers(nationPlayers, nationName, 35))
 		summaries = append(summaries, NationSummary{
 			Name:                 nationName,

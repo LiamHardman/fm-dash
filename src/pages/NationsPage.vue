@@ -2173,6 +2173,8 @@ export default {
       () => route.query.datasetId,
       async (newId, oldId) => {
         if (!newId || newId === oldId) return
+        // The mount handler adds this query param itself; that dataset is already loading.
+        if (newId === currentDatasetId.value) return
         nationsFetchController?.abort()
         nationsFetchController = new AbortController()
         const signal = nationsFetchController.signal

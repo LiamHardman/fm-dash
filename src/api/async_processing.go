@@ -2,8 +2,10 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -375,14 +377,14 @@ func (p *ConcurrentLeagueProcessor) ProcessLeaguesAsync(ctx context.Context, pla
 		}
 	}
 
-	// Sort leagues by overall rating
-	for i := 0; i < len(leagues)-1; i++ {
-		for j := i + 1; j < len(leagues); j++ {
-			if leagues[i].BestOverall < leagues[j].BestOverall {
-				leagues[i], leagues[j] = leagues[j], leagues[i]
-			}
-		}
-	}
+	// Best leagues first; equal ratings by name, so the order is the same on every load.
+	slices.SortFunc(leagues, func(a, b League) int {
+		return cmp.Or(
+			cmp.Compare(b.BestOverall, a.BestOverall),
+			cmp.Compare(a.Name, b.Name),
+			cmp.Compare(a.Country, b.Country),
+		)
+	})
 
 	return leagues
 }
@@ -427,43 +429,44 @@ func (p *ConcurrentLeagueProcessor) processLeagueSync(divisionName, country stri
 		close(teamRatingsCh)
 	}()
 
-	// Collect team ratings
-	var teamOveralls []int
-	var allAttRatings []int
-	var allMidRatings []int
-	var allDefRatings []int
-
+	var teams []TeamRatings
 	for ratings := range teamRatingsCh {
-		teamOveralls = append(teamOveralls, ratings.BestOverall)
-		allAttRatings = append(allAttRatings, ratings.AttRating)
-		allMidRatings = append(allMidRatings, ratings.MidRating)
-		allDefRatings = append(allDefRatings, ratings.DefRating)
+		teams = append(teams, ratings)
+	}
+	if len(teams) == 0 {
+		return league
 	}
 
-	// Calculate league averages (same logic as original)
-	if len(teamOveralls) > 0 {
-		// Sort ratings
-		for i := 0; i < len(teamOveralls)-1; i++ {
-			for j := i + 1; j < len(teamOveralls); j++ {
-				if teamOveralls[i] < teamOveralls[j] {
-					teamOveralls[i], teamOveralls[j] = teamOveralls[j], teamOveralls[i]
-				}
-			}
-		}
+	// Best teams first. Teams arrive in any order, so equal overalls are ordered by their
+	// section ratings: the same teams' sections must count on every load.
+	slices.SortFunc(teams, func(a, b TeamRatings) int {
+		return cmp.Or(
+			cmp.Compare(b.BestOverall, a.BestOverall),
+			cmp.Compare(b.AttRating, a.AttRating),
+			cmp.Compare(b.MidRating, a.MidRating),
+			cmp.Compare(b.DefRating, a.DefRating),
+		)
+	})
 
-		// Take top 50% of teams or at least 3 teams
-		topTeamsCount := len(teamOveralls) / 2
-		if topTeamsCount < 3 && len(teamOveralls) >= 3 {
-			topTeamsCount = 3
-		} else if topTeamsCount < 1 {
-			topTeamsCount = len(teamOveralls)
-		}
-
-		league.BestOverall = calculateAverage(teamOveralls[:topTeamsCount])
-		league.AttRating = calculateAverage(allAttRatings[:topTeamsCount])
-		league.MidRating = calculateAverage(allMidRatings[:topTeamsCount])
-		league.DefRating = calculateAverage(allDefRatings[:topTeamsCount])
+	// The league is rated on its top 50% of teams, or at least 3 teams.
+	topCount := len(teams) / 2
+	if topCount < 3 && len(teams) >= 3 {
+		topCount = 3
+	} else if topCount < 1 {
+		topCount = 1
 	}
+	topTeams := teams[:topCount]
+	var sum TeamRatings
+	for _, team := range topTeams {
+		sum.BestOverall += team.BestOverall
+		sum.AttRating += team.AttRating
+		sum.MidRating += team.MidRating
+		sum.DefRating += team.DefRating
+	}
+	league.BestOverall = sum.BestOverall / len(topTeams)
+	league.AttRating = sum.AttRating / len(topTeams)
+	league.MidRating = sum.MidRating / len(topTeams)
+	league.DefRating = sum.DefRating / len(topTeams)
 
 	return league
 }
