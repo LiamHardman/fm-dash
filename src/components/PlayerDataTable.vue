@@ -49,7 +49,8 @@
 
         <div v-else class="relative-position">
             <q-table
-                :key="tableKey"
+                :key="currentDatasetId || 'no-dataset'"
+                ref="tableRef"
                 :rows="sortedPlayers"
                 :columns="displayedColumns"
                 :loading="loading"
@@ -63,10 +64,7 @@
                 flat
                 bordered
                 class="player-q-table"
-                :class="[
-                    qInstance.dark.isActive ? 'q-table--dark' : '',
-                    { 'table-sorting': isAsyncSorting }
-                ]"
+                :class="qInstance.dark.isActive ? 'q-table--dark' : ''"
                 table-header-class="player-table-header"
                 virtual-scroll
                 :virtual-scroll-item-size="virtualScrollItemSize"
@@ -81,15 +79,17 @@
                     :props="props"
                     :sort-field="sortField"
                     :sort-direction="sortDirection"
-                    :is-async-sorting="isAsyncSorting"
                     :currency-symbol="currencySymbol"
                     @sort-table="sortTable"
                 />
             </template>
 
             <template v-slot:body="props">
+                <!-- Keyed by player: rows still matching after a filter change stay mounted. -->
                 <PlayerTableRow
+                    :key="props.key"
                     :props="props"
+                    :columns="displayedColumns"
                     :get-display-value="getDisplayValue"
                     :get-unified-rating-class="getUnifiedRatingClass"
                     :get-total-stats-rating-class="getTotalStatsRatingClass"
@@ -157,7 +157,7 @@
 
 <script>
 import { useQuasar } from 'quasar'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePlayerSorting } from '../composables/usePlayerSorting'
 import { usePlayerTableCells } from '../composables/usePlayerTableCells'
@@ -228,11 +228,6 @@ export default {
     // math drifts from the actual (density-aware) rendered row height once rows
     // shrink in compact mode.
     const virtualScrollItemSize = computed(() => (uiStore.density === 'compact' ? 50 : 68))
-
-    // Initialize optimized sorting and web workers
-
-    // Cache generation key that changes when players data changes
-    const cacheGeneration = ref(0)
 
     // Initialize composables
     // 'save' when the Dataset carries true CA (save import), else 'estimated'.
@@ -330,12 +325,9 @@ export default {
       onFlagError,
       formatDisplayCurrency,
       getDisplayValue,
-      getPlayerValue,
-      clearCaches,
     } = usePlayerTableCells(
       () => props.isGoalkeeperView,
-      () => props.currencySymbol,
-      cacheGeneration
+      () => props.currencySymbol
     )
 
     const contextMenu = ref(null)
@@ -370,7 +362,7 @@ export default {
       direction: sortDirection.value,
       goalkeeper: props.isGoalkeeperView,
     }))
-    const { sortedPlayers, isAsyncSorting, totalSortedCount, isSliced } = usePlayerSorting(
+    const { sortedPlayers, totalSortedCount, isSliced } = usePlayerSorting(
       () => props.players || [],
       sortSpecification,
       MAX_DISPLAY_PLAYERS
@@ -611,61 +603,24 @@ export default {
       contextMenuPlayer.value = player
     }
 
-    // Watch for changes in players prop and increment cache generation to force cache invalidation
-    watch(
-      () => props.players,
-      () => {
-        nextTick(() => {
-          cacheGeneration.value++
-        })
-      },
-      { deep: false }
-    ) // shallow watch to detect reference changes
-
-    // Clear memoization caches when component unmounts or when players prop changes significantly
-    watch(
-      () => props.players?.length,
-      () => {
-        // Clear all memoization caches when dataset changes
-        clearCaches()
-      }
-    )
-
-    watch(
-      () => props.isGoalkeeperView,
-      () => {
-        // Clear player value cache when view mode changes and increment generation
-        nextTick(() => {
-          cacheGeneration.value++
-          clearCaches()
-        })
-      }
-    )
-
-    onUnmounted(() => {
-      // Clear all caches on component cleanup
-      clearCaches()
-    })
-
-    // Create a computed property for the table key
-    const tableKey = computed(() => {
-      return `table-${currentDatasetId.value || 'no-dataset'}-${sortField.value || 'Overall'}-${sortDirection.value || 'desc'}-${cacheGeneration.value || 0}`
-    })
+    // The table stays mounted across filter and sort changes, so return it to the top itself.
+    const tableRef = ref(null)
+    watch(sortedPlayers, () => tableRef.value?.scrollTo(0), { flush: 'post' })
 
     // Dynamic max values for gauge columns where the scale is data-relative (e.g. TotalStats)
-    const columnMaxValues = computed(() => {
-      if (!props.players || props.players.length === 0) return {}
-      let maxTotal = 0
-      for (const p of props.players) {
-        const v = p.totalStats
-        if (typeof v === 'number' && v > maxTotal) maxTotal = v
+    const maxTotalStats = computed(() => {
+      let max = 0
+      for (const { totalStats } of props.players || []) {
+        if (typeof totalStats === 'number' && totalStats > max) max = totalStats
       }
-      return { TotalStats: maxTotal || 1 }
+      return max || 1
     })
+    // Depends only on the number, so every cell isn't re-rendered when it hasn't changed.
+    const columnMaxValues = computed(() => ({ TotalStats: maxTotalStats.value }))
 
     return {
       qInstance: $q,
-      cacheGeneration,
+      tableRef,
       sortField,
       sortDirection,
       pagination,
@@ -693,7 +648,6 @@ export default {
       MAX_DISPLAY_PLAYERS,
       totalSortedCount,
       isSliced,
-      isAsyncSorting,
       paginationTotalRows,
       paginationStartRow,
       paginationEndRow,
@@ -709,7 +663,6 @@ export default {
       handleRemoveFromComparison,
       onRightClick,
       onDivisionClick,
-      tableKey,
       columnMaxValues,
       uiStore,
       virtualScrollItemSize,
@@ -848,16 +801,6 @@ export default {
     }
     100% {
         transform: translateX(100%);
-    }
-}
-
-.table-sorting {
-    .modern-table-header {
-        background: linear-gradient(180deg, rgba(46, 116, 181, 0.1) 0%, rgba(46, 116, 181, 0.15) 100%);
-        
-        .body--dark & {
-            background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.15) 100%);
-        }
     }
 }
 

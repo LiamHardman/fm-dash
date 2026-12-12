@@ -1689,7 +1689,7 @@ export default defineComponent({
         },
       })
     }
-    const debouncedApplyFilters = debounce(applyFilters, 400)
+    const debouncedApplyFilters = debounce(applyFilters, 150)
 
     const onPositionChange = () => {
       filters.value.role = null

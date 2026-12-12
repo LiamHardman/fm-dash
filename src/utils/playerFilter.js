@@ -1,0 +1,248 @@
+import { activeHiddenFilters, passesHiddenFilters } from './hiddenAttributes.js'
+import { passesInfFilters } from './infFlags.js'
+import {
+  deriveShortPositionsFromPositionString,
+  getFifaWeightedOverallByPosition,
+} from './playerUtils.js'
+
+export const FM_ATTRIBUTE_KEYS = [
+  // Technical
+  ...['Cor', 'Cro', 'Dri', 'Fin', 'Fir', 'Fre', 'Hea', 'Lon', 'L Th', 'Mar', 'Pas', 'Pen'],
+  ...['Tck', 'Tec'],
+  // Mental
+  ...['Agg', 'Ant', 'Bra', 'Cmp', 'Cnt', 'Dec', 'Det', 'Fla', 'Ldr', 'OtB', 'Pos', 'Tea'],
+  ...['Vis', 'Wor'],
+  // Physical
+  ...['Acc', 'Agi', 'Bal', 'Jum', 'Nat', 'Pac', 'Sta', 'Str'],
+  // Goalkeeping
+  ...['Aer', 'Cmd', 'Com', 'Ecc', 'Han', 'Kic', '1v1', 'Pun', 'Ref', 'TRO', 'Thr'],
+]
+
+/** The filter key holding an FM attribute's minimum, e.g. 'L Th' -> 'minLTh'. */
+export const attributeFilterKey = (attribute) => `min${attribute.replace(/[\s()]+/g, '')}`
+
+// Filter key -> the player's value for it.
+const STAT_MINIMUMS = {
+  minOverall: (player) => player.Overall,
+  minCA: (player) => player.CA || player.ca,
+  minPAC: (player) => player.pac,
+  minSHO: (player) => player.sho,
+  minPAS: (player) => player.pas,
+  minDRI: (player) => player.dri,
+  minDEF: (player) => player.def,
+  minPHY: (player) => player.phy,
+  minGK: (player) => player.gk,
+  minDIV: (player) => player.div,
+  minHAN: (player) => player.han,
+  minREF: (player) => player.ref,
+  minKIC: (player) => player.kic,
+  minSPD: (player) => player.spd,
+  minPOS: (player) => player.pos,
+  minMBR: (player) => player.mbr,
+}
+
+/** Remembers results per distinct argument; many players share the same position or value text. */
+function memoizeByText(fn) {
+  const results = new Map()
+  return (text) => {
+    let result = results.get(text)
+    if (result === undefined) {
+      result = fn(text)
+      results.set(text, result)
+    }
+    return result
+  }
+}
+
+/** The upper bound of a transfer value text such as "£4.8M - £14.5M", "£500K" or "£28M". */
+export function maxTransferValue(text) {
+  const millions = text.match(/£[\d.]+M\s*-\s*£([\d.]+)M/)
+  if (millions) return Number.parseFloat(millions[1]) * 1000000
+  const thousands = text.match(/£[\d.]+K\s*-\s*£([\d.]+)K/i)
+  if (thousands) return Number.parseFloat(thousands[1]) * 1000
+  const singleMillions = text.match(/£([\d.]+)M/)
+  if (singleMillions) return Number.parseFloat(singleMillions[1]) * 1000000
+  const singleThousands = text.match(/£([\d.]+)K/i)
+  if (singleThousands) return Number.parseFloat(singleThousands[1]) * 1000
+  const plain = text.match(/£([\d,]+)/)
+  return plain ? Number.parseInt(plain[1].replace(/,/g, ''), 10) : 0
+}
+
+function roleScore(player, role) {
+  const overalls = player.roleSpecificOveralls
+  if (!overalls) return undefined
+  if (Array.isArray(overalls)) return overalls.find((entry) => entry.roleName === role)?.score
+  return Object.hasOwn(overalls, role) ? overalls[role] : undefined
+}
+
+function hasRole(player, role) {
+  const overalls = player.roleSpecificOveralls
+  if (!overalls) return false
+  return Array.isArray(overalls)
+    ? overalls.some((entry) => entry.roleName === role)
+    : Object.hasOwn(overalls, role)
+}
+
+/**
+ * Compiles the filters into one predicate that runs only the checks the user has switched on.
+ * Every filter is read here, once, so `filters` may be a reactive object without each player
+ * paying for proxied reads.
+ * @returns {(player: object) => boolean}
+ */
+export function createPlayerFilter(
+  filters,
+  { infAvailable = false, hiddenAttributesAvailable = false } = {}
+) {
+  const checks = []
+
+  const hidden = hiddenAttributesAvailable ? activeHiddenFilters(filters) : []
+  if (hidden.length) checks.push((player) => passesHiddenFilters(player, hidden))
+
+  const inf = { hideInjured: filters.hideInjured, loanListedOnly: filters.loanListedOnly }
+  if (infAvailable && (inf.hideInjured || inf.loanListedOnly)) {
+    checks.push((player) => passesInfFilters(player, inf))
+  }
+
+  if (filters.name) {
+    const needle = filters.name.toLowerCase()
+    checks.push((player) => player.name.toLowerCase().includes(needle))
+  }
+
+  if (filters.club) {
+    const { club } = filters
+    checks.push((player) => player.club === club)
+  }
+
+  if (filters.position?.length) {
+    const selected = [...filters.position]
+    const textMatches = memoizeByText((text) => {
+      const derived = deriveShortPositionsFromPositionString(text)
+      return selected.some((position) => derived.includes(position) || text.includes(position))
+    })
+    checks.push((player) => {
+      const short = player.short_positions || player.shortPositions || []
+      const parsed = player.parsedPositions || []
+      return (
+        selected.some((position) => short.includes(position) || parsed.includes(position)) ||
+        textMatches(player.position || '')
+      )
+    })
+  }
+
+  if (filters.role) {
+    const { role } = filters
+    checks.push((player) => hasRole(player, role))
+  }
+
+  if (filters.nationality?.length) {
+    const nationalities = new Set(filters.nationality)
+    checks.push((player) => nationalities.has(player.nationality))
+  }
+
+  if (filters.division?.length) {
+    const divisions = new Set(filters.division)
+    checks.push((player) => divisions.has(player.division))
+  }
+
+  if (filters.mediaHandling?.length) {
+    const styles = new Set(filters.mediaHandling)
+    const textMatches = memoizeByText((text) =>
+      text.split(',').some((style) => styles.has(style.trim()))
+    )
+    checks.push((player) => !player.media_handling || textMatches(player.media_handling))
+  }
+
+  if (filters.personality?.length) {
+    const personalities = new Set(filters.personality)
+    checks.push((player) => !player.personality || personalities.has(player.personality))
+  }
+
+  // A maximum age of 0 means no age filter.
+  const minAge = filters.ageRange?.min || 0
+  const maxAge = filters.ageRange?.max || 0
+  if (maxAge > 0) {
+    checks.push(({ age }) => age == null || !(age < minAge || age > maxAge))
+  }
+
+  // The transfer range applies only once the user has set it, not while it mirrors the Dataset.
+  const { min = 0, max = 0, userSet = false } = filters.transferValueRangeLocal || {}
+  if (userSet && (min > 0 || max > 0)) {
+    const textMatches = memoizeByText((text) => {
+      if (text === '-' || text.toLowerCase().includes('not for sale')) return false
+      const value = maxTransferValue(text)
+      return !(min > 0 && value < min) && !(max > 0 && value > max)
+    })
+    checks.push((player) => Boolean(player.transfer_value) && textMatches(player.transfer_value))
+  }
+
+  // Players without a known wage are never excluded by the wage range.
+  const minSalary = filters.minSalary || 0
+  const maxSalary = filters.maxSalary || 0
+  if (minSalary > 0 || maxSalary > 0) {
+    checks.push(({ wageAmount }) => {
+      const wage =
+        typeof wageAmount === 'string' ? Number.parseInt(wageAmount, 10) || 0 : wageAmount || 0
+      if (wage <= 0) return true
+      return !(minSalary > 0 && wage < minSalary) && !(maxSalary > 0 && wage > maxSalary)
+    })
+  }
+
+  for (const [key, statOf] of Object.entries(STAT_MINIMUMS)) {
+    const minimum = filters[key]
+    if (minimum > 0) checks.push((player) => !((statOf(player) || 0) < minimum))
+  }
+
+  for (const attribute of FM_ATTRIBUTE_KEYS) {
+    const minimum = filters[attributeFilterKey(attribute)]
+    if (minimum > 0) {
+      // Raw attributes are the export's text.
+      checks.push((player) => (Number.parseInt(player.attributes?.[attribute], 10) || 0) >= minimum)
+    }
+  }
+
+  return (player) => {
+    for (const check of checks) {
+      if (!check(player)) return false
+    }
+    return true
+  }
+}
+
+/**
+ * Replaces players' Overall with their score in the selected role, or with the stat summary.
+ * The replacement objects are cached per player, so a player that stays in the results keeps its
+ * identity (and its rendered table row) from one filter change to the next.
+ */
+export function createOverallView() {
+  let cache = new WeakMap()
+  let cachedFor = ''
+
+  const overallOf = (player, role, useStatSummary) => {
+    const score = role ? roleScore(player, role) : undefined
+    if (score !== null && score !== undefined) return score
+    if (!useStatSummary) return undefined
+    try {
+      return getFifaWeightedOverallByPosition(player)
+    } catch (_e) {
+      return undefined
+    }
+  }
+
+  return (players, { role = null, useStatSummary = false } = {}) => {
+    if (!role && !useStatSummary) return players
+    const key = JSON.stringify([role, useStatSummary])
+    if (key !== cachedFor) {
+      cache = new WeakMap()
+      cachedFor = key
+    }
+    return players.map((player) => {
+      let view = cache.get(player)
+      if (!view) {
+        const overall = overallOf(player, role, useStatSummary)
+        view = overall === undefined ? player : { ...player, Overall: overall, overall }
+        cache.set(player, view)
+      }
+      return view
+    })
+  }
+}

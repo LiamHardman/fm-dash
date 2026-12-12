@@ -60,7 +60,6 @@ src/
 ├── composables/        # Reusable composition functions
 │   ├── useApi.js            # API client logic
 │   ├── usePlayerFilters.js  # Advanced filtering
-│   ├── useVirtualScrolling.js # Virtual scrolling optimization
 │   ├── usePerformanceOptimizations.js # Performance utilities
 │   ├── useMemoization.js    # Caching and memoization
 │   └── useWebWorkers.js     # Web worker management

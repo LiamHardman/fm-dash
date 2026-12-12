@@ -2,9 +2,8 @@ import { toValue } from 'vue'
 import { getUnifiedRatingClass } from '../utils/colourSets'
 import { formatCurrency } from '../utils/currencyUtils'
 import { HIDDEN_FIELD_PREFIX } from '../utils/playerSorting.js'
-import { memoize } from './useMemoization'
 
-export function usePlayerTableCells(isGoalkeeperView, currencySymbol, cacheGeneration) {
+export function usePlayerTableCells(isGoalkeeperView, currencySymbol) {
   // GK stat mapping for both display and sorting consistency
   const gkStatMapping = {
     pac: 'div', // Diving -> Pace
@@ -16,26 +15,18 @@ export function usePlayerTableCells(isGoalkeeperView, currencySymbol, cacheGener
   }
 
   // Custom rating class for TotalStats with specific ranges
-  const getTotalStatsRatingClass = memoize(
-    (value) => {
-      const numValue = Number.parseInt(value, 10)
-      if (Number.isNaN(numValue) || value === null || value === undefined || value === '-')
-        return 'rating-na'
+  const getTotalStatsRatingClass = (value) => {
+    const numValue = Number.parseInt(value, 10)
+    if (Number.isNaN(numValue)) return 'rating-na'
 
-      // Custom ranges for TotalStats
-      if (numValue >= 520) return 'rating-tier-6' // Elite
-      if (numValue >= 470) return 'rating-tier-5' // Very good
-      if (numValue >= 430) return 'rating-tier-4' // Good
-      if (numValue >= 390) return 'rating-tier-3' // Average
-      if (numValue >= 350) return 'rating-tier-2' // Below average
-      return 'rating-tier-1' // Poor
-    },
-    {
-      maxSize: 200,
-      keyGenerator: (value) => `totalStats-${value}`,
-      cacheKey: 'totalStatsRatingClass',
-    }
-  )
+    // Custom ranges for TotalStats
+    if (numValue >= 520) return 'rating-tier-6' // Elite
+    if (numValue >= 470) return 'rating-tier-5' // Very good
+    if (numValue >= 430) return 'rating-tier-4' // Good
+    if (numValue >= 390) return 'rating-tier-3' // Average
+    if (numValue >= 350) return 'rating-tier-2' // Below average
+    return 'rating-tier-1' // Poor
+  }
 
   const getMoneyClass = (numericAmount) => {
     if (numericAmount === null || numericAmount === undefined) return 'money-na'
@@ -101,40 +92,7 @@ export function usePlayerTableCells(isGoalkeeperView, currencySymbol, cacheGener
     return player[fieldKey]
   }
 
-  // Memoized version for non-Overall fields only
-  const getPlayerValueMemoized = memoize(
-    (player, fieldKey, columnName = null) => {
-      return getPlayerValue(player, fieldKey, columnName)
-    },
-    {
-      maxSize: 1000,
-      keyGenerator: (player, fieldKey, columnName) => {
-        // Try to use the player's UID for cache key
-        let playerUID = player.UID || player.uid
-
-        // If no UID available or UID is empty, create a composite unique key
-        if (!playerUID || playerUID === '') {
-          playerUID = `${player.name || 'unknown'}-${player.club || 'unknown'}-${player.age || 'unknown'}-${player.position || 'unknown'}`
-        }
-
-        return `gen${cacheGeneration.value}-${toValue(isGoalkeeperView)}-${playerUID}-${fieldKey}-${columnName || ''}`
-      },
-    }
-  )
-
-  const getDisplayValue = (player, col) => {
-    // For Overall field, always use non-memoized version to ensure reactivity
-    if (col.field === 'Overall' || col.name === 'Overall') {
-      return getPlayerValue(player, col.field, col.name)
-    }
-    // For other fields, use memoized version for performance
-    return getPlayerValueMemoized(player, col.field, col.name)
-  }
-
-  const clearCaches = () => {
-    getTotalStatsRatingClass.clearCache()
-    getPlayerValueMemoized.clearCache()
-  }
+  const getDisplayValue = (player, col) => getPlayerValue(player, col.field, col.name)
 
   return {
     getUnifiedRatingClass,
@@ -145,6 +103,5 @@ export function usePlayerTableCells(isGoalkeeperView, currencySymbol, cacheGener
     formatDisplayCurrency,
     getPlayerValue,
     getDisplayValue,
-    clearCaches,
   }
 }

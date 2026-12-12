@@ -8,7 +8,7 @@
         tabindex="0"
         role="button"
         :aria-label="`Open details for ${props.row.name || 'player'}`">
-    <q-td v-for="col in props.cols"
+    <q-td v-for="col in columns"
           :key="col.name"
           :props="props"
           :class="[col.classes, 'table-cell-enhanced']"
@@ -42,6 +42,11 @@ export default {
   props: {
     props: {
       type: Object,
+      required: true,
+    },
+    // Not props.cols: QTable copies those on every render, which would re-render every cell.
+    columns: {
+      type: Array,
       required: true,
     },
     getDisplayValue: {

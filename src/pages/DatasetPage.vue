@@ -354,76 +354,15 @@ import { useSavedSearchStore } from '../stores/savedSearchStore'
 import { useUiStore } from '../stores/uiStore'
 import { useWishlistStore } from '../stores/wishlistStore'
 import { exportPlayersToCSV } from '../utils/csvExport'
+import { defaultHiddenFilters, hasHiddenAttributes } from '../utils/hiddenAttributes.js'
+import { infFlagsAvailable } from '../utils/infFlags.js'
 import {
-  activeHiddenFilters,
-  defaultHiddenFilters,
-  hasHiddenAttributes,
-  passesHiddenFilters,
-} from '../utils/hiddenAttributes.js'
-import { infFlagsAvailable, passesInfFilters } from '../utils/infFlags.js'
-import {
-  deriveShortPositionsFromPositionString,
-  getFifaWeightedOverallByPosition,
-} from '../utils/playerUtils'
+  attributeFilterKey,
+  createOverallView,
+  createPlayerFilter,
+  FM_ATTRIBUTE_KEYS,
+} from '../utils/playerFilter.js'
 import { decodeSearchRecipe, encodeSearchRecipe } from '../utils/savedSearch'
-
-const rawTechnicalAttributeKeysConst = [
-  'Cor',
-  'Cro',
-  'Dri',
-  'Fin',
-  'Fir',
-  'Fre',
-  'Hea',
-  'Lon',
-  'L Th',
-  'Mar',
-  'Pas',
-  'Pen',
-  'Tck',
-  'Tec',
-]
-const rawMentalAttributeKeysConst = [
-  'Agg',
-  'Ant',
-  'Bra',
-  'Cmp',
-  'Cnt',
-  'Dec',
-  'Det',
-  'Fla',
-  'Ldr',
-  'OtB',
-  'Pos',
-  'Tea',
-  'Vis',
-  'Wor',
-]
-const rawPhysicalAttributeKeysConst = ['Acc', 'Agi', 'Bal', 'Jum', 'Nat', 'Pac', 'Sta', 'Str']
-const rawGoalkeeperAttributeKeysConst = [
-  'Aer',
-  'Cmd',
-  'Com',
-  'Ecc',
-  'Han',
-  'Kic',
-  '1v1',
-  'Pun',
-  'Ref',
-  'TRO',
-  'Thr',
-]
-
-const allRawFmAttributeKeys = [
-  ...rawTechnicalAttributeKeysConst,
-  ...rawMentalAttributeKeysConst,
-  ...rawPhysicalAttributeKeysConst,
-  ...rawGoalkeeperAttributeKeysConst,
-]
-
-const formatFilterKeyPrefix = (attrKey) => {
-  return attrKey.replace(/\s+/g, '').replace(/\(|\)/g, '')
-}
 
 export default {
   name: 'DatasetPage',
@@ -561,8 +500,8 @@ export default {
       continentNationalities: [],
     })
 
-    for (const attrKey of allRawFmAttributeKeys) {
-      currentFilters.value[`min${formatFilterKeyPrefix(attrKey)}`] = 0
+    for (const attrKey of FM_ATTRIBUTE_KEYS) {
+      currentFilters.value[attributeFilterKey(attrKey)] = 0
     }
     Object.assign(currentFilters.value, defaultHiddenFilters())
 
@@ -629,62 +568,6 @@ export default {
     const AGE_SLIDER_MIN_DEFAULT = computed(() => playerStore.AGE_SLIDER_MIN_DEFAULT)
     const AGE_SLIDER_MAX_DEFAULT = computed(() => playerStore.AGE_SLIDER_MAX_DEFAULT)
 
-    const parseTransferValueRange = (valueString) => {
-      if (!valueString) return { min: 0, max: 0 }
-
-      // Handle range format like "£4.8M - £14.5M"
-      const rangeMatch = valueString.match(/£([\d.]+)M\s*-\s*£([\d.]+)M/)
-      if (rangeMatch) {
-        const minValue = Number.parseFloat(rangeMatch[1]) * 1000000
-        const maxValue = Number.parseFloat(rangeMatch[2]) * 1000000
-        return { min: minValue, max: maxValue }
-      }
-
-      // Handle range format like "£85K - £850K"
-      const rangeKMatch = valueString.match(/£([\d.]+)K\s*-\s*£([\d.]+)K/i)
-      if (rangeKMatch) {
-        const minValue = Number.parseFloat(rangeKMatch[1]) * 1000
-        const maxValue = Number.parseFloat(rangeKMatch[2]) * 1000
-        return { min: minValue, max: maxValue }
-      }
-
-      // Handle single value format like "£28M"
-      const singleMatch = valueString.match(/£([\d.]+)M/)
-      if (singleMatch) {
-        const value = Number.parseFloat(singleMatch[1]) * 1000000
-        return { min: value, max: value }
-      }
-
-      // Handle k format like "£500k"
-      const kMatch = valueString.match(/£([\d.]+)k/i)
-      if (kMatch) {
-        const value = Number.parseFloat(kMatch[1]) * 1000
-        return { min: value, max: value }
-      }
-
-      // Handle K format like "£500K"
-      const kMatchUpper = valueString.match(/£([\d.]+)K/)
-      if (kMatchUpper) {
-        const value = Number.parseFloat(kMatchUpper[1]) * 1000
-        return { min: value, max: value }
-      }
-
-      // Handle other formats with single values
-      const singleValueMatch = valueString.match(/£([\d,]+)/)
-      if (singleValueMatch) {
-        const number = Number.parseInt(singleValueMatch[1].replace(/,/g, ''))
-        let value = number
-        if (number >= 1000000) {
-          value = (number / 1000000) * 1000000
-        } else if (number >= 1000) {
-          value = (number / 1000) * 1000
-        }
-        return { min: value, max: value }
-      }
-
-      return { min: 0, max: 0 }
-    }
-
     // Filter players based on current filters
     // Hidden attributes (save imports): the UI exists only with the Settings toggle on and
     // a Dataset that carries them; otherwise their filters are inactive.
@@ -694,354 +577,21 @@ export default {
 
     const infAvailable = computed(() => infFlagsAvailable(allPlayersData.value))
 
-    const filteredPlayers = computed(() => {
-      if (!allPlayersData.value || allPlayersData.value.length === 0) {
-        return []
-      }
-      const hiddenFilters = hiddenAttributesAvailable.value
-        ? activeHiddenFilters(currentFilters.value)
-        : []
-
-      return allPlayersData.value
-        .filter((player) => {
-          if (hiddenFilters.length && !passesHiddenFilters(player, hiddenFilters)) return false
-          if (infAvailable.value && !passesInfFilters(player, currentFilters.value)) return false
-
-          // Name filter
-          if (
-            currentFilters.value.name &&
-            !player.name.toLowerCase().includes(currentFilters.value.name.toLowerCase())
-          ) {
-            return false
-          }
-
-          // Club filter
-          if (currentFilters.value.club && player.club !== currentFilters.value.club) {
-            return false
-          }
-
-          // Position filter
-          if (currentFilters.value.position && currentFilters.value.position.length > 0) {
-            // Check multiple possible position fields
-            const playerPositions = player.short_positions || player.shortPositions || []
-            const playerPosition = player.position || ''
-            const playerParsedPositions = player.parsedPositions || []
-
-            // Parse the position string to extract short codes using shared util
-            const parsedPlayerPositions = deriveShortPositionsFromPositionString(playerPosition)
-
-            // Check if any of the selected positions match any of the player's position fields
-            const hasMatchingPosition = currentFilters.value.position.some((selectedPos) => {
-              // Check short positions array
-              if (playerPositions.includes(selectedPos)) return true
-              // Check parsed positions array
-              if (playerParsedPositions.includes(selectedPos)) return true
-              // Check parsed position string
-              if (parsedPlayerPositions.includes(selectedPos)) return true
-              // Check position string (might contain multiple positions)
-              if (playerPosition?.includes(selectedPos)) return true
-              return false
-            })
-
-            if (!hasMatchingPosition) {
-              return false
-            }
-          }
-
-          // Role filter
-          if (currentFilters.value.role) {
-            console.log(`\n=== ROLE FILTERING DEBUG ===`)
-            console.log(`Filtering for role: "${currentFilters.value.role}"`)
-            console.log(`Player: ${player.name}`)
-
-            // Add comprehensive logging to debug the data
-            console.log(`=== PLAYER DATA DEBUG: ${player.name} ===`)
-            console.log('Player UID:', player.uid || player.UID)
-            console.log('Player Position:', player.position || player.Position)
-            console.log('Player ShortPositions:', player.shortPositions || player.ShortPositions)
-            console.log('Player roleSpecificOveralls:', player.roleSpecificOveralls)
-            console.log('Player roleSpecificOveralls type:', typeof player.roleSpecificOveralls)
-            console.log(
-              'Player roleSpecificOveralls length:',
-              Array.isArray(player.roleSpecificOveralls)
-                ? player.roleSpecificOveralls.length
-                : 'N/A'
-            )
-            console.log(
-              'Player NumericAttributes:',
-              player.numericAttributes || player.NumericAttributes
-            )
-            console.log(
-              'Player PerformanceStatsNumeric:',
-              player.performanceStatsNumeric || player.PerformanceStatsNumeric
-            )
-            console.log('Player Overall:', player.overall || player.Overall)
-            console.log('Player Attributes:', player.attributes || player.Attributes)
-            console.log('Filtering for role:', currentFilters.value.role)
-            console.log('==========================================')
-
-            if (!player.roleSpecificOveralls) {
-              console.log(`Player ${player.name} has NO roleSpecificOveralls field - filtering out`)
-              return false
-            }
-
-            let hasRole = false
-            if (Array.isArray(player.roleSpecificOveralls)) {
-              hasRole = player.roleSpecificOveralls.some(
-                (rso) => rso.roleName === currentFilters.value.role
-              )
-            } else if (typeof player.roleSpecificOveralls === 'object') {
-              hasRole = Object.hasOwn(player.roleSpecificOveralls, currentFilters.value.role)
-            }
-            if (!hasRole) {
-              console.log(
-                `Player ${player.name} filtered out - doesn't have role: ${currentFilters.value.role}`
-              )
-              return false
-            }
-            console.log(`Player ${player.name} has role: ${currentFilters.value.role}`)
-          } else {
-            // Log when no role filter is active
-            if (
-              player.name === 'William Carvalho' ||
-              player.name === 'Simon Falette' ||
-              player.name === 'Stefan de Vrij'
-            ) {
-              console.log(`\n=== NO ROLE FILTER DEBUG ===`)
-              console.log(`Player: ${player.name} - No role filter active`)
-              console.log('Player roleSpecificOveralls:', player.roleSpecificOveralls)
-              console.log('Player roleSpecificOveralls type:', typeof player.roleSpecificOveralls)
-              console.log(
-                'Player roleSpecificOveralls length:',
-                Array.isArray(player.roleSpecificOveralls)
-                  ? player.roleSpecificOveralls.length
-                  : 'N/A'
-              )
-              console.log('==========================================')
-            }
-          }
-
-          // Nationality filter
-          if (
-            currentFilters.value.nationality &&
-            currentFilters.value.nationality.length > 0 &&
-            !currentFilters.value.nationality.includes(player.nationality)
-          ) {
-            return false
-          }
-
-          // Division filter
-          if (
-            currentFilters.value.division &&
-            currentFilters.value.division.length > 0 &&
-            !currentFilters.value.division.includes(player.division)
-          ) {
-            return false
-          }
-
-          // Media handling filter
-          if (
-            currentFilters.value.mediaHandling &&
-            currentFilters.value.mediaHandling.length > 0 &&
-            player.media_handling
-          ) {
-            // Split media handling by comma and check if any match the selected filters
-            const playerMediaHandlings = player.media_handling.split(',').map((mh) => mh.trim())
-            const hasMatchingMediaHandling = currentFilters.value.mediaHandling.some((selectedMh) =>
-              playerMediaHandlings.includes(selectedMh)
-            )
-            if (!hasMatchingMediaHandling) {
-              return false
-            }
-          }
-
-          // Personality filter
-          if (
-            currentFilters.value.personality &&
-            currentFilters.value.personality.length > 0 &&
-            player.personality &&
-            !currentFilters.value.personality.includes(player.personality)
-          ) {
-            return false
-          }
-
-          // Age range filter
-          if (player.age !== undefined && player.age !== null) {
-            const playerAge = player.age
-            const filterMinAge = currentFilters.value.ageRange?.min || 0
-            const filterMaxAge = currentFilters.value.ageRange?.max || 0
-
-            // Only apply age filter if maxAge is greater than 0 (0 means no maximum)
-            if (filterMaxAge > 0 && (playerAge < filterMinAge || playerAge > filterMaxAge)) {
-              return false
-            }
-          }
-
-          // Transfer value range filter
-          const filterMin = currentFilters.value.transferValueRangeLocal?.min || 0
-          const filterMax = currentFilters.value.transferValueRangeLocal?.max || 0
-          const isUserSet = currentFilters.value.transferValueRangeLocal?.userSet || false
-
-          // Only apply transfer value filtering if the user has explicitly set a filter.
-          // (Previously this also required filterMax < 100000000, which meant setting the
-          // max to exactly the 100M default silently skipped the filter entirely.)
-          const hasUserSetMaxFilter = isUserSet && (filterMin > 0 || filterMax > 0)
-
-          if (hasUserSetMaxFilter) {
-            // If player has no transfer value data or is "Not for Sale", filter them out
-            if (
-              !player.transfer_value ||
-              player.transfer_value === '-' ||
-              player.transfer_value === undefined ||
-              player.transfer_value === null ||
-              player.transfer_value === 'Not for Sale' ||
-              player.transfer_value.toLowerCase().includes('not for sale')
-            ) {
-              return false
-            }
-
-            const transferValueRange = parseTransferValueRange(player.transfer_value)
-            if (transferValueRange) {
-              const playerMax = transferValueRange.max
-
-              // Apply the filters
-              if (filterMin > 0 && playerMax < filterMin) {
-                return false
-              }
-              if (filterMax > 0 && playerMax > filterMax) {
-                return false
-              }
-            } else {
-              // If we can't parse the transfer value, filter out the player
-              return false
-            }
-          }
-
-          // Salary range filter
-          if (player.wageAmount !== undefined && player.wageAmount !== null) {
-            // Use the numeric wage amount directly
-            const playerSalary =
-              typeof player.wageAmount === 'string'
-                ? Number.parseInt(player.wageAmount, 10) || 0
-                : player.wageAmount || 0
-
-            if (playerSalary > 0) {
-              const filterMinSalary = currentFilters.value.minSalary || 0
-              const filterMaxSalary = currentFilters.value.maxSalary || 0
-
-              // Only apply filter if filter values are actually set (not 0)
-              if (filterMinSalary > 0 && playerSalary < filterMinSalary) {
-                return false
-              }
-              if (filterMaxSalary > 0 && playerSalary > filterMaxSalary) {
-                return false
-              }
-            }
-          }
-
-          // FIFA-style stat minimum filters
-          if (
-            currentFilters.value.minOverall > 0 &&
-            (player.Overall || 0) < currentFilters.value.minOverall
-          ) {
-            return false
-          }
-          if (
-            currentFilters.value.minCA > 0 &&
-            (player.CA || player.ca || 0) < currentFilters.value.minCA
-          ) {
-            return false
-          }
-          if (currentFilters.value.minPAC > 0 && (player.pac || 0) < currentFilters.value.minPAC) {
-            return false
-          }
-          if (currentFilters.value.minSHO > 0 && (player.sho || 0) < currentFilters.value.minSHO) {
-            return false
-          }
-          if (currentFilters.value.minPAS > 0 && (player.pas || 0) < currentFilters.value.minPAS) {
-            return false
-          }
-          if (currentFilters.value.minDRI > 0 && (player.dri || 0) < currentFilters.value.minDRI) {
-            return false
-          }
-          if (currentFilters.value.minDEF > 0 && (player.def || 0) < currentFilters.value.minDEF) {
-            return false
-          }
-          if (currentFilters.value.minPHY > 0 && (player.phy || 0) < currentFilters.value.minPHY) {
-            return false
-          }
-          if (currentFilters.value.minGK > 0 && (player.gk || 0) < currentFilters.value.minGK) {
-            return false
-          }
-          if (currentFilters.value.minDIV > 0 && (player.div || 0) < currentFilters.value.minDIV) {
-            return false
-          }
-          if (currentFilters.value.minHAN > 0 && (player.han || 0) < currentFilters.value.minHAN) {
-            return false
-          }
-          if (currentFilters.value.minREF > 0 && (player.ref || 0) < currentFilters.value.minREF) {
-            return false
-          }
-          if (currentFilters.value.minKIC > 0 && (player.kic || 0) < currentFilters.value.minKIC) {
-            return false
-          }
-          if (currentFilters.value.minSPD > 0 && (player.spd || 0) < currentFilters.value.minSPD) {
-            return false
-          }
-          if (currentFilters.value.minPOS > 0 && (player.pos || 0) < currentFilters.value.minPOS) {
-            return false
-          }
-          if (currentFilters.value.minMBR > 0 && (player.mbr || 0) < currentFilters.value.minMBR) {
-            return false
-          }
-
-          // FM Attribute minimum filters
-          for (const rawAttrKey of allRawFmAttributeKeys) {
-            const filterKeyForVal = `min${formatFilterKeyPrefix(rawAttrKey)}`
-            const minVal = currentFilters.value[filterKeyForVal]
-
-            if (minVal > 0) {
-              const playerAttrStr = player.attributes[rawAttrKey] // FM attributes are in player.attributes as strings
-              const playerAttrVal = Number.parseInt(playerAttrStr, 10) || 0
-              if (playerAttrVal < minVal) {
-                return false
-              }
-            }
-          }
-
-          return true
+    const matchingPlayers = computed(() =>
+      (allPlayersData.value || []).filter(
+        createPlayerFilter(currentFilters.value, {
+          infAvailable: infAvailable.value,
+          hiddenAttributesAvailable: hiddenAttributesAvailable.value,
         })
-        .map((player) => {
-          if (currentFilters.value.role && player.roleSpecificOveralls) {
-            let roleSpecificOverall = null
-            if (Array.isArray(player.roleSpecificOveralls)) {
-              const roleMatch = player.roleSpecificOveralls.find(
-                (rso) => rso.roleName === currentFilters.value.role
-              )
-              if (roleMatch) roleSpecificOverall = roleMatch.score
-            } else if (typeof player.roleSpecificOveralls === 'object') {
-              roleSpecificOverall = player.roleSpecificOveralls[currentFilters.value.role]
-            }
-
-            if (roleSpecificOverall !== null && roleSpecificOverall !== undefined) {
-              console.log(
-                `Role-specific overall applied for ${player.name}: ${roleSpecificOverall} (role: ${currentFilters.value.role})`
-              )
-              return { ...player, Overall: roleSpecificOverall, overall: roleSpecificOverall }
-            }
-          }
-          // If no specific role filter is active, optionally use FIFA stat summary for overall
-          if (uiStore.useStatSummaryForOverall) {
-            try {
-              const fifaOverall = getFifaWeightedOverallByPosition(player)
-              return { ...player, Overall: fifaOverall, overall: fifaOverall }
-            } catch (_e) {
-              return player
-            }
-          }
-          return player
-        })
-    })
+      )
+    )
+    const applyOverallView = createOverallView()
+    const filteredPlayers = computed(() =>
+      applyOverallView(matchingPlayers.value, {
+        role: currentFilters.value.role,
+        useStatSummary: uiStore.useStatSummaryForOverall,
+      })
+    )
 
     const isGoalkeeperView = computed(() => {
       // First check explicit position or role filters

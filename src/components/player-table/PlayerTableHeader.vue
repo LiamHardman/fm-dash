@@ -7,8 +7,7 @@
           :class="[
             col.headerClasses,
             { 'active-sort': sortField === col.name },
-            { 'cursor-pointer': true },
-            { 'sorting-in-progress': isAsyncSorting && sortField === col.name }
+            { 'cursor-pointer': true }
           ]"
           :style="col.headerStyle"
           @click="$emit('sort-table', col.name)">
@@ -28,15 +27,10 @@
         {{ col.label }}
       </span>
       
-      <q-icon v-if="sortField === col.name && !isAsyncSorting"
+      <q-icon v-if="sortField === col.name"
               :name="sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward'"
               size="xs"
               class="q-ml-xs sort-icon" />
-      
-      <q-spinner-dots v-if="sortField === col.name && isAsyncSorting"
-                      size="xs"
-                      color="primary"
-                      class="q-ml-xs sorting-spinner" />
     </q-th>
   </q-tr>
 </template>
@@ -56,10 +50,6 @@ export default {
     sortDirection: {
       type: String,
       default: 'asc',
-    },
-    isAsyncSorting: {
-      type: Boolean,
-      default: false,
     },
     currencySymbol: {
       type: String,
@@ -107,17 +97,5 @@ export default {
       color: var(--accent) !important;
     }
   }
-
-  &.sorting-in-progress {
-    background: rgba(46, 116, 181, 0.15) !important;
-
-    .body--dark & {
-      background: rgba(255, 255, 255, 0.15) !important;
-    }
-
-    .sorting-spinner {
-      color: var(--accent) !important;
-    }
-  }
 }
-</style> 
+</style>

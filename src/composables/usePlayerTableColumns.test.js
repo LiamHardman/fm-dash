@@ -7,7 +7,7 @@ it('updates columns and cell values when goalkeeper mode changes without remount
   const goalkeeper = ref(false)
   const valueScore = ref(false)
   const columns = usePlayerTableColumns(() => goalkeeper.value, valueScore, ref(false))
-  const cells = usePlayerTableCells(goalkeeper, ref('£'), ref(0))
+  const cells = usePlayerTableCells(goalkeeper, ref('£'))
   const names = computed(() => columns.currentColumns.value.map((c) => c.name))
   expect(names.value).toContain('PAC')
   expect(cells.getPlayerValue({ pac: 50, div: 80 }, 'pac')).toBe(50)

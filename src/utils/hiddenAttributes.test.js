@@ -12,7 +12,7 @@ import {
   hiddenFilterKey,
   passesHiddenFilters,
 } from './hiddenAttributes.js'
-import { comparePlayers, projectSortRows } from './playerSorting.js'
+import { sortPlayers } from './playerSorting.js'
 
 describe('uiStore.showHiddenAttributes', () => {
   // test-setup.js replaces localStorage with vi.fn() stubs.
@@ -123,17 +123,13 @@ describe('hidden attribute table columns', () => {
   })
 
   it('sort players without a value last in both directions', () => {
-    const rows = projectSortRows([
+    const rows = [
       { name: 'a', hiddenAttributes: { Consistency: 12 } },
       { name: 'b' },
       { name: 'c', hiddenAttributes: { Consistency: 18 } },
-    ])
+    ]
     const order = (direction) =>
-      [0, 1, 2]
-        .sort((x, y) =>
-          comparePlayers(rows[x], rows[y], { field: 'hidden:Consistency', direction })
-        )
-        .map((i) => rows[i].name)
+      sortPlayers(rows, { field: 'hidden:Consistency', direction }).map((row) => row.name)
     expect(order('desc')).toEqual(['c', 'a', 'b'])
     expect(order('asc')).toEqual(['a', 'c', 'b'])
   })

@@ -21,8 +21,7 @@ export const HIDDEN_FIELD_PREFIX = 'hidden:'
 
 export function playerSortValue(player, field, goalkeeper = false) {
   if (field.startsWith(HIDDEN_FIELD_PREFIX)) {
-    // Worker rows carry the flattened key; full players carry the nested map.
-    return player[field] ?? player.hiddenAttributes?.[field.slice(HIDDEN_FIELD_PREFIX.length)]
+    return player.hiddenAttributes?.[field.slice(HIDDEN_FIELD_PREFIX.length)]
   }
   const mapped = gkFields[field.toLowerCase()]
   if (mapped && (goalkeeper || String(player.position || '').includes('GK'))) {
@@ -53,45 +52,35 @@ export function positionRank(value) {
   return indices.length ? Math.min(...indices) : positions.length + 1
 }
 
-export function comparePlayers(a, b, spec) {
-  let left = playerSortValue(a, spec.field, spec.goalkeeper)
-  let right = playerSortValue(b, spec.field, spec.goalkeeper)
-  const sign = spec.direction === 'asc' ? 1 : -1
-  if (left == null && right == null) return 0
-  // Hidden attributes: players without a value sort last in both directions.
-  if (spec.field.startsWith(HIDDEN_FIELD_PREFIX) && (left == null || right == null)) {
-    return left == null ? 1 : -1
-  }
-  if (left == null) return sign
-  if (right == null) return -sign
-  if (spec.field === 'position') return sign * (positionRank(left) - positionRank(right))
-  if (typeof left === 'number' && typeof right === 'number') return sign * (left - right)
-  left = String(left).toLowerCase()
-  right = String(right).toLowerCase()
-  return sign * (left < right ? -1 : left > right ? 1 : 0)
+// The comparable form of a player's sort value. Building it once per player, rather than inside
+// the comparator, is what keeps sorting a whole Dataset within a frame or two.
+function playerSortKey(player, spec) {
+  const value = playerSortValue(player, spec.field, spec.goalkeeper)
+  if (value == null) return null
+  if (spec.field === 'position') return positionRank(value)
+  return typeof value === 'number' ? value : String(value).toLowerCase()
 }
 
-// Table sort fields are scalars. Nested attributes, percentiles, and player
-// metadata stay on the UI thread; a worker needs only the sortable projection.
-export function projectSortRows(players) {
-  return players.map((player) => {
-    const row = Object.fromEntries(
-      Object.entries(player).filter(
-        ([key, value]) =>
-          !['__proto__', 'constructor', 'prototype'].includes(key) &&
-          (value == null || ['string', 'number', 'boolean'].includes(typeof value))
-      )
-    )
-    if (player.hiddenAttributes) {
-      for (const [name, value] of Object.entries(player.hiddenAttributes)) {
-        row[HIDDEN_FIELD_PREFIX + name] = value
-      }
-    }
-    return row
-  })
+function compareSortKeys(left, right, spec) {
+  const sign = spec.direction === 'asc' ? 1 : -1
+  if (left === null && right === null) return 0
+  // Hidden attributes: players without a value sort last in both directions.
+  if (spec.field.startsWith(HIDDEN_FIELD_PREFIX) && (left === null || right === null)) {
+    return left === null ? 1 : -1
+  }
+  if (left === null) return sign
+  if (right === null) return -sign
+  if (typeof left === 'number' && typeof right === 'number') return sign * (left - right)
+  const a = String(left)
+  const b = String(right)
+  return sign * (a < b ? -1 : a > b ? 1 : 0)
 }
-export function sortPlayerIndices(rows, spec) {
-  return rows
+
+/** A new array of the players in sort order; ties keep their original order. */
+export function sortPlayers(players, spec) {
+  const keys = players.map((player) => playerSortKey(player, spec))
+  return players
     .map((_, index) => index)
-    .sort((a, b) => comparePlayers(rows[a], rows[b], spec) || a - b)
+    .sort((a, b) => compareSortKeys(keys[a], keys[b], spec) || a - b)
+    .map((index) => players[index])
 }
