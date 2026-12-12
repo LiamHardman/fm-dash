@@ -85,7 +85,7 @@
                         :exact="item.exact"
                         active-class="sidebar-nav-item--active"
                         class="sidebar-nav-item"
-                        @click="sidebarOpen = false"
+                        @click="closeOverlaySidebar"
                     >
                         <q-item-section avatar>
                             <q-icon :name="item.icon" />
@@ -211,18 +211,30 @@ export default defineComponent({
     const sidebarOpen = ref(false)
     const sidebarMini = ref(false)
 
-    // Must match the q-drawer's own :breakpoint="768" below -- using Quasar's
+    // Must match the q-drawer's own :breakpoint -- using Quasar's
     // $q.screen.lt.sm (600px) here instead left a 600-767px gap where the
     // drawer was already in mobile-overlay mode (only responds to
     // sidebarOpen) but this toggled sidebarMini instead, so the hamburger
     // button did nothing visible in that width range.
     const SIDEBAR_BREAKPOINT = 768
 
+    // QDrawer's breakpoint is inclusive: at exactly 768px it's an overlay.
+    const isOverlaySidebar = () => $q.screen.width <= SIDEBAR_BREAKPOINT
+
     const toggleSidebar = () => {
-      if ($q.screen.width < SIDEBAR_BREAKPOINT) {
+      if (isOverlaySidebar()) {
         sidebarOpen.value = !sidebarOpen.value
       } else {
         sidebarMini.value = !sidebarMini.value
+      }
+    }
+
+    // Only the overlay closes after navigating. sidebarOpen also controls the
+    // embedded desktop panel, so clearing it there would hide the panel with no
+    // way to get it back: the menu button only toggles sidebarMini on desktop.
+    const closeOverlaySidebar = () => {
+      if (isOverlaySidebar()) {
+        sidebarOpen.value = false
       }
     }
 
@@ -349,6 +361,7 @@ export default defineComponent({
       sidebarOpen,
       sidebarMini,
       toggleSidebar,
+      closeOverlaySidebar,
       SIDEBAR_BREAKPOINT,
       allNavItemsMeta,
       visibleNavItems,
