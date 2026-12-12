@@ -7,6 +7,8 @@
 // Verified on an FM27 save: Personality 14/14 against in-game labels, Media Handling 143/143
 // against an in-game CSV export.
 
+import { FEMALE } from './layout.js'
+
 /**
  * @typedef {object} PersonalityInputs
  * @property {{ambition:number, controversy:number, loyalty:number, pressure:number,
@@ -14,7 +16,7 @@
  * @property {number} determination 1-20
  * @property {number} leadership 1-20
  * @property {number} age at the game date
- * @property {boolean} male false for players at a women's club; FM's negative labels are men-only
+ * @property {boolean} male false for female players; FM's negative labels are men-only
  */
 
 const LEADER_AGE = 23
@@ -138,7 +140,7 @@ export function personalityLabels(player) {
     determination: player.attributes.determination,
     leadership: player.attributes.leadership,
     age: player.age,
-    male: player.gender !== 1, // 1 = the club's teams are women's teams
+    male: player.gender !== FEMALE,
   }
   return [derivePersonality(inputs), deriveMediaHandling(inputs)]
 }

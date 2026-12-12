@@ -133,7 +133,15 @@ export const PlayerLayout = Object.freeze({
   ALLOCATED_UID_MINIMUM: 2_000_000_000,
 })
 
+// Player and club gender, as the club table stores it.
+export const MALE = 0
+export const FEMALE = 1
+
 export const PersonLayout = Object.freeze({
+  // Flags byte before the closing person header. FM-Dash's own decode: on a 27.2.0 save the
+  // female bit matches the club's gender for all 110,033 players with both (436 women).
+  FLAGS_OFFSET_FROM_CLOSING: -7,
+  FEMALE_FLAG: 0x10,
   WINDOW_START_OFFSET: 100,
   PERSONALITY_OFFSET_FROM_BIRTH: 22,
   PERSONALITY_COUNT: 8,

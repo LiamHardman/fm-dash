@@ -11,8 +11,11 @@ import { readInjuredPindexes } from './injuries.js'
 import {
   ATTRIBUTE_KEYS,
   decodeDate,
+  FEMALE,
   PlayerLayout as L,
+  MALE,
   PERSONALITY_KEYS,
+  PersonLayout,
   POSITION_NAMES,
   scaleAttribute,
   storedAttributeIndex,
@@ -40,7 +43,7 @@ export async function parseSave(source, onProgress = () => {}) {
   onProgress({ stage: 'decompressing' })
   let gameDb = await save.readSection('game_db')
   const clock = metadata.gameDate ?? DEFAULT_CLOCK
-  const result = parseGameDb(gameDb, clock, onProgress)
+  const result = parseGameDb(gameDb, clock, onProgress, metadata.managedClubUid)
   await attachInjuries(save, result.players, clock, result.report.warnings)
   // Drop game_db (~227 MB) before the stats frame (~73 MB) is decompressed.
   gameDb = undefined
@@ -100,8 +103,12 @@ export async function attachSeasonStats(save, players, warnings, onProgress = ()
  * Decode every player in a decompressed game_db.
  * Club, league and contract joins are best-effort: when one cannot be read, players
  * still decode with those columns blank and the report says so.
+ *
+ * With a managed club of known gender, players of the other gender are dropped before they
+ * are decoded (`report.excludedByGender`). Players of unknown gender are kept, and so is
+ * everyone when the managed club is unknown.
  */
-export function parseGameDb(gameDb, clock, onProgress = () => {}) {
+export function parseGameDb(gameDb, clock, onProgress = () => {}, managedClubUid = undefined) {
   const warnings = []
   onProgress({ stage: 'names' })
   const names = NamePools.locate(gameDb)
@@ -131,12 +138,15 @@ export function parseGameDb(gameDb, clock, onProgress = () => {}) {
       warnings.push(`club leagues unavailable: ${error.message}`)
     }
   }
+  const clubGender = clubs?.clubByUid.get(managedClubUid)?.gender
+  const keepGender = clubGender === MALE || clubGender === FEMALE ? clubGender : undefined
   const contracts = new ContractDecoder(clubs, clock)
   const personDecoder = new PersonDecoder(names, clock)
 
   const players = []
   let withPerson = 0
   let withClub = 0
+  let excludedByGender = 0
   const total = index.records.length
   for (let position = 0; position < total; position++) {
     if (position % 5000 === 0) onProgress({ stage: 'decoding', current: position, total })
@@ -147,9 +157,13 @@ export function parseGameDb(gameDb, clock, onProgress = () => {}) {
     const teamIdRaw = readU32(gameDb, offset + L.TEAM_ID_OFFSET) ?? MISSING_U32
     const teamId = teamIdRaw === MISSING_U32 ? undefined : teamIdRaw
     const club = teamId === undefined ? undefined : clubs?.teamFields(teamId)
-    if (club) withClub++
-
     const closing = closingPersonHeader(gameDb, record.pindex, offset + L.DECODE_EXTENT, windowEnd)
+    const gender = personGender(gameDb, closing?.[0]) ?? club?.gender
+    if (keepGender !== undefined && gender !== undefined && gender !== keepGender) {
+      excludedByGender++
+      continue
+    }
+    if (club) withClub++
     const person = personDecoder.decode(gameDb, offset + 100, closing ? closing[0] : windowEnd)
     if (person) withPerson++
 
@@ -211,7 +225,7 @@ export function parseGameDb(gameDb, clock, onProgress = () => {}) {
       leagueName: club?.leagueName,
       // internal: the Division's competition database id (scripts/fm27-division-names.mjs)
       leagueDatabaseId: club?.leagueCompetition?.databaseId,
-      gender: club?.gender,
+      gender,
       clubJoinDate: decodeDate(gameDb, offset + L.CLUB_JOIN_DATE_OFFSET),
       attributes,
       leftFoot: scaleAttribute(readU8(gameDb, attributeStart + L.LEFT_FOOT_INDEX) ?? 0),
@@ -233,6 +247,8 @@ export function parseGameDb(gameDb, clock, onProgress = () => {}) {
     report: {
       players: players.length,
       markerless: index.markerless,
+      keptGender: keepGender,
+      excludedByGender,
       withPerson,
       withClub,
       withContract: players.filter((player) => player.wage !== undefined).length,
@@ -241,4 +257,12 @@ export function parseGameDb(gameDb, clock, onProgress = () => {}) {
       warnings,
     },
   }
+}
+
+/** MALE or FEMALE from the person flags, or undefined without a closing person header. */
+function personGender(gameDb, closingOffset) {
+  if (closingOffset === undefined) return undefined
+  const flags = readU8(gameDb, closingOffset + PersonLayout.FLAGS_OFFSET_FROM_CLOSING)
+  if (flags === undefined) return undefined
+  return flags & PersonLayout.FEMALE_FLAG ? FEMALE : MALE
 }

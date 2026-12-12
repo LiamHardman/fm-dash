@@ -26,6 +26,8 @@ export async function exportSave(source, onProgress = () => {}) {
       gameDate: parsed.metadata.gameDate,
       players: rows,
       skipped,
+      keptGender: parsed.report.keptGender,
+      excludedByGender: parsed.report.excludedByGender,
       withClub: count((p) => p.clubName && p.name),
       withDivision: count((p) => p.leagueName && p.name),
       withWage: count((p) => p.wage !== undefined && p.name),

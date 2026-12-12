@@ -209,7 +209,7 @@ describe('personalityLabels', () => {
     expect(personalityLabels(player())).toEqual(['Determined', 'Level-headed'])
   })
 
-  it("treats players at women's clubs (gender 1) as female", () => {
+  it('treats gender 1 as female', () => {
     const bytes = { ...NEUTRAL, adaptability: 10, professionalism: 10, temperament: 4 }
     expect(personalityLabels(player({ personality: bytes }))[0]).toBe('Temperamental')
     expect(personalityLabels(player({ personality: bytes, gender: 1 }))[0]).not.toBe(

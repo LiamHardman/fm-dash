@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { NAME_POOL_SIGNATURE } from './layout.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ClubIndex } from './clubs.js'
+import { FEMALE, MALE, NAME_POOL_SIGNATURE } from './layout.js'
 import { parseGameDb } from './parse.js'
 import { closingPersonHeader } from './playerScan.js'
 
@@ -40,7 +41,7 @@ function pools(first, sur, common) {
 }
 
 /** One synthetic FM27 player record (+ person block + closing header) after the name pools. */
-function buildGameDb({ commonName = 0xffffffff, closing = true } = {}) {
+function buildGameDb({ commonName = 0xffffffff, closing = true, flags = 0 } = {}) {
   const poolBytes = pools(['Ana', 'Bruno'], ['Silva', 'Costa'], ['Brunão'])
   const w = new Writer(poolBytes.length + 64 + 400)
   w.put(0, poolBytes)
@@ -77,6 +78,7 @@ function buildGameDb({ commonName = 0xffffffff, closing = true } = {}) {
   w.put(birth + 22, [11, 12, 13, 14, 15, 16, 17, 18]) // personality
   // closing person header: pindex + 1, then the unique id twice
   if (closing) {
+    w.u8(R + 213, flags) // person flags, 7 bytes before the header
     w.u32(R + 220, pindex + 1)
     w.u32(R + 224, 2_002_330_039)
     w.u32(R + 228, 2_002_330_039)
@@ -127,6 +129,54 @@ describe('parseGameDb', () => {
     expect(() => parseGameDb(new Uint8Array(pools(['A'], ['B'], ['C'])), '2036-07-01')).toThrow(
       /no player records/
     )
+  })
+})
+
+describe('parseGameDb gender filter', () => {
+  const MENS_CLUB = 353
+  const WOMENS_CLUB = 354
+  const FEMALE_FLAGS = 0x12
+  const CLOCK = '2036-07-01'
+
+  afterEach(() => vi.restoreAllMocks())
+
+  const parse = (save, managedClubUid) => {
+    const clubs = new ClubIndex()
+    clubs.clubs = [
+      { uid: MENS_CLUB, gender: MALE, teams: [] },
+      { uid: WOMENS_CLUB, gender: FEMALE, teams: [] },
+    ]
+    clubs.clubByUid = new Map(clubs.clubs.map((club) => [club.uid, club]))
+    vi.spyOn(ClubIndex, 'read').mockReturnValue(clubs)
+    return parseGameDb(buildGameDb(save).gameDb, CLOCK, undefined, managedClubUid)
+  }
+
+  // The synthetic player has no club, so these also cover free agents.
+  it('reads gender from the person flags', () => {
+    expect(parse({ flags: 0x22 }).players[0].gender).toBe(MALE)
+    expect(parse({ flags: FEMALE_FLAGS }).players[0].gender).toBe(FEMALE)
+    expect(parse({ closing: false }).players[0].gender).toBeUndefined()
+  })
+
+  it("keeps players of the managed club's gender", () => {
+    const men = parse({ flags: 2 }, MENS_CLUB)
+    expect(men.players).toHaveLength(1)
+    expect(men.report).toMatchObject({ keptGender: MALE, excludedByGender: 0 })
+    expect(parse({ flags: FEMALE_FLAGS }, WOMENS_CLUB).players).toHaveLength(1)
+  })
+
+  it('drops players of the other gender', () => {
+    // The only player is dropped, which parseGameDb reports as an empty save.
+    expect(() => parse({ flags: FEMALE_FLAGS }, MENS_CLUB)).toThrow(/no players decoded/)
+    expect(() => parse({ flags: 2 }, WOMENS_CLUB)).toThrow(/no players decoded/)
+  })
+
+  it('keeps everyone without a known managed club, and players of unknown gender', () => {
+    const unmanaged = parse({ flags: FEMALE_FLAGS })
+    expect(unmanaged.players).toHaveLength(1)
+    expect(unmanaged.report.keptGender).toBeUndefined()
+    expect(parse({ flags: FEMALE_FLAGS }, 999).players).toHaveLength(1)
+    expect(parse({ closing: false }, MENS_CLUB).players).toHaveLength(1)
   })
 })
 
