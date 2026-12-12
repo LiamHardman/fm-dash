@@ -83,7 +83,7 @@ func RequestTimeoutMiddlewareFunc(timeoutFor func(*http.Request) time.Duration) 
 			// Run handler in goroutine. It writes through tw, which stops passing its writes on
 			// once the timeout has answered, and its context is cancelled at the deadline, so
 			// handlers that check ctx stop working instead of running on unseen.
-			tw := &timeoutWriter{w: w, header: make(http.Header)}
+			tw := &timeoutWriter{w: w, header: w.Header().Clone()}
 			go func() {
 				defer func() {
 					if p := recover(); p != nil {
@@ -431,6 +431,11 @@ func acceptsEncoding(header, coding string) bool {
 // accepts it, otherwise gzip.
 func CompressionMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The same URL answers in protobuf or JSON depending on Accept (ContentNegotiator), and
+		// many responses are cacheable: without Accept here, a browser can serve its cached
+		// protobuf body to a JSON request.
+		w.Header().Set("Vary", "Accept, Accept-Encoding")
+
 		encoding, pool := "gzip", &compressionWriterPool
 		accept := r.Header.Get("Accept-Encoding")
 		if playerListBody(r) && acceptsEncoding(accept, "zstd") {
@@ -472,7 +477,6 @@ func CompressionMiddleware(next http.Handler) http.Handler {
 
 		// Set compression headers
 		w.Header().Set("Content-Encoding", encoding)
-		w.Header().Set("Vary", "Accept-Encoding")
 
 		// Create a custom response writer that writes to gzip writer
 		gzipWriter = &gzipResponseWriter{
@@ -514,7 +518,9 @@ func (gzw *gzipResponseWriter) WriteHeader(statusCode int) {
 // timeoutWriter passes a handler's response straight through to w (nothing is buffered, so a
 // large response streams) until the timeout answers. After that, the handler's writes are
 // dropped with http.ErrHandlerTimeout. The handler gets its own header map, copied to w on its
-// first write, so the handler and the timeout never touch the same headers.
+// first write, so the handler and the timeout never touch the same headers. The map starts as a
+// copy of w's: handlers read what outer middleware set, such as the Content-Encoding that tells
+// them the body is already being compressed (shouldGzipResponse).
 type timeoutWriter struct {
 	mu          sync.Mutex
 	w           http.ResponseWriter
