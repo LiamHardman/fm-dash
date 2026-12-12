@@ -59,11 +59,6 @@ const (
 	overallScalingFactor     = 5.9              // Used for scaling role-specific attribute averages (1-20) to 0-99; recalibrated for the mean-of-categories Overall aggregation (rating-algorithm ticket 02)
 	maxTokenBufferSize       = 16 * 1024 * 1024 // Increased from 4MB to 16MB for larger files
 
-	// Optimized processing constants
-	optimalChunkSize      = 8192      // Optimal chunk size for byte processing
-	stringBuilderInitSize = 1024      // Initial size for string builders
-	maxStringBuilderSize  = 32 * 1024 // Max size before builder is discarded from pool
-
 	// General limits
 	// maxFileSize           = 50 * 1024 * 1024 // 50MB file size limit
 	// maxPlayers            = 200000           // Maximum number of players to process

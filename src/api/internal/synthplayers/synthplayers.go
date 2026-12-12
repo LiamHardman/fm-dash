@@ -121,9 +121,9 @@ func money(r *rand.Rand, scale float64) string {
 // Generate writes a header and n players, deterministically for a given seed.
 func Generate(w io.Writer, n int, seed uint64) error {
 	r := rand.New(rand.NewPCG(seed, 0x5eed))
-	bw := bufio.NewWriterSize(w, 1<<16)
-	bw.WriteString(strings.Join(Headers, ";"))
-	bw.WriteByte('\n')
+	bw := bufio.NewWriterSize(w, 1<<16) // keeps the first write error for Flush to return
+	_, _ = bw.WriteString(strings.Join(Headers, ";"))
+	_ = bw.WriteByte('\n')
 	cells := make([]string, len(Headers))
 	for i := range n {
 		ability := 1 + r.IntN(20)
@@ -236,8 +236,8 @@ func Generate(w io.Writer, n int, seed uint64) error {
 			}
 			cells[j] = v
 		}
-		bw.WriteString(strings.Join(cells, ";"))
-		bw.WriteByte('\n')
+		_, _ = bw.WriteString(strings.Join(cells, ";"))
+		_ = bw.WriteByte('\n')
 	}
 	return bw.Flush()
 }

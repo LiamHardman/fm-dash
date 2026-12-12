@@ -650,7 +650,6 @@ func TestStoredDatasetAcceptance(t *testing.T) {
 		t.Fatal(err)
 	}
 	ds, objects := uploadAndGet(t, raw)
-	raw = nil
 	defer debug.SetGCPercent(debug.SetGCPercent(memoryBudgetGOGC))
 	const mb = 1 << 20
 
@@ -692,7 +691,6 @@ func TestStoredDatasetAcceptance(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("legacy object %.1f MB", float64(len(legacy))/mb)
-	legacy, object = nil, nil
 	objects.mu.Lock()
 	clear(objects.objects)
 	objects.mu.Unlock()

@@ -131,23 +131,3 @@ func EstimateMemorySavings(originalCount int) (originalMB, optimizedMB, savingsP
 
 	return
 }
-
-func clampInt16(val int) int16 {
-	if val > 32767 {
-		return 32767
-	}
-	if val < -32768 {
-		return -32768
-	}
-	return int16(val)
-}
-
-func clampInt32(val int) int32 {
-	if val > 2147483647 {
-		return 2147483647
-	}
-	if val < -2147483648 {
-		return -2147483648
-	}
-	return int32(val)
-}

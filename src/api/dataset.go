@@ -49,7 +49,7 @@ func (ds *Dataset) Size() int64 { return ds.size }
 // not a counter, so a persisted stamp stays meaningful across restarts.
 func currentRatingsVersion() string {
 	h := sha256.New()
-	fmt.Fprintf(h, "scaled=%t;", GetUseScaledRatings())
+	_, _ = fmt.Fprintf(h, "scaled=%t;", GetUseScaledRatings())
 	muAttributeWeights.RLock()
 	hashWeights(h, "attr", attributeWeights)
 	muAttributeWeights.RUnlock()
@@ -60,7 +60,7 @@ func currentRatingsVersion() string {
 }
 
 func hashWeights(h interface{ Write([]byte) (int, error) }, label string, weights map[string]map[string]int) {
-	fmt.Fprintf(h, "%s:%d;", label, len(weights))
+	_, _ = fmt.Fprintf(h, "%s:%d;", label, len(weights))
 	outer := make([]string, 0, len(weights))
 	for k := range weights {
 		outer = append(outer, k)
@@ -73,11 +73,11 @@ func hashWeights(h interface{ Write([]byte) (int, error) }, label string, weight
 			keys = append(keys, ik)
 		}
 		slices.Sort(keys)
-		fmt.Fprintf(h, "%s{", k)
+		_, _ = fmt.Fprintf(h, "%s{", k)
 		for _, ik := range keys {
-			fmt.Fprintf(h, "%s=%d,", ik, inner[ik])
+			_, _ = fmt.Fprintf(h, "%s=%d,", ik, inner[ik])
 		}
-		fmt.Fprint(h, "}")
+		_, _ = fmt.Fprint(h, "}")
 	}
 }
 
@@ -164,12 +164,8 @@ type datasetFlightCall struct {
 
 var datasetFlights = &datasetFlight{calls: map[string]*datasetFlightCall{}}
 
-// do runs fn once for key; concurrent callers with the same key wait for and share its result.
-func (f *datasetFlight) do(key string, fn func() (*Dataset, error)) (*Dataset, error) {
-	return f.doContext(context.Background(), key, fn)
-}
-
-// doContext is do, except that a caller stops waiting when ctx ends. The work itself keeps
+// doContext runs fn once for key; concurrent callers with the same key wait for and share its
+// result. A caller stops waiting when ctx ends, but the work itself keeps
 // running (in its own goroutine) for the other waiters and for the cache, so one timed-out
 // request never cancels a load others share.
 func (f *datasetFlight) doContext(ctx context.Context, key string, fn func() (*Dataset, error)) (*Dataset, error) {

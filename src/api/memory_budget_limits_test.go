@@ -43,7 +43,6 @@ func (b memoryBudgetLimits) check(m memoryMeasurement) []string {
 // × 1.1. Allocation and resident lines vary < 0.1% between runs; peak lines up to ±6%. The
 // synthetic Dataset's live heap is within 4% of fm27save.fm's per player (2,898 vs 2,800 MB
 // at 112,613 players), so these ratios carry over to the real save.
-const baseline20261210 = "baseline 2026-12-10 (impl 01)"
 
 // Impl 03 (immutable Dataset, versioned ratings), 2026-12-10: highest of six runs × 1.1. The
 // load allocation fell 30% (no deep copy, no recalculation, no in-place normalisation per load).
@@ -51,13 +50,11 @@ const baseline20261210 = "baseline 2026-12-10 (impl 01)"
 // is the response encode (Player.ToProto, proto.Marshal, buffer growth: 96% of its allocation)
 // and the per-request row-header copy the encoders need. Both go with impl 09's streamed
 // encoder over index slices, which tightens warmPeak to the 450 B/player target.
-const impl03 = "impl 03 (immutable Dataset) 2026-12-10"
 
 // Impl 04 (Dataset cache), 2026-12-10: the upload publishes into a byte-bounded cache, so load1
 // is a warm hit (no storage read): its lines take the warm-load figures, highest of three runs
 // × 1.1. Resident is unchanged: the unbounded store already held this one copy (the disable flag
 // never stopped SetPlayerData* writing it). The cold lines stay at impl 03's.
-const impl04 = "impl 04 (Dataset cache) 2026-12-10"
 
 // Impl 06 (compact Player storage), 2026-12-10: one Dataset copy fell from 16,939 to 1,777
 // B/player. Peak lines: the highest of three runs alone and seven inside `go test ./...`, × 1.1
@@ -75,7 +72,6 @@ const impl06 = "impl 06 (compact Player storage) 2026-12-10"
 // suite, × 1.1. The persist peak is the noisiest line (1.6k-3.4k: the percentile pass's garbage
 // and GC timing at 30-70 MB); its 3.8k still fails any return of a whole-Dataset buffer. load1 is
 // unchanged: impl 09's.
-const impl07 = "impl 07 (streamed persistence) 2026-12-10"
 
 // Impl 08 (parse into the compact builder), 2026-12-10: workers enhance and compact each row,
 // the collector fills fixed chunks and builds the []Player once, the upload publishes the parsed
@@ -84,7 +80,6 @@ const impl07 = "impl 07 (streamed persistence) 2026-12-10"
 // 09's). Persist 1.6-3.4k to 0.46-1.5k. Upload: highest of four runs alone and four in the suite
 // (10,173) × 1.1. Persist: the same runs' highest (1,496) × 1.1 would sit inside its GC noise,
 // so its limit is 2,000, still far below the 29-33k a whole-Dataset buffer costs.
-const impl08 = "impl 08 (parse into the compact builder) 2026-12-10"
 
 // Impl 09 (streamed player lists), 2026-12-10: GET /api/players/{id} and the upload echo write
 // one player at a time from the shared Dataset (no protobuf tree, no whole-response buffer, no

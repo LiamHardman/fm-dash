@@ -100,12 +100,12 @@
   },
   "lint-staged": {
     "*.{js,ts,vue,html,css,scss}": [
-      "biome check --write --files-ignore-unknown=true",
-      "biome format --write --files-ignore-unknown=true"
+      "biome check --write --files-ignore-unknown=true --no-errors-on-unmatched",
+      "biome format --write --files-ignore-unknown=true --no-errors-on-unmatched"
     ],
     "!(package-lock).json": [
-      "biome check --write --files-ignore-unknown=true",
-      "biome format --write --files-ignore-unknown=true"
+      "biome check --write --files-ignore-unknown=true --no-errors-on-unmatched",
+      "biome format --write --files-ignore-unknown=true --no-errors-on-unmatched"
     ],
     "src/api/**/*.go": [
       "sh -c 'cd src/api && golangci-lint run --fix'"

@@ -21,7 +21,7 @@ func coldLoad(bin, apiDir, out string, env []string, apiURL, dbgURL, datasetID s
 	if err != nil {
 		return p, responseInfo{}, 0, err
 	}
-	defer logFile.Close()
+	defer func() { _ = logFile.Close() }()
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	if err := cmd.Start(); err != nil {
 		return p, responseInfo{}, 0, fmt.Errorf("start api: %w", err)

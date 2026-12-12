@@ -237,7 +237,6 @@ func TestMemCacheEntriesAreNotUndercounted(t *testing.T) {
 		node = nil
 		held := settledHeap()
 		runtime.KeepAlive(value)
-		value = nil
 		real := sub(held, settledHeap())
 		t.Logf("%-60s counted %9d real %9d", k, counted, real)
 		if int64(real) > counted+noise {

@@ -35,27 +35,6 @@ import (
 
 // Note: gzip compression middleware already exists in middleware.go
 
-// Pre-allocation helper for better memory efficiency
-func calculateOptimalSliceCapacity(expectedSize int) int {
-	// Use power of 2 growth with reasonable limits
-	if expectedSize <= 0 {
-		return defaultPlayerCapacity
-	}
-
-	// Round up to next power of 2 for better memory allocation
-	capacity := 1
-	for capacity < expectedSize {
-		capacity <<= 1
-	}
-
-	// Cap at reasonable maximum
-	if capacity > defaultPlayerCapacity*4 {
-		capacity = defaultPlayerCapacity * 4
-	}
-
-	return capacity
-}
-
 // FileHashToDatasetMap stores the mapping of file content hashes to dataset IDs
 var fileHashToDatasetMap = make(map[string]string)
 var hashMapMutex sync.RWMutex
@@ -166,34 +145,6 @@ func setCORSHeaders(w http.ResponseWriter, r *http.Request) {
 
 	// If no allowed origin matches, don't set CORS headers (more secure default)
 	// For completely public APIs, you might set a restrictive default here
-}
-
-// calculateOptimalBufferSize determines optimal channel buffer size based on system resources
-func calculateOptimalBufferSize(numWorkers int, fileSize int64) int {
-	const baseBufferMultiplier = 10
-	const maxBufferSize = 1000
-	const minBufferSize = 20
-
-	// Base calculation
-	baseSize := numWorkers * baseBufferMultiplier
-
-	// Adjust based on file size - larger files get bigger buffers
-	sizeAdjustment := int(fileSize / (1024 * 1024)) // MB
-	if sizeAdjustment > 50 {
-		sizeAdjustment = 50 // Cap the adjustment
-	}
-
-	adjustedSize := baseSize + sizeAdjustment
-
-	// Ensure within bounds
-	if adjustedSize > maxBufferSize {
-		return maxBufferSize
-	}
-	if adjustedSize < minBufferSize {
-		return minBufferSize
-	}
-
-	return adjustedSize
 }
 
 // Structured logging helpers with trace context that respect LOG_LEVEL
@@ -864,8 +815,15 @@ func playerDataHandler(w http.ResponseWriter, r *http.Request) {
 	// (GetDataset rebuilds them once per settings change), so nothing is copied or recalculated
 	// here. The role overall and division-filtered percentiles are a per-row overlay.
 	ctx, dataSpan := StartSpan(ctx, "storage.get_dataset")
+	cacheStatus := "miss"
+	if datasetCache.peek(datasetID) != nil {
+		cacheStatus = "hit"
+	}
 	ds, found := GetDatasetContext(r.Context(), datasetID)
 	dataSpan.End()
+	if playerDataCacheStatusTotal != nil {
+		playerDataCacheStatusTotal.Add(ctx, 1, metric.WithAttributes(attribute.String("cache_status", cacheStatus)))
+	}
 	if !found {
 		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
 		SetSpanAttributes(ctx, attribute.String("error.type", "dataset_not_found"))

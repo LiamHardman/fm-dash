@@ -65,8 +65,6 @@ func (r *keyRegistry) lookup(name string) (int, bool) {
 	return i, ok
 }
 
-func (r *keyRegistry) entry(i int) *keyEntry { return r.load().keys[i] }
-
 func (r *keyRegistry) name(i int) string { return r.load().keys[i].name }
 
 func (r *keyRegistry) len() int { return len(r.load().keys) }

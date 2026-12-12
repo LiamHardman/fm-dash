@@ -16,13 +16,13 @@ describe('FM Playstyle+ selection', () => {
     ['power-shot', { Fin: 17, Lon: 17 }],
     ['precision-header', { Hea: 16, Jum: 16 }],
     ['incisive-pass', { Pas: 18 }],
-    ['inventive', { Pas: 15, Tec: 15, Fla: 15 }],
+    ['inventive', { Pas: 16, Tec: 16, Fla: 16 }],
     ['long-ball-pass', { Pas: 16, Vis: 16 }],
     ['pinged-pass', { Pas: 16, Tec: 16 }],
     ['tiki-taka', { OtB: 15, Cmp: 15, Pas: 15 }],
     ['whipped-pass', { Cro: 17 }],
     ['first-touch', { Fir: 17 }],
-    ['press-proven', { Dri: 15, Agi: 15, Pas: 15, Bal: 15 }],
+    ['press-proven', { Dri: 16, Agi: 16, Pas: 16, Bal: 16 }],
     ['rapid', { Pac: 18 }],
     ['technical', { Agi: 17, Dri: 17 }],
     ['trickster', { Dri: 17, Fla: 17 }],
@@ -63,8 +63,8 @@ describe('FM Playstyle+ selection', () => {
   })
 
   it('ranks by required totals, keeps ties stable, and always puts Long Throw last', () => {
-    const attributes = { Agi: 17, Tec: 17, Fin: 17, Dri: 15, Pas: 15, Bal: 13, Pac: 20 }
-    expect(mapped(attributes).playstylePlus).toBe('press-proven') // 60 beats 51 and 18
+    const attributes = { Agi: 17, Tec: 17, Fin: 17, Dri: 16, Pas: 16, Bal: 15, Pac: 20 }
+    expect(mapped(attributes).playstylePlus).toBe('press-proven') // 64 beats 51 and 18
     expect(mapped({ Pas: 16, Vis: 16, Tec: 16 }).playstylePlus).toBe('long-ball-pass')
     expect(mapped({ Fre: 17, 'L Th': 20 }).playstylePlus).toBe('dead-ball')
   })

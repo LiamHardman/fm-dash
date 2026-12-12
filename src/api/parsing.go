@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 // Comprehensive list of world currencies used in Football Manager
@@ -35,56 +34,6 @@ var worldCurrencies = []string{
 
 	// Other major currencies
 	"INR", "RUB", "KRW", "JPY", "CNY", "HKD", "TWD", "SGD", "MYR", "THB", "IDR", "PHP", "VND", "KHR", "LAK", "MMK", "BDT", "LKR", "NPR", "PKR", "AFN", "IRR", "IQD", "JOD", "KWD", "LBP", "OMR", "QAR", "SAR", "SYP", "AED", "YER", "BHD",
-}
-
-// Optimized string builder pool with size management
-var optimizedStringBuilderPool = sync.Pool{
-	New: func() interface{} {
-		sb := &strings.Builder{}
-		sb.Grow(stringBuilderInitSize)
-		return sb
-	},
-}
-
-func getOptimizedStringBuilder() *strings.Builder {
-	sb := optimizedStringBuilderPool.Get().(*strings.Builder)
-	sb.Reset()
-	return sb
-}
-
-func putOptimizedStringBuilder(sb *strings.Builder) {
-	if sb.Cap() <= maxStringBuilderSize { // Don't pool extremely large builders
-		optimizedStringBuilderPool.Put(sb)
-	}
-}
-
-// sendRowWithBackpressure attempts to send row data to channel with optimized timeout handling
-func sendRowWithBackpressure(rowCellsChan chan []string, cells []string, timeout time.Duration) {
-	// Pre-allocate with exact capacity to avoid slice growth
-	cellsCopy := make([]string, len(cells))
-	copy(cellsCopy, cells)
-
-	// Try immediate send first (fast path)
-	select {
-	case rowCellsChan <- cellsCopy:
-		// Successfully sent immediately
-		return
-	default:
-		// Channel is full, record backpressure
-		RecordBackpressure()
-	}
-
-	// Slower path with timeout
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-
-	select {
-	case rowCellsChan <- cellsCopy:
-		// Successfully sent with timeout
-	case <-timer.C:
-		RecordChannelTimeout() // Record timeout event
-		LogWarn("Channel send timeout, dropping row - timeout: %v, cell_count: %d", timeout, len(cells))
-	}
 }
 
 // Enhanced currency detection with comprehensive world currency support

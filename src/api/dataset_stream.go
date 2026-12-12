@@ -379,19 +379,20 @@ func legacyMapEntry(e []byte) (legacyKV, []byte, error) {
 			return kv, nil, errLegacyRecord
 		}
 		e = e[n:]
-		switch {
-		case typ == protowire.BytesType:
+		switch typ {
+		case protowire.BytesType:
 			v, m := protowire.ConsumeBytes(e)
 			if m < 0 {
 				return kv, nil, errLegacyRecord
 			}
-			if num == 1 {
+			switch num {
+			case 1:
 				kv.key = viewString(v)
-			} else if num == 2 {
+			case 2:
 				val = v
 			}
 			e = e[m:]
-		case typ == protowire.VarintType:
+		case protowire.VarintType:
 			v, m := protowire.ConsumeVarint(e)
 			if m < 0 {
 				return kv, nil, errLegacyRecord
@@ -400,7 +401,7 @@ func legacyMapEntry(e []byte) (legacyKV, []byte, error) {
 				kv.num = v
 			}
 			e = e[m:]
-		case typ == protowire.Fixed64Type:
+		case protowire.Fixed64Type:
 			v, m := protowire.ConsumeFixed64(e)
 			if m < 0 {
 				return kv, nil, errLegacyRecord

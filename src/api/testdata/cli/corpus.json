@@ -28,7 +28,7 @@
     {
       "name": "csv",
       "path": "players.csv",
-      "sha256": "2f6231d9e5eb5b596f138d08a9ea334c3482827e1b047020053b120a3e237938",
+      "sha256": "992c77681acfda74e72a262ee839e59f0ed3aa0afe329b49bc472d1f3c2387d5",
       "expectedCount": 2,
       "expectedRejected": 0,
       "expectedDiagnostics": [],
@@ -50,7 +50,7 @@
     {
       "name": "html",
       "path": "players.html",
-      "sha256": "cc5e716925ccb4709082a815bb1408d69750661dfec5316a5f73b0f9181915cc",
+      "sha256": "81f9fad5ac1154378a1cec0b394b244b32bf4b52ad9d32a1d94875954190877c",
       "expectedCount": 2,
       "expectedRejected": 0,
       "expectedDiagnostics": [],

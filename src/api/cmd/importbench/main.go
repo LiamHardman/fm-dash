@@ -207,7 +207,7 @@ func run() error {
 			return fmt.Errorf("unknown -s3-server %q", *flagS3Server)
 		}
 		slog, _ := os.Create(filepath.Join(out, "s3-server.log"))
-		defer slog.Close()
+		defer func() { _ = slog.Close() }()
 		scmd.Stdout, scmd.Stderr = slog, slog
 		if err := scmd.Start(); err != nil {
 			return fmt.Errorf("start %s: %w", *flagS3Server, err)
@@ -262,7 +262,7 @@ func run() error {
 		apiCmd.Env = append(apiCmd.Env, k+"="+v)
 	}
 	apiLog, _ := os.Create(filepath.Join(out, "api.log"))
-	defer apiLog.Close()
+	defer func() { _ = apiLog.Close() }()
 	logs := newLogWatcher(apiLog)
 	apiCmd.Stdout, apiCmd.Stderr = logs, logs
 	if err := apiCmd.Start(); err != nil {
@@ -316,8 +316,8 @@ func run() error {
 	var mu sync.Mutex
 	var cur *phaseStats
 	timeline, _ := os.Create(filepath.Join(out, "timeline.csv"))
-	defer timeline.Close()
-	fmt.Fprintln(timeline, "t_ms,phase,working_set_bytes,private_bytes")
+	defer func() { _ = timeline.Close() }()
+	_, _ = fmt.Fprintln(timeline, "t_ms,phase,working_set_bytes,private_bytes")
 	t0 := time.Now()
 	sampleDone := make(chan struct{})
 	go func() {
@@ -338,7 +338,7 @@ func run() error {
 				cur.PeakWSBytes = max(cur.PeakWSBytes, ws)
 				cur.PeakPrivBytes = max(cur.PeakPrivBytes, priv)
 				cur.EndWSBytes = ws
-				fmt.Fprintf(timeline, "%d,%s,%d,%d\n", time.Since(t0).Milliseconds(), cur.Name, ws, priv)
+				_, _ = fmt.Fprintf(timeline, "%d,%s,%d,%d\n", time.Since(t0).Milliseconds(), cur.Name, ws, priv)
 			}
 			mu.Unlock()
 		}
@@ -447,7 +447,7 @@ func run() error {
 	}
 	rep.DatasetID, rep.PlayerCount = up.DatasetID, up.PlayerCount
 	p.Note = fmt.Sprintf("upload response carries %d players", len(up.Players))
-	up.Players, respBody = nil, nil
+	up.Players = nil
 	end(p)
 
 	// persist
@@ -594,7 +594,7 @@ func doRequest(client *http.Client, req *http.Request, label string) (responseIn
 		info.Seconds = time.Since(start).Seconds()
 		return info, nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	wire, err := io.ReadAll(resp.Body)
 	info.Seconds = time.Since(start).Seconds()
 	info.Status = resp.StatusCode
@@ -669,14 +669,13 @@ func fetchTo(client *http.Client, url, path string) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	_, err = io.Copy(f, resp.Body)
-	return err
+	return errors.Join(err, f.Close())
 }
 
 func ensureBucket(ctx context.Context, s3 *minio.Client, bucket string, d time.Duration) error {
@@ -710,7 +709,7 @@ func waitNoGoroutine(client *http.Client, dbgURL, fn string, d time.Duration, ex
 		resp, err := client.Get(dbgURL + "/debug/pprof/goroutine?debug=2")
 		if err == nil {
 			b, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			if !bytes.Contains(b, []byte(fn)) {
 				return nil
 			}
@@ -724,7 +723,7 @@ func waitTCP(addr string, d time.Duration) error {
 	deadline := time.Now().Add(d)
 	for time.Now().Before(deadline) {
 		if c, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
-			c.Close()
+			_ = c.Close()
 			return nil
 		}
 		time.Sleep(200 * time.Millisecond)
@@ -741,7 +740,7 @@ func waitHTTP(url string, d time.Duration, exited <-chan struct{}) error {
 		default:
 		}
 		if resp, err := http.Get(url); err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			if resp.StatusCode < 500 {
 				return nil
 			}

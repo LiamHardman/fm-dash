@@ -36,7 +36,6 @@ func TestImportMemoryBreakdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw = nil
 	_ = name
 	if err := EnsureConfigInitialized(10 * time.Second); err != nil {
 		t.Logf("config: %v (continuing with defaults)", err)
@@ -47,7 +46,6 @@ func TestImportMemoryBreakdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	content = nil
 	// Same processing the upload applies before the Dataset is stored with percentiles.
 	players := parsed.Players
 	parsed = nil

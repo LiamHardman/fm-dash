@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
@@ -39,10 +40,23 @@ import (
 // (memory_budget_limits_test.go), so the limits don't depend on the fixture size. The limits
 // ratchet: each implementation ticket of .scratch/import-memory-impl tightens its own line.
 //
+// It runs in a process of its own. Heap left behind by the package's other tests raises the
+// heap size the GC collects at, so inside the suite a phase's peak would include their slack.
+//
 // MEMORY_BUDGET_PLAYERS overrides the player count (default 20,000).
 func TestMemoryBudget(t *testing.T) {
 	if testing.Short() {
 		t.Skip("memory budget skipped in -short mode")
+	}
+	if os.Getenv(memoryBudgetProcess) == "" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestMemoryBudget$", "-test.v", "-test.timeout=10m")
+		cmd.Env = append(os.Environ(), memoryBudgetProcess+"=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("memory budget process: %v\n%s", err, out)
+		}
+		t.Logf("%s", out)
+		return
 	}
 	n := 20_000
 	if v := os.Getenv("MEMORY_BUDGET_PLAYERS"); v != "" {
@@ -83,6 +97,9 @@ func TestMemoryBudget(t *testing.T) {
 			m.datasetCopyBytes/uint64(m.players))
 	}
 }
+
+// memoryBudgetProcess marks the process TestMemoryBudget starts to measure in.
+const memoryBudgetProcess = "MEMORY_BUDGET_PROCESS"
 
 // memoryBudgetGOGC is the GC percentage the budget runs at.
 const memoryBudgetGOGC = 25
