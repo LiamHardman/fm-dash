@@ -1328,6 +1328,11 @@ export default defineComponent({
     const applyPresetFilter = (presetKey) => {
       if (!presetKey || !presetFilters[presetKey]) {
         selectedPreset.value = null
+        // Only the preset picker shows a region, so it must not outlive its preset.
+        if (filters.value.continentNationalities?.length) {
+          filters.value.continentNationalities = []
+          applyFilters()
+        }
         return
       }
 

@@ -19,6 +19,7 @@ export function describeSavedSearch(filters) {
   if (filters.position?.length) result.push(`Position: ${filters.position.join(', ')}`)
   if (filters.role) result.push(`Role: ${filters.role}`)
   if (filters.nationality?.length) result.push(`Nationality: ${filters.nationality.join(', ')}`)
+  if (filters.continentNationalities?.length) result.push('Nationality is in the selected region')
   if (filters.division?.length) result.push(`Division: ${filters.division.join(', ')}`)
   if (filters.ageRange && (filters.ageRange.min > 15 || filters.ageRange.max < 100))
     result.push(`Age ${filters.ageRange.min}–${filters.ageRange.max}`)

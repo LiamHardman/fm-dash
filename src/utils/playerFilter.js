@@ -54,20 +54,6 @@ function memoizeByText(fn) {
   }
 }
 
-/** The upper bound of a transfer value text such as "£4.8M - £14.5M", "£500K" or "£28M". */
-export function maxTransferValue(text) {
-  const millions = text.match(/£[\d.]+M\s*-\s*£([\d.]+)M/)
-  if (millions) return Number.parseFloat(millions[1]) * 1000000
-  const thousands = text.match(/£[\d.]+K\s*-\s*£([\d.]+)K/i)
-  if (thousands) return Number.parseFloat(thousands[1]) * 1000
-  const singleMillions = text.match(/£([\d.]+)M/)
-  if (singleMillions) return Number.parseFloat(singleMillions[1]) * 1000000
-  const singleThousands = text.match(/£([\d.]+)K/i)
-  if (singleThousands) return Number.parseFloat(singleThousands[1]) * 1000
-  const plain = text.match(/£([\d,]+)/)
-  return plain ? Number.parseInt(plain[1].replace(/,/g, ''), 10) : 0
-}
-
 function roleScore(player, role) {
   const overalls = player.roleSpecificOveralls
   if (!overalls) return undefined
@@ -139,6 +125,12 @@ export function createPlayerFilter(
     checks.push((player) => nationalities.has(player.nationality))
   }
 
+  // The countries of a region preset, e.g. "EU Players"; applies on top of `nationality`.
+  if (filters.continentNationalities?.length) {
+    const region = new Set(filters.continentNationalities)
+    checks.push((player) => region.has(player.nationality))
+  }
+
   if (filters.division?.length) {
     const divisions = new Set(filters.division)
     checks.push((player) => divisions.has(player.division))
@@ -167,12 +159,15 @@ export function createPlayerFilter(
   // The transfer range applies only once the user has set it, not while it mirrors the Dataset.
   const { min = 0, max = 0, userSet = false } = filters.transferValueRangeLocal || {}
   if (userSet && (min > 0 || max > 0)) {
-    const textMatches = memoizeByText((text) => {
-      if (text === '-' || text.toLowerCase().includes('not for sale')) return false
-      const value = maxTransferValue(text)
+    const isForSale = memoizeByText(
+      (text) => text !== '-' && !text.toLowerCase().includes('not for sale')
+    )
+    checks.push((player) => {
+      if (!player.transfer_value || !isForSale(player.transfer_value)) return false
+      // The importer's number, whatever the currency; for a range, its upper bound.
+      const value = player.transferValueAmount || 0
       return !(min > 0 && value < min) && !(max > 0 && value > max)
     })
-    checks.push((player) => Boolean(player.transfer_value) && textMatches(player.transfer_value))
   }
 
   // Players without a known wage are never excluded by the wage range.

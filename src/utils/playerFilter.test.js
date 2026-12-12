@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { computed, ref } from 'vue'
-import { createOverallView, createPlayerFilter, maxTransferValue } from './playerFilter.js'
+import { EUCountries, getAllEuropeanCountries } from './countryMapping.js'
+import { createOverallView, createPlayerFilter } from './playerFilter.js'
 
 const striker = {
   uid: 1,
@@ -12,6 +13,7 @@ const striker = {
   media_handling: 'Evasive, Reserved',
   age: 24,
   transfer_value: '£4.8M - £14.5M',
+  transferValueAmount: 14500000,
   wageAmount: 20000,
   Overall: 80,
   attributes: { Fin: '15', 'L Th': '4' },
@@ -30,6 +32,9 @@ describe('createPlayerFilter', () => {
     [{ role: 'ST - Poacher' }, true],
     [{ role: 'ST - Target' }, false],
     [{ nationality: ['England'] }, false],
+    [{ continentNationalities: getAllEuropeanCountries() }, true],
+    [{ continentNationalities: EUCountries }, false],
+    [{ continentNationalities: getAllEuropeanCountries(), nationality: ['England'] }, false],
     [{ mediaHandling: ['Reserved'] }, true],
     [{ mediaHandling: ['Outspoken'] }, false],
     [{ ageRange: { min: 25, max: 30 } }, false],
@@ -50,6 +55,14 @@ describe('createPlayerFilter', () => {
     expect(passes(filters, { ...striker, transfer_value: 'Not for Sale' })).toBe(false)
   })
 
+  it.each(['€4.8M - €14.5M', '$14.5M', 'R$14.5M'])('applies the transfer range to %s', (text) => {
+    const player = { ...striker, transfer_value: text }
+    const range = (min, max) => ({ transferValueRangeLocal: { min, max, userSet: true } })
+    expect(passes(range(10000000, 20000000), player)).toBe(true)
+    expect(passes(range(15000000, 0), player)).toBe(false)
+    expect(passes(range(0, 14000000), player)).toBe(false)
+  })
+
   it('applies Inf and hidden-attribute filters only where the Dataset supports them', () => {
     const injured = { ...striker, inf: 'Inj', hiddenAttributes: { Consistency: 5 } }
     const filters = { hideInjured: true }
@@ -67,17 +80,6 @@ describe('createPlayerFilter', () => {
     filters.value.transferValueRangeLocal.userSet = true
     expect(matches.value).toBe(0)
   })
-})
-
-it.each([
-  ['£4.8M - £14.5M', 14500000],
-  ['£85K - £850K', 850000],
-  ['£28M', 28000000],
-  ['£500k', 500000],
-  ['£1,250', 1250],
-  ['Unknown', 0],
-])('reads %s as at most %d', (text, value) => {
-  expect(maxTransferValue(text)).toBeCloseTo(value)
 })
 
 describe('createOverallView', () => {
