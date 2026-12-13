@@ -1,5 +1,5 @@
-const standardLayout = { nameOffset: 0, nameMaxSize: 55, statLabelY: 1095, statValueY: 1165, identityY: 1245 };
-const iconLayout = { ...standardLayout, nameOffset: 44, nameMaxSize: 48, statLabelY: 1157, statValueY: 1221, identityY: 1285, portraitCenterX: 610 };
+const standardLayout = { nameOffset: 0, nameMaxSize: 84, statLabelY: 1095, statValueY: 1165, identityY: 1245 };
+const iconLayout = { ...standardLayout, nameOffset: 44, nameMaxSize: 76, statLabelY: 1157, statValueY: 1221, identityY: 1285, portraitCenterX: 610 };
 const theme = (ink, rail, edge, tabInk, accentSurface) => ({ ink, rail, edge, tabInk, accentSurface });
 const presentation = (id, artwork, palette, material, layout = standardLayout) => ({ id, artwork, theme: palette, material, layout });
 

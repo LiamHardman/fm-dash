@@ -1,8 +1,51 @@
 import { describe, expect, it } from 'vitest'
 import { mapPlayerCard } from '../utils/playerCardMapper'
+import { cardDisplayName } from './display-name.mjs'
 import { renderPlayerCard } from './forged-crest.mjs'
 
+describe('card display name', () => {
+  it.each([
+    ['Bukayo Saka', 'Saka'],
+    ['Trent Alexander-Arnold', 'Alexander-Arnold'],
+    ['Kim Min Jae', 'Jae'],
+    ['Kevin De Bruyne', 'De Bruyne'],
+    ['Tomás de Albuquerque', 'de Albuquerque'],
+    ['Virgil van Dijk', 'van Dijk'],
+    ['Micky van de Ven', 'van de Ven'],
+    ['Ángel Di María', 'Di María'],
+    ['De Gea', 'De Gea'],
+    ['Wissam Ben Yedder', 'Ben Yedder'],
+    ['Ben White', 'White'],
+    ['Vinícius Júnior', 'Vinícius Júnior'],
+    ['Neymar Jr.', 'Neymar Jr.'],
+    ['  Pedri ', 'Pedri'],
+    ['', ''],
+    [undefined, ''],
+  ])('shortens %s to %s', (name, expected) => {
+    expect(cardDisplayName(name)).toBe(expected)
+  })
+})
+
 describe('card presentation regressions', () => {
+  it.each(['gold', 'icon'])(
+    'prints one large surname on %s and keeps the full title',
+    (edition) => {
+      const draw = (name) => {
+        const svg = renderPlayerCard({ player: { name }, edition })
+        return new DOMParser().parseFromString(svg, 'image/svg+xml')
+      }
+      const printed = (scene, value) =>
+        [...scene.querySelectorAll('text')].filter((node) => node.textContent === value)
+      const scene = draw('Kevin De Bruyne')
+      expect(scene.querySelector('title').textContent).toContain('Kevin De Bruyne')
+      expect(printed(scene, 'DE BRUYNE')).toHaveLength(1)
+      const size = Number(printed(scene, 'DE BRUYNE')[0].getAttribute('font-size'))
+      expect(size).toBeGreaterThanOrEqual(75)
+      const long = printed(draw('Alex Oxlade-Chamberlain'), 'OXLADE-CHAMBERLAIN')
+      expect(Number(long[0].getAttribute('font-size'))).toBeLessThan(size)
+    }
+  )
+
   it('anchors the rating and primary position in the same centred block', () => {
     const svg = renderPlayerCard({ player: { rating: 83, primaryPosition: 'CM' } })
     const scene = new DOMParser().parseFromString(svg, 'image/svg+xml')

@@ -1,3 +1,4 @@
+import { cardDisplayName } from './display-name.mjs';
 import { renderPlaystylePlus, playstylePlusLabel } from './playstyle-plus.mjs';
 import { resolveEdition } from './editions.mjs';
 
@@ -24,17 +25,11 @@ export function normalisePositions(primaryPosition, alternatePositions = []) {
   return { primary, alternates };
 }
 
-function playerName(value) {
-  const name = String(value ?? '').trim().toUpperCase();
-  const words = name.split(/\s+/);
-  if (name.length <= 16 || words.length === 1) return [{ value: name, y: 1040, size: Math.min(66, 700 / Math.max(Array.from(name).length * .98, 1)) }];
-  let split = 1;
-  for (let index = 2; index < words.length; index++) {
-    if (Math.abs(words.slice(0, index).join(' ').length - words.slice(index).join(' ').length) < Math.abs(words.slice(0, split).join(' ').length - words.slice(split).join(' ').length)) split = index;
-  }
-  const lines = [words.slice(0, split).join(' '), words.slice(split).join(' ')];
-  const size = Math.min(55, 720 / (Math.max(...lines.map(line => Array.from(line).length)) * .98));
-  return lines.map((line, index) => ({ value: line, y: 1006 + index * 57, size }));
+// One line, as large as the layout allows; long names shrink to stay clear of the position rail.
+function playerName(value, layout) {
+  const name = cardDisplayName(value).toUpperCase();
+  const units = [...name].reduce((sum, char) => sum + (/[MW]/.test(char) ? 1 : /\s/.test(char) ? .3 : .8), 0);
+  return text(512, 1040 + layout.nameOffset, name, Math.min(layout.nameMaxSize, 740 / Math.max(units, 1)), 'font-weight="900" text-anchor="middle"');
 }
 
 function identityMarks(player, theme, centreY = 1262) {
@@ -102,7 +97,7 @@ export function renderPlayerCard({ player, edition = 'squad-player', rare = fals
     const x = 188 + index * 130;
     return `<g aria-label="${label}: ${escapeXml(player.attributes?.[label] ?? 'not supplied')}">${text(x, layout.statLabelY, label, 35, 'text-anchor="middle" font-weight="700" letter-spacing="1"')}${text(x, layout.statValueY, player.attributes?.[label] ?? '—', 71, 'text-anchor="middle" font-weight="900"')}</g>`;
   }).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${idPrefix}-title" style="font-family:Arial,sans-serif;letter-spacing:0;fill:${theme.ink}"><title id="${idPrefix}-title">${escapeXml(title)}</title><defs><clipPath id="${idPrefix}-art-bounds"><rect width="1024" height="1536" rx="8"/></clipPath><clipPath id="${idPrefix}-portrait-window"><path d="${portraitWindow}"/></clipPath><linearGradient id="${idPrefix}-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="white"/><stop offset=".86" stop-color="white"/><stop offset="1" stop-color="black"/></linearGradient><mask id="${idPrefix}-portrait-mask"><rect width="1024" height="975" fill="url(#${idPrefix}-fade)"/></mask></defs>${layout.portraitBackdrop ? `<path d="${layout.portraitBackdrop.d}" fill="${layout.portraitBackdrop.fill}"/>` : ''}<image href="${imageSource(artSource)}" width="1024" height="1536" clip-path="url(#${idPrefix}-art-bounds)"/>${portrait ? `<g clip-path="url(#${idPrefix}-portrait-window)" mask="url(#${idPrefix}-portrait-mask)"><image href="${imageSource(portrait)}" x="${portraitBounds.x}" y="${portraitBounds.y}" width="${portraitBounds.width}" height="${portraitBounds.height}" preserveAspectRatio="xMidYMax meet"/></g>` : `<path d="M${portraitCentre - 110} 950v-145q0-85 110-85t110 85v145z" fill="${theme.ink}" opacity=".13"/><circle cx="${portraitCentre}" cy="615" r="74" fill="${theme.ink}" opacity=".13"/>`}<g aria-label="Rating and primary position" style="text-anchor:middle;letter-spacing:0;font-kerning:none">${text(208, 364, rating, 130, 'font-weight="900" text-anchor="middle"' + ratingOutline)}${text(208, 425, primary || '—', Math.min(55, 185 / Math.max(primary.length * .7, 1)), 'font-weight="700" text-anchor="middle"')}</g>${playerName(player.name).map(line => text(512, line.y + layout.nameOffset, line.value, Math.min(line.size, layout.nameMaxSize), 'font-weight="900" text-anchor="middle"')).join('')}${stats}${identityMarks(player, theme, layout.identityY)}${renderPlaystylePlus({ id: player.playstylePlus, theme })}${positionRail(alternates, theme)}${showSupportingInfo ? supportingInfo(player, theme) : ''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${idPrefix}-title" style="font-family:Arial,sans-serif;letter-spacing:0;fill:${theme.ink}"><title id="${idPrefix}-title">${escapeXml(title)}</title><defs><clipPath id="${idPrefix}-art-bounds"><rect width="1024" height="1536" rx="8"/></clipPath><clipPath id="${idPrefix}-portrait-window"><path d="${portraitWindow}"/></clipPath><linearGradient id="${idPrefix}-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="white"/><stop offset=".86" stop-color="white"/><stop offset="1" stop-color="black"/></linearGradient><mask id="${idPrefix}-portrait-mask"><rect width="1024" height="975" fill="url(#${idPrefix}-fade)"/></mask></defs>${layout.portraitBackdrop ? `<path d="${layout.portraitBackdrop.d}" fill="${layout.portraitBackdrop.fill}"/>` : ''}<image href="${imageSource(artSource)}" width="1024" height="1536" clip-path="url(#${idPrefix}-art-bounds)"/>${portrait ? `<g clip-path="url(#${idPrefix}-portrait-window)" mask="url(#${idPrefix}-portrait-mask)"><image href="${imageSource(portrait)}" x="${portraitBounds.x}" y="${portraitBounds.y}" width="${portraitBounds.width}" height="${portraitBounds.height}" preserveAspectRatio="xMidYMax meet"/></g>` : `<path d="M${portraitCentre - 110} 950v-145q0-85 110-85t110 85v145z" fill="${theme.ink}" opacity=".13"/><circle cx="${portraitCentre}" cy="615" r="74" fill="${theme.ink}" opacity=".13"/>`}<g aria-label="Rating and primary position" style="text-anchor:middle;letter-spacing:0;font-kerning:none">${text(208, 364, rating, 130, 'font-weight="900" text-anchor="middle"' + ratingOutline)}${text(208, 425, primary || '—', Math.min(55, 185 / Math.max(primary.length * .7, 1)), 'font-weight="700" text-anchor="middle"')}</g>${playerName(player.name, layout)}${stats}${identityMarks(player, theme, layout.identityY)}${renderPlaystylePlus({ id: player.playstylePlus, theme })}${positionRail(alternates, theme)}${showSupportingInfo ? supportingInfo(player, theme) : ''}</svg>`;
 }
 
 /** Compatibility entry point for the original three-edition studies. New hosts use renderPlayerCard. */
