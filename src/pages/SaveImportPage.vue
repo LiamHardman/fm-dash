@@ -76,7 +76,7 @@
                     <li>Attributes are exact for every player in the database: no scouting fog.</li>
                     <li>Personality and media handling are derived from the hidden personality attributes; current-season statistics come from the save. Advanced statistics FM didn't record for a player are left blank rather than zero.</li>
                     <li>Division is derived from each club's league matches; clubs that haven't played a league match recently have no division.</li>
-                    <li v-if="summary.managedClub">The managed club is set for the new dataset unless one is already stored; you can change it on the dataset page.</li>
+                    <li v-if="summary.managedClub">The managed club is set for the new dataset unless one is already stored; you can change it on the My Team page.</li>
                     <li v-if="summary.excludedByGender">{{ formatCount(summary.excludedByGender) }} {{ summary.keptGender === FEMALE ? 'male' : 'female' }} players were left out because you manage a {{ summary.keptGender === FEMALE ? "women's" : "men's" }} team.</li>
                     <li v-else-if="summary.keptGender === undefined">Your team's gender couldn't be read from this save, so both male and female players are included.</li>
                     <li>Game build {{ summary.build }}. Saves from other FM27 builds may decode partially.</li>
@@ -242,10 +242,10 @@ async function importPlayers() {
     await setManagedClubIfAbsent(playerStore.currentDatasetId, summary.value.managedClub)
     Notify.create({
       type: 'positive',
-      message: 'Save imported. Opening the dataset…',
+      message: 'Save imported. Opening your team…',
       position: 'top',
     })
-    router.push(`/dataset/${playerStore.currentDatasetId}`)
+    router.push(`/my-team/${playerStore.currentDatasetId}`)
   } catch (error) {
     errorMessage.value = error.message || 'The import failed.'
   } finally {

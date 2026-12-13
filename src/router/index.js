@@ -5,6 +5,7 @@ const PlayerUploadPage = () => import('../pages/PlayerUploadPage.vue')
 const TeamViewPage = () => import('../pages/TeamViewPage.vue')
 const DatasetPage = () => import('../pages/DatasetPage.vue')
 const NationsPage = () => import('../pages/NationsPage.vue')
+const MyTeamPage = () => import('../pages/MyTeamPage.vue')
 const TeamsPage = () => import('../pages/TeamsPage.vue')
 const LeaguesPage = () => import('../pages/LeaguesPage.vue')
 const DocsPage = () => import('../pages/DocsPage.vue')
@@ -43,6 +44,19 @@ const routes = [
     path: '/team-view/:datasetId',
     name: 'shared-dataset',
     component: TeamViewPage,
+    props: true,
+  },
+  {
+    path: '/my-team',
+    redirect: () =>
+      sessionStorage.getItem('currentDatasetId')
+        ? `/my-team/${sessionStorage.getItem('currentDatasetId')}`
+        : '/upload',
+  },
+  {
+    path: '/my-team/:datasetId',
+    name: 'my-team',
+    component: MyTeamPage,
     props: true,
   },
   {

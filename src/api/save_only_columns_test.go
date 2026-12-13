@@ -61,6 +61,37 @@ func TestSaveOnlyColumnsFillNewFields(t *testing.T) {
 	}
 }
 
+func TestSaveSquadColumns(t *testing.T) {
+	headers := []string{"Contract End", "Contract Days", "Condition %", "Sharpness %", "Team Slot"}
+	player := saveOnlyRow(t, headers, []string{"2049-06-30", "378", "92", "74", "3"})
+	check := func(p Player) {
+		t.Helper()
+		if p.ContractEnd != "2049-06-30" || p.ContractDays != 378 || p.Condition != 92 || p.Sharpness != 74 || p.TeamSlot != 3 {
+			t.Errorf("got %q %d %d %d %d", p.ContractEnd, p.ContractDays, p.Condition, p.Sharpness, p.TeamSlot)
+		}
+	}
+	check(player)
+	check(FastDeepCopyPlayers([]Player{player})[0])
+	protoPlayer, err := player.ToProto(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := PlayerFromProto(context.Background(), protoPlayer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(*back)
+
+	without := saveOnlyRow(t, nil, nil)
+	if player.Overall != without.Overall || player.RawAttrCount() != without.RawAttrCount() {
+		t.Errorf("squad columns reached the ratings or the raw attributes")
+	}
+	bad := saveOnlyRow(t, headers, []string{"30/6/2049", "-1", "101", "x", "0"})
+	if bad.ContractEnd != "" || bad.ContractDays != 0 || bad.Condition != 0 || bad.Sharpness != 0 || bad.TeamSlot != 0 {
+		t.Errorf("invalid cells were kept: %+v", bad)
+	}
+}
+
 func TestSaveOnlyColumnsAbsentFromOrdinaryImports(t *testing.T) {
 	player := saveOnlyRow(t, nil, nil)
 	if player.SaveCA != 0 || player.PA != 0 || player.Inf != "" || player.HasHidden() {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -81,6 +82,69 @@ func TestTeamAndLeaguePagesAcceptSlashInNames(t *testing.T) {
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), club) {
 			t.Errorf("%s: status %d, body %.200s", tc.path, rec.Code, rec.Body.String())
 		}
+	}
+}
+
+// My Team asks for one club's squad: the ratings must be the Teams page's, and a save's
+// same-named club in another country must not be mixed in.
+func TestTeamDataRatingsAndDivision(t *testing.T) {
+	InitInMemoryCache()
+	const id = "team-data-squad"
+	english := squadFor("Everton", "Premier League", 70)
+	chilean := squadFor("Everton", "", 50)
+	for i := range english {
+		english[i].SaveCA, chilean[i].SaveCA = 120, 80
+		chilean[i].UID += 10_000
+		chilean[i].Name = "Chilean " + chilean[i].Name
+	}
+	SetPlayerData(id, append(english, chilean...), "£")
+
+	// Not from a save: a loan row's other division must not drop the player.
+	const csvID = "team-data-csv"
+	csvSquad := squadFor("Everton", "Premier League", 70)
+	csvSquad[0].Division = "Championship"
+	SetPlayerData(csvID, csvSquad, "£")
+
+	type teamData struct {
+		Division    string         `json:"division"`
+		PlayerCount int            `json:"player_count"`
+		Ratings     map[string]int `json:"ratings"`
+	}
+	get := func(id, query string) teamData {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/team-data/"+id+"/team/Everton"+query, nil)
+		req.Header.Set("Accept", "application/json")
+		rec := httptest.NewRecorder()
+		teamDataHandler(rec, req)
+		var envelope struct {
+			Data string `json:"data"`
+		}
+		var got teamData
+		if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+			t.Fatalf("status %d, body %.200s: %v", rec.Code, rec.Body.String(), err)
+		}
+		if err := json.Unmarshal([]byte(envelope.Data), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	const scoped = "?division=Premier%20League"
+	if got := get(id, ""); got.PlayerCount != 22 {
+		t.Errorf("no division: got %d players, want both clubs' 22", got.PlayerCount)
+	}
+	got := get(id, scoped)
+	stored, _, _ := GetPlayerDataContext(context.Background(), id)
+	want := processTopTeamsData(stored[:11], 0)[0] // the English club, as stored
+	if got.PlayerCount != 11 || got.Division != "Premier League" {
+		t.Errorf("scoped squad: got %+v", got)
+	}
+	if (TeamRatings{got.Ratings["bestOverall"], got.Ratings["attRating"], got.Ratings["midRating"], got.Ratings["defRating"]}) !=
+		(TeamRatings{want.BestOverall, want.AttRating, want.MidRating, want.DefRating}) {
+		t.Errorf("ratings: got %v, want the Teams page's %+v", got.Ratings, want)
+	}
+	if got := get(csvID, scoped); got.PlayerCount != 11 || got.Division != "Premier League" {
+		t.Errorf("CSV squad with a loan row: got %+v", got)
 	}
 }
 

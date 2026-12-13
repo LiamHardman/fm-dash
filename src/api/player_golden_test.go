@@ -25,13 +25,14 @@ import (
 // dir) for diffing.
 //
 // "json" is the list without what impl 09 added (rawAttributes, attributeFormats): unchanged
-// since impl 05, so every field the list sent before is sent unchanged. "list" is the whole
+// since impl 05, so every field the list sent before is sent unchanged (the hashes moved once
+// more, when the synthetic export gained the contract, condition, sharpness and team columns). "list" is the whole
 // list as sent. The protobuf list was retired in impl 09.
 var playerResponseGolden = map[string]string{
-	"synthetic/json": "71526c43e7b5def01c6db27fd550d482a2a8736b6cddeeca54e149678423cf73", // 4,381,778 bytes
-	"synthetic/list": "3d6a70a1eb2ff2d08e8ae48bcb7341f0037ddb59f14489809248f80aaab2777a", // 4,538,862 bytes
-	"masked/json":    "ff2d54d0b114e6a764c51fb5d74da078b9efd3c58095c2a95fb640e4740ae8b0", // 116,953 bytes
-	"masked/list":    "74fc68835a79f7c276a9fefdf6a55369474213acab0be342c0bfa5f39f114161", // 123,479 bytes
+	"synthetic/json": "aaa07e5de19e9f18b3fad40300418c5b008775c72c930d16c1da09b414c64f3d", // 4,568,152 bytes
+	"synthetic/list": "cb868eebd85f78cd76cdde8c2896d101ba83125df4b1652fcb64f72c3d659b05", // 4,723,066 bytes
+	"masked/json":    "74e6c99e8979bddba05f019ce629a85455bd4101cf5c8efc455f6825949e2a93", // 121,718 bytes
+	"masked/list":    "edde535ec6c7d81d82cfb34c0a62f58a097126731357ac448a7a8ef5e36d419e", // 127,479 bytes
 }
 
 // maskedFixtureCSVGz builds a small export in which attributes are masked the ways scouted

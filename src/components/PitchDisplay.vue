@@ -51,7 +51,7 @@
                     <div
                         v-if="players[pos.id]"
                         class="player-card-slot"
-                        :draggable="!!players[pos.id]"
+                        :draggable="!disableDrag && !!players[pos.id]"
                         @click.stop
                         @dragstart="handleDragStart($event, players[pos.id], pos.id)"
                         @dragend="handleDragEnd"
@@ -83,7 +83,7 @@
                             { 'has-player': !!players[pos.id] },
                             getPlayerOverallClass(players[pos.id]?.Overall, 100),
                         ]"
-                        :draggable="!!players[pos.id]"
+                        :draggable="!disableDrag && !!players[pos.id]"
                         @dragstart="
                             handleDragStart($event, players[pos.id], pos.id)
                         "
@@ -213,6 +213,10 @@ export default {
       default: () => ({}),
     },
     disablePlayerClicks: {
+      type: Boolean,
+      default: false,
+    },
+    disableDrag: {
       type: Boolean,
       default: false,
     },

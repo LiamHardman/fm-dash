@@ -507,6 +507,7 @@ import { getUnifiedRatingClass as ratingColourClass } from '../utils/colourSets'
 import { formationCache } from '../utils/formationCache'
 import { formations, getFormationLayout } from '../utils/formations'
 import { cacheLogger } from '../utils/logger'
+import { getStarRating } from '../utils/starRating'
 
 const fmSlotRoleMatcher = {
   GK: ['Goalkeeper'],
@@ -1549,22 +1550,6 @@ export default {
         return 'half'
       }
       return 'empty'
-    }
-
-    const getStarRating = (overall) => {
-      if (!overall || overall === 0) return 0
-
-      if (overall >= 85) return 5
-      if (overall >= 82) return 4.5
-      if (overall >= 78) return 4
-      if (overall >= 74) return 3.5
-      if (overall >= 70) return 3
-      if (overall >= 67) return 2.5
-      if (overall >= 64) return 2
-      if (overall >= 60) return 1.5
-      if (overall >= 55) return 1
-      if (overall >= 50) return 0.5
-      return 0
     }
 
     const calculateSectionRatings = (squadComposition, formationLayout) => {

@@ -228,6 +228,11 @@ func (p *Player) ToProto(ctx context.Context) (*proto.Player, error) {
 		Pa:               safeIntToInt32(p.PA),
 		HiddenAttributes: hiddenAttributesToProto(p),
 		Inf:              p.Inf,
+		ContractEnd:      p.ContractEnd,
+		ContractDays:     safeIntToInt32(p.ContractDays),
+		Condition:        safeIntToInt32(p.Condition),
+		Sharpness:        safeIntToInt32(p.Sharpness),
+		TeamSlot:         safeIntToInt32(p.TeamSlot),
 	}
 
 	return protoPlayer, nil
@@ -338,6 +343,12 @@ func fillPlayerFromProto(player *Player, protoPlayer *proto.Player, formats *raw
 		SaveCA: int(protoPlayer.GetSaveCa()),
 		PA:     int(protoPlayer.GetPa()),
 		Inf:    protoPlayer.GetInf(),
+
+		ContractEnd:  protoPlayer.GetContractEnd(),
+		ContractDays: int(protoPlayer.GetContractDays()),
+		Condition:    int(protoPlayer.GetCondition()),
+		Sharpness:    int(protoPlayer.GetSharpness()),
+		TeamSlot:     int(protoPlayer.GetTeamSlot()),
 	}.WithRoles(func() []RoleOverallScore {
 		roleSpecificOveralls := make([]RoleOverallScore, 0, len(protoPlayer.GetRoleSpecificOveralls()))
 		for _, protoRoleOverall := range protoPlayer.GetRoleSpecificOveralls() {

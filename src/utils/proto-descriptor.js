@@ -251,6 +251,29 @@ const descriptor = {
               type: 'string',
               id: 48,
             },
+            contractEnd: {
+              type: 'string',
+              id: 49,
+              protoName: 'contract_end',
+            },
+            contractDays: {
+              type: 'int32',
+              id: 50,
+              protoName: 'contract_days',
+            },
+            condition: {
+              type: 'int32',
+              id: 51,
+            },
+            sharpness: {
+              type: 'int32',
+              id: 52,
+            },
+            teamSlot: {
+              type: 'int32',
+              id: 53,
+              protoName: 'team_slot',
+            },
           },
         },
         PerformancePercentileMap: {

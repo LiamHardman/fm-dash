@@ -46,6 +46,11 @@ const samplePlayer = (overrides = {}) => ({
   gender: 0,
   ca: 152,
   pa: 171,
+  contractEnd: '2038-06-30',
+  contractDays: 729,
+  condition: 92,
+  sharpness: 74,
+  teamSlot: 1,
   seasonStats: statLine({
     minutes: 1800,
     starts: 20,
@@ -198,7 +203,7 @@ describe('save-only columns', () => {
     return Object.fromEntries(header.split(';').map((h, i) => [h, row.split(';')[i]]))
   }
 
-  it('appends CA, PA, the 13 hidden attributes and Inf, in order, at the end', () => {
+  it('appends the save-only columns, in order, at the end', () => {
     expect(SAVE_ONLY_HEADERS).toEqual([
       'CA',
       'PA',
@@ -216,8 +221,13 @@ describe('save-only columns', () => {
       'Sportsmanship',
       'Temperament',
       'Inf',
+      'Contract End',
+      'Contract Days',
+      'Condition %',
+      'Sharpness %',
+      'Team Slot',
     ])
-    expect(CSV_HEADERS.slice(-16)).toEqual(SAVE_ONLY_HEADERS)
+    expect(CSV_HEADERS.slice(-SAVE_ONLY_HEADERS.length)).toEqual(SAVE_ONLY_HEADERS)
   })
 
   it('fills the values from the port', () => {

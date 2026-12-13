@@ -249,7 +249,13 @@ export function getPlayerOverallForRole(player, slotFormationRole) {
 // exactly (minus caching/UI-message state, which stay page-local): same scoring, same
 // exact-match/fallback two-pass fill per depth level, same 3-deep depth chart, same
 // final orphan-slot fallback pass. Returns { squadComposition, bestTeamAverageOverall }.
-export function computeSquadComposition(players, formationLayout) {
+// ratePlayer(player, slotRole) is the rating players are picked by; Matchday passes one that
+// allows for condition and sharpness.
+export function computeSquadComposition(
+  players,
+  formationLayout,
+  ratePlayer = getPlayerOverallForRole
+) {
   const formationSlots = formationLayout.flatMap((row) => row.positions)
   const tempSquadComposition = {}
   for (const slot of formationSlots) {
@@ -264,7 +270,7 @@ export function computeSquadComposition(players, formationLayout) {
   const allPotentialPlayerAssignments = []
   for (const slot of formationSlots) {
     for (const player of players) {
-      const overallInRole = getPlayerOverallForRole(player, slot.role)
+      const overallInRole = ratePlayer(player, slot.role)
 
       if (overallInRole >= MIN_SUITABILITY_THRESHOLD) {
         const slotPositions = getSlotExactPositions(slot.role)
@@ -377,7 +383,7 @@ export function computeSquadComposition(players, formationLayout) {
           const canPlayFallback = playerPositions.some((pos) => fallbackPositions.includes(pos))
 
           if (canPlayFallback) {
-            const overallInRole = getPlayerOverallForRole(player, slot.role)
+            const overallInRole = ratePlayer(player, slot.role)
             if (overallInRole >= MIN_SUITABILITY_THRESHOLD - 10) {
               fallbackAssignments.push({ player, overallInRole, exactMatch: false })
             }

@@ -25,10 +25,12 @@ const (
 	wireHasPositionGroups
 )
 
-// wireInts are the Player integers StoredPlayer.ints carries, in order.
-func wireInts(p *Player) [19]*int {
-	return [19]*int{&p.PAC, &p.SHO, &p.PAS, &p.DRI, &p.DEF, &p.PHY, &p.GK, &p.DIV, &p.HAN, &p.REF,
-		&p.KIC, &p.SPD, &p.POS, &p.Overall, &p.TotalStats, &p.MBR, &p.CA, &p.SaveCA, &p.PA}
+// wireInts are the Player integers StoredPlayer.ints carries, in order. Only ever append:
+// Datasets stored with fewer still read, leaving the rest 0.
+func wireInts(p *Player) [23]*int {
+	return [23]*int{&p.PAC, &p.SHO, &p.PAS, &p.DRI, &p.DEF, &p.PHY, &p.GK, &p.DIV, &p.HAN, &p.REF,
+		&p.KIC, &p.SPD, &p.POS, &p.Overall, &p.TotalStats, &p.MBR, &p.CA, &p.SaveCA, &p.PA,
+		&p.ContractDays, &p.Condition, &p.Sharpness, &p.TeamSlot}
 }
 
 // ---- encoding ----
@@ -193,6 +195,7 @@ func (e *wireEncoder) record(p *Player) *pb.StoredPlayer {
 		r.Ints = append(r.Ints, int64(*v))
 	}
 	r.BestRoleOverall, r.TransferValueAmount, r.WageAmount, r.Inf = p.BestRoleOverall, p.TransferValueAmount, p.WageAmount, p.Inf
+	r.ContractEnd = p.ContractEnd
 
 	var present uint32
 	flag := func(bit uint32, on bool) {
@@ -597,6 +600,7 @@ func (d *wireDecoder) player(r *pb.StoredPlayer, p *Player) error {
 		}
 	}
 	p.BestRoleOverall, p.TransferValueAmount, p.WageAmount, p.Inf = r.GetBestRoleOverall(), r.GetTransferValueAmount(), r.GetWageAmount(), r.GetInf()
+	p.ContractEnd = r.GetContractEnd()
 
 	var err error
 	if p.NumericAttributes, err = d.intStore(present&wireHasAttrs != 0, r.GetAttrMask(), r.GetAttrVals(), r.GetAttrWide()); err != nil {

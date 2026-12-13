@@ -18,6 +18,7 @@ import {
   PersonLayout,
   POSITION_NAMES,
   scaleAttribute,
+  scalePercent,
   storedAttributeIndex,
 } from './layout.js'
 import { resolveClubLeagues } from './leagues.js'
@@ -233,7 +234,11 @@ export function parseGameDb(gameDb, clock, onProgress = () => {}, managedClubUid
       positions,
       transferValue,
       wage: contract?.wage,
-      contractEnd: contract?.end,
+      ...contractTerm(contract?.end, clock),
+      condition: scalePercent(readU16(gameDb, offset + L.CONDITION_OFFSET)),
+      sharpness: scalePercent(readU16(gameDb, offset + L.MATCH_SHARPNESS_OFFSET)),
+      // The player's team in the club's own list: 1 is the first team.
+      teamSlot: club ? club.slot + 1 : undefined,
       listingFlags: contract?.listingFlags,
       listingCode: contract?.listingCode,
     })
@@ -257,6 +262,12 @@ export function parseGameDb(gameDb, clock, onProgress = () => {}, managedClubUid
       warnings,
     },
   }
+}
+
+/** The contract's end date and the whole days left on it; empty for one already over. */
+function contractTerm(end, clock) {
+  if (!end || end < clock) return {}
+  return { contractEnd: end, contractDays: (Date.parse(end) - Date.parse(clock)) / 86_400_000 }
 }
 
 /** MALE or FEMALE from the person flags, or undefined without a closing person header. */

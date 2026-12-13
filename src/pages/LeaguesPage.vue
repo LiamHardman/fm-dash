@@ -260,6 +260,7 @@ import PlayerDetailDialog from '../components/PlayerDetailDialog.vue'
 import { usePlayerUtils } from '../composables/usePlayerUtils'
 import { usePlayerStore } from '../stores/playerStore'
 import { getUnifiedRatingClass as ratingColourClass } from '../utils/colourSets'
+import { getStarRating } from '../utils/starRating'
 
 export default {
   name: 'LeaguesPage',
@@ -870,22 +871,6 @@ export default {
         return 'star-half'
       }
       return 'star-empty'
-    }
-
-    const getStarRating = (overall) => {
-      if (!overall || overall === 0) return 0
-
-      if (overall >= 85) return 5
-      if (overall >= 82) return 4.5
-      if (overall >= 78) return 4
-      if (overall >= 74) return 3.5
-      if (overall >= 70) return 3
-      if (overall >= 67) return 2.5
-      if (overall >= 64) return 2
-      if (overall >= 60) return 1.5
-      if (overall >= 55) return 1
-      if (overall >= 50) return 0.5
-      return 0
     }
 
     const shareDataset = async () => {

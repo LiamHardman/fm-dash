@@ -44,7 +44,7 @@ var Headers = []string{
 	"CA", "PA", "Consistency", "Dirtiness", "Important Matches", "Injury Proneness", "Versatility",
 	"Adaptability", "Ambition", "Controversy", "Loyalty", "Pressure", "Professionalism",
 	"Sportsmanship", "Temperament",
-	"Inf",
+	"Inf", "Contract End", "Contract Days", "Condition %", "Sharpness %", "Team Slot",
 }
 
 // A stat column: kind and range. Columns flagged sparse are empty for the ≈12% of players
@@ -135,6 +135,7 @@ func Generate(w io.Writer, n int, seed uint64) error {
 		masked := r.IntN(50) == 0 // ≈2% of players come from a scouted (masked) view
 		noDetail := r.IntN(100) < 12
 		played := r.IntN(100) < 34
+		contractYears := 0
 		for j, h := range Headers {
 			var v string
 			switch h {
@@ -190,6 +191,15 @@ func Generate(w io.Writer, n int, seed uint64) error {
 				if r.IntN(100) >= 92 {
 					v = inf[r.IntN(len(inf))]
 				}
+			case "Contract End":
+				contractYears = r.IntN(5)
+				v = strconv.Itoa(2049+contractYears) + "-06-30"
+			case "Contract Days":
+				v = strconv.Itoa(378 + 365*contractYears)
+			case "Condition %", "Sharpness %":
+				v = strconv.Itoa(70 + r.IntN(31))
+			case "Team Slot":
+				v = strconv.Itoa(1 + r.IntN(3))
 			default:
 				s, isStat := stats[h]
 				if !isStat {

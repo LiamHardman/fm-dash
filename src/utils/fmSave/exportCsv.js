@@ -85,9 +85,9 @@ const IDENTITY_HEADERS = [
   'Media Handling',
 ]
 
-// Save-only columns: true CA/PA, the 5 hidden and 8 personality attributes (1-20), and the
-// Inf flags. Go parses them into SaveCA, PA, HiddenAttributes and Inf, never into the
-// attributes that feed ratings. [header, read(player)]
+// Save-only columns: true CA/PA, the 5 hidden and 8 personality attributes (1-20), the Inf
+// flags, contract term, condition, sharpness and the club team. Go parses them into fields of
+// their own, never into the attributes that feed ratings. [header, read(player)]
 const SAVE_ONLY_COLUMNS = [
   ['CA', (p) => (p.ca > 0 ? p.ca : undefined)],
   ['PA', (p) => (p.pa > 0 ? p.pa : undefined)],
@@ -105,6 +105,11 @@ const SAVE_ONLY_COLUMNS = [
   ['Sportsmanship', (p) => p.personality?.sportsmanship],
   ['Temperament', (p) => p.personality?.temperament],
   ['Inf', (p) => infCell(p)],
+  ['Contract End', (p) => p.contractEnd],
+  ['Contract Days', (p) => p.contractDays],
+  ['Condition %', (p) => p.condition],
+  ['Sharpness %', (p) => p.sharpness],
+  ['Team Slot', (p) => p.teamSlot],
 ]
 export const SAVE_ONLY_HEADERS = SAVE_ONLY_COLUMNS.map(([header]) => header)
 

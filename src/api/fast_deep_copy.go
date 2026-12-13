@@ -96,6 +96,11 @@ func fastDeepCopyPlayer(original *Player) Player {
 		SaveCA:              original.SaveCA,
 		PA:                  original.PA,
 		Inf:                 original.Inf,
+		ContractEnd:         original.ContractEnd,
+		ContractDays:        original.ContractDays,
+		Condition:           original.Condition,
+		Sharpness:           original.Sharpness,
+		TeamSlot:            original.TeamSlot,
 	}
 
 	// The per-player data, copied so nothing is shared with the original.

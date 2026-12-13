@@ -60,7 +60,11 @@ type Player struct {
 	PA               int      `json:"pa,omitempty"`              // true PA from the save (1-200); 0 = absent
 	HiddenAttributes intStore `json:"hiddenAttributes,omitzero"` // keyed by FM name, 1-20
 	Inf              string   `json:"inf,omitempty"`             // FM info flags, e.g. "Inj, Loa"
-
+	ContractEnd      string   `json:"contractEnd,omitempty"`     // ISO date the contract ends
+	ContractDays     int      `json:"contractDays,omitempty"`    // days from the save's date to ContractEnd
+	Condition        int      `json:"condition,omitempty"`       // physical condition, 1-100 %; 0 = absent
+	Sharpness        int      `json:"sharpness,omitempty"`       // match sharpness, 1-100 %; 0 = absent
+	TeamSlot         int      `json:"teamSlot,omitempty"`        // which of the club's teams: 1 = first team; 0 = absent
 }
 
 // PlayerParseResult is used by worker goroutines to return a parsed player or an error.

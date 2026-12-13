@@ -3397,6 +3397,22 @@ func getSimilarPlayersForComparison(allPlayers []Player, targetPlayer *Player) [
 	return similarPlayers
 }
 
+// teamSquad returns copies of club's players. Save imports cover the whole database, where
+// clubs in different countries share a name ("Everton", "River Plate"): a non-empty division
+// keeps only the club playing in it. A save's Division is the club's own, so every squad
+// member has it. Other imports are not narrowed: their loan rows can carry another Division.
+func teamSquad(players []Player, club, division string) []Player {
+	squad := make([]Player, 0)
+	for i := range players {
+		p := &players[i]
+		if p.Club != club || (division != "" && p.SaveCA > 0 && p.Division != division) {
+			continue
+		}
+		squad = append(squad, *p)
+	}
+	return squad
+}
+
 // teamDataHandler returns detailed stats for all players in a team or nation
 func teamDataHandler(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -3433,12 +3449,7 @@ func teamDataHandler(w http.ResponseWriter, r *http.Request) {
 	// Filter players based on type
 	var filteredPlayers []Player
 	if dataType == "team" {
-		filteredPlayers = make([]Player, 0)
-		for _, player := range players {
-			if player.Club == teamOrNationName {
-				filteredPlayers = append(filteredPlayers, player)
-			}
-		}
+		filteredPlayers = teamSquad(players, teamOrNationName, r.URL.Query().Get("division"))
 	} else { // nation
 		filteredPlayers = make([]Player, 0)
 		for _, player := range players {
@@ -3469,6 +3480,17 @@ func teamDataHandler(w http.ResponseWriter, r *http.Request) {
 		"type":            dataType,
 		"name":            teamOrNationName,
 		"player_count":    len(playersWithPercentiles),
+	}
+	if dataType == "team" {
+		// The ratings the Teams and Leagues pages show for this club.
+		ratings := calculateTeamRatings(filteredPlayers)
+		response["division"] = playersWithClubMetadata(filteredPlayers)[0].Division
+		response["ratings"] = map[string]int{
+			"bestOverall": ratings.BestOverall,
+			"attRating":   ratings.AttRating,
+			"midRating":   ratings.MidRating,
+			"defRating":   ratings.DefRating,
+		}
 	}
 
 	// Serialize to JSON string for protobuf compatibility

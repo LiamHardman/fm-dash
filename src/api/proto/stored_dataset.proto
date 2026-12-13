@@ -67,7 +67,8 @@ message StoredPlayer {
   repeated string short_positions = 17;
   repeated string position_groups = 18;
   // The rating fields and the other integers, in Player field order: PAC, SHO, PAS, DRI, DEF,
-  // PHY, GK, DIV, HAN, REF, KIC, SPD, POS, Overall, TotalStats, MBR, CA, SaveCA, PA.
+  // PHY, GK, DIV, HAN, REF, KIC, SPD, POS, Overall, TotalStats, MBR, CA, SaveCA, PA,
+  // ContractDays, Condition, Sharpness, TeamSlot. Append only: older records hold fewer.
   repeated sint64 ints = 19;
   string best_role_overall = 20;
   int64 transfer_value_amount = 21;
@@ -109,4 +110,7 @@ message StoredPlayer {
   bytes raw_derived = 38;
   repeated StoredRawEntry raw_exc = 39;
   uint32 raw_formats = 40;
+
+  // Save-only: ISO date the contract ends.
+  string contract_end = 41;
 }

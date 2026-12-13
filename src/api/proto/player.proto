@@ -83,6 +83,11 @@ message Player {
   int32 pa = 46;
   map<string, int32> hidden_attributes = 47;
   string inf = 48;
+  string contract_end = 49;
+  int32 contract_days = 50;
+  int32 condition = 51;
+  int32 sharpness = 52;
+  int32 team_slot = 53;
 }
 
 message PerformancePercentileMap {

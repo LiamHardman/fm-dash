@@ -86,6 +86,11 @@ type PlayerExtendedData struct {
 	PA               int            `json:"pa,omitempty"`
 	HiddenAttributes map[string]int `json:"hiddenAttributes,omitempty"`
 	Inf              string         `json:"inf,omitempty"` // Interned
+	ContractEnd      string         `json:"contractEnd,omitempty"`
+	ContractDays     int            `json:"contractDays,omitempty"`
+	Condition        int            `json:"condition,omitempty"`
+	Sharpness        int            `json:"sharpness,omitempty"`
+	TeamSlot         int            `json:"teamSlot,omitempty"`
 
 	// Raw attributes map (for unknown/custom attributes)
 	CustomAttributes map[string]string `json:"customAttributes,omitempty"`

@@ -137,6 +137,11 @@ type Player struct {
 	Pa               int32            `protobuf:"varint,46,opt,name=pa,proto3" json:"pa,omitempty"`
 	HiddenAttributes map[string]int32 `protobuf:"bytes,47,rep,name=hidden_attributes,json=hiddenAttributes,proto3" json:"hidden_attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
 	Inf              string           `protobuf:"bytes,48,opt,name=inf,proto3" json:"inf,omitempty"`
+	ContractEnd      string           `protobuf:"bytes,49,opt,name=contract_end,json=contractEnd,proto3" json:"contract_end,omitempty"`
+	ContractDays     int32            `protobuf:"varint,50,opt,name=contract_days,json=contractDays,proto3" json:"contract_days,omitempty"`
+	Condition        int32            `protobuf:"varint,51,opt,name=condition,proto3" json:"condition,omitempty"`
+	Sharpness        int32            `protobuf:"varint,52,opt,name=sharpness,proto3" json:"sharpness,omitempty"`
+	TeamSlot         int32            `protobuf:"varint,53,opt,name=team_slot,json=teamSlot,proto3" json:"team_slot,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -507,6 +512,41 @@ func (x *Player) GetInf() string {
 	return ""
 }
 
+func (x *Player) GetContractEnd() string {
+	if x != nil {
+		return x.ContractEnd
+	}
+	return ""
+}
+
+func (x *Player) GetContractDays() int32 {
+	if x != nil {
+		return x.ContractDays
+	}
+	return 0
+}
+
+func (x *Player) GetCondition() int32 {
+	if x != nil {
+		return x.Condition
+	}
+	return 0
+}
+
+func (x *Player) GetSharpness() int32 {
+	if x != nil {
+		return x.Sharpness
+	}
+	return 0
+}
+
+func (x *Player) GetTeamSlot() int32 {
+	if x != nil {
+		return x.TeamSlot
+	}
+	return 0
+}
+
 type PerformancePercentileMap struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Percentiles   map[string]float64     `protobuf:"bytes,1,rep,name=percentiles,proto3" json:"percentiles,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"fixed64,2,opt,name=value"`
@@ -619,7 +659,7 @@ const file_proto_player_proto_rawDesc = "" +
 	"\x12proto/player.proto\x12\x06player\"E\n" +
 	"\x10RoleOverallScore\x12\x1b\n" +
 	"\trole_name\x18\x01 \x01(\tR\broleName\x12\x14\n" +
-	"\x05score\x18\x02 \x01(\x05R\x05score\"\xfe\x10\n" +
+	"\x05score\x18\x02 \x01(\x05R\x05score\"\x9f\x12\n" +
 	"\x06Player\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\x03R\x03uid\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
@@ -673,7 +713,12 @@ const file_proto_player_proto_rawDesc = "" +
 	"\asave_ca\x18- \x01(\x05R\x06saveCa\x12\x0e\n" +
 	"\x02pa\x18. \x01(\x05R\x02pa\x12Q\n" +
 	"\x11hidden_attributes\x18/ \x03(\v2$.player.Player.HiddenAttributesEntryR\x10hiddenAttributes\x12\x10\n" +
-	"\x03inf\x180 \x01(\tR\x03inf\x1aF\n" +
+	"\x03inf\x180 \x01(\tR\x03inf\x12!\n" +
+	"\fcontract_end\x181 \x01(\tR\vcontractEnd\x12#\n" +
+	"\rcontract_days\x182 \x01(\x05R\fcontractDays\x12\x1c\n" +
+	"\tcondition\x183 \x01(\x05R\tcondition\x12\x1c\n" +
+	"\tsharpness\x184 \x01(\x05R\tsharpness\x12\x1b\n" +
+	"\tteam_slot\x185 \x01(\x05R\bteamSlot\x1aF\n" +
 	"\x18EssentialAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a=\n" +

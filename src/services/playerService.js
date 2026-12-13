@@ -315,11 +315,14 @@ export async function fetchFullPlayerStats(datasetID, playerUID) {
  * @param {string} datasetID - The dataset ID
  * @param {string} type - "team" or "nation"
  * @param {string} name - The team or nation name
- * @returns {Promise<Object>} - Detailed team/nation data with all players
+ * @param {string} [division] - For a team: tells clubs that share a name apart in save imports
+ * @returns {Promise<Object>} - Detailed team/nation data with all players; a team also has
+ *   its division and ratings ({bestOverall, attRating, midRating, defRating})
  */
-export async function fetchTeamData(datasetID, type, name) {
+export async function fetchTeamData(datasetID, type, name, division = '') {
   try {
-    const url = `/api/team-data/${datasetID}/${type}/${encodeURIComponent(name)}`
+    const query = division ? `?division=${encodeURIComponent(division)}` : ''
+    const url = `/api/team-data/${datasetID}/${type}/${encodeURIComponent(name)}${query}`
 
     const responseData = await fetchJsonResponse(url)
 

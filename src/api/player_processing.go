@@ -2,10 +2,12 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	apperrors "api/errors"
 )
@@ -227,6 +229,23 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 			isAnAttributeField = false
 		case "Inf":
 			player.Inf = cellValue
+			isAnAttributeField = false
+		case "Contract End":
+			if _, err := time.Parse(time.DateOnly, cellValue); err == nil {
+				player.ContractEnd = cellValue
+			}
+			isAnAttributeField = false
+		case "Contract Days":
+			player.ContractDays = parseBoundedInt(cellValue, 1, math.MaxInt32)
+			isAnAttributeField = false
+		case "Condition %":
+			player.Condition = parseBoundedInt(cellValue, 1, 100)
+			isAnAttributeField = false
+		case "Sharpness %":
+			player.Sharpness = parseBoundedInt(cellValue, 1, 100)
+			isAnAttributeField = false
+		case "Team Slot":
+			player.TeamSlot = parseBoundedInt(cellValue, 1, 100)
 			isAnAttributeField = false
 		case "Consistency", "Dirtiness", "Important Matches", "Injury Proneness", "Versatility",
 			"Adaptability", "Ambition", "Controversy", "Loyalty", "Pressure", "Professionalism",

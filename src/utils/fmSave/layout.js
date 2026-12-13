@@ -205,6 +205,11 @@ export function scaleAttribute(raw) {
   return Math.max(1, Math.floor((raw + 2) / 5))
 }
 
+/** Condition and match sharpness, stored as 0..10000 → 1..100 %, or undefined when not set. */
+export function scalePercent(raw) {
+  return raw > 0 && raw <= 10_000 ? Math.max(1, Math.round(raw / 100)) : undefined
+}
+
 /** Byte index of an attribute inside the stored 54-byte slice (feet sit at 24 and 25). */
 export function storedAttributeIndex(index) {
   return index < PlayerLayout.LEFT_FOOT_INDEX ? index : index + 2

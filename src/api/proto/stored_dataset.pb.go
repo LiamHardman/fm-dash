@@ -322,7 +322,8 @@ type StoredPlayer struct {
 	ShortPositions      []string               `protobuf:"bytes,17,rep,name=short_positions,json=shortPositions,proto3" json:"short_positions,omitempty"`
 	PositionGroups      []string               `protobuf:"bytes,18,rep,name=position_groups,json=positionGroups,proto3" json:"position_groups,omitempty"`
 	// The rating fields and the other integers, in Player field order: PAC, SHO, PAS, DRI, DEF,
-	// PHY, GK, DIV, HAN, REF, KIC, SPD, POS, Overall, TotalStats, MBR, CA, SaveCA, PA.
+	// PHY, GK, DIV, HAN, REF, KIC, SPD, POS, Overall, TotalStats, MBR, CA, SaveCA, PA,
+	// ContractDays, Condition, Sharpness, TeamSlot. Append only: older records hold fewer.
 	Ints                []int64 `protobuf:"zigzag64,19,rep,packed,name=ints,proto3" json:"ints,omitempty"`
 	BestRoleOverall     string  `protobuf:"bytes,20,opt,name=best_role_overall,json=bestRoleOverall,proto3" json:"best_role_overall,omitempty"`
 	TransferValueAmount int64   `protobuf:"varint,21,opt,name=transfer_value_amount,json=transferValueAmount,proto3" json:"transfer_value_amount,omitempty"`
@@ -354,9 +355,11 @@ type StoredPlayer struct {
 	RoleScores []int64  `protobuf:"zigzag64,37,rep,packed,name=role_scores,json=roleScores,proto3" json:"role_scores,omitempty"`
 	// Raw text: columns rebuilt from the player's own values with format table raw_formats, then
 	// the verbatim entries in their stored order.
-	RawDerived    []byte            `protobuf:"bytes,38,opt,name=raw_derived,json=rawDerived,proto3" json:"raw_derived,omitempty"`
-	RawExc        []*StoredRawEntry `protobuf:"bytes,39,rep,name=raw_exc,json=rawExc,proto3" json:"raw_exc,omitempty"`
-	RawFormats    uint32            `protobuf:"varint,40,opt,name=raw_formats,json=rawFormats,proto3" json:"raw_formats,omitempty"`
+	RawDerived []byte            `protobuf:"bytes,38,opt,name=raw_derived,json=rawDerived,proto3" json:"raw_derived,omitempty"`
+	RawExc     []*StoredRawEntry `protobuf:"bytes,39,rep,name=raw_exc,json=rawExc,proto3" json:"raw_exc,omitempty"`
+	RawFormats uint32            `protobuf:"varint,40,opt,name=raw_formats,json=rawFormats,proto3" json:"raw_formats,omitempty"`
+	// Save-only: ISO date the contract ends.
+	ContractEnd   string `protobuf:"bytes,41,opt,name=contract_end,json=contractEnd,proto3" json:"contract_end,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -671,6 +674,13 @@ func (x *StoredPlayer) GetRawFormats() uint32 {
 	return 0
 }
 
+func (x *StoredPlayer) GetContractEnd() string {
+	if x != nil {
+		return x.ContractEnd
+	}
+	return ""
+}
+
 var File_proto_stored_dataset_proto protoreflect.FileDescriptor
 
 const file_proto_stored_dataset_proto_rawDesc = "" +
@@ -697,7 +707,7 @@ const file_proto_stored_dataset_proto_rawDesc = "" +
 	"\x14StoredWidePercentile\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\rR\x05group\x12\x12\n" +
 	"\x04stat\x18\x02 \x01(\rR\x04stat\x12\x14\n" +
-	"\x05value\x18\x03 \x01(\x01R\x05value\"\xbc\n" +
+	"\x05value\x18\x03 \x01(\x01R\x05value\"\xdf\n" +
 	"\n" +
 	"\fStoredPlayer\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\x03R\x03uid\x12\x12\n" +
@@ -748,7 +758,8 @@ const file_proto_stored_dataset_proto_rawDesc = "" +
 	"rawDerived\x12/\n" +
 	"\araw_exc\x18' \x03(\v2\x16.player.StoredRawEntryR\x06rawExc\x12\x1f\n" +
 	"\vraw_formats\x18( \x01(\rR\n" +
-	"rawFormatsB\vZ\tapi/protob\x06proto3"
+	"rawFormats\x12!\n" +
+	"\fcontract_end\x18) \x01(\tR\vcontractEndB\vZ\tapi/protob\x06proto3"
 
 var (
 	file_proto_stored_dataset_proto_rawDescOnce sync.Once

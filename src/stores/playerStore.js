@@ -880,6 +880,7 @@ export const usePlayerStore = defineStore('player', () => {
     setProtobufEnabled,
     getProtobufStatus,
     setPlayers,
+    processPlayersFromAPI,
     setCurrencySymbol,
     setCurrentDatasetId,
     releasePlayers,

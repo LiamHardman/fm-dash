@@ -283,6 +283,13 @@ export default defineComponent({
       { id: 'save-import', label: 'Save Import', icon: 'science', to: '/save-import' },
       { id: 'docs', label: 'Docs', icon: 'menu_book', to: '/docs' },
       {
+        id: 'my-team',
+        label: 'My Team',
+        icon: 'sports_soccer',
+        to: `/my-team/${currentDatasetId.value}`,
+        requiresDataset: true,
+      },
+      {
         id: 'players',
         label: 'Players',
         icon: 'groups',

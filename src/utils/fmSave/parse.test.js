@@ -66,6 +66,8 @@ function buildGameDb({ commonName = 0xffffffff, closing = true, flags = 0 } = {}
   w.u8(R + 39 + 25, 30) // right foot -> 6
   w.u32(R + 93, 1_234_567) // transfer value
   w.put(R + 102, [0x01, 0x00, 0x6c, 0x07]) // marker
+  w.u16(R + 106, 7_550) // match sharpness
+  w.u16(R + 110, 9_262) // condition
   w.u8(R + 121, 188) // height
   // person block: legal name length 0 -> birth = blockStart + 19
   const birth = R + 160
@@ -105,6 +107,9 @@ describe('parseGameDb', () => {
       transferValue: 1_234_567,
       leftFoot: 20,
       rightFoot: 6,
+      condition: 93,
+      sharpness: 76,
+      teamSlot: undefined, // no club
     })
     expect(p.attributes.crossing).toBe(20)
     expect(p.attributes.flair).toBe(10) // first attribute stored after the feet

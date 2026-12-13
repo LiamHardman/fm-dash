@@ -234,7 +234,7 @@ describe.skipIf(!savePath)('real FM27 save', () => {
 
   it('carries the save-only columns and stays under the 18 MB upload guard', () => {
     const header = result.csv.slice(0, result.csv.indexOf('\n')).split(';')
-    expect(header.slice(-16)).toEqual(SAVE_ONLY_HEADERS)
+    expect(header.slice(-SAVE_ONLY_HEADERS.length)).toEqual(SAVE_ONLY_HEADERS)
     const withSaveCa = exported.filter((row) => row.CA).length
     const withHidden = exported.filter((row) => row.Consistency && row.Temperament).length
     console.log(
