@@ -6,6 +6,7 @@ import {
   formatMoney,
   formatPositions,
   playersToCsv,
+  roundMoney,
   SAVE_ONLY_HEADERS,
 } from './exportCsv.js'
 import { ATTRIBUTE_KEYS, POSITION_NAMES } from './layout.js'
@@ -90,6 +91,21 @@ describe('formatMoney', () => {
   })
 })
 
+describe('roundMoney', () => {
+  it('rounds exact save amounts to FM-like figures', () => {
+    expect(roundMoney(48_371_250)).toBe(48_000_000)
+    expect(roundMoney(153_400_000)).toBe(153_000_000)
+    expect(roundMoney(4_637_000)).toBe(4_600_000)
+    expect(roundMoney(631_467)).toBe(630_000)
+    expect(roundMoney(12_345)).toBe(12_500)
+    expect(roundMoney(2_349)).toBe(2_300)
+    expect(roundMoney(918)).toBe(920)
+    expect(roundMoney(9_960_000)).toBe(10_000_000)
+    expect(roundMoney(0)).toBe(0)
+    expect(roundMoney(undefined)).toBe(undefined)
+  })
+})
+
 describe('playersToCsv', () => {
   it('writes FM export headers and one row per named player', () => {
     const { csv, rows, skipped } = playersToCsv([samplePlayer(), samplePlayer({ name: undefined })])
@@ -103,7 +119,7 @@ describe('playersToCsv', () => {
       Nation: 'ENG',
       Nationality: '',
       Position: 'D (RC), DM',
-      'Transfer Value': '£153.4M',
+      'Transfer Value': '£153M',
       Wage: '£110K p/w',
       'Unique ID': '2002330039',
       DoB: '1/2/2010',

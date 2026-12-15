@@ -18,9 +18,13 @@ func TestSaveCAReplacesTheEstimate(t *testing.T) {
 		t.Errorf("after recalculation CA = %d, want 152", withSave.CA)
 	}
 
-	// MBR never reads CA.
-	if withSave.MBR != estimated.MBR || withSave.Overall != estimated.Overall {
-		t.Errorf("MBR/Overall changed with SaveCA: %d/%d vs %d/%d", withSave.MBR, withSave.Overall, estimated.MBR, estimated.Overall)
+	// Without a PA, MBR never reads CA; the PA-based potential modifier is the only path.
+	caOnly := saveOnlyRow(t, []string{"CA"}, []string{"152"})
+	if caOnly.MBR != estimated.MBR || caOnly.Overall != estimated.Overall {
+		t.Errorf("MBR/Overall changed with SaveCA alone: %d/%d vs %d/%d", caOnly.MBR, caOnly.Overall, estimated.MBR, estimated.Overall)
+	}
+	if withSave.Overall != estimated.Overall {
+		t.Errorf("Overall changed with SaveCA/PA: %d vs %d", withSave.Overall, estimated.Overall)
 	}
 }
 

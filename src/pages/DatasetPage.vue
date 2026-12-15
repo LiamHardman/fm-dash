@@ -577,8 +577,18 @@ export default {
 
     const infAvailable = computed(() => infFlagsAvailable(allPlayersData.value))
 
+    // The managed club's own players live on the My Team page, so the players table leaves them out.
+    const browsablePlayers = computed(() => {
+      const players = allPlayersData.value || []
+      const team = managedTeam.value
+      if (!team?.club) return players
+      return players.filter(
+        (player) =>
+          !(player.club === team.club && (!team.division || player.division === team.division))
+      )
+    })
     const matchingPlayers = computed(() =>
-      (allPlayersData.value || []).filter(
+      browsablePlayers.value.filter(
         createPlayerFilter(currentFilters.value, {
           infAvailable: infAvailable.value,
           hiddenAttributesAvailable: hiddenAttributesAvailable.value,

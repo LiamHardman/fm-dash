@@ -69,7 +69,7 @@ func TestFMSaveExportCSVRoundTrip(t *testing.T) {
 	if outfield.UID != 2002330039 {
 		t.Errorf("UID: got %d", outfield.UID)
 	}
-	if outfield.TransferValueAmount != 153_400_000 {
+	if outfield.TransferValueAmount != 153_000_000 {
 		t.Errorf("transfer value: got %d", outfield.TransferValueAmount)
 	}
 	if outfield.WageAmount != 110_000 {

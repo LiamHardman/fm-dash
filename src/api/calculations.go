@@ -595,8 +595,11 @@ func CalculateMoneyballRating(player *Player) int {
 	// Calculate salary penalty based on overpayment
 	salaryPenalty := getSalaryPenalty(player.TransferValueAmount, player.WageAmount)
 
+	// Potential modifier: only when the import carries a true PA (save imports)
+	potentialModifier := getPotentialModifier(ageInt, player.CA, player.PA)
+
 	// Final calculation
-	moneyballRating := baseRating + ageModifier + mentalityModifier + valueScoreContribution + transferValuePenalty + salaryPenalty
+	moneyballRating := baseRating + ageModifier + mentalityModifier + valueScoreContribution + transferValuePenalty + salaryPenalty + potentialModifier
 
 	// Store raw MBR for relative scaling (will be normalized later)
 	return moneyballRating
@@ -643,6 +646,65 @@ func getSalaryPenalty(transferValueAmount, wageAmount int64) int {
 		return 2
 	default:
 		// Reasonably paid (0.7x to 1.5x expected salary)
+		return 0
+	}
+}
+
+// Potential modifier bounds: at most half the largest age bonus, so potential refines the
+// youth bonus rather than dominating MBR.
+const (
+	maxPotentialGrowthBonus  = 10
+	maxPotentialCeilingBonus = 5
+	minPotentialCeilingBonus = -3
+)
+
+// getPotentialModifier rewards room to grow, for players young enough to use it. Zero when PA
+// is unknown (non-save imports), so those Datasets keep their MBR.
+//
+//   - growth: PA-CA headroom, discounted by how much of it a player of this age still tends
+//     to realise, 1 point per 6 realisable CA (0 to +10).
+//   - ceiling: how high the PA itself is (halved from 24), so a high-PA prospect edges out a
+//     low-PA one with the same headroom (-3 to +5; PA 120 is neutral).
+//
+// e.g. a 17-year-old with CA 90 / PA 170 gets +15; CA 60 / PA 90 at 17 gets +1; anyone 27+
+// gets 0.
+func getPotentialModifier(age, ca, pa int) int {
+	if pa <= 0 || ca <= 0 {
+		return 0
+	}
+	realisation := potentialRealisation(age)
+	if realisation == 0 {
+		return 0
+	}
+
+	headroom := max(pa-ca, 0)
+	growth := min(float64(headroom)*realisation/6.0, maxPotentialGrowthBonus)
+
+	ceilingWeight := 1.0
+	if age >= 24 {
+		ceilingWeight = 0.5
+	}
+	ceiling := float64(pa-120) / 10.0 * ceilingWeight
+	ceiling = max(min(ceiling, maxPotentialCeilingBonus), minPotentialCeilingBonus)
+
+	return int(math.Round(growth + ceiling))
+}
+
+// potentialRealisation is the share of PA-CA headroom a player of this age typically still
+// realises.
+func potentialRealisation(age int) float64 {
+	switch {
+	case age <= 18:
+		return 0.8
+	case age <= 20:
+		return 0.7
+	case age <= 22:
+		return 0.55
+	case age <= 24:
+		return 0.35
+	case age <= 26:
+		return 0.15
+	default:
 		return 0
 	}
 }

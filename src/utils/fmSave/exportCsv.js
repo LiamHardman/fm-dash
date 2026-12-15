@@ -160,6 +160,23 @@ export function formatPositions(positions) {
 
 const trimmed = (value, decimals) => Number(value.toFixed(decimals)).toString()
 
+// The save holds exact amounts (£48,371,250, £918 p/w); FM itself shows them rounded.
+const MONEY_STEPS = [
+  [10_000_000, 1_000_000],
+  [1_000_000, 100_000],
+  [100_000, 5_000],
+  [10_000, 500],
+  [1_000, 100],
+  [0, 10],
+]
+
+/** Round a save amount to an FM-like figure: £48.37M -> £48M, £631,467 -> £630K, £918 -> £920. */
+export function roundMoney(amount) {
+  if (amount === undefined || amount === null || amount <= 0) return amount
+  const [, step] = MONEY_STEPS.find(([floor]) => amount >= floor)
+  return Math.round(amount / step) * step
+}
+
 /** FM-style money: £159.54M, £631.5K, £900. */
 export function formatMoney(amount) {
   if (amount === undefined || amount === null) return ''
@@ -193,8 +210,8 @@ export function playerRow(player) {
     player.clubNationName ?? '',
     player.age ?? '',
     formatDob(player.birthDate),
-    formatMoney(player.transferValue),
-    player.wage === undefined ? '' : `${formatMoney(player.wage)} p/w`,
+    formatMoney(roundMoney(player.transferValue)),
+    player.wage === undefined ? '' : `${formatMoney(roundMoney(player.wage))} p/w`,
     player.uniqueId ?? '',
     player.leftFoot,
     player.rightFoot,

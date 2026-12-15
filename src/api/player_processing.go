@@ -717,12 +717,12 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 	if meanRoleBasedOverall > 0 || player.Overall == 0 {
 		player.Overall = meanRoleBasedOverall
 	}
-	// Calculate Moneyball Rating (MBR) - AFTER Overall is calculated
-	player.MBR = CalculateMoneyballRating(player)
-
 	// Current Ability: the save's true CA when the import carries one (the CA source is then
 	// "save"), otherwise the fm21-cas estimate - AFTER ShortPositions are derived.
 	player.CA = currentAbility(player)
+
+	// Calculate Moneyball Rating (MBR) - AFTER Overall and CA are calculated
+	player.MBR = CalculateMoneyballRating(player)
 
 	// --- END: Overall Calculation ---
 

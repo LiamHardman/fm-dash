@@ -5990,8 +5990,9 @@ func logTop25OverallPlayers(players []Player) {
 
 		LogInfo("Rank %d: %s (Age: %d, Overall: %d, Club: %s) - MBR: %d",
 			i+1, player.Name, ageInt, player.Overall, player.Club, player.MBR)
-		LogInfo("  Breakdown: Base=%d, Age=%d, Mentality=%d, ValueScore=%.2f (contribution=%d), TransferValuePenalty=%d, SalaryPenalty=%d",
-			baseRating, ageModifier, mentalityModifier, calculatedValueScore, valueScoreContribution, transferValuePenalty, salaryPenalty)
+		LogInfo("  Breakdown: Base=%d, Age=%d, Mentality=%d, ValueScore=%.2f (contribution=%d), TransferValuePenalty=%d, SalaryPenalty=%d, Potential=%d",
+			baseRating, ageModifier, mentalityModifier, calculatedValueScore, valueScoreContribution, transferValuePenalty, salaryPenalty,
+			getPotentialModifier(ageInt, player.CA, player.PA))
 		LogInfo("  Transfer Value: %s (Â£%d), Wage: Â£%d/week", player.TransferValue, player.TransferValueAmount, player.WageAmount)
 	}
 	LogInfo("=== END TOP 25 OVERALL RATING PLAYERS ===")
