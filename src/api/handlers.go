@@ -542,6 +542,28 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A browser save import uploads in two phases (see save_import.go): a Partial dataset of
+	// the managed club's squad, then the whole table replacing it under the same id.
+	isSquadPhase := r.FormValue("importPhase") == "squad"
+	replaceDatasetID := r.FormValue("replaceDatasetId")
+	replaceToken := r.FormValue("replaceToken")
+	isReplace := replaceDatasetID != ""
+	// echo=none answers without the player rows, for a client that does not show them.
+	echoPlayers := r.FormValue("echo") != "none"
+	if isSquadPhase && isReplace {
+		WriteErrorResponse(w, r, "invalid_import_phase", "A squad upload cannot replace a dataset", nil, http.StatusBadRequest)
+		return
+	}
+	if isReplace && !checkPartialDataset(replaceDatasetID, replaceToken, false) {
+		WriteErrorResponse(w, r, "partial_dataset_unavailable", "The dataset to replace is not a pending save import on this server", nil, http.StatusConflict)
+		return
+	}
+	SetSpanAttributes(ctx,
+		attribute.Bool("upload.squad_phase", isSquadPhase),
+		attribute.Bool("upload.replace", isReplace),
+		attribute.Bool("upload.echo_players", echoPlayers),
+	)
+
 	// Check for duplicate upload before processing
 	ctx, duplicateSpan := StartSpan(ctx, "duplicate.check")
 	fileHash := calculateFileHash(fileContent)
@@ -552,7 +574,9 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		attribute.Bool("duplicate.found", isDuplicate),
 	)
 
-	if isDuplicate {
+	// A Partial dataset is never persisted, and a replace must land on its own id: neither
+	// short-circuits to an existing Dataset.
+	if isDuplicate && !isSquadPhase && !isReplace {
 		// Verify the existing dataset still exists in storage
 		if existing, found := GetDatasetContext(r.Context(), existingDatasetID); found {
 			logInfo(ctx, "Duplicate upload detected, redirecting to existing dataset",
@@ -577,7 +601,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 				PercentilesReady:       true,
 				PlayerCount:            len(existing.Players),
 			}
-			if err := writeUploadEcho(ctx, w, r, response, existing); err != nil {
+			if err := writeUploadEcho(ctx, w, r, response, existing, echoPlayers); err != nil {
 				logWarn(ctx, "Duplicate upload response stream ended early", "dataset_id", existingDatasetID, "error", err)
 			}
 
@@ -622,6 +646,14 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 
 	parseDuration := time.Since(parseStartTime)
 	datasetID := uuid.New().String()
+	if isReplace {
+		// Consumed only now, so a failed parse leaves the Partial dataset replaceable.
+		if !checkPartialDataset(replaceDatasetID, replaceToken, true) {
+			WriteErrorResponse(w, r, "partial_dataset_unavailable", "The dataset to replace is not a pending save import on this server", nil, http.StatusConflict)
+			return
+		}
+		datasetID = replaceDatasetID
+	}
 
 	// Debug logging for dataset upload
 	logDebug(ctx, "Dataset upload processing",
@@ -664,10 +696,25 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		ParseCounts:      &parsed.Counts,
 		ParseDiagnostics: parsed.Diagnostics,
 	}
-	if err := writeUploadEcho(ctx, w, r, response, published); err != nil {
+	if isSquadPhase {
+		token, err := registerPartialDataset(datasetID)
+		if err != nil {
+			WriteErrorResponse(w, r, "token_error", "Could not start the save import", nil, http.StatusInternalServerError)
+			return
+		}
+		response.ReplaceToken = token
+	}
+	if err := writeUploadEcho(ctx, w, r, response, published, echoPlayers); err != nil {
 		// The status line has gone: the client sees a truncated body. The Dataset is
 		// published, so its percentiles and persist still go ahead.
 		logWarn(ctx, "Upload response stream ended early", "dataset_id", datasetID, "error", err)
+	}
+
+	if isSquadPhase {
+		// A Partial dataset lives in memory until its full upload replaces it: no percentiles
+		// (pages compute squad-relative ones per request) and no persist.
+		RecordBusinessOperation(ctx, "save_import_squad_published", true, nil)
+		return
 	}
 
 	// Register the in-progress calculation so the first GET request waits for it
@@ -5081,7 +5128,7 @@ func basicEchoPlayer(p *Player) {
 // writeUploadEcho streams an upload response: response's fields, in UploadResponse's order, with
 // ds's players as the echo (each with the upload defaults, and without percentiles: the echo
 // never carries them) and the list's attributeFormats.
-func writeUploadEcho(ctx context.Context, w http.ResponseWriter, r *http.Request, response UploadResponse, ds *Dataset) error {
+func writeUploadEcho(ctx context.Context, w http.ResponseWriter, r *http.Request, response UploadResponse, ds *Dataset, echoPlayers bool) error {
 	w.Header().Set("Content-Type", "application/json")
 	setCORSHeaders(w, r)
 	o := &jsonObjectWriter{w: w}
@@ -5094,8 +5141,11 @@ func writeUploadEcho(ctx context.Context, w http.ResponseWriter, r *http.Request
 		row.ClearPercentiles()
 		basicEchoPlayer(row)
 	}}
-	if list.len() > 0 {
+	if echoPlayers && list.len() > 0 {
 		o.players(ctx, "players", list)
+	}
+	if response.ReplaceToken != "" {
+		o.field("replaceToken", response.ReplaceToken)
 	}
 	if len(response.Roles) > 0 {
 		o.field("roles", response.Roles)
@@ -5108,7 +5158,9 @@ func writeUploadEcho(ctx context.Context, w http.ResponseWriter, r *http.Request
 	if len(response.ParseDiagnostics) > 0 {
 		o.field("parseDiagnostics", response.ParseDiagnostics)
 	}
-	o.field("attributeFormats", list.formats().listFormats())
+	if echoPlayers {
+		o.field("attributeFormats", list.formats().listFormats())
+	}
 	return o.close()
 }
 

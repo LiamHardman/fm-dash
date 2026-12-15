@@ -10,6 +10,7 @@
                         icon="edit"
                         label="Change club"
                         :loading="openingPicker"
+                        :disable="importing"
                         @click="openClubPicker"
                     />
                     <q-btn
@@ -26,10 +27,19 @@
                         color="primary"
                         icon="groups"
                         label="All players"
+                        :disable="importing"
                         :to="`/dataset/${datasetId}`"
                     />
                 </template>
             </PageHeader>
+
+            <q-banner v-if="importing && team" class="import-banner q-mb-md" rounded>
+                <template #avatar>
+                    <q-spinner color="primary" size="1.5em" />
+                </template>
+                Showing your squad while the rest of your save imports. Season statistics fill in,
+                and the rest of the database opens up, when it finishes.
+            </q-banner>
 
             <div v-if="loading" class="loading-state" role="status">
                 <q-spinner-dots color="primary" size="3em" />
@@ -242,7 +252,7 @@
 
 <script>
 import { useQuasar } from 'quasar'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import EmptyState from '../components/layout/EmptyState.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
@@ -255,6 +265,7 @@ import StarRating from '../components/StarRating.vue'
 import TeamLogo from '../components/TeamLogo.vue'
 import { fetchTeamData } from '../services/playerService'
 import { usePlayerStore } from '../stores/playerStore'
+import { useSaveImportStore } from '../stores/saveImportStore'
 import { useUiStore } from '../stores/uiStore'
 import { apiUrl } from '../utils/apiEndpoint'
 import { caSourceOf } from '../utils/caSource'
@@ -293,6 +304,9 @@ export default {
     const router = useRouter()
     const playerStore = usePlayerStore()
     const uiStore = useUiStore()
+    const saveImport = useSaveImportStore()
+    // True while this dataset holds only the managed club's squad (a save import in progress).
+    const importing = computed(() => saveImport.partial && saveImport.datasetId === props.datasetId)
 
     const loading = ref(true)
     const errorMessage = ref('')
@@ -304,16 +318,19 @@ export default {
     let latestLoad = 0
 
     // Only the squad is requested: a save import's full player list is over 100,000 players.
-    const loadTeam = async () => {
+    // A quiet load keeps the team on screen until the new one has arrived.
+    const loadTeam = async ({ quiet = false } = {}) => {
       const load = ++latestLoad
       const { datasetId } = props
       const isCurrent = () => load === latestLoad
-      loading.value = true
       errorMessage.value = ''
-      managedClub.value = null
-      team.value = null
-      players.value = []
-      squadFilter.value = 'all'
+      if (!quiet) {
+        loading.value = true
+        managedClub.value = null
+        team.value = null
+        players.value = []
+        squadFilter.value = 'all'
+      }
       playerStore.setCurrentDatasetId(datasetId)
       try {
         const response = await fetch(apiUrl(`/api/managed-team/${encodeURIComponent(datasetId)}`))
@@ -333,6 +350,7 @@ export default {
           division: stored.division || data.division,
           ratings: data.ratings,
         }
+        nextTick(() => saveImport.markMyTeamVisible(datasetId))
       } catch (error) {
         if (!isCurrent()) return
         errorMessage.value = error.message?.includes('404')
@@ -342,7 +360,18 @@ export default {
         if (isCurrent()) loading.value = false
       }
     }
-    watch(() => props.datasetId, loadTeam, { immediate: true })
+    watch(
+      () => props.datasetId,
+      () => loadTeam(),
+      { immediate: true }
+    )
+    // The save import replaced this dataset's squad with the whole save: reload in place.
+    watch(
+      () => saveImport.completedVersion,
+      () => {
+        if (saveImport.datasetId === props.datasetId) loadTeam({ quiet: Boolean(team.value) })
+      }
+    )
 
     const totals = computed(() => squadTotals(players.value))
     const ratings = computed(() => {
@@ -424,6 +453,7 @@ export default {
       contractsKnown,
       currencySymbol,
       errorMessage,
+      importing,
       expiring,
       fromSave,
       getOverallClass,
@@ -472,6 +502,11 @@ export default {
     @media (max-width: 768px) {
         padding: var(--page-gutter-sm);
     }
+}
+
+.import-banner {
+    background: var(--surface-elevated, rgba(127, 127, 127, 0.08));
+    color: var(--text-secondary);
 }
 
 .loading-state {

@@ -9,9 +9,31 @@ import { parseSave } from './parse.js'
  * Parse a save and build its FM-style CSV text plus the import summary.
  * @param {{size:number, read(offset:number, length:number):Promise<Uint8Array>}} source
  * @param {(progress: {stage: string, current?: number, total?: number}) => void} [onProgress]
+ * @param {{onSquad?: (squad: {csv: string, rows: number, managedClub?: object,
+ *   saveName?: string, gameDate?: string}) => void}} [options]
+ *   onSquad gets the managed club's own CSV (no season stats) before the rest is decoded.
+ *   It is not called when the save's managed club can't be resolved.
  */
-export async function exportSave(source, onProgress = () => {}) {
-  const parsed = await parseSave(source, onProgress)
+export async function exportSave(source, onProgress = () => {}, { onSquad } = {}) {
+  const parsed = await parseSave(
+    source,
+    onProgress,
+    onSquad && {
+      onSquad: (squad, clubs, metadata) => {
+        const managedClub = resolveManagedClub(metadata.managedClubUid, clubs, squad)
+        if (!managedClub) return
+        const { csv, rows } = playersToCsv(squad)
+        if (rows === 0) return
+        onSquad({
+          csv,
+          rows,
+          managedClub,
+          saveName: metadata.saveName,
+          gameDate: metadata.gameDate,
+        })
+      },
+    }
+  )
   onProgress({ stage: 'exporting' })
   const { csv, rows, skipped } = playersToCsv(parsed.players)
   const players = parsed.players

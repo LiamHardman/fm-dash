@@ -1,0 +1,399 @@
+// Runs a browser .fm save import from start to finish, outliving the Save Import page so the
+// user can be on My Team while the rest of the save imports.
+//
+// 1. The worker (src/workers/fmSaveWorker.js) parses the save. As soon as the managed club's
+//    players are decoded it sends them ahead as a small CSV.
+// 2. That squad is uploaded as a Partial dataset (importPhase=squad), the managed club is set,
+//    and the user is taken to My Team.
+// 3. When the whole table is ready it replaces the Partial dataset under the same id
+//    (replaceDatasetId + replaceToken, see src/api/save_import.go). My Team reloads.
+// Without a squad (no managed club detected, or its upload failed) the whole table is
+// uploaded as a new dataset and the user is taken to My Team afterwards, as before.
+//
+// Stage and milestone timings of every import are reported to /api/save-import/timings.
+
+import { defineStore } from 'pinia'
+import { Notify } from 'quasar'
+import { computed, ref } from 'vue'
+import playerService from '../services/playerService.js'
+import { apiUrl } from '../utils/apiEndpoint'
+import { setManagedClubIfAbsent } from '../utils/managedClubImport.js'
+import { usePlayerStore } from './playerStore'
+import { useRecentDatasetsStore } from './recentDatasetsStore'
+
+export const STAGE_LABELS = {
+  opening: 'Opening the save…',
+  decompressing: 'Decompressing the game database…',
+  injuries: 'Reading injuries…',
+  names: 'Reading the name tables…',
+  scanning: 'Finding player records…',
+  clubs: 'Reading clubs and leagues…',
+  squad: 'Reading your squad…',
+  decoding: 'Decoding players…',
+  stats: 'Reading season statistics…',
+  exporting: 'Building the player table…',
+  gzip: 'Compressing the player table…',
+  uploading: 'Uploading the player table…',
+}
+
+const ERROR_MESSAGES = {
+  not_fm_save: 'This file is not a Football Manager save.',
+  unsupported: 'Only Football Manager 27 saves can be read.',
+}
+
+// How long to wait for My Team to show the squad before reporting the timings without it.
+const REPORT_GRACE_MS = 15_000
+
+class UploadError extends Error {
+  constructor(message, status) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function upload(formData) {
+  const response = await fetch(apiUrl('/api/upload'), {
+    method: 'POST',
+    body: formData,
+    headers: { Accept: 'application/json' },
+  })
+  const body = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new UploadError(body?.message || `Upload failed (${response.status})`, response.status)
+  }
+  return body
+}
+
+const onBeforeUnload = (event) => {
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+export const useSaveImportStore = defineStore('saveImport', () => {
+  const status = ref('idle') // idle | running | done | error
+  const progress = ref({ stage: 'opening' })
+  const datasetId = ref(null)
+  // True while datasetId holds only the managed club's squad.
+  const partial = ref(false)
+  // Bumped when a dataset's full table lands, so a page showing it can reload.
+  const completedVersion = ref(0)
+  const error = ref('')
+
+  const running = computed(() => status.value === 'running')
+  const stageLabel = computed(() => {
+    const { stage, current, total } = progress.value
+    const label = STAGE_LABELS[stage] ?? 'Working…'
+    return stage === 'decoding' && total
+      ? `${label} ${current.toLocaleString()} / ${total.toLocaleString()}`
+      : label
+  })
+  const stageProgress = computed(() => {
+    const { stage, current, total } = progress.value
+    return stage === 'decoding' && total ? current / total : null
+  })
+
+  let worker = null
+  let currentRun = null
+
+  const elapsed = (run) => Math.round(performance.now() - run.started)
+
+  function stopWorker() {
+    worker?.terminate()
+    worker = null
+  }
+
+  function setRunning(isRunning) {
+    if (typeof window === 'undefined') return
+    if (isRunning) window.addEventListener('beforeunload', onBeforeUnload)
+    else window.removeEventListener('beforeunload', onBeforeUnload)
+  }
+
+  function report(run, outcome) {
+    if (run.reported) return
+    run.reported = true
+    clearTimeout(run.reportTimer)
+    const body = {
+      outcome,
+      squadFirst: run.squadFirst,
+      players: run.players,
+      saveBytes: run.saveBytes,
+      stages: Object.fromEntries(
+        Object.entries(run.stages).map(([stage, ms]) => [stage, Math.round(ms)])
+      ),
+      milestones: run.milestones,
+    }
+    console.info('[SaveImport] timings (ms)', body)
+    fetch(apiUrl('/api/save-import/timings'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      keepalive: true,
+    }).catch(() => {})
+  }
+
+  function maybeReport(run) {
+    if (run.finished && (run.milestones.myTeamVisible !== undefined || run.graceOver)) {
+      report(run, 'complete')
+    }
+  }
+
+  function fail(run, message, stages) {
+    if (run !== currentRun) return
+    stopWorker()
+    setRunning(false)
+    if (stages) run.stages = stages
+    status.value = 'error'
+    error.value = message
+    report(run, 'error')
+    if (partial.value) {
+      Notify.create({
+        type: 'negative',
+        message: `Only your squad was imported: ${message}`,
+        position: 'top',
+        timeout: 0,
+        actions: [{ label: 'Dismiss', color: 'white' }],
+      })
+    }
+  }
+
+  const isOn = (router, name) => router.currentRoute.value.name === name
+
+  // Upload the squad as a Partial dataset and take the user to My Team. Resolves to the
+  // Partial dataset, or null when it could not be uploaded (the full upload then goes alone).
+  async function uploadSquad(run, squad, router) {
+    try {
+      const formData = new FormData()
+      formData.append('importPhase', 'squad')
+      formData.append('echo', 'none')
+      formData.append(
+        'playerFile',
+        new File([squad.csv], `${run.baseName}-squad.csv`, { type: 'text/csv' })
+      )
+      const response = await upload(formData)
+      if (run !== currentRun) return null
+      if (!response.replaceToken) throw new Error('the server did not accept a squad import')
+      await setManagedClubIfAbsent(response.datasetId, squad.managedClub)
+      if (run !== currentRun) return null
+
+      const playerStore = usePlayerStore()
+      playerStore.setCurrentDatasetId(response.datasetId)
+      if (response.detectedCurrencySymbol) {
+        playerStore.setCurrencySymbol(response.detectedCurrencySymbol)
+      }
+      useRecentDatasetsStore().recordDataset({
+        datasetId: response.datasetId,
+        label: run.label,
+        playerCount: squad.rows,
+      })
+      datasetId.value = response.datasetId
+      partial.value = true
+      run.squadFirst = true
+      run.milestones.squadUploaded = elapsed(run)
+      if (isOn(router, 'save-import')) router.push(`/my-team/${response.datasetId}`)
+      return { datasetId: response.datasetId, replaceToken: response.replaceToken }
+    } catch (uploadError) {
+      console.warn('[SaveImport] squad upload failed; importing the whole save first', uploadError)
+      return null
+    }
+  }
+
+  async function uploadFull(run, data, squadUpload, router, maxUploadBytes) {
+    const squad = await squadUpload
+    if (run !== currentRun) return
+    if (data.csv.size > maxUploadBytes) {
+      const mb = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+      fail(
+        run,
+        `The decoded table is ${mb(data.csv.size)}, over this server's ${mb(maxUploadBytes)} upload limit.`
+      )
+      return
+    }
+    progress.value = { stage: 'uploading' }
+
+    const formData = new FormData()
+    formData.append('echo', 'none')
+    formData.append(
+      'playerFile',
+      new File([data.csv], `${run.baseName}.csv.gz`, { type: 'application/gzip' })
+    )
+    if (squad) {
+      formData.append('replaceDatasetId', squad.datasetId)
+      formData.append('replaceToken', squad.replaceToken)
+    }
+    let response
+    try {
+      response = await upload(formData)
+    } catch (uploadError) {
+      // 409: the Partial dataset expired or this request reached another server. Import as a
+      // new dataset instead; the user is moved to it below.
+      if (!(squad && uploadError.status === 409)) throw uploadError
+      formData.delete('replaceDatasetId')
+      formData.delete('replaceToken')
+      response = await upload(formData)
+    }
+    if (run !== currentRun) return
+
+    const id = response.datasetId
+    const replaced = squad?.datasetId === id
+    if (!replaced) await setManagedClubIfAbsent(id, data.summary.managedClub)
+    if (run !== currentRun) return
+
+    const playerStore = usePlayerStore()
+    if (!squad || playerStore.currentDatasetId === squad.datasetId) {
+      playerStore.setCurrentDatasetId(id)
+    }
+    if (response.detectedCurrencySymbol) {
+      playerStore.setCurrencySymbol(response.detectedCurrencySymbol)
+    }
+    // Anything loaded from the Partial dataset is only the squad: drop it so pages refetch.
+    if (playerStore.currentDatasetId === id) playerStore.releasePlayers()
+    try {
+      sessionStorage.removeItem(`dataset_${id}`)
+    } catch (_e) {}
+    useRecentDatasetsStore().recordDataset({
+      datasetId: id,
+      label: run.label,
+      playerCount: response.playerCount || data.summary.players,
+    })
+
+    run.milestones.fullUploaded = elapsed(run)
+    run.players = response.playerCount || data.summary.players
+    run.finished = true
+    stopWorker()
+    setRunning(false)
+    datasetId.value = id
+    partial.value = false
+    status.value = 'done'
+    completedVersion.value++
+
+    const myTeamRoute = router.currentRoute.value
+    if (!squad && isOn(router, 'save-import')) {
+      router.push(`/my-team/${id}`)
+    } else if (squad && !replaced && myTeamRoute.params?.datasetId === squad.datasetId) {
+      router.replace({ ...myTeamRoute, params: { ...myTeamRoute.params, datasetId: id } })
+    }
+    Notify.create({
+      type: 'positive',
+      message: `Save imported: ${run.players.toLocaleString()} players.`,
+      position: 'top',
+    })
+    if (data.summary.warnings?.length) {
+      Notify.create({
+        type: 'warning',
+        message: `Parts of this save could not be read: ${data.summary.warnings.join('; ')}`,
+        position: 'top',
+        timeout: 10_000,
+        actions: [{ label: 'Dismiss', color: 'dark' }],
+      })
+    }
+
+    run.reportTimer = setTimeout(() => {
+      run.graceOver = true
+      maybeReport(run)
+    }, REPORT_GRACE_MS)
+    maybeReport(run)
+  }
+
+  async function getMaxUploadBytes() {
+    try {
+      const config = await playerService.getConfig()
+      if (config?.maxUploadSizeBytes) return config.maxUploadSizeBytes
+    } catch (_e) {}
+    return 15 * 1024 * 1024
+  }
+
+  /** Start importing a save, abandoning any import in progress. */
+  async function start(file, router) {
+    cancel()
+    const run = {
+      started: performance.now(),
+      baseName: file.name.replace(/\.fm$/i, ''),
+      label: file.name,
+      saveBytes: file.size,
+      players: 0,
+      stages: {},
+      milestones: {},
+      squadFirst: false,
+      finished: false,
+    }
+    currentRun = run
+    status.value = 'running'
+    progress.value = { stage: 'opening' }
+    datasetId.value = null
+    partial.value = false
+    error.value = ''
+    setRunning(true)
+
+    // Nothing shows the previous Dataset's players during an import: let them go first.
+    usePlayerStore().releasePlayers()
+    const maxUploadBytes = await getMaxUploadBytes()
+    if (run !== currentRun) return
+
+    let squadUpload = Promise.resolve(null)
+    worker = new Worker(new URL('../workers/fmSaveWorker.js', import.meta.url), {
+      type: 'module',
+    })
+    worker.onmessage = ({ data }) => {
+      if (run !== currentRun) return
+      if (data.type === 'progress') {
+        progress.value = data
+      } else if (data.type === 'squad') {
+        run.milestones.squadParsed = elapsed(run)
+        if (data.saveName) run.label = data.saveName
+        squadUpload = uploadSquad(run, data, router)
+      } else if (data.type === 'done') {
+        run.milestones.fullParsed = elapsed(run)
+        run.stages = data.stages ?? {}
+        if (data.summary?.saveName) run.label = data.summary.saveName
+        stopWorker()
+        uploadFull(run, data, squadUpload, router, maxUploadBytes).catch((uploadError) =>
+          fail(run, uploadError.message || 'The import failed.')
+        )
+      } else {
+        fail(
+          run,
+          `${ERROR_MESSAGES[data.kind] ?? 'The save could not be read.'} (${data.message})`,
+          data.stages
+        )
+      }
+    }
+    worker.onerror = (event) => {
+      fail(
+        run,
+        `The save could not be read: ${event.message || 'the browser ran out of memory or stopped the reader'}`
+      )
+    }
+    worker.postMessage({ file })
+  }
+
+  /** My Team calls this once it shows the squad of dataset `id`. */
+  function markMyTeamVisible(id) {
+    const run = currentRun
+    if (!run || id !== datasetId.value || run.milestones.myTeamVisible !== undefined) return
+    run.milestones.myTeamVisible = elapsed(run)
+    maybeReport(run)
+  }
+
+  function cancel() {
+    stopWorker()
+    setRunning(false)
+    if (currentRun && status.value === 'running') report(currentRun, 'cancelled')
+    currentRun = null
+    if (status.value === 'running') status.value = 'idle'
+  }
+
+  return {
+    status,
+    progress,
+    datasetId,
+    partial,
+    completedVersion,
+    error,
+    running,
+    stageLabel,
+    stageProgress,
+    start,
+    cancel,
+    markMyTeamVisible,
+  }
+})

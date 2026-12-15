@@ -84,6 +84,8 @@ type UploadResponse struct {
 	PlayerCount            int               `json:"playerCount"`       // Total player count
 	ParseCounts            *ParseCounts      `json:"parseCounts,omitempty"`
 	ParseDiagnostics       []ParseDiagnostic `json:"parseDiagnostics,omitempty"`
+	// ReplaceToken lets a save import's full upload replace this Partial dataset (save_import.go).
+	ReplaceToken string `json:"replaceToken,omitempty"`
 }
 
 // PlayerDataWithCurrency is the JSON response for fetching player data, including the currency.

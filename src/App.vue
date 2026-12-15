@@ -133,6 +133,7 @@
         </q-drawer>
 
         <q-page-container>
+            <SaveImportStatus />
             <ErrorBoundary><router-view /></ErrorBoundary>
         </q-page-container>
 
@@ -168,6 +169,7 @@ import DatasetSwitcher from './components/DatasetSwitcher.vue'
 import ErrorBoundary from './components/ErrorBoundary.vue'
 import FirstTimeTutorialModal from './components/FirstTimeTutorialModal.vue'
 import CustomizeListDialog from './components/layout/CustomizeListDialog.vue'
+import SaveImportStatus from './components/SaveImportStatus.vue'
 import SettingsModal from './components/SettingsModal.vue'
 import UniversalSearch from './components/UniversalSearch.vue'
 import { useAnalytics } from './composables/useAnalytics'
@@ -188,6 +190,7 @@ export default defineComponent({
     ErrorBoundary,
     ChatWidget,
     DatasetSwitcher,
+    SaveImportStatus,
   },
   setup() {
     const $q = useQuasar()

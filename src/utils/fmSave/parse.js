@@ -35,8 +35,11 @@ const DEFAULT_CLOCK = '2026-07-01'
  * Parse a save from a container source (see container.js bufferSource/blobSource).
  * @param {{size:number, read(offset:number, length:number):Promise<Uint8Array>}} source
  * @param {(progress: {stage: string, current?: number, total?: number}) => void} [onProgress]
+ * @param {{onSquad?: (players: object[], clubs: ClubIndex, metadata: object) => void}} [options]
+ *   onSquad receives the managed club's players (without season stats) before the rest of
+ *   the database is decoded; see parseGameDb.
  */
-export async function parseSave(source, onProgress = () => {}) {
+export async function parseSave(source, onProgress = () => {}, { onSquad } = {}) {
   const started = performance.now()
   onProgress({ stage: 'opening' })
   const save = await SaveFile.open(source)
@@ -44,8 +47,26 @@ export async function parseSave(source, onProgress = () => {}) {
   onProgress({ stage: 'decompressing' })
   let gameDb = await save.readSection('game_db')
   const clock = metadata.gameDate ?? DEFAULT_CLOCK
-  const result = parseGameDb(gameDb, clock, onProgress, metadata.managedClubUid)
-  await attachInjuries(save, result.players, clock, result.report.warnings)
+  // Injuries are read before game_db is decoded so the squad sent ahead already has them.
+  onProgress({ stage: 'injuries' })
+  const injuryWarnings = []
+  const injured = await readInjuries(save, clock, injuryWarnings)
+  const markInjuries = (players) => {
+    if (injured) for (const player of players) player.injured = injured.has(player.pindex)
+  }
+  const result = parseGameDb(
+    gameDb,
+    clock,
+    onProgress,
+    metadata.managedClubUid,
+    onSquad &&
+      ((squad, clubs) => {
+        markInjuries(squad)
+        onSquad(squad, clubs, { ...metadata, saveName: save.saveName })
+      })
+  )
+  markInjuries(result.players)
+  result.report.warnings.push(...injuryWarnings)
   // Drop game_db (~227 MB) before the stats frame (~73 MB) is decompressed.
   gameDb = undefined
   onProgress({ stage: 'stats' })
@@ -65,11 +86,17 @@ export async function parseSave(source, onProgress = () => {}) {
  * injury_manager adds a warning and leaves every player uninjured.
  */
 export async function attachInjuries(save, players, clock, warnings) {
+  const injured = await readInjuries(save, clock, warnings)
+  if (injured) for (const player of players) player.injured = injured.has(player.pindex)
+}
+
+/** The pindexes injured on the game date, or undefined (and a warning) when unreadable. */
+async function readInjuries(save, clock, warnings) {
   try {
-    const injured = readInjuredPindexes(await save.readSection('injury_manager'), clock)
-    for (const player of players) player.injured = injured.has(player.pindex)
+    return readInjuredPindexes(await save.readSection('injury_manager'), clock)
   } catch (error) {
     warnings.push(`injuries unavailable: ${error.message}`)
+    return undefined
   }
 }
 
@@ -108,8 +135,18 @@ export async function attachSeasonStats(save, players, warnings, onProgress = ()
  * With a managed club of known gender, players of the other gender are dropped before they
  * are decoded (`report.excludedByGender`). Players of unknown gender are kept, and so is
  * everyone when the managed club is unknown.
+ *
+ * With onSquad and a managed club in the club table, the club's players are decoded first and
+ * handed to onSquad(squad, clubs) before everyone else is, so a caller can show the user's
+ * own team while the rest decodes. They are decoded again, unchanged, in the full pass.
  */
-export function parseGameDb(gameDb, clock, onProgress = () => {}, managedClubUid = undefined) {
+export function parseGameDb(
+  gameDb,
+  clock,
+  onProgress = () => {},
+  managedClubUid = undefined,
+  onSquad = undefined
+) {
   const warnings = []
   onProgress({ stage: 'names' })
   const names = NamePools.locate(gameDb)
@@ -144,29 +181,27 @@ export function parseGameDb(gameDb, clock, onProgress = () => {}, managedClubUid
   const contracts = new ContractDecoder(clubs, clock)
   const personDecoder = new PersonDecoder(names, clock)
 
-  const players = []
-  let withPerson = 0
-  let withClub = 0
-  let excludedByGender = 0
   const total = index.records.length
-  for (let position = 0; position < total; position++) {
-    if (position % 5000 === 0) onProgress({ stage: 'decoding', current: position, total })
+  const teamIdAt = (offset) => {
+    const raw = readU32(gameDb, offset + L.TEAM_ID_OFFSET) ?? MISSING_U32
+    return raw === MISSING_U32 ? undefined : raw
+  }
+
+  // One record: { excluded: true } for a player of the other gender, else the player and
+  // whether its club and person were found.
+  const decodeRecord = (position) => {
     const record = index.records[position]
     const offset = record.offset
     const windowEnd = index.windowEnd(position, gameDb.length)
 
-    const teamIdRaw = readU32(gameDb, offset + L.TEAM_ID_OFFSET) ?? MISSING_U32
-    const teamId = teamIdRaw === MISSING_U32 ? undefined : teamIdRaw
+    const teamId = teamIdAt(offset)
     const club = teamId === undefined ? undefined : clubs?.teamFields(teamId)
     const closing = closingPersonHeader(gameDb, record.pindex, offset + L.DECODE_EXTENT, windowEnd)
     const gender = personGender(gameDb, closing?.[0]) ?? club?.gender
     if (keepGender !== undefined && gender !== undefined && gender !== keepGender) {
-      excludedByGender++
-      continue
+      return { excluded: true }
     }
-    if (club) withClub++
     const person = personDecoder.decode(gameDb, offset + 100, closing ? closing[0] : windowEnd)
-    if (person) withPerson++
 
     const contract = contracts.decode(
       gameDb,
@@ -198,7 +233,7 @@ export function parseGameDb(gameDb, clock, onProgress = () => {}, managedClubUid
         : transferValueRaw
     const rawPa = readI16(gameDb, offset + L.PA_OFFSET) ?? -1
 
-    players.push({
+    const player = {
       uid: record.uid,
       pindex: record.pindex, // internal: the season-stats key is pindex + 1; not exported
       uniqueId: closing?.[1],
@@ -241,7 +276,36 @@ export function parseGameDb(gameDb, clock, onProgress = () => {}, managedClubUid
       teamSlot: club ? club.slot + 1 : undefined,
       listingFlags: contract?.listingFlags,
       listingCode: contract?.listingCode,
-    })
+    }
+    return { player, hasClub: Boolean(club), hasPerson: Boolean(person) }
+  }
+
+  if (onSquad && managedClubUid !== undefined && clubs?.clubByUid.has(managedClubUid)) {
+    onProgress({ stage: 'squad' })
+    const squad = []
+    for (let position = 0; position < total; position++) {
+      const teamId = teamIdAt(index.records[position].offset)
+      if (teamId === undefined || clubs.teamFields(teamId)?.uid !== managedClubUid) continue
+      const decoded = decodeRecord(position)
+      if (decoded.player) squad.push(decoded.player)
+    }
+    if (squad.length > 0) onSquad(squad, clubs)
+  }
+
+  const players = []
+  let withPerson = 0
+  let withClub = 0
+  let excludedByGender = 0
+  for (let position = 0; position < total; position++) {
+    if (position % 5000 === 0) onProgress({ stage: 'decoding', current: position, total })
+    const decoded = decodeRecord(position)
+    if (decoded.excluded) {
+      excludedByGender++
+      continue
+    }
+    if (decoded.hasClub) withClub++
+    if (decoded.hasPerson) withPerson++
+    players.push(decoded.player)
   }
 
   if (players.length === 0) throw parseError('no players decoded')

@@ -65,6 +65,10 @@ var (
 	uploadPlayerCount      metric.Float64Histogram
 	uploadDatasetSizeBytes metric.Float64Histogram
 
+	// Browser save import timings, reported by the client (save_import.go).
+	saveImportStageDuration   metric.Float64Histogram
+	saveImportMilestoneTiming metric.Float64Histogram
+
 	// Player Data & Search business metrics (app-observability map ticket 02).
 	playerDataCacheStatusTotal metric.Int64Counter
 	searchCacheStatusTotal     metric.Int64Counter
@@ -88,6 +92,9 @@ var (
 )
 
 var durationBuckets = []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
+
+// saveImportBuckets sizes the save import histograms: a whole import runs for tens of seconds.
+var saveImportBuckets = []float64{0.1, 0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 15, 20, 30, 45, 60, 90, 120, 180}
 
 // llmTokenBuckets sizes histogram buckets for per-call token counts (tracing map ticket 01)
 // — a different scale than durationBuckets, which is seconds.
@@ -193,6 +200,26 @@ func initEnhancedMetrics() {
 	)
 	if err != nil {
 		slog.Error("Failed to create upload dataset size histogram", "error", err)
+	}
+
+	saveImportStageDuration, err = meter.Float64Histogram(
+		"fm24_save_import_stage_duration_seconds",
+		metric.WithDescription("Duration of each stage of a browser .fm save import"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(saveImportBuckets...),
+	)
+	if err != nil {
+		slog.Error("Failed to create save import stage duration histogram", "error", err)
+	}
+
+	saveImportMilestoneTiming, err = meter.Float64Histogram(
+		"fm24_save_import_milestone_seconds",
+		metric.WithDescription("Time from the start of a browser .fm save import to each milestone"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(saveImportBuckets...),
+	)
+	if err != nil {
+		slog.Error("Failed to create save import milestone histogram", "error", err)
 	}
 
 	playerDataCacheStatusTotal, err = meter.Int64Counter(

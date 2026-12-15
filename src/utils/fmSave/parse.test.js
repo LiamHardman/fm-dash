@@ -41,7 +41,12 @@ function pools(first, sur, common) {
 }
 
 /** One synthetic FM27 player record (+ person block + closing header) after the name pools. */
-function buildGameDb({ commonName = 0xffffffff, closing = true, flags = 0 } = {}) {
+function buildGameDb({
+  commonName = 0xffffffff,
+  closing = true,
+  flags = 0,
+  teamId = 0xffffffff,
+} = {}) {
   const poolBytes = pools(['Ana', 'Bruno'], ['Silva', 'Costa'], ['Brunão'])
   const w = new Writer(poolBytes.length + 64 + 400)
   w.put(0, poolBytes)
@@ -56,7 +61,7 @@ function buildGameDb({ commonName = 0xffffffff, closing = true, flags = 0 } = {}
   w.u16(R + 0, 150) // CA
   w.i16(R + 2, 170) // PA
   w.u8(R + 8, 10) // reputation bucket
-  w.u32(R + 16, 0xffffffff) // no team
+  w.u32(R + 16, teamId) // 0xffffffff: no team
   for (let i = 0; i < 15; i++) w.u8(R + 24 + i, 1)
   w.u8(R + 24 + 3, 20) // DC
   w.u8(R + 24 + 5, 16) // DM
@@ -182,6 +187,60 @@ describe('parseGameDb gender filter', () => {
     expect(unmanaged.report.keptGender).toBeUndefined()
     expect(parse({ flags: FEMALE_FLAGS }, 999).players).toHaveLength(1)
     expect(parse({ closing: false }, MENS_CLUB).players).toHaveLength(1)
+  })
+})
+
+describe('parseGameDb squad first', () => {
+  const MANAGED_CLUB = 353
+  const TEAM_ID = 9001
+  const CLOCK = '2036-07-01'
+
+  afterEach(() => vi.restoreAllMocks())
+
+  const withClubTable = () => {
+    const clubs = new ClubIndex()
+    clubs.clubs = [{ uid: MANAGED_CLUB, name: 'Managed FC', gender: MALE, teams: [] }]
+    clubs.clubByUid = new Map(clubs.clubs.map((club) => [club.uid, club]))
+    clubs.teamToClub.set(TEAM_ID, [MANAGED_CLUB, 0])
+    vi.spyOn(ClubIndex, 'read').mockReturnValue(clubs)
+  }
+
+  it("hands over the managed club's players before decoding everyone", () => {
+    withClubTable()
+    const events = []
+    const result = parseGameDb(
+      buildGameDb({ teamId: TEAM_ID }).gameDb,
+      CLOCK,
+      ({ stage }) => events.push(stage),
+      MANAGED_CLUB,
+      (squad, clubs) => {
+        events.push('onSquad')
+        expect(squad).toHaveLength(1)
+        expect(squad[0]).toMatchObject({ name: 'Bruno Costa', clubUid: MANAGED_CLUB })
+        expect(clubs.clubByUid.has(MANAGED_CLUB)).toBe(true)
+      }
+    )
+    expect(events.indexOf('squad')).toBeLessThan(events.indexOf('onSquad'))
+    expect(events.indexOf('onSquad')).toBeLessThan(events.indexOf('decoding'))
+    expect(result.players).toHaveLength(1)
+  })
+
+  it('decodes everyone the same with or without a squad pass', () => {
+    withClubTable()
+    const gameDb = buildGameDb({ teamId: TEAM_ID }).gameDb
+    const plain = parseGameDb(gameDb, CLOCK, undefined, MANAGED_CLUB)
+    const squadFirst = parseGameDb(gameDb, CLOCK, undefined, MANAGED_CLUB, () => {})
+    expect(squadFirst.players).toEqual(plain.players)
+    expect(squadFirst.report).toEqual(plain.report)
+  })
+
+  it('skips the squad pass without a managed club in the club table or any squad player', () => {
+    withClubTable()
+    const onSquad = vi.fn()
+    parseGameDb(buildGameDb({ teamId: TEAM_ID }).gameDb, CLOCK, undefined, undefined, onSquad)
+    parseGameDb(buildGameDb({ teamId: TEAM_ID }).gameDb, CLOCK, undefined, 999, onSquad)
+    parseGameDb(buildGameDb().gameDb, CLOCK, undefined, MANAGED_CLUB, onSquad)
+    expect(onSquad).not.toHaveBeenCalled()
   })
 })
 
