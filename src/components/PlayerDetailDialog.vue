@@ -144,6 +144,7 @@
                         <div v-if="activeTab === 'simple'" class="simple-view">
                             <div class="player-card-container">
                                 <PlayerCards
+                                    ref="playerCardRef"
                                     :key="`card-${logoKey}`"
                                     :player="cardDisplayPlayer"
                                     :currency-symbol="currencySymbol"
@@ -156,15 +157,27 @@
                                 <!-- Placed in normal document flow here (not up in the dialog
                                      header's action cluster) — a floating overlay button in this
                                      spot proved unreliable to click reliably during development. -->
-                                <q-btn
-                                    outline
-                                    dense
-                                    icon="badge"
-                                    label="Card Generator"
-                                    color="secondary"
-                                    class="card-generator-trigger"
-                                    @click="showCardGenerator = true"
-                                />
+                                <div class="card-action-buttons">
+                                    <q-btn
+                                        outline
+                                        dense
+                                        icon="badge"
+                                        label="Card Generator"
+                                        color="secondary"
+                                        class="card-generator-trigger"
+                                        @click="showCardGenerator = true"
+                                    />
+                                    <q-btn
+                                        outline
+                                        dense
+                                        icon="download"
+                                        label="Save as PNG"
+                                        color="secondary"
+                                        class="card-save-png-trigger"
+                                        :loading="isSavingCardPng"
+                                        @click="saveCardAsPng"
+                                    />
+                                </div>
 
                                 <!-- Logo correction UI shown below the card -->
                                 <div
@@ -1604,6 +1617,35 @@ export default defineComponent({
     const comparisonStore = useComparisonStore()
 
     const showCardGenerator = ref(false)
+
+    // "Save as PNG" for the card shown in the Simple tab
+    const playerCardRef = ref(null)
+    const isSavingCardPng = ref(false)
+    const saveCardAsPng = async () => {
+      if (isSavingCardPng.value) return
+      isSavingCardPng.value = true
+      try {
+        if (!playerCardRef.value?.exportPng) throw new Error('The card is not ready to export.')
+        const blob = await playerCardRef.value.exportPng(2)
+        const url = URL.createObjectURL(blob)
+        const anchor = document.createElement('a')
+        anchor.href = url
+        anchor.download = `${(props.player?.name || 'card').replace(/[^a-z0-9-_]+/gi, '_')}.png`
+        document.body.appendChild(anchor)
+        anchor.click()
+        anchor.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 10000)
+      } catch (error) {
+        logger.error('Failed to save card as PNG:', error)
+        qInstance.notify({
+          type: 'negative',
+          message: error?.message || 'Unable to save this card as PNG.',
+          timeout: 2500,
+        })
+      } finally {
+        isSavingCardPng.value = false
+      }
+    }
 
     // Create a reactive ref for dark mode state
     const darkModeState = ref(false)
@@ -3343,6 +3385,9 @@ export default defineComponent({
     return {
       qInstance,
       showCardGenerator,
+      playerCardRef,
+      isSavingCardPng,
+      saveCardAsPng,
       attributeCategories,
       attributeFullNameMap,
       attributeDescriptions,
@@ -4583,6 +4628,13 @@ export default defineComponent({
         padding: 16px;
         margin-bottom: 16px; // ensure space below the card
         
+        .card-action-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+        }
+
         .player-detail-card {
             width: 240px;
             margin-bottom: 12px;
