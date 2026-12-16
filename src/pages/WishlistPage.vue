@@ -12,8 +12,8 @@
                         unelevated
                         color="primary"
                         icon="upload"
-                        label="Go to Upload Page"
-                        @click="router.push('/upload')"
+                        label="Import a save"
+                        @click="router.push('/save-import')"
                     />
                 </template>
             </EmptyState>
@@ -194,7 +194,7 @@ export default defineComponent({
       if (currentDatasetId.value) {
         router.push(`/dataset/${currentDatasetId.value}`)
       } else {
-        router.push('/upload')
+        router.push('/save-import')
       }
     }
 

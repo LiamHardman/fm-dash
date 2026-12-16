@@ -29,7 +29,7 @@
                 :description="pageLoadingError"
             >
                 <template #actions>
-                    <q-btn unelevated color="primary" label="Go to Upload Page" @click="router.push('/')" />
+                    <q-btn unelevated color="primary" label="Import a save" @click="router.push('/save-import')" />
                 </template>
             </EmptyState>
 
@@ -344,7 +344,7 @@
                 description="Please upload a player file on the main page first."
             >
                 <template #actions>
-                    <q-btn unelevated color="primary" label="Go to Upload Page" @click="router.push('/')" />
+                    <q-btn unelevated color="primary" label="Import a save" @click="router.push('/save-import')" />
                 </template>
             </EmptyState>
         </div>

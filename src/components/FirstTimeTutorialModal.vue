@@ -98,7 +98,7 @@
                             <div class="instruction-card">
                                 <div class="instruction-header">
                                     <q-icon name="import_export" size="2rem" color="secondary" />
-                                    <h4>Import the View in FM24</h4>
+                                    <h4>Import the View in FM27</h4>
                                 </div>
                                 <div class="instruction-content">
                                     <p>After downloading, you need to import the view into your game:</p>
@@ -111,7 +111,7 @@
                                     </ol>
                                     <div class="note-box">
                                         <q-icon name="info" size="1rem" color="info" />
-                                        <span>If you don't see the view, restart FM24 and make sure Steam has downloaded the workshop item.</span>
+                                        <span>If you don't see the view, restart FM27 and make sure Steam has downloaded the workshop item.</span>
                                     </div>
                                 </div>
                             </div>
@@ -127,7 +127,7 @@
                                 <div class="instruction-content">
                                     <p>Now you need to export your scouting data:</p>
                                     <ol>
-                                        <li>Use FM24's filtering options to narrow down your player selection</li>
+                                        <li>Use FM27's filtering options to narrow down your player selection</li>
                                         <li>Consider filtering by league, position, age, or other criteria</li>
                                         <li>Press <kbd>Ctrl+A</kbd> (or <kbd>Cmd+A</kbd> on Mac) to select all players</li>
                                         <li>Press <kbd>Ctrl+P</kbd> (or <kbd>Cmd+P</kbd> on Mac) to open print dialog</li>
@@ -248,7 +248,7 @@ export default defineComponent({
         subtitle: 'Get the custom search view from Steam Workshop',
       },
       {
-        title: 'Import the View in FM24',
+        title: 'Import the View in FM27',
         subtitle: 'Add the view to your Football Manager game',
       },
       {

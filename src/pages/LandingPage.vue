@@ -15,18 +15,18 @@
                         </h1>
                     </div>
                     <p class="hero-subtitle">
-                        Advanced player analysis and team optimization. Upload your data and discover insights that will transform your tactical approach.
+                        Advanced player analysis and team optimization. Import your FM27 save and discover insights that will transform your tactical approach.
                     </p>
                     <div class="hero-actions">
                         <q-btn
                             unelevated
                             color="primary"
                             size="lg"
-                            @click="navigateToUpload"
+                            @click="navigateToSaveImport"
                             class="primary-action-btn"
                             no-caps
                         >
-                            <q-icon name="upload" class="q-mr-sm" />
+                            <q-icon name="save" class="q-mr-sm" />
                             Start Analysis
                         </q-btn>
                         <q-btn
@@ -53,7 +53,7 @@
             <!-- Right Features Panel -->
             <div class="features-panel">
                 <div class="features-header">
-                    <h3 class="features-title">Complete FM24 Analysis Suite</h3>
+                    <h3 class="features-title">Complete FM27 Analysis Suite</h3>
                 </div>
 
                 <div class="feature-rows">
@@ -86,10 +86,11 @@ const ROTATING_WORDS = ['Scouting Approach', 'Transfer Strategy', 'Tactical Edge
 
 const FEATURES = [
   {
-    name: 'Data Upload',
-    icon: 'upload',
+    name: 'Save Import',
+    icon: 'save',
     color: 'primary',
-    description: 'Upload your FM24 HTML exports for instant analysis.',
+    description:
+      'Import your FM27 save directly, no exports needed. HTML/CSV exports still work too.',
   },
   {
     name: 'Player Search',
@@ -164,7 +165,7 @@ export default defineComponent({
       clearInterval(wordInterval)
     })
 
-    const navigateToUpload = () => router.push('/upload')
+    const navigateToSaveImport = () => router.push('/save-import')
     const navigateToDemo = () => router.push('/upload?demo=true')
     const showTutorial = () => uiStore.showTutorial()
     const openGitHub = () => window.open('https://github.com/LiamHardman/fm-dash', '_blank')
@@ -174,7 +175,7 @@ export default defineComponent({
       features: FEATURES,
       currentWord,
       isTransitioning,
-      navigateToUpload,
+      navigateToSaveImport,
       navigateToDemo,
       showTutorial,
       openGitHub,

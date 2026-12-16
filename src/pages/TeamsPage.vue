@@ -29,7 +29,7 @@
                 :description="pageLoadingError"
             >
                 <template #actions>
-                    <q-btn unelevated color="primary" label="Go to Upload Page" @click="router.push('/')" />
+                    <q-btn unelevated color="primary" label="Import a save" @click="router.push('/save-import')" />
                 </template>
             </EmptyState>
 
@@ -176,7 +176,7 @@
                 description="Please upload a player file on the main page first."
             >
                 <template #actions>
-                    <q-btn unelevated color="primary" label="Go to Upload Page" @click="router.push('/')" />
+                    <q-btn unelevated color="primary" label="Import a save" @click="router.push('/save-import')" />
                 </template>
             </EmptyState>
         </div>
@@ -279,8 +279,8 @@ export default {
         const shareUrl = `${window.location.origin}/teams?datasetId=${currentDatasetId.value}`
         if (navigator.share) {
           navigator.share({
-            title: 'FM24 Teams Dataset',
-            text: 'Check out this Football Manager 2024 teams dataset!',
+            title: 'FM27 Teams Dataset',
+            text: 'Check out this Football Manager 27 teams dataset!',
             url: shareUrl,
           })
         } else {

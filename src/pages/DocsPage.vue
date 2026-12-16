@@ -111,7 +111,7 @@
                                     <div class="hub-features">
                                         <div class="feature-item">
                                             <q-icon name="upload" size="1rem" />
-                                            <span>Export data from FM24</span>
+                                            <span>Export data from FM27</span>
                                         </div>
                                         <div class="feature-item">
                                             <q-icon name="analytics" size="1rem" />
@@ -247,7 +247,7 @@
                                 <q-icon name="upload" />
                                 <span>Data Export</span>
                             </div>
-                            <h2 class="doc-section-title">Export Data from FM24</h2>
+                            <h2 class="doc-section-title">Export Data from FM27</h2>
                             <p class="doc-section-subtitle">
                                 Learn how to export your Football Manager 24 player data
                                 for analysis in FM-Dash. This guide will walk you through
@@ -366,7 +366,7 @@
                                 </div>
                                 <div class="trouble-item">
                                     <h4>Can't find the FM Dash Search view</h4>
-                                    <p>Make sure you've subscribed to the Steam Workshop item and that Steam has downloaded it. Restart FM24 if the view doesn't appear.</p>
+                                    <p>Make sure you've subscribed to the Steam Workshop item and that Steam has downloaded it. Restart FM27 if the view doesn't appear.</p>
                                 </div>
                                 <div class="trouble-item">
                                     <h4>Export file is too large</h4>
@@ -888,7 +888,7 @@ export default defineComponent({
       {
         id: 'data-export',
         title: 'Data Export Guide',
-        subtitle: 'Export from FM24',
+        subtitle: 'Export from FM27',
         icon: 'upload',
         subsections: [
           { id: 'data-export-requirements', title: "What You'll Need" },
@@ -1275,15 +1275,15 @@ volumes:
         note: "Make sure you're logged into Steam and subscribed to the workshop item.",
       },
       {
-        title: 'Import the View in FM24',
+        title: 'Import the View in FM27',
         description:
           'Open Football Manager 24, navigate to Scouting, then click "Overview" (next to the "X Players Filtered" text). Select "Custom" → "Import View" and choose "FM Dash Search".',
-        note: "If you don't see the view, restart FM24 and make sure Steam has downloaded the workshop item.",
+        note: "If you don't see the view, restart FM27 and make sure Steam has downloaded the workshop item.",
       },
       {
         title: 'Filter Your Dataset',
         description:
-          "Use FM24's filtering options to narrow down your player selection. Consider filtering by league, position, age, or other criteria to focus on the players you want to analyze.",
+          "Use FM27's filtering options to narrow down your player selection. Consider filtering by league, position, age, or other criteria to focus on the players you want to analyze.",
         note: 'Start with under 5,000 players for your first export to test the process quickly.',
       },
       {

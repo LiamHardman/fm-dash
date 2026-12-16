@@ -81,7 +81,7 @@
             color="primary"
             icon="search"
             label="Browse players"
-            :to="currentDatasetId ? `/dataset/${currentDatasetId}` : '/upload'"
+            :to="currentDatasetId ? `/dataset/${currentDatasetId}` : '/save-import'"
           />
         </template>
       </EmptyState>

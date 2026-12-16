@@ -32,7 +32,9 @@ export default defineComponent({
       {
         label: 'Players',
         icon: 'groups',
-        to: playerStore.currentDatasetId ? `/dataset/${playerStore.currentDatasetId}` : '/upload',
+        to: playerStore.currentDatasetId
+          ? `/dataset/${playerStore.currentDatasetId}`
+          : '/save-import',
       },
       { label: 'Teams', icon: 'shield', to: '/teams' },
       { label: 'Nations', icon: 'flag', to: '/nations' },

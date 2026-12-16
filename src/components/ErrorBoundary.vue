@@ -93,7 +93,7 @@ function handleRetry() {
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function goToRecovery() {
   error.value = null
-  router.push('/upload')
+  router.push('/save-import')
 }
 onErrorCaptured((caught) => {
   error.value = caught

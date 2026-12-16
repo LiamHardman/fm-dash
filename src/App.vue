@@ -280,10 +280,10 @@ export default defineComponent({
     // dataset id in its path.
     const allNavItemsMeta = computed(() => [
       { id: 'home', label: 'Home', icon: 'home', to: '/', exact: true },
-      { id: 'upload', label: 'Upload', icon: 'upload', to: '/upload' },
+      { id: 'save-import', label: 'Import Save', icon: 'save', to: '/save-import' },
+      { id: 'upload', label: 'HTML / CSV Import', icon: 'upload_file', to: '/upload' },
       { id: 'progression', label: 'Progression', icon: 'trending_up', to: '/progression' },
       { id: 'saved-searches', label: 'Saved searches', icon: 'bookmarks', to: '/saved-searches' },
-      { id: 'save-import', label: 'Save Import', icon: 'science', to: '/save-import' },
       { id: 'docs', label: 'Docs', icon: 'menu_book', to: '/docs' },
       {
         id: 'my-team',
@@ -296,14 +296,14 @@ export default defineComponent({
         id: 'players',
         label: 'Players',
         icon: 'groups',
-        to: currentDatasetId.value ? `/dataset/${currentDatasetId.value}` : '/upload',
+        to: currentDatasetId.value ? `/dataset/${currentDatasetId.value}` : '/save-import',
         requiresDataset: true,
       },
       {
         id: 'performance',
         label: 'Performance',
         icon: 'leaderboard',
-        to: currentDatasetId.value ? `/performance/${currentDatasetId.value}` : '/upload',
+        to: currentDatasetId.value ? `/performance/${currentDatasetId.value}` : '/save-import',
         requiresDataset: true,
       },
       {

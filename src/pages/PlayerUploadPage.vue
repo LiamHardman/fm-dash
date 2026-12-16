@@ -2,11 +2,19 @@
     <q-page class="upload-page">
         <div class="page-container">
             <PageHeader
-                title="Upload"
-                subtitle="Choose your exported HTML or CSV file from Football Manager 2024 to start analyzing your save."
+                title="HTML / CSV Import"
+                subtitle="Choose your exported HTML or CSV file from Football Manager 27 to start analyzing your save. Importing your .fm save directly is quicker and needs no export."
                 icon="cloud_upload"
             >
                 <template #actions>
+                    <q-btn
+                        flat
+                        color="primary"
+                        size="md"
+                        label="Import a save instead"
+                        icon="save"
+                        to="/save-import"
+                    />
                     <q-btn
                         flat
                         color="info"
@@ -55,11 +63,11 @@
                                 class="upload-icon"
                             />
                             <h3 class="upload-title">
-                                Select Your FM24 Export File
+                                Select Your FM27 Export File
                             </h3>
                             <p class="upload-description">
                                 Choose your exported HTML or CSV file from Football
-                                Manager 2024
+                                Manager 27
                             </p>
                         </div>
 

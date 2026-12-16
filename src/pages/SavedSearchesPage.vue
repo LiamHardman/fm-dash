@@ -2,7 +2,7 @@
   <q-page class="saved-searches-page">
     <div class="page-container">
       <PageHeader title="Saved searches" subtitle="Reusable, private filter recipes that apply to any Dataset." icon="bookmarks">
-        <template #actions><q-btn unelevated color="primary" icon="search" label="Browse players" :to="currentDatasetId ? `/dataset/${currentDatasetId}` : '/upload'" /></template>
+        <template #actions><q-btn unelevated color="primary" icon="search" label="Browse players" :to="currentDatasetId ? `/dataset/${currentDatasetId}` : '/save-import'" /></template>
       </PageHeader>
       <ProfileSyncStatus :store="searchStore" />
 

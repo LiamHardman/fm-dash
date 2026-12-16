@@ -51,7 +51,7 @@ const routes = [
     redirect: () =>
       sessionStorage.getItem('currentDatasetId')
         ? `/my-team/${sessionStorage.getItem('currentDatasetId')}`
-        : '/upload',
+        : '/save-import',
   },
   {
     path: '/my-team/:datasetId',
@@ -64,7 +64,7 @@ const routes = [
     redirect: () =>
       sessionStorage.getItem('currentDatasetId')
         ? `/nations/${sessionStorage.getItem('currentDatasetId')}`
-        : '/upload',
+        : '/save-import',
   },
   {
     path: '/nations/:datasetId',
@@ -77,7 +77,7 @@ const routes = [
     redirect: () =>
       sessionStorage.getItem('currentDatasetId')
         ? `/teams/${sessionStorage.getItem('currentDatasetId')}`
-        : '/upload',
+        : '/save-import',
   },
   {
     path: '/teams/:datasetId',
@@ -90,7 +90,7 @@ const routes = [
     redirect: () =>
       sessionStorage.getItem('currentDatasetId')
         ? `/leagues/${sessionStorage.getItem('currentDatasetId')}`
-        : '/upload',
+        : '/save-import',
   },
   {
     path: '/leagues/:datasetId',
@@ -103,7 +103,7 @@ const routes = [
     redirect: () =>
       sessionStorage.getItem('currentDatasetId')
         ? `/performance/${sessionStorage.getItem('currentDatasetId')}`
-        : '/upload',
+        : '/save-import',
   },
   {
     path: '/performance/:datasetId',

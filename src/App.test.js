@@ -71,7 +71,9 @@ async function clickMenu() {
 }
 
 async function clickUpload(router) {
-  const item = wrapper.findAll('.sidebar-nav-item').find((i) => i.text().includes('Upload'))
+  const item = wrapper
+    .findAll('.sidebar-nav-item')
+    .find((i) => i.text().includes('HTML / CSV Import'))
   await item.trigger('click')
   await flushPromises()
   expect(router.currentRoute.value.path).toBe('/upload')

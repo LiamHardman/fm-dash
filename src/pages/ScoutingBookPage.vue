@@ -8,7 +8,7 @@
                 description="Please upload a dataset first to use the Scouting Book."
             >
                 <template #actions>
-                    <q-btn unelevated color="primary" icon="upload" label="Go to Upload Page" @click="router.push('/upload')" />
+                    <q-btn unelevated color="primary" icon="save" label="Import a save" @click="router.push('/save-import')" />
                 </template>
             </EmptyState>
 
@@ -263,7 +263,7 @@ export default defineComponent({
     }
 
     function goToDataset() {
-      router.push(currentDatasetId.value ? `/dataset/${currentDatasetId.value}` : '/upload')
+      router.push(currentDatasetId.value ? `/dataset/${currentDatasetId.value}` : '/save-import')
     }
 
     onMounted(loadEntries)

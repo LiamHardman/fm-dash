@@ -47,7 +47,7 @@ function remove() {
   if (!id) return
   recent.removeDataset(id)
   playerStore.setCurrentDatasetId(null)
-  router.push('/upload')
+  router.push('/save-import')
 }
 onMounted(() => recent.load())
 </script>

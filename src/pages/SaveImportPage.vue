@@ -4,7 +4,7 @@
             <PageHeader
                 title="FM27 Save Import"
                 subtitle="Read players straight from a Football Manager 27 .fm save. The save is parsed in your browser and never uploaded; only the decoded player table is sent, exactly like a CSV export."
-                icon="science"
+                icon="save"
             >
                 <template #actions>
                     <q-chip dense color="warning" text-color="dark" icon="warning" label="Experimental" />
@@ -60,6 +60,11 @@
                     <li>When you manage a men's or women's team, players of the other gender are left out.</li>
                     <li>Saves from other FM27 builds may decode partially.</li>
                 </ul>
+
+                <p class="alt-import">
+                    Prefer an exported player list?
+                    <router-link to="/upload">Use HTML / CSV Import</router-link>
+                </p>
             </SectionCard>
         </div>
     </q-page>
@@ -119,6 +124,16 @@ function importSave() {
 
 .progress-note {
     margin: 0;
+}
+
+.alt-import {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    margin: 1rem 0 0;
+
+    a {
+        color: var(--accent);
+    }
 }
 
 .caveats {
