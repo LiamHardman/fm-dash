@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { llmRequestHeaders } from '../utils/llmHeaders'
+import { randomId } from '../utils/randomId'
 import { consumeSSEStream } from '../utils/sseClient'
 import { useUiStore } from './uiStore'
 
@@ -24,7 +25,7 @@ export const useChatStore = defineStore('chat', () => {
   // backend can group this chat's requests together in observability spans/metrics
   // (messages/searches per chat). Never read by any backend behavior/routing logic, so
   // regenerating it here on newChat() is safe with no effect on conversation state.
-  const conversationId = ref(crypto.randomUUID())
+  const conversationId = ref(randomId())
 
   const userTurnCount = computed(() => messages.value.filter((m) => m.role === 'user').length)
   const isTurnLimitReached = computed(() => userTurnCount.value >= CHATBOT_MAX_TURNS)
@@ -48,7 +49,7 @@ export const useChatStore = defineStore('chat', () => {
   function newChat() {
     messages.value = []
     statusLabel.value = ''
-    conversationId.value = crypto.randomUUID()
+    conversationId.value = randomId()
   }
 
   const sseHandlers = {

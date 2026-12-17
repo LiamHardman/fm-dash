@@ -106,3 +106,20 @@ describe('App sidebar', () => {
     expect(isShown()).toBe(false)
   })
 })
+
+describe('App sidebar sections', () => {
+  afterEach(() => wrapper?.unmount())
+
+  it('groups items under section labels and prompts for a save when none is loaded', async () => {
+    const router = await mountAt(1280)
+    const labels = wrapper.findAll('.sidebar-group__label').map((l) => l.text())
+    // "Your save" holds only dataset items, so it's absent until a dataset loads.
+    expect(labels).toEqual(['Get started', 'Library', 'Help'])
+    expect(wrapper.find('.sidebar-empty').exists()).toBe(true)
+
+    await router.push('/save-import')
+    await flushPromises()
+    // Not needed on the page it links to.
+    expect(wrapper.find('.sidebar-empty').exists()).toBe(false)
+  })
+})

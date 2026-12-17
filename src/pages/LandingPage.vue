@@ -1,138 +1,218 @@
 <template>
     <!-- Dataset-aware home: the marketing hero is a first-time/no-dataset
          conversion page; once a dataset is loaded it hands off to the
-         dashboard, which didn't exist before this redesign. -->
+         dashboard. -->
     <DashboardHome v-if="currentDatasetId" />
     <q-page v-else class="landing-page">
-        <div class="main-container">
-            <!-- Left Content Panel -->
-            <div class="content-panel">
-                <div class="hero-content">
-                    <div class="accent-block">
-                        <h1 class="hero-title">
-                            Revolutionize Your
-                            <span class="gradient-text" :class="{ 'is-fading': isTransitioning }">{{ currentWord }}</span>
-                        </h1>
+        <!-- ── Hero ─────────────────────────────────────────────────────── -->
+        <section class="hero">
+            <div class="hero__glow" aria-hidden="true" />
+            <div class="hero__inner">
+                <div class="hero__copy">
+                    <div class="hero__eyebrow">
+                        <span class="hero__eyebrow-dot" />
+                        Built for Football Manager 27 · Free &amp; open source
                     </div>
-                    <p class="hero-subtitle">
-                        Advanced player analysis and team optimization. Import your FM27 save and discover insights that will transform your tactical approach.
+                    <h1 class="hero__title">
+                        Know every player
+                        <span class="hero__title-accent">in your save.</span>
+                    </h1>
+                    <p class="hero__subtitle">
+                        Import your FM27 save and get exact attributes, role ratings and scouting tools for every
+                        player in the game, from your own squad to the next wonderkid.
                     </p>
-                    <div class="hero-actions">
+                    <div class="hero__actions">
                         <q-btn
                             unelevated
-                            color="primary"
+                            no-caps
                             size="lg"
+                            class="hero__cta"
+                            icon="save"
+                            label="Import your save"
                             @click="navigateToSaveImport"
-                            class="primary-action-btn"
-                            no-caps
-                        >
-                            <q-icon name="save" class="q-mr-sm" />
-                            Start Analysis
-                        </q-btn>
+                        />
                         <q-btn
-                            outline
-                            color="primary"
-                            size="md"
-                            @click="navigateToDemo"
-                            class="secondary-action-btn"
+                            flat
                             no-caps
-                        >
-                            <q-icon name="play_arrow" class="q-mr-xs" />
-                            View Demo
-                        </q-btn>
+                            size="lg"
+                            class="hero__ghost"
+                            icon="play_circle_outline"
+                            label="Try the demo"
+                            @click="navigateToDemo"
+                        />
                     </div>
-                    <div class="hero-meta">
-                        Open source &nbsp;·&nbsp; No account needed &nbsp;·&nbsp;
-                        <span class="hero-meta-link" @click="openGitHub">
-                            <q-icon name="code" size="0.85rem" /> GitHub
-                        </span>
+                    <ul class="hero__trust">
+                        <li><q-icon name="lock" /> Your save never leaves your device</li>
+                        <li><q-icon name="person_off" /> No account needed</li>
+                        <li>
+                            <q-icon name="code" />
+                            <a href="https://github.com/LiamHardman/fm-dash" target="_blank" rel="noopener noreferrer">Open source on GitHub</a>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- How it works -->
+                <div class="how-card" aria-labelledby="how-title">
+                    <div class="how-card__header">
+                        <h2 id="how-title" class="how-card__title">How it works</h2>
+                        <span class="how-card__time"><q-icon name="bolt" /> No export needed</span>
                     </div>
+                    <ol class="how-card__steps">
+                        <li v-for="(step, i) in steps" :key="step.title" class="how-step">
+                            <span class="how-step__num">{{ i + 1 }}</span>
+                            <div class="how-step__text">
+                                <div class="how-step__title">{{ step.title }}</div>
+                                <div class="how-step__desc">{{ step.desc }}</div>
+                            </div>
+                            <q-icon :name="step.icon" class="how-step__icon" />
+                        </li>
+                    </ol>
+                    <q-btn
+                        unelevated
+                        no-caps
+                        color="primary"
+                        class="how-card__btn"
+                        icon-right="arrow_forward"
+                        label="Get started"
+                        @click="navigateToSaveImport"
+                    />
                 </div>
             </div>
+        </section>
 
-            <!-- Right Features Panel -->
-            <div class="features-panel">
-                <div class="features-header">
-                    <h3 class="features-title">Complete FM27 Analysis Suite</h3>
+        <!-- ── Features ─────────────────────────────────────────────────── -->
+        <section class="section">
+            <div class="section__inner">
+                <div class="section__head">
+                    <span class="section__kicker">What you get</span>
+                    <h2 class="section__title">A complete FM27 analysis suite</h2>
+                    <p class="section__subtitle">Everything you'd want from a scouting department, without the fog.</p>
                 </div>
-
-                <div class="feature-rows">
-                    <div
-                        v-for="(feature, i) in features"
-                        :key="feature.name"
-                        class="row-item"
-                        :style="{ animationDelay: `${0.3 + i * 0.07}s` }"
-                    >
-                        <q-icon :name="feature.icon" :color="feature.color" size="1.1rem" class="row-icon" />
-                        <div class="row-text">
-                            <span class="row-name">{{ feature.name }}</span>
-                            <span class="row-desc">{{ feature.description }}</span>
+                <div class="feature-grid">
+                    <article v-for="feature in features" :key="feature.name" class="feature-card">
+                        <div class="feature-card__icon" :class="`feature-card__icon--${feature.tone}`">
+                            <q-icon :name="feature.icon" />
                         </div>
-                    </div>
+                        <h3 class="feature-card__name">{{ feature.name }}</h3>
+                        <p class="feature-card__desc">{{ feature.description }}</p>
+                    </article>
                 </div>
             </div>
-        </div>
+        </section>
+
+        <!-- ── Import options ───────────────────────────────────────────── -->
+        <section class="section section--alt">
+            <div class="section__inner">
+                <div class="section__head">
+                    <span class="section__kicker">Getting your data in</span>
+                    <h2 class="section__title">Two ways to import</h2>
+                </div>
+                <div class="import-options">
+                    <article class="import-option import-option--recommended">
+                        <span class="import-option__badge">Recommended</span>
+                        <div class="import-option__icon"><q-icon name="save" /></div>
+                        <h3 class="import-option__title">Import your save file</h3>
+                        <p class="import-option__desc">Drop in your <code>.fm</code> save and FM-Dash reads it directly.</p>
+                        <ul class="import-option__list">
+                            <li><q-icon name="check" /> Every player in the database</li>
+                            <li><q-icon name="check" /> Exact attributes and hidden personality</li>
+                            <li><q-icon name="check" /> No mods, views or exports needed</li>
+                        </ul>
+                        <q-btn unelevated no-caps color="primary" label="Import a save" icon="save" to="/save-import" />
+                    </article>
+                    <article class="import-option">
+                        <div class="import-option__icon"><q-icon name="upload_file" /></div>
+                        <h3 class="import-option__title">Upload an HTML / CSV export</h3>
+                        <p class="import-option__desc">Print a player list from FM's scouting screen using our search view.</p>
+                        <ul class="import-option__list">
+                            <li><q-icon name="check" /> Choose exactly which players to include</li>
+                            <li><q-icon name="check" /> Uses the attributes your scouts can see</li>
+                            <li><q-icon name="check" /> Needs the FM Dash Search View</li>
+                        </ul>
+                        <q-btn outline no-caps color="primary" label="Upload an export" icon="upload_file" to="/upload" />
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <footer class="landing-footer">
+            FM-Dash is a free, open-source fan project and isn't affiliated with Sports Interactive or SEGA.
+        </footer>
     </q-page>
 </template>
 
 <script>
-import { computed, defineComponent, onMounted, onUnmounted, ref } from 'vue'
+import { computed, defineComponent } from 'vue'
 import { useRouter } from 'vue-router'
 import DashboardHome from '@/components/dashboard/DashboardHome.vue'
 import { usePlayerStore } from '@/stores/playerStore'
-import { useUiStore } from '@/stores/uiStore'
 
-const ROTATING_WORDS = ['Scouting Approach', 'Transfer Strategy', 'Tactical Edge']
+const STEPS = [
+  {
+    title: 'Find your save',
+    desc: 'The .fm file in FM27’s games folder',
+    icon: 'folder_open',
+  },
+  {
+    title: 'Drop it into FM-Dash',
+    desc: 'It’s read in your browser, never uploaded',
+    icon: 'file_download',
+  },
+  {
+    title: 'Explore your squad',
+    desc: 'My Team opens first, the rest follows',
+    icon: 'insights',
+  },
+]
 
 const FEATURES = [
   {
-    name: 'Save Import',
-    icon: 'save',
-    color: 'primary',
-    description:
-      'Import your FM27 save directly, no exports needed. HTML/CSV exports still work too.',
+    name: 'Player search',
+    icon: 'manage_search',
+    tone: 'indigo',
+    description: 'Filter by position, role, age, value, stats and more.',
   },
   {
-    name: 'Player Search',
-    icon: 'search',
-    color: 'secondary',
-    description: 'Advanced filtering by position, age, stats, and more.',
-  },
-  {
-    name: 'Scouting Tools',
+    name: 'Scouting tools',
     icon: 'stars',
-    color: 'accent',
-    description: 'Find wonderkids, bargains, and player upgrades.',
+    tone: 'amber',
+    description: 'Find wonderkids, bargains and upgrades for your XI.',
   },
   {
-    name: 'Nation Analysis',
-    icon: 'flag',
-    color: 'info',
-    description: 'Scout out other national teams and compare squads.',
+    name: 'My Team',
+    icon: 'sports_soccer',
+    tone: 'green',
+    description: 'See your squad’s strengths, depth and best line-up.',
   },
   {
-    name: 'League Analysis',
-    icon: 'emoji_events',
-    color: 'positive',
-    description: 'Browse teams and players by competition.',
-  },
-  {
-    name: 'Top Performers',
+    name: 'Top performers',
     icon: 'leaderboard',
-    color: 'warning',
-    description: 'See who leads in passes/90, dribbles/90, and other key stats.',
+    tone: 'blue',
+    description: 'Who leads in passes, dribbles and other per-90 stats.',
   },
   {
-    name: 'Wishlist System',
+    name: 'Nations & leagues',
+    icon: 'public',
+    tone: 'teal',
+    description: 'Scout national teams and browse every competition.',
+  },
+  {
+    name: 'Shortlists & wishlist',
     icon: 'favorite',
-    color: 'negative',
-    description: 'Save and track players across datasets.',
+    tone: 'rose',
+    description: 'Save and track players across all your datasets.',
   },
   {
-    name: 'Team of the Season',
+    name: 'Progression',
+    icon: 'trending_up',
+    tone: 'violet',
+    description: 'Follow how players develop from season to season.',
+  },
+  {
+    name: 'Player cards',
     icon: 'style',
-    color: 'purple',
-    description: 'Special card designs that turn FM into a trading card game.',
+    tone: 'orange',
+    description: 'Turn your stars into shareable trading cards.',
   },
 ]
 
@@ -141,381 +221,551 @@ export default defineComponent({
   components: { DashboardHome },
   setup() {
     const router = useRouter()
-    const uiStore = useUiStore()
     const playerStore = usePlayerStore()
     const currentDatasetId = computed(() => playerStore.currentDatasetId)
 
-    // Rotating headline
-    const wordIndex = ref(0)
-    const isTransitioning = ref(false)
-    const currentWord = computed(() => ROTATING_WORDS[wordIndex.value])
-    let wordInterval = null
-
-    onMounted(() => {
-      wordInterval = setInterval(() => {
-        isTransitioning.value = true
-        setTimeout(() => {
-          wordIndex.value = (wordIndex.value + 1) % ROTATING_WORDS.length
-          isTransitioning.value = false
-        }, 350)
-      }, 2800)
-    })
-
-    onUnmounted(() => {
-      clearInterval(wordInterval)
-    })
-
     const navigateToSaveImport = () => router.push('/save-import')
     const navigateToDemo = () => router.push('/upload?demo=true')
-    const showTutorial = () => uiStore.showTutorial()
-    const openGitHub = () => window.open('https://github.com/LiamHardman/fm-dash', '_blank')
 
     return {
       currentDatasetId,
+      steps: STEPS,
       features: FEATURES,
-      currentWord,
-      isTransitioning,
       navigateToSaveImport,
       navigateToDemo,
-      showTutorial,
-      openGitHub,
     }
   },
 })
 </script>
 
 <style lang="scss" scoped>
-
-// ─── Keyframes ────────────────────────────────────────────────────────────────
-
-@keyframes slideInLeft {
-  from { opacity: 0; transform: translateX(-36px); }
-  to   { opacity: 1; transform: translateX(0); }
+@keyframes riseIn {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes slideInRight {
-  from { opacity: 0; transform: translateX(36px); }
-  to   { opacity: 1; transform: translateX(0); }
+@keyframes glowDrift {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50%      { transform: translate(-40px, 30px) scale(1.08); }
 }
-
-@keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(16px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes bgOrb {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  33%       { transform: translate(-70px, 55px) scale(1.1); }
-  66%       { transform: translate(55px, -35px) scale(0.92); }
-}
-
-@keyframes shimmerSweep {
-  from { left: -100%; }
-  to   { left: 100%; }
-}
-
-// ─── Page ─────────────────────────────────────────────────────────────────────
 
 .landing-page {
-    min-height: 100vh;
-    height: 100vh;
+    background: var(--surface-page);
+}
+
+// ── Hero ─────────────────────────────────────────────────────────────────
+
+.hero {
+    position: relative;
     overflow: hidden;
     background: var(--brand-gradient);
     color: var(--text-on-brand);
-    position: relative;
+    padding: 5rem var(--page-gutter) 5.5rem;
 
+    // Subtle pitch-grid texture
     &::before {
         content: "";
         position: absolute;
         inset: 0;
-        background: radial-gradient(circle at 30% 20%, rgba(255,255,255,0.05) 0%, transparent 50%);
+        background-image:
+            linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+        background-size: 48px 48px;
+        mask-image: radial-gradient(ellipse at 70% 40%, #000 20%, transparent 75%);
         pointer-events: none;
-        z-index: 0;
     }
 
-    &::after {
-        content: "";
-        position: absolute;
-        width: 640px;
-        height: 640px;
-        border-radius: 50%;
-        background: radial-gradient(circle, color-mix(in srgb, var(--accent) 20%, transparent) 0%, transparent 70%);
-        top: -120px;
-        right: 8%;
-        pointer-events: none;
-        z-index: 0;
-        animation: bgOrb 14s ease-in-out infinite;
-    }
-
-    // Dark mode swaps the vivid brand hero for the app's neutral dark
-    // surface -- matches the rest of the app rather than staying vivid.
     .body--dark & {
-        background: var(--surface-page);
-    }
-}
-
-// ─── Layout ───────────────────────────────────────────────────────────────────
-
-.main-container {
-    display: flex;
-    height: 100vh;
-    max-width: 1400px;
-    margin: 0 auto;
-    padding: 3rem;
-    gap: 4rem;
-    align-items: center;
-    position: relative;
-    z-index: 1;
-}
-
-.content-panel {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 2rem 0;
-}
-
-// ─── Hero content ─────────────────────────────────────────────────────────────
-
-.hero-content {
-    max-width: 500px;
-
-    .accent-block {
-        padding-left: 1rem;
-        border-left: 3px solid var(--accent);
-        animation: slideInLeft 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
-        animation-delay: 0.05s;
+        background: linear-gradient(135deg, #0b1024 0%, #131a3f 55%, #1a237e 140%);
     }
 
-    .hero-title {
-        font-size: 3rem;
-        font-weight: 700;
-        line-height: 1.1;
-        margin: 0;
-
-        .gradient-text {
-            display: block;
-            background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 55%, white) 0%, var(--accent) 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-            transition: opacity 0.35s ease;
-
-            &.is-fading { opacity: 0; }
-        }
+    &__glow {
+        position: absolute;
+        width: 620px;
+        height: 620px;
+        right: -120px;
+        top: -200px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(129, 140, 248, 0.35) 0%, transparent 65%);
+        animation: glowDrift 16s ease-in-out infinite;
+        pointer-events: none;
     }
 
-    .hero-subtitle {
-        font-size: 1.1rem;
-        line-height: 1.5;
-        margin: 0 0 2rem 0;
-        opacity: 0.9;
-        font-weight: 400;
-        animation: slideInLeft 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
-        animation-delay: 0.2s;
+    &__inner {
+        position: relative;
+        z-index: 1;
+        max-width: 1200px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+        gap: 4rem;
+        align-items: center;
     }
 
-    .hero-actions {
+    &__copy {
+        animation: riseIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    &__eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.35rem 0.85rem;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        font-size: 0.8rem;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.9);
+        margin-bottom: 1.5rem;
+    }
+
+    &__eyebrow-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #4ade80;
+        box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.25);
+    }
+
+    &__title {
+        margin: 0 0 1.25rem;
+        font-size: clamp(2.3rem, 4.6vw, 3.6rem);
+        font-weight: 800;
+        line-height: 1.05;
+        letter-spacing: -0.03em;
+    }
+
+    &__title-accent {
+        display: block;
+        background: linear-gradient(90deg, #c7d2fe 0%, #a5b4fc 45%, #93c5fd 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+
+    &__subtitle {
+        margin: 0 0 2rem;
+        max-width: 34rem;
+        font-size: 1.125rem;
+        line-height: 1.6;
+        color: rgba(255, 255, 255, 0.78);
+    }
+
+    &__actions {
         display: flex;
-        flex-direction: row;
-        gap: 1rem;
         flex-wrap: wrap;
-        animation: slideInLeft 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
-        animation-delay: 0.35s;
-
-        .primary-action-btn {
-            padding: 0.8rem 1.8rem;
-            font-weight: 600;
-            letter-spacing: 0.5px;
-            border-radius: 12px;
-            transition: transform 0.3s ease, box-shadow 0.3s ease;
-            position: relative;
-            overflow: hidden;
-
-            &::after {
-                content: "";
-                position: absolute;
-                top: 0;
-                left: -100%;
-                width: 60%;
-                height: 100%;
-                background: linear-gradient(90deg, transparent, rgba(255,255,255,0.18), transparent);
-                pointer-events: none;
-            }
-
-            &:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 8px 28px color-mix(in srgb, var(--accent) 45%, transparent);
-
-                &::after { animation: shimmerSweep 0.55s ease forwards; }
-            }
-        }
-
-        .secondary-action-btn {
-            padding: 0.8rem 1.5rem;
-            font-weight: 600;
-            letter-spacing: 0.5px;
-            border-radius: 12px;
-            border-width: 2px;
-            transition: transform 0.3s ease, background 0.3s ease;
-
-            &:hover {
-                transform: translateY(-2px);
-                background: rgba(255, 255, 255, 0.1);
-            }
-        }
+        gap: 0.75rem;
+        margin-bottom: 2rem;
     }
 
-    .hero-meta {
-        font-size: 0.82rem;
-        color: rgba(255, 255, 255, 0.4);
-        animation: slideInLeft 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
-        animation-delay: 0.48s;
-
-        .hero-meta-link {
-            color: color-mix(in srgb, var(--accent) 65%, white);
-            cursor: pointer;
-            transition: color 0.2s ease;
-
-            &:hover { color: color-mix(in srgb, var(--accent) 85%, white); }
-        }
-    }
-}
-
-// ─── Features panel ───────────────────────────────────────────────────────────
-
-.features-panel {
-    flex: 1;
-    padding: 2rem 0;
-    height: 100vh;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-}
-
-.features-header {
-    margin-bottom: 1.5rem;
-    animation: fadeInUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-    animation-delay: 0.25s;
-
-    .features-title {
-        font-size: 2rem;
+    &__cta {
+        background: #fff;
+        color: var(--brand);
         font-weight: 700;
-        color: rgba(255, 255, 255, 0.95);
-        margin: 0;
+        border-radius: var(--radius-md);
+        padding: 0.35rem 1.4rem;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
 
-        .body--dark & { color: rgba(255, 255, 255, 0.9); }
+        &:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3);
+        }
+    }
+
+    &__ghost {
+        color: #fff;
+        font-weight: 600;
+        border-radius: var(--radius-md);
+        padding: 0.35rem 1.1rem;
+        border: 1px solid rgba(255, 255, 255, 0.28);
+
+        &:hover {
+            background: rgba(255, 255, 255, 0.08);
+        }
+    }
+
+    &__trust {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.5rem;
+        font-size: 0.85rem;
+        color: rgba(255, 255, 255, 0.7);
+
+        li {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .q-icon {
+            font-size: 1rem;
+            color: #a5b4fc;
+        }
+
+        a {
+            color: inherit;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+            text-decoration-color: rgba(255, 255, 255, 0.35);
+
+            &:hover {
+                color: #fff;
+            }
+        }
     }
 }
 
-// ─── Stacked rows ─────────────────────────────────────────────────────────────
+// ── How it works card ────────────────────────────────────────────────────
 
-.feature-rows {
-    display: flex;
-    flex-direction: column;
+.how-card {
+    background: var(--surface-card);
+    color: var(--text-primary);
+    border-radius: 20px;
+    padding: 1.5rem;
+    box-shadow: 0 24px 60px rgba(8, 12, 40, 0.35);
+    border: 1px solid var(--surface-border);
+    animation: riseIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+
+    &__header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 1rem;
+    }
+
+    &__title {
+        margin: 0;
+        font-size: 1.1rem;
+        font-weight: 700;
+    }
+
+    &__time {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.2rem;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--accent);
+        background: var(--accent-soft);
+        border-radius: 999px;
+        padding: 0.2rem 0.6rem;
+    }
+
+    &__steps {
+        list-style: none;
+        margin: 0 0 1.25rem;
+        padding: 0;
+        display: grid;
+        gap: 0.6rem;
+    }
+
+    &__btn {
+        width: 100%;
+        border-radius: var(--radius-md);
+        padding: 0.55rem;
+        font-weight: 600;
+    }
 }
 
-.row-item {
+.how-step {
     display: flex;
     align-items: center;
-    gap: 1rem;
-    padding: 0.8rem 0.6rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
-    transition: background 0.2s ease;
-    animation: slideInRight 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    gap: 0.9rem;
+    padding: 0.85rem;
+    border-radius: var(--radius-md);
+    background: var(--surface-raised);
+    border: 1px solid var(--surface-border);
 
-    &:last-child { border-bottom: none; }
-
-    &:hover {
-        background: rgba(255, 255, 255, 0.06);
-        cursor: default;
-    }
-
-    .row-icon {
+    &__num {
+        display: grid;
+        place-items: center;
         flex-shrink: 0;
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        background: var(--accent);
+        color: #fff;
+        font-weight: 700;
+        font-size: 0.9rem;
     }
 
-    .row-text {
-        display: flex;
-        flex-direction: column;
-        gap: 0.15rem;
+    &__text {
+        flex: 1;
         min-width: 0;
     }
 
-    .row-name {
-        font-size: 0.95rem;
+    &__title {
         font-weight: 600;
-        color: rgba(255, 255, 255, 0.9);
+        font-size: 0.95rem;
     }
 
-    .row-desc {
-        font-size: 0.8rem;
-        color: rgba(255, 255, 255, 0.5);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-}
-
-// ─── Responsive ───────────────────────────────────────────────────────────────
-
-@media (max-width: 1200px) {
-    .main-container { padding: 2rem; gap: 2rem; }
-    .hero-content .hero-title { font-size: 2.5rem; }
-    .features-header .features-title { font-size: 1.8rem; }
-}
-
-@media (max-width: 1024px) {
-    .main-container {
-        flex-direction: column;
-        padding: 2rem;
-        gap: 3rem;
-        justify-content: center;
+    &__desc {
+        font-size: 0.82rem;
+        color: var(--text-secondary);
     }
 
-    .content-panel,
-    .features-panel {
-        flex: none;
-        height: auto;
-        padding: 0;
+    &__icon {
+        font-size: 1.3rem;
+        color: var(--text-muted);
     }
 }
 
-@media (max-width: 768px) {
-    .landing-page {
-        overflow-y: auto;
-        height: auto;
-        min-height: 100vh;
+// ── Sections ─────────────────────────────────────────────────────────────
+
+.section {
+    padding: 4.5rem var(--page-gutter);
+
+    &--alt {
+        background: var(--surface-card);
+        border-top: 1px solid var(--surface-border);
+        border-bottom: 1px solid var(--surface-border);
     }
 
-    .main-container {
-        height: auto;
-        padding: 2rem 1rem;
-        gap: 2rem;
+    &__inner {
+        max-width: 1200px;
+        margin: 0 auto;
     }
 
-    .hero-content {
+    &__head {
         text-align: center;
+        margin-bottom: 2.5rem;
+    }
 
-        .hero-title { font-size: 2rem; }
-        .hero-subtitle { font-size: 1rem; }
+    &__kicker {
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--accent);
+    }
 
-        .hero-actions {
-            align-items: center;
+    &__title {
+        margin: 0.4rem 0 0.5rem;
+        font-size: clamp(1.6rem, 3vw, 2.1rem);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--text-primary);
+    }
+
+    &__subtitle {
+        margin: 0;
+        color: var(--text-secondary);
+        font-size: 1rem;
+    }
+}
+
+.feature-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+}
+
+.feature-card {
+    background: var(--surface-card);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-lg);
+    padding: 1.35rem;
+    box-shadow: var(--shadow-1);
+
+    &__icon {
+        --tone: #4f46e5;
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        margin-bottom: 0.9rem;
+        font-size: 1.35rem;
+        color: var(--tone);
+        background: color-mix(in srgb, var(--tone) 12%, transparent);
+
+        &--indigo { --tone: #4f46e5; }
+        &--amber  { --tone: #d97706; }
+        &--green  { --tone: #16a34a; }
+        &--blue   { --tone: #2563eb; }
+        &--teal   { --tone: #0d9488; }
+        &--rose   { --tone: #e11d48; }
+        &--violet { --tone: #7c3aed; }
+        &--orange { --tone: #ea580c; }
+
+        .body--dark & {
+            background: color-mix(in srgb, var(--tone) 22%, transparent);
+            color: color-mix(in srgb, var(--tone) 60%, white);
         }
     }
 
-    .features-header .features-title { font-size: 1.5rem; }
+    &__name {
+        margin: 0 0 0.3rem;
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--text-primary);
+    }
 
-    .row-item .row-desc { white-space: normal; }
+    &__desc {
+        margin: 0;
+        font-size: 0.875rem;
+        line-height: 1.5;
+        color: var(--text-secondary);
+    }
 }
 
-@media (max-width: 480px) {
-    .main-container { padding: 1.5rem; }
-    .hero-content .hero-title { font-size: 1.8rem; }
-    .hero-content .hero-subtitle { font-size: 0.9rem; margin-bottom: 1.5rem; }
-    .features-header .features-title { font-size: 1.3rem; }
+// ── Import options ───────────────────────────────────────────────────────
+
+.import-options {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1.25rem;
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+.import-option {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    background: var(--surface-raised);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+
+    &--recommended {
+        background: var(--surface-card);
+        border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+        box-shadow: var(--shadow-2);
+    }
+
+    &__badge {
+        position: absolute;
+        top: 1.25rem;
+        right: 1.25rem;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--accent);
+        background: var(--accent-soft-strong);
+        padding: 0.2rem 0.6rem;
+        border-radius: 999px;
+    }
+
+    &__icon {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: var(--accent-soft-strong);
+        color: var(--accent);
+        font-size: 1.4rem;
+        margin-bottom: 1rem;
+    }
+
+    &__title {
+        margin: 0 0 0.35rem;
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: var(--text-primary);
+    }
+
+    &__desc {
+        margin: 0 0 1rem;
+        font-size: 0.9rem;
+        color: var(--text-secondary);
+
+        code {
+            font-size: 0.85em;
+            padding: 0.05rem 0.3rem;
+            border-radius: 4px;
+            background: var(--surface-raised);
+            border: 1px solid var(--surface-border);
+            color: var(--text-primary);
+        }
+    }
+
+    &__list {
+        list-style: none;
+        margin: 0 0 1.5rem;
+        padding: 0;
+        display: grid;
+        gap: 0.45rem;
+        flex: 1;
+
+        li {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.875rem;
+            color: var(--text-primary);
+        }
+
+        .q-icon {
+            color: #16a34a;
+            font-size: 1.05rem;
+        }
+    }
+
+    .q-btn {
+        border-radius: var(--radius-sm);
+        font-weight: 600;
+    }
+}
+
+.landing-footer {
+    text-align: center;
+    padding: 2rem var(--page-gutter);
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+// ── Responsive ───────────────────────────────────────────────────────────
+
+@media (max-width: 1100px) {
+    .feature-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 960px) {
+    .hero {
+        padding: 3.5rem var(--page-gutter) 4rem;
+
+        &__inner {
+            grid-template-columns: 1fr;
+            gap: 2.5rem;
+        }
+    }
+
+    .how-card {
+        max-width: 560px;
+    }
+}
+
+@media (max-width: 700px) {
+    .hero {
+        padding: 2.5rem var(--page-gutter-sm) 3rem;
+
+        &__subtitle {
+            font-size: 1rem;
+        }
+
+        &__actions .q-btn {
+            flex: 1 1 100%;
+        }
+    }
+
+    .section {
+        padding: 3rem var(--page-gutter-sm);
+    }
+
+    .feature-grid,
+    .import-options {
+        grid-template-columns: 1fr;
+    }
 }
 </style>

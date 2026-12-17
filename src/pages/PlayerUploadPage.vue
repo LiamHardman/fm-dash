@@ -55,45 +55,18 @@
             <!-- Upload Section -->
             <div class="upload-section">
                 <SectionCard class="upload-card">
-                        <div class="upload-dropzone-header">
-                            <q-icon
-                                name="file_upload"
-                                size="2.5rem"
-                                color="primary"
-                                class="upload-icon"
-                            />
-                            <h3 class="upload-title">
-                                Select Your FM27 Export File
-                            </h3>
-                            <p class="upload-description">
-                                Choose your exported HTML or CSV file from Football
-                                Manager 27
-                            </p>
-                        </div>
-
-                        <div
-                            class="upload-dropzone"
-                            :class="{ 'file-selected': playerFile }"
-                        >
-                            <div v-if="!playerFile" class="dropzone-content">
-                                <q-icon
-                                    name="file_upload"
-                                    size="4rem"
-                                    color="grey-5"
-                                    class="q-mb-md"
-                                />
-                                <div class="dropzone-text">
-                                    <div class="dropzone-primary">
-                                        Drop your HTML or CSV file here or click to
-                                        browse
-                                    </div>
-                                    <div class="dropzone-secondary">
-                                        Supports .html and .csv files up to {{ maxFileSizeMB }}MB (≈{{ formatNumber(maxPlayersSupported) }} players)
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div v-else class="file-selected-content">
+                        <FileDropzone
+                            v-if="!playerFile"
+                            accept=".html,.htm,.csv"
+                            icon="upload_file"
+                            title="Drag & drop your HTML or CSV export here"
+                            :hint="`or click to browse. Up to ${maxFileSizeMB}MB (≈${formatNumber(maxPlayersSupported)} players).`"
+                            button-label="Choose export file"
+                            class="upload-picker"
+                            @select="onDropzoneSelect"
+                        />
+                        <div v-else class="upload-dropzone file-selected">
+                            <div class="file-selected-content">
                                 <q-icon
                                     name="description"
                                     size="2rem"
@@ -143,12 +116,17 @@
                                 </q-btn>
                             </div>
 
-                            <q-file
-                                v-model="playerFile"
-                                accept=".html,.csv"
-                                class="hidden-file-input"
-                                @update:model-value="onFileSelected"
-                            />
+                        </div>
+
+                        <div v-if="fileTypeError" class="file-type-error" role="alert">
+                            <q-icon name="error_outline" />
+                            <div>
+                                <strong>{{ fileTypeError.title }}</strong>
+                                <span>{{ fileTypeError.message }}</span>
+                                <router-link v-if="fileTypeError.isSave" to="/save-import">
+                                    Go to Save Import <q-icon name="arrow_forward" />
+                                </router-link>
+                            </div>
                         </div>
 
                         <!-- File Requirements -->
@@ -290,6 +268,7 @@ import { Notify, useQuasar } from 'quasar'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import InteractiveUploadLoader from '../components/InteractiveUploadLoader.vue'
+import FileDropzone from '../components/layout/FileDropzone.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
 import SectionCard from '../components/layout/SectionCard.vue'
 import playerService from '../services/playerService.js'
@@ -300,6 +279,7 @@ export default {
   name: 'PlayerUploadPage',
   components: {
     InteractiveUploadLoader,
+    FileDropzone,
     PageHeader,
     SectionCard,
   },
@@ -417,6 +397,31 @@ export default {
       } finally {
         preflightChecking.value = false
       }
+    }
+
+    const fileTypeError = ref(null)
+
+    // Dropzone picks bypass the accept filter (drag & drop ignores it), so check here.
+    const onDropzoneSelect = async (file) => {
+      const name = file.name.toLowerCase()
+      if (!/\.(html?|csv)$/.test(name)) {
+        const isSave = name.endsWith('.fm')
+        fileTypeError.value = isSave
+          ? {
+              isSave,
+              title: 'That’s a save file, not an export',
+              message: `"${file.name}" is a Football Manager save. Import it directly instead, with no export needed.`,
+            }
+          : {
+              isSave,
+              title: 'Unsupported file type',
+              message: `"${file.name}" isn't an HTML or CSV export from Football Manager.`,
+            }
+        return
+      }
+      fileTypeError.value = null
+      playerFile.value = file
+      await onFileSelected(file)
     }
 
     const onFileSelected = async (file) => {
@@ -587,6 +592,8 @@ export default {
       uploadAndParse,
       formatFileSize,
       onFileSelected,
+      onDropzoneSelect,
+      fileTypeError,
       playerStore,
       uiStore,
       preflightResult,
@@ -678,34 +685,52 @@ export default {
     .upload-card {
         position: relative;
 
-        .upload-dropzone-header {
-            text-align: center;
-            margin-bottom: 2rem;
+        .upload-picker {
+            margin-bottom: 1.5rem;
+        }
 
-            .upload-icon {
-                margin-bottom: 1rem;
+        .file-type-error {
+            display: flex;
+            gap: 0.6rem;
+            align-items: flex-start;
+            margin: -0.75rem 0 1.5rem;
+            padding: 0.85rem 1rem;
+            border-radius: var(--radius-md);
+            border: 1px solid color-mix(in srgb, #e8a317 35%, transparent);
+            background: color-mix(in srgb, #e8a317 8%, var(--surface-card));
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+
+            > .q-icon {
+                font-size: 1.35rem;
+                color: #e8a317;
             }
 
-            .upload-title {
-                font-size: 1.5rem;
-                font-weight: 500;
+            > div {
+                display: flex;
+                flex-direction: column;
+                gap: 0.2rem;
+            }
+
+            strong {
                 color: var(--text-primary);
-                margin: 0 0 0.5rem 0;
             }
 
-            .upload-description {
-                color: var(--text-secondary);
-                font-size: 1rem;
-                margin: 0;
+            a {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.25rem;
+                color: var(--accent);
+                font-weight: 600;
+                text-decoration: none;
             }
         }
 
         .upload-dropzone {
             border: 2px dashed color-mix(in srgb, var(--accent) 30%, transparent);
             border-radius: var(--radius-md);
-            padding: 3rem 2rem;
+            padding: 2.5rem 2rem;
             text-align: center;
-            cursor: pointer;
             transition: all 0.3s ease;
             margin-bottom: 2rem;
             position: relative;
@@ -721,22 +746,6 @@ export default {
 
                 .body--dark & {
                     background: rgba(76, 175, 80, 0.1);
-                }
-            }
-
-            .dropzone-content {
-                .dropzone-text {
-                    .dropzone-primary {
-                        font-size: 1.1rem;
-                        color: var(--text-primary);
-                        font-weight: 500;
-                        margin-bottom: 0.5rem;
-                    }
-
-                    .dropzone-secondary {
-                        color: var(--text-secondary);
-                        font-size: 0.9rem;
-                    }
                 }
             }
 
@@ -791,19 +800,6 @@ export default {
                 font-size: 0.85rem;
             }
 
-            .hidden-file-input {
-                position: absolute;
-                top: 0;
-                left: 0;
-                width: 100%;
-                height: 100%;
-                opacity: 0;
-                cursor: pointer;
-
-                :deep(.q-field__inner) {
-                    display: none;
-                }
-            }
         }
 
         .file-requirements {
@@ -966,19 +962,4 @@ export default {
     }
 }
 
-@media (max-width: 480px) {
-    .upload-section {
-        .upload-card {
-            .upload-dropzone-header {
-                .upload-title {
-                    font-size: 1.2rem;
-                }
-
-                .upload-description {
-                    font-size: 0.9rem;
-                }
-            }
-        }
-    }
-}
 </style>

@@ -1,15 +1,16 @@
 import { reactive } from 'vue'
 import { apiUrl } from '../utils/apiEndpoint'
+import { randomId } from '../utils/randomId'
 
 const clone = (value) => JSON.parse(JSON.stringify(value))
 let tabId
 function recoveryKey(key) {
   if (!tabId) {
     try {
-      tabId = sessionStorage.getItem('fm_dash_profile_tab') || crypto.randomUUID()
+      tabId = sessionStorage.getItem('fm_dash_profile_tab') || randomId()
       sessionStorage.setItem('fm_dash_profile_tab', tabId)
     } catch {
-      tabId = crypto.randomUUID()
+      tabId = randomId()
     }
   }
   return `${key}:${tabId}`

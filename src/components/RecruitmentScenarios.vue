@@ -39,6 +39,7 @@
 import { computed, ref, watch } from 'vue'
 import { usePlayerStore } from '../stores/playerStore'
 import { apiUrl } from '../utils/apiEndpoint'
+import { randomId } from '../utils/randomId'
 import { evaluateScenario, referenceKey } from '../utils/recruitmentScenario'
 
 const props = defineProps({
@@ -91,7 +92,7 @@ const money = (value) =>
 const persist = () => props.store.updatePlanning({ scenarios: scenarios.value })
 async function create() {
   const scenario = {
-    id: crypto.randomUUID(),
+    id: randomId(),
     name: newName.value.trim(),
     datasetId: playerStore.currentDatasetId,
     feeBudget: 0,
