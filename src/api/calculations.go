@@ -463,9 +463,11 @@ func CalculateMoneyballRating(player *Player) int {
 	// Mentality modifier based on personality
 	mentalityModifier := getMentalityModifier(player.Personality)
 
-	// Calculate value score using the same methodology as bargain hunter
+	// Calculate value score using the same methodology as bargain hunter. With a known PA the
+	// price is judged against the Overall a player is expected to grow into, not today's, so a
+	// cheap high-ceiling prospect is recognised as a bargain.
 	var calculatedValueScore float64
-	overall := float64(player.Overall)
+	overall := float64(projectedOverall(ageInt, player.Overall, player.CA, player.PA))
 	transferValueMillions := float64(player.TransferValueAmount) / 1000000.0
 
 	// Prevent division by zero
@@ -650,41 +652,53 @@ func getSalaryPenalty(transferValueAmount, wageAmount int64) int {
 	}
 }
 
-// Potential modifier bounds: at most half the largest age bonus, so potential refines the
-// youth bonus rather than dominating MBR.
+// Potential modifier bounds. Growth is also priced in through projectedOverall; this bonus is
+// what separates a high-ceiling prospect from a low-ceiling one of the same age.
 const (
-	maxPotentialGrowthBonus  = 10
-	maxPotentialCeilingBonus = 5
-	minPotentialCeilingBonus = -3
+	maxPotentialGrowthBonus  = 20
+	maxPotentialCeilingBonus = 10
+	minPotentialCeilingBonus = -5
+	neutralPotentialCeiling  = 130
+	// caPerOverallPoint converts CA into Overall: across a save, 1 Overall is about 3 CA.
+	caPerOverallPoint = 3.0
 )
+
+// realisableHeadroom is the share of PA-CA headroom a player of this age is expected to
+// still realise, in CA points. Zero when PA or CA is unknown or the player is 27+.
+func realisableHeadroom(age, ca, pa int) float64 {
+	if pa <= 0 || ca <= 0 {
+		return 0
+	}
+	return float64(max(pa-ca, 0)) * potentialRealisation(age)
+}
+
+// projectedOverall is the Overall a player is expected to reach: today's Overall plus their
+// realisable headroom converted from CA. Equals Overall when PA is unknown (non-save imports).
+func projectedOverall(age, overall, ca, pa int) int {
+	return overall + int(math.Round(realisableHeadroom(age, ca, pa)/caPerOverallPoint))
+}
 
 // getPotentialModifier rewards room to grow, for players young enough to use it. Zero when PA
 // is unknown (non-save imports), so those Datasets keep their MBR.
 //
-//   - growth: PA-CA headroom, discounted by how much of it a player of this age still tends
-//     to realise, 1 point per 6 realisable CA (0 to +10).
-//   - ceiling: how high the PA itself is (halved from 24), so a high-PA prospect edges out a
-//     low-PA one with the same headroom (-3 to +5; PA 120 is neutral).
+//   - growth: realisable PA-CA headroom, 1 point per 4 CA (0 to +20).
+//   - ceiling: how high the PA itself is, 1 point per 4 PA from 130, halved from 24, so a
+//     high-PA prospect edges out a low-PA one with the same headroom (-5 to +10).
 //
-// e.g. a 17-year-old with CA 90 / PA 170 gets +15; CA 60 / PA 90 at 17 gets +1; anyone 27+
+// e.g. a 17-year-old with CA 90 / PA 170 gets +26; CA 60 / PA 90 at 17 gets +1; anyone 27+
 // gets 0.
 func getPotentialModifier(age, ca, pa int) int {
-	if pa <= 0 || ca <= 0 {
-		return 0
-	}
-	realisation := potentialRealisation(age)
-	if realisation == 0 {
+	if pa <= 0 || ca <= 0 || potentialRealisation(age) == 0 {
 		return 0
 	}
 
-	headroom := max(pa-ca, 0)
-	growth := min(float64(headroom)*realisation/6.0, maxPotentialGrowthBonus)
+	growth := min(realisableHeadroom(age, ca, pa)/4.0, maxPotentialGrowthBonus)
 
 	ceilingWeight := 1.0
 	if age >= 24 {
 		ceilingWeight = 0.5
 	}
-	ceiling := float64(pa-120) / 10.0 * ceilingWeight
+	ceiling := float64(pa-neutralPotentialCeiling) / 4.0 * ceilingWeight
 	ceiling = max(min(ceiling, maxPotentialCeilingBonus), minPotentialCeilingBonus)
 
 	return int(math.Round(growth + ceiling))

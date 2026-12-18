@@ -5926,7 +5926,7 @@ func logTop25OverallPlayers(players []Player) {
 
 		// Calculate value score for logging
 		var calculatedValueScore float64
-		overall := float64(player.Overall)
+		overall := float64(projectedOverall(ageInt, player.Overall, player.CA, player.PA))
 		transferValueMillions := float64(player.TransferValueAmount) / 1000000.0
 
 		if transferValueMillions > 0 {

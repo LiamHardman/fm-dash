@@ -30,10 +30,10 @@ import (
 // when MBR gained the PA-based potential modifier). "list" is the whole
 // list as sent. The protobuf list was retired in impl 09.
 var playerResponseGolden = map[string]string{
-	"synthetic/json": "64c30b2ca221140302211b82098cbe9be148e8cdbeb08e9d972bd932d4e7dbd5", // 4,568,145 bytes
-	"synthetic/list": "71e3a315424d8e7439b5cd2f13a2223c8fec107789742f33522dc1cfc96630ae", // 4,723,059 bytes
-	"masked/json":    "5368747bca528bc3b296fbb1866986394b43cee10b48c1f82a1e4db23357c7f4", // 121,718 bytes
-	"masked/list":    "81c7aa8bcf9d16b74e4c349e006889baacb153d94d47ecc309be919cba8aac62", // 127,479 bytes
+	"synthetic/json": "d3f01284f2e8af563f078687e1cd3fd0e58aab9192351b623ea4a24fc725818d", // 4,568,145 bytes
+	"synthetic/list": "e215095535170d517e99ecf189d65aa9891a6653b26ee2ded85e04f25077b8d5", // 4,723,059 bytes
+	"masked/json":    "2bc2268604f83123204127c1428da5ceba89f008efaff153ad0bb388097be480", // 121,718 bytes
+	"masked/list":    "030fa8de1310a11e42d6a33dc6b2104f5db434e8ab9918a12c334dd9261a6f5b", // 127,479 bytes
 }
 
 // maskedFixtureCSVGz builds a small export in which attributes are masked the ways scouted
