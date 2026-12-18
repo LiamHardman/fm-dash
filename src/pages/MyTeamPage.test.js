@@ -103,6 +103,8 @@ describe('MyTeamPage', () => {
     const table = wrapper.findComponent({ name: 'PlayerDataTable' })
     // Normalised: the table sorts and displays `Overall`, the API sends `overall`.
     expect(table.props('players').map((p) => p.Overall)).toEqual([80, 70])
+    // Every player is at this club, so the table leaves the Club column out.
+    expect(table.props('excludeColumns')).toEqual(['club'])
   })
 
   it('asks for a club when none is set, without requesting a squad', async () => {
@@ -134,6 +136,37 @@ describe('MyTeamPage', () => {
     expect(list.text()).toContain('Everton One')
     expect(list.text()).toContain('13 days left')
     expect(list.text()).not.toContain('Everton Two')
+  })
+
+  it('shows the season leaders as tiles', async () => {
+    const leader = squad('Everton')
+    leader.data.players[0].performanceStatsNumeric = { Mins: 900, 'Gls/90': 0.5, 'Av Rat': 7.1 }
+    api.fetchTeamData.mockResolvedValue(leader)
+    const wrapper = await mountPage()
+    const tiles = wrapper.findAll('.leader-tile')
+    expect(tiles.map((t) => t.find('.leader-tile__label').text())).toEqual([
+      'Goals',
+      'Average rating',
+      'Minutes played',
+    ])
+    expect(tiles[0].find('.leader-tile__value').text()).toBe('5')
+    expect(tiles[0].find('.leader-tile__player').text()).toBe('Everton One')
+  })
+
+  it('shortens long contract lists until asked for all of them', async () => {
+    const long = squad('Everton')
+    long.data.players = Array.from({ length: 7 }, (_, i) => ({
+      ...long.data.players[0],
+      uid: i + 1,
+      name: `Player ${i + 1}`,
+      contractDays: 10 + i,
+    }))
+    api.fetchTeamData.mockResolvedValue(long)
+    const wrapper = await mountPage()
+    const rows = () => wrapper.findAll('.contract-list li')
+    expect(rows()).toHaveLength(5)
+    await wrapper.find('.insight-more').trigger('click')
+    expect(rows()).toHaveLength(7)
   })
 
   it('splits the squad table into first team and the rest', async () => {

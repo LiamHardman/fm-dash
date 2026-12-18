@@ -199,6 +199,9 @@ export default {
     showValueScore: { type: Boolean, default: false },
     defaultSortField: { type: String, default: 'Overall' },
     defaultSortDirection: { type: String, default: 'desc' },
+    // Column names to leave out entirely, e.g. ['club'] for a single club's squad. They are
+    // left out of the column picker too.
+    excludeColumns: { type: Array, default: () => [] },
   },
   emits: [
     'update:sort',
@@ -240,7 +243,11 @@ export default {
     const infAvailable = computed(
       () => infFlagsAvailable(props.players) || infFlagsAvailable(playerStore.allPlayers)
     )
-    const { currentColumns, getColumnLabel, getSortFieldKey } = usePlayerTableColumns(
+    const {
+      currentColumns: allColumns,
+      getColumnLabel,
+      getSortFieldKey,
+    } = usePlayerTableColumns(
       () => props.isGoalkeeperView,
       () => props.showValueScore,
       showCA,
@@ -249,6 +256,11 @@ export default {
       infAvailable,
       showPA
     )
+    const currentColumns = computed(() => {
+      if (!props.excludeColumns.length) return allColumns.value
+      const excluded = new Set(props.excludeColumns)
+      return allColumns.value.filter((c) => !excluded.has(c.name))
+    })
 
     // Column visibility/order customization (ticket 11 of the UI redesign map).
     // 'name' is never hideable/orderable -- it's excluded from the picker and

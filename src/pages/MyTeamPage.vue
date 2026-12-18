@@ -118,88 +118,120 @@
                 />
 
                 <template v-else>
-                    <div v-if="leaders.length || fromSave" class="insights">
-                        <SectionCard title="Season leaders" icon="leaderboard">
-                            <q-list v-if="leaders.length" dense>
-                                <q-item
-                                    v-for="leader in leaders"
-                                    :key="leader.key"
-                                    clickable
-                                    class="insight-row"
-                                    @click="openPlayer(leader.player)"
-                                >
-                                    <q-item-section>
-                                        <q-item-label>{{ leader.player.name }}</q-item-label>
-                                        <q-item-label caption>{{ leader.label }}</q-item-label>
-                                    </q-item-section>
-                                    <q-item-section side class="insight-value">{{ leader.value }}</q-item-section>
-                                </q-item>
-                            </q-list>
-                            <p v-else class="insight-empty">Nobody has played this season yet.</p>
-                        </SectionCard>
+                    <section v-if="leaders.length || fromSave" class="leaders" aria-label="Season leaders">
+                        <button
+                            v-for="leader in leaders"
+                            :key="leader.key"
+                            type="button"
+                            class="leader-tile"
+                            @click="openPlayer(leader.player)"
+                        >
+                            <span class="leader-tile__label">
+                                <q-icon :name="leaderIcons[leader.key]" />
+                                {{ leader.label }}
+                            </span>
+                            <span class="leader-tile__value">{{ leader.value }}</span>
+                            <span class="leader-tile__player">{{ leader.player.name }}</span>
+                        </button>
+                        <p v-if="!leaders.length" class="insight-empty leaders__empty">
+                            <q-icon name="leaderboard" /> Nobody has played this season yet.
+                        </p>
+                    </section>
 
-                        <SectionCard v-if="fromSave" title="Availability" icon="medical_services">
-                            <div v-for="group in availability" :key="group.code" class="availability-group">
-                                <div class="figure-label">
-                                    <q-icon :name="group.icon" :color="group.color" />
-                                    {{ group.label }} ({{ group.players.length }})
-                                </div>
-                                <div class="availability-players">
-                                    <q-chip
-                                        v-for="player in group.players"
-                                        :key="player.uid"
-                                        clickable
-                                        dense
-                                        outline
-                                        @click="openPlayer(player)"
-                                    >
-                                        {{ player.name }}
-                                    </q-chip>
-                                </div>
-                            </div>
-                            <p v-if="!availability.length" class="insight-empty">No injuries, and nobody is listed for loan.</p>
-                        </SectionCard>
+                    <div v-if="fromSave || contractsKnown" class="insights">
+                        <section v-if="fromSave" class="insight-panel" aria-labelledby="availability-title">
+                            <header class="insight-panel__header">
+                                <q-icon name="medical_services" class="insight-panel__icon" />
+                                <h3 id="availability-title" class="insight-panel__title">Availability</h3>
+                                <span class="insight-panel__count">{{ unavailable.length }}</span>
+                            </header>
+                            <ul v-if="unavailable.length" class="insight-list">
+                                <li v-for="entry in shown('availability', unavailable)" :key="entry.key">
+                                    <button type="button" class="insight-row" @click="openPlayer(entry.player)">
+                                        <q-icon :name="entry.icon" :color="entry.color" class="insight-row__icon" />
+                                        <span class="insight-row__main">
+                                            <span class="insight-row__name">{{ entry.player.name }}</span>
+                                            <span class="insight-row__meta">{{ entry.player.position }}</span>
+                                        </span>
+                                        <span class="status-pill" :class="`status-pill--${entry.color}`">{{ entry.label }}</span>
+                                    </button>
+                                </li>
+                            </ul>
+                            <p v-else class="insight-empty">
+                                <q-icon name="check_circle" color="positive" /> Everyone is available.
+                            </p>
+                            <button
+                                v-if="unavailable.length > LIST_LIMIT"
+                                type="button"
+                                class="insight-more"
+                                @click="toggle('availability')"
+                            >
+                                {{ expanded.availability ? 'Show fewer' : `Show all ${unavailable.length}` }}
+                            </button>
+                        </section>
 
-                        <SectionCard v-if="contractsKnown" title="Contracts ending within 12 months" icon="event_busy">
-                            <q-list v-if="expiring.length" dense class="contract-list">
-                                <q-item
-                                    v-for="player in expiring"
-                                    :key="player.uid"
-                                    clickable
-                                    class="insight-row"
-                                    @click="openPlayer(player)"
-                                >
-                                    <q-item-section>
-                                        <q-item-label>{{ player.name }}</q-item-label>
-                                        <q-item-label caption>{{ player.age }} · {{ player.position }}</q-item-label>
-                                    </q-item-section>
-                                    <q-item-section side class="insight-value">
-                                        {{ contractDate(player.contractEnd) }}
-                                        <span class="contract-left">{{ timeLeft(player.contractDays) }}</span>
-                                    </q-item-section>
-                                </q-item>
-                            </q-list>
-                            <p v-else class="insight-empty">No contracts end in the next 12 months.</p>
-                        </SectionCard>
+                        <section v-if="contractsKnown" class="insight-panel" aria-labelledby="contracts-title">
+                            <header class="insight-panel__header">
+                                <q-icon name="event_busy" class="insight-panel__icon" />
+                                <h3 id="contracts-title" class="insight-panel__title">Contracts ending ≤ 12 months</h3>
+                                <span class="insight-panel__count">{{ expiring.length }}</span>
+                            </header>
+                            <ul v-if="expiring.length" class="insight-list contract-list">
+                                <li v-for="player in shown('contracts', expiring)" :key="player.uid">
+                                    <button type="button" class="insight-row" @click="openPlayer(player)">
+                                        <span class="insight-row__main">
+                                            <span class="insight-row__name">{{ player.name }}</span>
+                                            <span class="insight-row__meta">
+                                                {{ player.age }} · {{ player.position }} · {{ contractDate(player.contractEnd) }}
+                                            </span>
+                                        </span>
+                                        <span class="status-pill" :class="`status-pill--${contractUrgency(player.contractDays)}`">
+                                            {{ timeLeft(player.contractDays) }}
+                                        </span>
+                                    </button>
+                                </li>
+                            </ul>
+                            <p v-else class="insight-empty">
+                                <q-icon name="check_circle" color="positive" /> No contracts end in the next 12 months.
+                            </p>
+                            <button
+                                v-if="expiring.length > LIST_LIMIT"
+                                type="button"
+                                class="insight-more"
+                                @click="toggle('contracts')"
+                            >
+                                {{ expanded.contracts ? 'Show fewer' : `Show all ${expiring.length}` }}
+                            </button>
+                        </section>
 
-                        <SectionCard v-if="showProspects" title="Top prospects" icon="trending_up">
-                            <q-list v-if="prospects.length" dense>
-                                <q-item
-                                    v-for="player in prospects"
-                                    :key="player.uid"
-                                    clickable
-                                    class="insight-row"
-                                    @click="openPlayer(player)"
-                                >
-                                    <q-item-section>
-                                        <q-item-label>{{ player.name }}</q-item-label>
-                                        <q-item-label caption>{{ player.age }} · {{ player.position }}</q-item-label>
-                                    </q-item-section>
-                                    <q-item-section side class="insight-value">PA {{ player.pa }}</q-item-section>
-                                </q-item>
-                            </q-list>
+                        <section v-if="showProspects" class="insight-panel" aria-labelledby="prospects-title">
+                            <header class="insight-panel__header">
+                                <q-icon name="trending_up" class="insight-panel__icon" />
+                                <h3 id="prospects-title" class="insight-panel__title">Top prospects</h3>
+                                <span class="insight-panel__hint">{{ PROSPECT_MAX_AGE }} and under</span>
+                            </header>
+                            <ul v-if="prospects.length" class="insight-list">
+                                <li v-for="player in prospects" :key="player.uid">
+                                    <button type="button" class="insight-row" @click="openPlayer(player)">
+                                        <span class="insight-row__main">
+                                            <span class="insight-row__name">{{ player.name }}</span>
+                                            <span class="insight-row__meta">{{ player.age }} · {{ player.position }}</span>
+                                        </span>
+                                        <span class="ca-pa">
+                                            <span class="ca-pa__bar" :aria-hidden="true">
+                                                <span class="ca-pa__ca" :style="{ width: `${(player.saveCa / 200) * 100}%` }" />
+                                                <span
+                                                    class="ca-pa__pa"
+                                                    :style="{ width: `${((player.pa - player.saveCa) / 200) * 100}%` }"
+                                                />
+                                            </span>
+                                            <span class="ca-pa__value">PA {{ player.pa }}</span>
+                                        </span>
+                                    </button>
+                                </li>
+                            </ul>
                             <p v-else class="insight-empty">No players aged {{ PROSPECT_MAX_AGE }} or under have room to grow.</p>
-                        </SectionCard>
+                        </section>
                     </div>
 
                     <SectionCard :title="`Squad (${squadShown.length})`" icon="groups" class="squad-card">
@@ -219,6 +251,7 @@
                         </template>
                         <PlayerDataTable
                             :players="squadShown"
+                            :exclude-columns="['club']"
                             :currency-symbol="currencySymbol"
                             :dataset-id="datasetId"
                             @player-selected="openPlayer"
@@ -252,7 +285,7 @@
 
 <script>
 import { useQuasar } from 'quasar'
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import EmptyState from '../components/layout/EmptyState.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
@@ -282,6 +315,15 @@ import {
   topProspects,
 } from '../utils/squadSummary'
 import { getStarRating } from '../utils/starRating'
+
+// Rows an insight panel shows before "Show all".
+const LIST_LIMIT = 5
+const LEADER_ICONS = {
+  goals: 'sports_soccer',
+  assists: 'assistant_direction',
+  rating: 'star',
+  minutes: 'timer',
+}
 
 export default {
   name: 'MyTeamPage',
@@ -400,6 +442,25 @@ export default {
       const count = days < 60 ? days : Math.round(days / 30.4)
       return `${count} ${days < 60 ? 'day' : 'month'}${count === 1 ? '' : 's'} left`
     }
+    // Six months or less is urgent: that is when other clubs can agree a pre-contract.
+    const contractUrgency = (days = 0) => (days <= 182 ? 'negative' : 'warning')
+    // One row per player and flag, most serious first, so the panel reads as a single list.
+    const unavailable = computed(() =>
+      availability.value.flatMap((group) =>
+        group.players.map((player) => ({
+          key: `${group.code}-${player.uid}`,
+          player,
+          label: group.label,
+          icon: group.icon,
+          color: group.color,
+        }))
+      )
+    )
+    const expanded = reactive({ availability: false, contracts: false })
+    const toggle = (panel) => {
+      expanded[panel] = !expanded[panel]
+    }
+    const shown = (panel, rows) => (expanded[panel] ? rows : rows.slice(0, LIST_LIMIT))
     const teams = computed(() => squadByTeam(players.value))
     const squadShown = computed(() => teams.value?.[squadFilter.value] ?? players.value)
     // True PA is a spoiler: it follows the same Settings toggle as the PA column.
@@ -447,10 +508,12 @@ export default {
     }
 
     return {
+      LIST_LIMIT,
       PROSPECT_MAX_AGE,
-      availability,
       contractDate,
+      contractUrgency,
       contractsKnown,
+      expanded,
       currencySymbol,
       errorMessage,
       importing,
@@ -458,6 +521,7 @@ export default {
       fromSave,
       getOverallClass,
       getStarRating,
+      leaderIcons: LEADER_ICONS,
       leaders,
       loadTeam,
       loading,
@@ -476,13 +540,16 @@ export default {
       showClubPicker,
       showPlayer,
       showProspects,
+      shown,
       squadFilter,
       squadShown,
       team,
       teams,
       teamViewLink,
       timeLeft,
+      toggle,
       totals,
+      unavailable,
       view,
     }
   },
@@ -495,7 +562,8 @@ export default {
 }
 
 .page-container {
-    max-width: var(--content-max-width);
+    // Wider than other pages: the squad table has as many columns as the Players page.
+    max-width: max(var(--content-max-width), 1600px);
     margin: 0 auto;
     padding: var(--page-gutter);
 
@@ -605,47 +673,275 @@ export default {
     }
 }
 
+.leaders {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+    gap: var(--density-gap);
+    margin-top: var(--section-gap);
+
+    &__empty {
+        grid-column: 1 / -1;
+    }
+}
+
+.leader-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem;
+    min-width: 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--surface-border);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+    box-shadow: var(--shadow-1);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.15s;
+
+    &:hover {
+        border-color: var(--surface-border-strong);
+        border-left-color: var(--accent);
+        transform: translateY(-1px);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }
+
+    &__label {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+
+        .q-icon {
+            font-size: 0.95rem;
+            color: var(--accent);
+        }
+    }
+
+    &__value {
+        font-size: 1.6rem;
+        font-weight: 700;
+        line-height: 1.15;
+        font-variant-numeric: tabular-nums;
+    }
+
+    &__player {
+        max-width: 100%;
+        overflow: hidden;
+        font-size: 0.85rem;
+        color: var(--text-secondary);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
 .insights {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-    gap: var(--section-gap);
-    margin-top: var(--section-gap);
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    gap: var(--density-gap);
+    margin-top: var(--density-gap);
+}
+
+.insight-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0.75rem;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+    box-shadow: var(--shadow-1);
+
+    &__header {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0 0.25rem 0.5rem;
+    }
+
+    &__icon {
+        font-size: 1.05rem;
+        color: var(--accent);
+    }
+
+    &__title {
+        flex: 1 1 auto;
+        margin: 0;
+        font-size: 0.9rem;
+        font-weight: 600;
+        line-height: 1.3;
+    }
+
+    &__count {
+        min-width: 1.5rem;
+        padding: 0.05rem 0.45rem;
+        border-radius: 999px;
+        background: var(--accent-soft-strong);
+        color: var(--accent);
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-align: center;
+    }
+
+    &__hint {
+        font-size: 0.75rem;
+        color: var(--text-secondary);
+    }
+}
+
+.insight-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
 .insight-row {
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.4rem 0.25rem;
+    border: none;
     border-radius: var(--radius-sm);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    li + li & {
+        border-top: 1px solid var(--surface-border);
+    }
+
+    &:hover {
+        background: var(--accent-soft);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+    }
+
+    &__icon {
+        flex: none;
+        font-size: 1.1rem;
+    }
+
+    &__main {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    &__name,
+    &__meta {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &__name {
+        font-size: 0.875rem;
+        font-weight: 500;
+    }
+
+    &__meta {
+        font-size: 0.75rem;
+        color: var(--text-secondary);
+    }
 }
 
-.insight-value {
-    font-weight: 700;
-    color: var(--text-primary);
+.status-pill {
+    flex: none;
+    padding: 0.1rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+
+    &--negative {
+        background: color-mix(in srgb, var(--q-negative) 14%, transparent);
+        color: var(--q-negative);
+    }
+
+    &--warning {
+        background: color-mix(in srgb, var(--q-warning) 18%, transparent);
+        color: color-mix(in srgb, var(--q-warning) 70%, var(--text-primary));
+    }
 }
 
-.contract-list {
-    max-height: 22rem;
-    overflow-y: auto;
+.ca-pa {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+
+    &__bar {
+        display: flex;
+        width: 4.5rem;
+        height: 6px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: var(--surface-border-strong);
+    }
+
+    &__ca {
+        background: var(--accent);
+    }
+
+    &__pa {
+        background: color-mix(in srgb, var(--accent) 35%, transparent);
+    }
+
+    &__value {
+        min-width: 3.5rem;
+        font-size: 0.8rem;
+        font-weight: 700;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
 }
 
-.contract-left {
+.insight-more {
+    align-self: flex-start;
+    margin-top: 0.35rem;
+    padding: 0.2rem 0.25rem;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font: inherit;
     font-size: 0.8rem;
-    font-weight: 400;
-    color: var(--text-secondary);
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+}
+
+.insight-empty {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem;
+    font-size: 0.85rem;
 }
 
 .view-tabs {
     margin-top: var(--section-gap);
     border-bottom: 1px solid var(--surface-border);
-}
-
-.availability-group + .availability-group {
-    margin-top: 0.75rem;
-}
-
-.availability-players {
-    display: flex;
-    flex-wrap: wrap;
 }
 
 .squad-card {
