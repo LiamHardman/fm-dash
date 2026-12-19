@@ -581,18 +581,49 @@
                                     Your API key is sent to whatever URL you configure here — only point this at
                                     an endpoint you trust.
                                 </p>
-                                <q-input
+                                <q-select
                                     filled
-                                    v-model="openaiModel"
+                                    :model-value="openaiModel || null"
+                                    :options="modelOptions"
                                     label="Model (optional)"
                                     placeholder="gpt-5.6-luna"
                                     class="q-mt-md"
-                                    autocomplete="off"
+                                    use-input
+                                    fill-input
+                                    hide-selected
+                                    clearable
+                                    input-debounce="0"
+                                    :loading="modelsLoading"
+                                    @update:model-value="(val) => (openaiModel = val || '')"
+                                    @input-value="(val) => (openaiModel = val)"
+                                    @filter="onModelFilter"
                                 >
                                     <template v-slot:prepend>
                                         <q-icon name="smart_toy" />
                                     </template>
-                                </q-input>
+                                    <template v-slot:append>
+                                        <q-btn
+                                            flat
+                                            round
+                                            dense
+                                            icon="refresh"
+                                            :disable="modelsLoading"
+                                            @click.stop="loadModels(true)"
+                                        >
+                                            <q-tooltip>Fetch models from your provider</q-tooltip>
+                                        </q-btn>
+                                    </template>
+                                    <template v-slot:no-option>
+                                        <q-item>
+                                            <q-item-section class="text-grey">
+                                                {{ modelsError || (openaiApiKey ? 'No matching models — you can still type any model name' : 'Add an API key above to load models') }}
+                                            </q-item-section>
+                                        </q-item>
+                                    </template>
+                                </q-select>
+                                <p v-if="modelsError" class="text-caption q-mt-sm text-negative">
+                                    {{ modelsError }}
+                                </p>
                                 <p class="text-caption q-mt-sm">
                                     Leave Base URL or Model blank to use this app's defaults — each is independent,
                                     so you can override just one if you want. Settings are saved automatically and
@@ -671,12 +702,13 @@
 
 <script>
 import { useQuasar } from 'quasar'
-import { computed, defineComponent, onMounted, ref } from 'vue'
+import { computed, defineComponent, onMounted, ref, watch } from 'vue'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useUiStore } from '@/stores/uiStore'
 import playerService from '../services/playerService'
 import { caSourceOf } from '../utils/caSource.js'
 import { hasHiddenAttributes } from '../utils/hiddenAttributes.js'
+import { fetchLlmModels, filterModels } from '../utils/llmModels.js'
 import AttributeWeightsDialog from './AttributeWeightsDialog.vue'
 import ColourSetEditor from './ColourSetEditor.vue'
 import ProfileBackupDialog from './ProfileBackupDialog.vue'
@@ -735,6 +767,60 @@ export default defineComponent({
       get: () => uiStore.openaiModel,
       set: (value) => uiStore.setOpenaiModel(value),
     })
+
+    // Model picker: the list comes from the provider (via /api/llm/models) and is
+    // fetched lazily the first time the dropdown opens. Typing a name not in the list
+    // still works, so providers that don't implement /models are unaffected.
+    const availableModels = ref([])
+    const modelOptions = ref([])
+    const modelsLoading = ref(false)
+    const modelsError = ref('')
+    let modelsLoaded = false
+
+    const loadModels = async (force = false) => {
+      if (modelsLoading.value || (modelsLoaded && !force)) return
+      if (!uiStore.openaiApiKey) {
+        availableModels.value = []
+        modelOptions.value = []
+        modelsError.value = ''
+        return
+      }
+      modelsLoading.value = true
+      modelsError.value = ''
+      try {
+        availableModels.value = await fetchLlmModels(uiStore)
+        modelOptions.value = availableModels.value
+        modelsLoaded = true
+      } catch (err) {
+        availableModels.value = []
+        modelOptions.value = []
+        modelsError.value = err.message
+      } finally {
+        modelsLoading.value = false
+      }
+    }
+
+    const onModelFilter = (needle, update) => {
+      // fill-input puts the current model in the box; when the popup first opens,
+      // show the full list rather than just the already-selected model.
+      const query = needle === uiStore.openaiModel ? '' : needle
+      loadModels().then(() =>
+        update(() => {
+          modelOptions.value = filterModels(availableModels.value, query)
+        })
+      )
+    }
+
+    // A different key or endpoint means a different model list.
+    watch(
+      () => [uiStore.openaiApiKey, uiStore.openaiBaseUrl],
+      () => {
+        modelsLoaded = false
+        availableModels.value = []
+        modelOptions.value = []
+        modelsError.value = ''
+      }
+    )
 
     const showAttributeMasks = computed({
       get: () => uiStore.showAttributeMasks,
@@ -894,6 +980,11 @@ export default defineComponent({
       openaiApiKey,
       openaiBaseUrl,
       openaiModel,
+      modelOptions,
+      modelsLoading,
+      modelsError,
+      loadModels,
+      onModelFilter,
       accentColor,
       accentSwatches,
       isAccentSelected,

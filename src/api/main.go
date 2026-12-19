@@ -273,6 +273,7 @@ func main() {
 	mux.Handle("/api/scout-report/", wrapHandler(http.HandlerFunc(scoutReportHandler), "scout-report"))
 	mux.Handle("/api/scout-reports/", wrapHandler(http.HandlerFunc(scoutReportsBookHandler), "scout-reports-book"))
 	mux.Handle("/api/chatbot/", wrapHandler(http.HandlerFunc(chatbotHandler), "chatbot"))
+	mux.Handle("/api/llm/models", wrapHandler(http.HandlerFunc(llmModelsHandler), "llm-models"))
 
 	// API endpoint for serving player face images
 	mux.Handle("/api/faces", wrapHandler(http.HandlerFunc(facesHandler), "faces"))
