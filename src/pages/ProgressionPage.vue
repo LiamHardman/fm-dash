@@ -357,6 +357,7 @@ import SectionCard from '../components/layout/SectionCard.vue'
 import StatTile from '../components/layout/StatTile.vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import PlayerDetailDialog from '../components/PlayerDetailDialog.vue'
+// biome-ignore lint/correctness/noUnusedImports: used in template
 import ProfileSyncStatus from '../components/ProfileSyncStatus.vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import ProgressionTrendChart from '../components/ProgressionTrendChart.vue'

@@ -1,30 +1,41 @@
 <script setup>
 import { computed, ref } from 'vue'
+// biome-ignore lint/correctness/noUnusedImports: used in template
 import { FAMILY_PRESENTATIONS, resolveEdition } from '../cards/editions.mjs'
+// biome-ignore lint/correctness/noUnusedImports: used in template
 import CardGeneratorDialog from '../components/CardGeneratorDialog.vue'
+// biome-ignore lint/correctness/noUnusedImports: used in template
 import PageHeader from '../components/layout/PageHeader.vue'
+// biome-ignore lint/correctness/noUnusedImports: used in template
 import SectionCard from '../components/layout/SectionCard.vue'
+// biome-ignore lint/correctness/noUnusedImports: used in template
 import PlayerCards from '../components/PlayerCards.vue'
 import { CARD_STUDIO_PLAYER } from '../utils/cardStudioPlayer'
 
 const goalkeeper = ref(false)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const showSupportingInfo = ref(true)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const width = ref(240)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const showGenerator = ref(false)
 const exportError = ref('')
 const exporting = ref('')
 const cards = new Map()
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const player = computed(() => ({
   ...CARD_STUDIO_PLAYER,
   ...(goalkeeper.value
     ? { name: 'Andr\u00e9 ter Stegen', position: 'GK', playstylePlus: 'footwork' }
     : {}),
 }))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const presentations = [
   ...FAMILY_PRESENTATIONS,
   { edition: 'squad-player', baseEdition: 'silver', rare: true },
 ]
 const keyFor = (presentation) => `${presentation.edition}-${presentation.rare}`
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function download(presentation) {
   const key = keyFor(presentation)
   exporting.value = key

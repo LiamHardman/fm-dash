@@ -60,6 +60,7 @@ watch(
   },
   { immediate: true }
 )
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const svg = computed(() => {
   if (!images.value) return ''
   return renderPlayerCard({
@@ -88,6 +89,7 @@ async function exportPng(scale = 2) {
 function activate() {
   if (props.interactive) emit('activate', props.player)
 }
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function onKey(event) {
   if (props.interactive && (event.key === 'Enter' || event.key === ' ')) {
     event.preventDefault()

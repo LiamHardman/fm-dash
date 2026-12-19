@@ -28,7 +28,7 @@ export function usePlayerReferences(references) {
       const data = await response.json()
       if (current.signal.aborted) return
       resolved.value = new Map(data.items.map((item) => [playerReferenceKey(item.playerRef), item]))
-    } catch (error) {
+    } catch {
       if (current.signal.aborted) return
       resolved.value = new Map(
         unique.map((ref) => [playerReferenceKey(ref), { state: 'failed', player: null }])

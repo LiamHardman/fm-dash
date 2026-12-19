@@ -47,6 +47,7 @@ const current = () => ({
 const preview = computed(() =>
   incoming.value ? mergeProfileBackup(current(), incoming.value, replaceConflicts.value) : null
 )
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function open() {
   visible.value = true
   error.value = ''
@@ -71,6 +72,7 @@ async function validate(value) {
   if (!response.ok) throw new Error(result.message || 'Invalid backup')
   return result
 }
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function inspect(file) {
   incoming.value = null
   error.value = ''
@@ -86,6 +88,7 @@ async function inspect(file) {
     busy.value = false
   }
 }
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function exportBackup() {
   busy.value = true
   error.value = ''
@@ -105,6 +108,7 @@ async function exportBackup() {
     busy.value = false
   }
 }
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function restore() {
   busy.value = true
   error.value = ''

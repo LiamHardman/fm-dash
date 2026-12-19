@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, ref, useId, watch } from 'vue'
+// biome-ignore lint/correctness/noUnusedImports: used in template
 import PlayerCard from '../cards/PlayerCard.vue'
 import { fetchFullPlayerStats } from '../services/playerService'
 import { useUiStore } from '../stores/uiStore'
@@ -22,9 +23,11 @@ const props = defineProps({
   showSupportingInfo: { type: Boolean, default: true },
   interactive: { type: Boolean, default: false },
 })
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const emit = defineEmits(['click', 'loaded', 'error'])
 const uiStore = useUiStore()
 const card = ref(null)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const idPrefix = `fm-card-${useId().replace(/[^a-z0-9_-]/gi, '-')}`
 const detail = ref(null)
 const clubLogo = ref('')
@@ -118,7 +121,9 @@ const mappedPlayer = computed(() =>
     }
   )
 )
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const appearance = computed(() => selectPlayerCardEdition(props.player, mappedPlayer.value, props))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const portrait = computed(() => {
   if (props.playerFaceUrl) return props.playerFaceUrl
   if (!uiStore.showFaces) return ''

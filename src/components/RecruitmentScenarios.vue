@@ -51,6 +51,7 @@ const newName = ref('')
 const managedClub = ref(null)
 const scenarios = computed(() => props.store.activeList?.scenarios || [])
 const currency = computed(() => props.store.activeList?.currency || 'USD')
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const period = computed(() => props.store.activeList?.wagePeriod || 'week')
 const squad = computed(() =>
   playerStore.allPlayers.filter(
@@ -76,13 +77,16 @@ watch(
   },
   { immediate: true }
 )
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const hasManagedClub = computed(() => !!managedClub.value && squad.value.length > 0)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const signingOptions = computed(() =>
   props.entries.map((e) => ({
     label: e.player?.name || `Unavailable player ${e.item.playerRef.playerUid}`,
     value: referenceKey(e.item.playerRef),
   }))
 )
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const money = (value) =>
   new Intl.NumberFormat(undefined, {
     style: 'currency',
@@ -90,6 +94,7 @@ const money = (value) =>
     maximumFractionDigits: 0,
   }).format(value)
 const persist = () => props.store.updatePlanning({ scenarios: scenarios.value })
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function create() {
   const scenario = {
     id: randomId(),
@@ -103,19 +108,23 @@ async function create() {
   await props.store.updatePlanning({ scenarios: [...scenarios.value, scenario] })
   newName.value = ''
 }
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const remove = (scenario) =>
   props.store.updatePlanning({ scenarios: scenarios.value.filter((s) => s !== scenario) })
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function setSignings(scenario, keys) {
   scenario.signings = keys
     .map((key) => props.entries.find((e) => referenceKey(e.item.playerRef) === key)?.item.playerRef)
     .filter(Boolean)
   persist()
 }
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function saleOptions(scenario) {
   return squad.value
     .filter((p) => !scenario.sales.some((s) => s.playerRef.playerUid === Number(p.uid ?? p.UID)))
     .map((p) => ({ label: p.name, value: Number(p.uid ?? p.UID) }))
 }
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function addSale(scenario, uid) {
   if (!uid) return
   scenario.sales.push({
@@ -125,10 +134,12 @@ function addSale(scenario, uid) {
   })
   persist()
 }
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const saleName = (sale) =>
   (sale.playerRef.datasetId === playerStore.currentDatasetId ? squad.value : []).find(
     (p) => Number(p.uid ?? p.UID) === sale.playerRef.playerUid
   )?.name || `Player ${sale.playerRef.playerUid}`
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function result(scenario) {
   return evaluateScenario(
     scenario,

@@ -28,9 +28,11 @@ import { computed, ref } from 'vue'
 const props = defineProps({ store: { type: Object, required: true } })
 const $q = useQuasar()
 const showConflict = ref(false)
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const localDocument = computed(
   () => props.store.document || { version: 1, projects: props.store.projects }
 )
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function retry() {
   try {
     if (!props.store.loaded) await props.store.load()
@@ -39,6 +41,7 @@ async function retry() {
     $q.notify({ type: 'negative', message: error.message })
   }
 }
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function resolve(choice) {
   try {
     await props.store.resolveConflict(choice)
@@ -47,6 +50,7 @@ async function resolve(choice) {
     $q.notify({ type: 'negative', message: error.message })
   }
 }
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function download(value, name) {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' })

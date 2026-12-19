@@ -80,6 +80,7 @@ const props = defineProps({ scale: { type: String, required: true } })
 const store = useColourSetStore()
 const range = COLOUR_SCALES[props.scale]
 const document = computed(() => store.documents[props.scale])
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const unavailable = computed(() => !store.loaded[props.scale] || store.busy[props.scale])
 const selectedId = ref('')
 const name = ref('My colour set')
@@ -87,14 +88,17 @@ const bands = ref(defaultBands(props.scale))
 const confirmDelete = ref(false)
 const savedMessage = ref('')
 const selectedSet = computed(() => document.value.sets.find((set) => set.id === selectedId.value))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const activeName = computed(
   () => document.value.sets.find((set) => set.id === document.value.activeSetId)?.name || 'Default'
 )
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const options = computed(() => [
   { label: 'Default', value: '' },
   ...document.value.sets.map((set) => ({ label: set.name, value: set.id })),
 ])
 const bandError = computed(() => validateBands(bands.value, props.scale))
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 const previewValues = Array.from({ length: range.max - range.min + 1 }, (_, i) => i + range.min)
 
 function resetDraft() {
@@ -121,6 +125,7 @@ watch(
 )
 onMounted(() => store.load(props.scale))
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function addBand() {
   let splitIndex = 0
   let largestWidth = 0
@@ -139,6 +144,7 @@ function addBand() {
   })
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 function previewStyle(value) {
   const color = bands.value[bandIndex(value, bands.value)].color
   return { backgroundColor: color, color: colourText(color) }
@@ -148,6 +154,7 @@ async function persist(next, message) {
   if (await store.save(props.scale, next)) savedMessage.value = message
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function activate() {
   await persist(
     { ...document.value, activeSetId: selectedId.value },
@@ -155,6 +162,7 @@ async function activate() {
   )
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function saveSet(asNew) {
   if (bandError.value || !name.value.trim()) return
   const id =
@@ -170,6 +178,7 @@ async function saveSet(asNew) {
   )
 }
 
+// biome-ignore lint/correctness/noUnusedVariables: used in template
 async function removeSet() {
   const sets = document.value.sets.filter((set) => set.id !== selectedId.value)
   const activeSetId =
