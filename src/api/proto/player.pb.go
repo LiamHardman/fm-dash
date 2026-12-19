@@ -133,17 +133,19 @@ type Player struct {
 	// Country/region the club is based in (from FM "Based In" column)
 	BasedIn string `protobuf:"bytes,44,opt,name=based_in,json=basedIn,proto3" json:"based_in,omitempty"`
 	// Save-only fields (FM27 save imports; Inf also from FM27 CSV-mod exports).
-	SaveCa           int32            `protobuf:"varint,45,opt,name=save_ca,json=saveCa,proto3" json:"save_ca,omitempty"`
-	Pa               int32            `protobuf:"varint,46,opt,name=pa,proto3" json:"pa,omitempty"`
-	HiddenAttributes map[string]int32 `protobuf:"bytes,47,rep,name=hidden_attributes,json=hiddenAttributes,proto3" json:"hidden_attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	Inf              string           `protobuf:"bytes,48,opt,name=inf,proto3" json:"inf,omitempty"`
-	ContractEnd      string           `protobuf:"bytes,49,opt,name=contract_end,json=contractEnd,proto3" json:"contract_end,omitempty"`
-	ContractDays     int32            `protobuf:"varint,50,opt,name=contract_days,json=contractDays,proto3" json:"contract_days,omitempty"`
-	Condition        int32            `protobuf:"varint,51,opt,name=condition,proto3" json:"condition,omitempty"`
-	Sharpness        int32            `protobuf:"varint,52,opt,name=sharpness,proto3" json:"sharpness,omitempty"`
-	TeamSlot         int32            `protobuf:"varint,53,opt,name=team_slot,json=teamSlot,proto3" json:"team_slot,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	SaveCa              int32            `protobuf:"varint,45,opt,name=save_ca,json=saveCa,proto3" json:"save_ca,omitempty"`
+	Pa                  int32            `protobuf:"varint,46,opt,name=pa,proto3" json:"pa,omitempty"`
+	HiddenAttributes    map[string]int32 `protobuf:"bytes,47,rep,name=hidden_attributes,json=hiddenAttributes,proto3" json:"hidden_attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	Inf                 string           `protobuf:"bytes,48,opt,name=inf,proto3" json:"inf,omitempty"`
+	ContractEnd         string           `protobuf:"bytes,49,opt,name=contract_end,json=contractEnd,proto3" json:"contract_end,omitempty"`
+	ContractDays        int32            `protobuf:"varint,50,opt,name=contract_days,json=contractDays,proto3" json:"contract_days,omitempty"`
+	Condition           int32            `protobuf:"varint,51,opt,name=condition,proto3" json:"condition,omitempty"`
+	Sharpness           int32            `protobuf:"varint,52,opt,name=sharpness,proto3" json:"sharpness,omitempty"`
+	TeamSlot            int32            `protobuf:"varint,53,opt,name=team_slot,json=teamSlot,proto3" json:"team_slot,omitempty"`
+	ClubJoinDate        string           `protobuf:"bytes,54,opt,name=club_join_date,json=clubJoinDate,proto3" json:"club_join_date,omitempty"`
+	SecondNationalities []string         `protobuf:"bytes,55,rep,name=second_nationalities,json=secondNationalities,proto3" json:"second_nationalities,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Player) Reset() {
@@ -547,6 +549,20 @@ func (x *Player) GetTeamSlot() int32 {
 	return 0
 }
 
+func (x *Player) GetClubJoinDate() string {
+	if x != nil {
+		return x.ClubJoinDate
+	}
+	return ""
+}
+
+func (x *Player) GetSecondNationalities() []string {
+	if x != nil {
+		return x.SecondNationalities
+	}
+	return nil
+}
+
 type PerformancePercentileMap struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Percentiles   map[string]float64     `protobuf:"bytes,1,rep,name=percentiles,proto3" json:"percentiles,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"fixed64,2,opt,name=value"`
@@ -659,7 +675,7 @@ const file_proto_player_proto_rawDesc = "" +
 	"\x12proto/player.proto\x12\x06player\"E\n" +
 	"\x10RoleOverallScore\x12\x1b\n" +
 	"\trole_name\x18\x01 \x01(\tR\broleName\x12\x14\n" +
-	"\x05score\x18\x02 \x01(\x05R\x05score\"\x9f\x12\n" +
+	"\x05score\x18\x02 \x01(\x05R\x05score\"\xf8\x12\n" +
 	"\x06Player\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\x03R\x03uid\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
@@ -718,7 +734,9 @@ const file_proto_player_proto_rawDesc = "" +
 	"\rcontract_days\x182 \x01(\x05R\fcontractDays\x12\x1c\n" +
 	"\tcondition\x183 \x01(\x05R\tcondition\x12\x1c\n" +
 	"\tsharpness\x184 \x01(\x05R\tsharpness\x12\x1b\n" +
-	"\tteam_slot\x185 \x01(\x05R\bteamSlot\x1aF\n" +
+	"\tteam_slot\x185 \x01(\x05R\bteamSlot\x12$\n" +
+	"\x0eclub_join_date\x186 \x01(\tR\fclubJoinDate\x121\n" +
+	"\x14second_nationalities\x187 \x03(\tR\x13secondNationalities\x1aF\n" +
 	"\x18EssentialAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a=\n" +

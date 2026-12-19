@@ -19,6 +19,9 @@ func cliInputFormat(path, override string) (string, error) {
 		}
 		return override, nil
 	}
+	if strings.HasSuffix(strings.ToLower(path), ".csv.gz") {
+		return "csv", nil
+	}
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".csv":
 		return "csv", nil
@@ -46,7 +49,7 @@ func cliParse(ctx context.Context, command string, args []string, o cliOptions, 
 		return nil, err
 	}
 	readStart := time.Now()
-	data, err := cliReadInput(ctx, args[0], stdin, o.maxBytes)
+	data, err := cliReadExport(ctx, args[0], stdin, o.maxBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -108,6 +111,19 @@ type FMSaveInspection struct {
 
 func InspectFMSave(ctx context.Context, r io.Reader) (*FMSaveInspection, error) {
 	return inspectFMSaveReader(contextReader{ctx, r})
+}
+
+// cliReadExport reads an export to parse locally, inflating a .csv.gz (what
+// scripts/fm-save-export.mjs writes). Uploads send the file as is: the backend inflates it.
+func cliReadExport(ctx context.Context, path string, stdin io.Reader, maxBytes int64) ([]byte, error) {
+	data, err := cliReadInput(ctx, path, stdin, maxBytes)
+	if err != nil {
+		return nil, err
+	}
+	if _, data, err = decodeCompressedUpload(path, data); err != nil {
+		return nil, cliFail(3, "%v", err)
+	}
+	return data, nil
 }
 
 func cliReadJSON(ctx context.Context, path string, stdin io.Reader, maxBytes int64, target any) error {

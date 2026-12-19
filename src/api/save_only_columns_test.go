@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -62,12 +63,15 @@ func TestSaveOnlyColumnsFillNewFields(t *testing.T) {
 }
 
 func TestSaveSquadColumns(t *testing.T) {
-	headers := []string{"Contract End", "Contract Days", "Condition %", "Sharpness %", "Team Slot"}
-	player := saveOnlyRow(t, headers, []string{"2049-06-30", "378", "92", "74", "3"})
+	headers := []string{"Contract End", "Contract Days", "Condition %", "Sharpness %", "Team Slot", "Club Join Date", "Second Nations"}
+	player := saveOnlyRow(t, headers, []string{"2049-06-30", "378", "92", "74", "3", "2041-07-01", "ESP, Atlantis"})
 	check := func(p Player) {
 		t.Helper()
 		if p.ContractEnd != "2049-06-30" || p.ContractDays != 378 || p.Condition != 92 || p.Sharpness != 74 || p.TeamSlot != 3 {
 			t.Errorf("got %q %d %d %d %d", p.ContractEnd, p.ContractDays, p.Condition, p.Sharpness, p.TeamSlot)
+		}
+		if p.ClubJoinDate != "2041-07-01" || strings.Join(p.SecondNationalities, "|") != "Spain|Atlantis" {
+			t.Errorf("club join date %q, second nationalities %v", p.ClubJoinDate, p.SecondNationalities)
 		}
 	}
 	check(player)
@@ -86,8 +90,9 @@ func TestSaveSquadColumns(t *testing.T) {
 	if player.Overall != without.Overall || player.RawAttrCount() != without.RawAttrCount() {
 		t.Errorf("squad columns reached the ratings or the raw attributes")
 	}
-	bad := saveOnlyRow(t, headers, []string{"30/6/2049", "-1", "101", "x", "0"})
-	if bad.ContractEnd != "" || bad.ContractDays != 0 || bad.Condition != 0 || bad.Sharpness != 0 || bad.TeamSlot != 0 {
+	bad := saveOnlyRow(t, headers, []string{"30/6/2049", "-1", "101", "x", "0", "1/7/2041", " , "})
+	if bad.ContractEnd != "" || bad.ContractDays != 0 || bad.Condition != 0 || bad.Sharpness != 0 || bad.TeamSlot != 0 ||
+		bad.ClubJoinDate != "" || bad.SecondNationalities != nil {
 		t.Errorf("invalid cells were kept: %+v", bad)
 	}
 }

@@ -196,6 +196,7 @@ func (e *wireEncoder) record(p *Player) *pb.StoredPlayer {
 	}
 	r.BestRoleOverall, r.TransferValueAmount, r.WageAmount, r.Inf = p.BestRoleOverall, p.TransferValueAmount, p.WageAmount, p.Inf
 	r.ContractEnd = p.ContractEnd
+	r.ClubJoinDate, r.SecondNationalities = p.ClubJoinDate, p.SecondNationalities
 
 	var present uint32
 	flag := func(bit uint32, on bool) {
@@ -601,6 +602,13 @@ func (d *wireDecoder) player(r *pb.StoredPlayer, p *Player) error {
 	}
 	p.BestRoleOverall, p.TransferValueAmount, p.WageAmount, p.Inf = r.GetBestRoleOverall(), r.GetTransferValueAmount(), r.GetWageAmount(), r.GetInf()
 	p.ContractEnd = r.GetContractEnd()
+	p.ClubJoinDate = r.GetClubJoinDate()
+	if nations := r.GetSecondNationalities(); len(nations) > 0 {
+		p.SecondNationalities = make([]string, len(nations))
+		for i, n := range nations {
+			p.SecondNationalities[i] = safeNationalityInterning.SafeIntern(n)
+		}
+	}
 
 	var err error
 	if p.NumericAttributes, err = d.intStore(present&wireHasAttrs != 0, r.GetAttrMask(), r.GetAttrVals(), r.GetAttrWide()); err != nil {

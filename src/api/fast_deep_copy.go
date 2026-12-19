@@ -101,6 +101,10 @@ func fastDeepCopyPlayer(original *Player) Player {
 		Condition:           original.Condition,
 		Sharpness:           original.Sharpness,
 		TeamSlot:            original.TeamSlot,
+		ClubJoinDate:        original.ClubJoinDate,
+	}
+	if original.SecondNationalities != nil {
+		player.SecondNationalities = append([]string(nil), original.SecondNationalities...)
 	}
 
 	// The per-player data, copied so nothing is shared with the original.

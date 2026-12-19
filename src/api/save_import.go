@@ -80,6 +80,15 @@ func checkPartialDataset(datasetID, token string, consume bool) bool {
 	return true
 }
 
+// isPartialDataset reports whether datasetID is still a live Partial dataset: only the managed
+// club's squad has been uploaded, and the full upload has not replaced it yet.
+func isPartialDataset(datasetID string) bool {
+	partialDatasetsMu.Lock()
+	defer partialDatasetsMu.Unlock()
+	entry, ok := partialDatasets[datasetID]
+	return ok && time.Now().Before(entry.expires)
+}
+
 // saveImportStages and saveImportMilestones are the timing names the client may report:
 // a stage is a duration, a milestone the time since the import started.
 var (

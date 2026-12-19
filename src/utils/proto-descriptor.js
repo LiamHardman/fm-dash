@@ -274,6 +274,17 @@ const descriptor = {
               id: 53,
               protoName: 'team_slot',
             },
+            clubJoinDate: {
+              type: 'string',
+              id: 54,
+              protoName: 'club_join_date',
+            },
+            secondNationalities: {
+              rule: 'repeated',
+              type: 'string',
+              id: 55,
+              protoName: 'second_nationalities',
+            },
           },
         },
         PerformancePercentileMap: {

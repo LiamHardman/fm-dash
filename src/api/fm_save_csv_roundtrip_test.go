@@ -66,6 +66,12 @@ func TestFMSaveExportCSVRoundTrip(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", check.field, check.got, check.want)
 		}
 	}
+	if outfield.ClubJoinDate != "2026-07-01" || keeper.ClubJoinDate != "" {
+		t.Errorf("club join dates: got %q / %q", outfield.ClubJoinDate, keeper.ClubJoinDate)
+	}
+	if len(outfield.SecondNationalities) != 1 || outfield.SecondNationalities[0] != "Spain" || keeper.SecondNationalities != nil {
+		t.Errorf("second nationalities: got %v / %v", outfield.SecondNationalities, keeper.SecondNationalities)
+	}
 	if outfield.UID != 2002330039 {
 		t.Errorf("UID: got %d", outfield.UID)
 	}

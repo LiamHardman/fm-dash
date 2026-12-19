@@ -86,7 +86,8 @@ const IDENTITY_HEADERS = [
 ]
 
 // Save-only columns: true CA/PA, the 5 hidden and 8 personality attributes (1-20), the Inf
-// flags, contract term, condition, sharpness and the club team. Go parses them into fields of
+// flags, contract term, condition, sharpness, the club team, the club join date and the
+// player's other nations. Go parses them into fields of
 // their own, never into the attributes that feed ratings. [header, read(player)]
 const SAVE_ONLY_COLUMNS = [
   ['CA', (p) => (p.ca > 0 ? p.ca : undefined)],
@@ -110,7 +111,21 @@ const SAVE_ONLY_COLUMNS = [
   ['Condition %', (p) => p.condition],
   ['Sharpness %', (p) => p.sharpness],
   ['Team Slot', (p) => p.teamSlot],
+  ['Club Join Date', (p) => p.clubJoinDate],
+  ['Second Nations', (p) => secondNationsCell(p.secondNations)],
 ]
+/**
+ * The Second Nations cell: each other nation's FIFA code, or its name when it has none,
+ * joined with ", ". Go resolves codes to the same full names it gives Nationality.
+ */
+export function secondNationsCell(nations) {
+  if (!nations?.length) return ''
+  return nations
+    .map(({ name, databaseId }) => NATION_FIFA_CODES[databaseId] ?? name?.replaceAll(',', ' '))
+    .filter(Boolean)
+    .join(', ')
+}
+
 export const SAVE_ONLY_HEADERS = SAVE_ONLY_COLUMNS.map(([header]) => header)
 
 export const CSV_HEADERS = [

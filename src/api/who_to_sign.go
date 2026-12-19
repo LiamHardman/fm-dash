@@ -563,19 +563,21 @@ func buildWhoToSignSystemPrompt(req WhoToSignRequest, squadSummaries []ScoutPlay
 
 // --- Request validation + error taxonomy (ticket 10) ---
 
-type whoToSignError struct {
+// llmError is the HTTP status and user-facing message of a failed LLM feature request,
+// shared by Who to Sign, Scout Report and the Scout Assistant chatbot.
+type llmError struct {
 	status  int
 	message string
 }
 
-func (e *whoToSignError) Error() string { return e.message }
+func (e *llmError) Error() string { return e.message }
 
 // errToolRoundsExceeded is the sentinel passed to RecordError when a feature's
 // tool-calling loop hits its round cap without a final answer — shared by all three
 // LLM features (tracing map ticket 02's "tool_rounds_exceeded" reason).
 var errToolRoundsExceeded = errors.New("tool-call round cap exceeded without a final answer")
 
-func writeWhoToSignError(w http.ResponseWriter, r *http.Request, err *whoToSignError) {
+func writeWhoToSignError(w http.ResponseWriter, r *http.Request, err *llmError) {
 	setCORSHeaders(w, r)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(err.status)
@@ -605,7 +607,7 @@ func whoToSignHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Team == "" || req.MaxTransferBudget <= 0 || req.MaxWageBudget <= 0 || req.SquadStatus == "" {
-		writeWhoToSignError(w, r, &whoToSignError{http.StatusBadRequest, "team, maxTransferBudget, maxWageBudget, and squadStatus are all required"})
+		writeWhoToSignError(w, r, &llmError{http.StatusBadRequest, "team, maxTransferBudget, maxWageBudget, and squadStatus are all required"})
 		return
 	}
 
@@ -614,18 +616,18 @@ func whoToSignHandler(w http.ResponseWriter, r *http.Request) {
 		apiKey = whoToSignEnvAPIKey()
 	}
 	if apiKey == "" {
-		writeWhoToSignError(w, r, &whoToSignError{http.StatusBadRequest, "no API key provided — add one in Settings"})
+		writeWhoToSignError(w, r, &llmError{http.StatusBadRequest, "no API key provided — add one in Settings"})
 		return
 	}
 	llmConfig := readLLMRequestConfig(r)
 
 	squad, found := getSquadForTeam(datasetID, req.Team)
 	if !found {
-		writeWhoToSignError(w, r, &whoToSignError{http.StatusNotFound, "dataset not found"})
+		writeWhoToSignError(w, r, &llmError{http.StatusNotFound, "dataset not found"})
 		return
 	}
 	if len(squad) == 0 {
-		writeWhoToSignError(w, r, &whoToSignError{http.StatusBadRequest, "no players found for that team — check the team name"})
+		writeWhoToSignError(w, r, &llmError{http.StatusBadRequest, "no players found for that team — check the team name"})
 		return
 	}
 
@@ -734,7 +736,7 @@ func whoToSignEnvAPIKey() string {
 // executes it in-process on each function_call, and returns once the model produces
 // a final structured answer — capped at whoToSignMaxToolRounds rounds (ticket 08),
 // with one retry on transient OpenAI errors (ticket 10).
-func runWhoToSignLoop(ctx context.Context, client *openai.Client, datasetID, model, systemPrompt string, sendStatus func(string)) (*WhoToSignResponse, map[string][]ScoutPlayerSummary, map[int64]ScoutPlayerSummary, *whoToSignError) {
+func runWhoToSignLoop(ctx context.Context, client *openai.Client, datasetID, model, systemPrompt string, sendStatus func(string)) (*WhoToSignResponse, map[string][]ScoutPlayerSummary, map[int64]ScoutPlayerSummary, *llmError) {
 	// considered accumulates every find_players result across the whole loop, keyed by
 	// the uppercased shortPosition searched, deduped by UID and capped at 10 per
 	// position — purely server-side bookkeeping for the frontend's "other players
@@ -843,7 +845,7 @@ func runWhoToSignLoop(ctx context.Context, client *openai.Client, datasetID, mod
 					"output_text", outputText,
 				)
 				RecordError(ctx, err, "Final response could not be parsed", WithFeature(whoToSignFeature), WithErrorCode("response_unparseable"))
-				return nil, nil, nil, &whoToSignError{http.StatusInternalServerError, "the AI scout's response could not be parsed"}
+				return nil, nil, nil, &llmError{http.StatusInternalServerError, "the AI scout's response could not be parsed"}
 			}
 			return &result, considered, candidates, nil
 		}
@@ -907,7 +909,7 @@ func runWhoToSignLoop(ctx context.Context, client *openai.Client, datasetID, mod
 	}
 
 	RecordError(ctx, errToolRoundsExceeded, "Tool-call round cap exceeded", WithFeature(whoToSignFeature), WithErrorCode("tool_rounds_exceeded"))
-	return nil, nil, nil, &whoToSignError{
+	return nil, nil, nil, &llmError{
 		http.StatusGatewayTimeout,
 		"the AI scout couldn't settle on recommendations within the allowed search attempts — try narrowing your request (fewer positions, or a specific position) and try again.",
 	}
@@ -918,7 +920,7 @@ func runWhoToSignLoop(ctx context.Context, client *openai.Client, datasetID, mod
 // recorded for this call (tracing map ticket 01) — feature is one of whoToSignFeature/
 // chatbotFeature/scoutReportFeature, round is the caller's own round counter (0 for the
 // pre-loop call, then the loop's current round for each follow-up).
-func callResponsesWithRetry(ctx context.Context, client *openai.Client, params responses.ResponseNewParams, feature string, round int) (*responses.Response, *whoToSignError) {
+func callResponsesWithRetry(ctx context.Context, client *openai.Client, params responses.ResponseNewParams, feature string, round int) (*responses.Response, *llmError) {
 	ctx, span := StartSpan(ctx, "gen_ai.responses.create")
 	defer span.End()
 	span.SetAttributes(
@@ -944,7 +946,7 @@ func callResponsesWithRetry(ctx context.Context, client *openai.Client, params r
 	if errors.Is(err, context.DeadlineExceeded) {
 		logWarn(ctx, "who-to-sign OpenAI call timed out", "elapsed", time.Since(start).String())
 		RecordError(ctx, err, "LLM call timed out", WithFeature(feature), WithErrorCode("llm_timeout"))
-		return nil, &whoToSignError{http.StatusGatewayTimeout, "the AI assistant took too long to respond — the model may be overloaded or too slow for this request, try again or try a different model"}
+		return nil, &llmError{http.StatusGatewayTimeout, "the AI assistant took too long to respond — the model may be overloaded or too slow for this request, try again or try a different model"}
 	}
 
 	var apiErr *openai.Error
@@ -952,11 +954,11 @@ func callResponsesWithRetry(ctx context.Context, client *openai.Client, params r
 		logWarn(ctx, "who-to-sign OpenAI call failed", "status_code", apiErr.StatusCode, "code", apiErr.Code, "type", apiErr.Type, "message", apiErr.Message)
 		if apiErr.StatusCode == http.StatusUnauthorized {
 			RecordError(ctx, err, "OpenAI rejected the API key", WithFeature(feature), WithErrorCode("openai_auth_rejected"))
-			return nil, &whoToSignError{http.StatusBadGateway, "OpenAI rejected the provided API key — check it's valid in Settings"}
+			return nil, &llmError{http.StatusBadGateway, "OpenAI rejected the provided API key — check it's valid in Settings"}
 		}
 		if apiErr.StatusCode != http.StatusTooManyRequests && apiErr.StatusCode < 500 {
 			RecordError(ctx, err, "OpenAI rejected the request", WithFeature(feature), WithErrorCode("openai_request_rejected"))
-			return nil, &whoToSignError{http.StatusBadGateway, "OpenAI rejected the request: " + apiErr.Message}
+			return nil, &llmError{http.StatusBadGateway, "OpenAI rejected the request: " + apiErr.Message}
 		}
 	} else {
 		logWarn(ctx, "who-to-sign OpenAI call failed (non-API error)", "error", err.Error())
@@ -971,11 +973,11 @@ func callResponsesWithRetry(ctx context.Context, client *openai.Client, params r
 		if errors.As(err, &retryAPIErr) {
 			logWarn(ctx, "who-to-sign OpenAI retry also failed", "status_code", retryAPIErr.StatusCode, "code", retryAPIErr.Code, "type", retryAPIErr.Type, "message", retryAPIErr.Message)
 			RecordError(ctx, err, "OpenAI rejected the retried request", WithFeature(feature), WithErrorCode("openai_unavailable"))
-			return nil, &whoToSignError{http.StatusBadGateway, "OpenAI rejected the request: " + retryAPIErr.Message}
+			return nil, &llmError{http.StatusBadGateway, "OpenAI rejected the request: " + retryAPIErr.Message}
 		}
 		logWarn(ctx, "who-to-sign OpenAI retry also failed (non-API error)", "error", err.Error())
 		RecordError(ctx, err, "OpenAI call failed after retry", WithFeature(feature), WithErrorCode("openai_unavailable"))
-		return nil, &whoToSignError{http.StatusBadGateway, "the AI scouting service is temporarily unavailable, try again shortly"}
+		return nil, &llmError{http.StatusBadGateway, "the AI scouting service is temporarily unavailable, try again shortly"}
 	}
 	recordLLMCallSuccess(ctx, span, feature, round, resp, time.Since(start))
 	return resp, nil

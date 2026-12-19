@@ -247,6 +247,14 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 		case "Team Slot":
 			player.TeamSlot = parseBoundedInt(cellValue, 1, 100)
 			isAnAttributeField = false
+		case "Club Join Date":
+			if _, err := time.Parse(time.DateOnly, cellValue); err == nil {
+				player.ClubJoinDate = cellValue
+			}
+			isAnAttributeField = false
+		case "Second Nations":
+			player.SecondNationalities = parseSecondNations(cellValue)
+			isAnAttributeField = false
 		case "Consistency", "Dirtiness", "Important Matches", "Injury Proneness", "Versatility",
 			"Adaptability", "Ambition", "Controversy", "Loyalty", "Pressure", "Professionalism",
 			"Sportsmanship", "Temperament":
@@ -939,6 +947,26 @@ var HiddenAttributeHeaders = []string{
 	"Consistency", "Dirtiness", "Important Matches", "Injury Proneness", "Versatility",
 	"Adaptability", "Ambition", "Controversy", "Loyalty", "Pressure", "Professionalism",
 	"Sportsmanship", "Temperament",
+}
+
+// parseSecondNations reads a "Second Nations" cell: comma-separated FIFA codes (or nation
+// names where the save's nation has no code), resolved to full names like Nationality.
+func parseSecondNations(cell string) []string {
+	if strings.TrimSpace(cell) == "" {
+		return nil
+	}
+	var nations []string
+	for _, part := range strings.Split(cell, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if name, ok := FifaCountryCodes[strings.ToUpper(part)]; ok {
+			part = name
+		}
+		nations = append(nations, safeNationalityInterning.SafeIntern(part))
+	}
+	return nations
 }
 
 // parseBoundedInt parses an integer cell in [minimum, maximum]; anything else is 0 (absent).

@@ -65,6 +65,10 @@ type Player struct {
 	Condition        int      `json:"condition,omitempty"`       // physical condition, 1-100 %; 0 = absent
 	Sharpness        int      `json:"sharpness,omitempty"`       // match sharpness, 1-100 %; 0 = absent
 	TeamSlot         int      `json:"teamSlot,omitempty"`        // which of the club's teams: 1 = first team; 0 = absent
+	// ClubJoinDate is the ISO date the player joined their current club; with DoB it gives
+	// clubTrainedStatus. SecondNationalities are the player's other nations, as full names.
+	ClubJoinDate        string   `json:"clubJoinDate,omitempty"`
+	SecondNationalities []string `json:"secondNationalities,omitempty"`
 }
 
 // PlayerParseResult is used by worker goroutines to return a parsed player or an error.

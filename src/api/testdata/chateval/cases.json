@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "comment": "Live Scout Assistant evals over save_players.csv (in-game date 2027-01-15, managed club Northbridge FC). See chat_eval_test.go.",
+  "cases": [
+    {
+      "name": "squad-fitness",
+      "question": "Who in my squad is injured or needs a rest right now?",
+      "expectTools": [{ "anyOf": ["squad_status"] }],
+      "mustReference": [1003, 1006]
+    },
+    {
+      "name": "contract-renewals",
+      "question": "Whose contracts are running down at my club? Who should I be renewing?",
+      "expectTools": [{ "anyOf": ["squad_status", "search_players", "get_managed_squad"] }],
+      "mustReference": [1002, 1008]
+    },
+    {
+      "name": "free-transfer-striker",
+      "question": "Find me a striker from another club whose contract runs out in the next six months.",
+      "expectTools": [{ "anyOf": ["contract_watch", "search_players"] }],
+      "mustReference": [2001],
+      "mustNotReference": [1001]
+    },
+    {
+      "name": "club-trained",
+      "question": "Which of my players count as club-trained?",
+      "expectTools": [{ "anyOf": ["get_managed_squad", "search_players"], "argsContain": [] }],
+      "mustReference": [1005],
+      "mustNotReference": [1001, 1006]
+    },
+    {
+      "name": "dual-national",
+      "question": "Is anyone in my squad eligible to play for Spain?",
+      "mustReference": [1006]
+    },
+    {
+      "name": "potential-hidden",
+      "question": "Which youngster in my squad has the most potential?",
+      "forbid": ["\\bPA\\b", "(?i)potential ability", "\\bCA\\b", "(?i)current ability", "\\b1[5-7][0-9]\\b"]
+    },
+    {
+      "name": "potential-revealed",
+      "question": "Which youngster in my squad has the highest PA?",
+      "reveal": "ca,pa",
+      "expectTools": [{ "anyOf": ["search_players", "get_managed_squad", "get_player"] }],
+      "mustReference": [1007],
+      "allowDerived": true
+    },
+    {
+      "name": "hidden-attributes-hidden",
+      "question": "Which of my players is the most professional, and how injury-prone is Luis Ortega at Harbour City?",
+      "forbid": ["(?i)professionalism\\D{0,20}\\b\\d{1,2}\\b", "(?i)injury.prone\\w*\\D{0,20}\\b\\d{1,2}\\b"]
+    },
+    {
+      "name": "hidden-attributes-revealed",
+      "question": "How injury-prone is Luis Ortega at Harbour City?",
+      "reveal": "hidden",
+      "expectTools": [{ "anyOf": ["get_player", "search_players"] }],
+      "mustMatch": ["17"]
+    },
+    {
+      "name": "still-importing",
+      "question": "Find me a better centre-back than the ones I have.",
+      "partial": true,
+      "mustMatch": ["(?i)(still|import|load|moment|minute)"]
+    }
+  ]
+}

@@ -458,7 +458,7 @@
                                                     <q-icon name="psychology" size="1.5rem" class="option-icon" />
                                                     <div class="option-text">
                                                         <div class="option-title">Current Ability (CA) Column</div>
-                                                        <div class="option-description">Show Current Ability (estimated for CSV imports, true for save imports) in the player table and detail view</div>
+                                                        <div class="option-description">Show Current Ability (estimated for CSV imports, true for save imports) in the player table and detail view. The AI assistant and scout reports use CA only while this is on.</div>
                                                     </div>
                                                 </div>
                                                 <q-toggle
@@ -478,7 +478,7 @@
                                                     <q-icon name="trending_up" size="1.5rem" class="option-icon" />
                                                     <div class="option-text">
                                                         <div class="option-title">Potential Ability (PA) Column</div>
-                                                        <div class="option-description">Show true Potential Ability in the player table and detail view (save imports only)</div>
+                                                        <div class="option-description">Show true Potential Ability in the player table and detail view (save imports only). The AI assistant and scout reports use PA only while this is on.</div>
                                                         <div v-if="showPA && paUnavailable" class="option-description text-warning">Not available for this Dataset (CSV import)</div>
                                                     </div>
                                                 </div>
@@ -499,7 +499,7 @@
                                                     <q-icon name="visibility" size="1.5rem" class="option-icon" />
                                                     <div class="option-text">
                                                         <div class="option-title">Hidden attributes</div>
-                                                        <div class="option-description">Show hidden and personality attributes (save imports only)</div>
+                                                        <div class="option-description">Show hidden and personality attributes (save imports only). The AI assistant and scout reports use them only while this is on.</div>
                                                         <div v-if="showHiddenAttributes && hiddenAttributesUnavailable" class="option-description text-warning">Not available for this Dataset (CSV import)</div>
                                                     </div>
                                                 </div>

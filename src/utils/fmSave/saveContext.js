@@ -1,0 +1,29 @@
+// The Save context a save import sends with its upload (the saveContext form field, kept by
+// src/api/save_context.go): the save's name, build and in-game date, and how many players have
+// each optional column. The browser import and scripts/fm-save-export.mjs both build it here.
+
+const COVERAGE_KEYS = ['players', 'withClub', 'withDivision', 'withWage', 'withValue', 'withStats']
+
+/** The Save context of a whole-save export, from exportSave's summary. */
+export function saveContextFromSummary(summary) {
+  const context = {}
+  for (const key of ['saveName', 'build', 'gameDate']) {
+    if (summary?.[key]) context[key] = summary[key]
+  }
+  for (const key of COVERAGE_KEYS) {
+    if (Number.isInteger(summary?.[key]) && summary[key] >= 0) context[key] = summary[key]
+  }
+  if (summary?.warnings?.length) context.warnings = summary.warnings.map(String)
+  return context
+}
+
+/**
+ * The Save context of the squad sent ahead (the worker's 'squad' message): name and date only.
+ * It carries no coverage counts, which would describe the squad rather than the save.
+ */
+export function squadSaveContext(squad) {
+  const context = {}
+  if (squad?.saveName) context.saveName = squad.saveName
+  if (squad?.gameDate) context.gameDate = squad.gameDate
+  return context
+}

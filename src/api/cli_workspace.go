@@ -24,6 +24,8 @@ type cliDataset struct {
 	InputSHA256         string         `json:"inputSha256"`
 	ConfigurationSHA256 string         `json:"configurationSha256"`
 	Result              *ParsedPlayers `json:"result"`
+	// SaveContext is the save import's Save context (save_context.go), when one was supplied.
+	SaveContext *SaveContext `json:"saveContext,omitempty"`
 }
 
 type cliWorkspace struct{ dir string }
@@ -397,7 +399,14 @@ func cliImport(ctx context.Context, args []string, o cliOptions, stdin io.Reader
 	if err != nil {
 		return nil, err
 	}
-	data, err := cliReadInput(ctx, args[0], stdin, o.maxBytes)
+	if format == "fm" {
+		return nil, cliFail(3, "datasets import does not decode native .fm saves; run `node scripts/fm-save-export.mjs %s --out <dir>` and import the players.csv.gz it writes with --save-context <dir>/save-context.json", args[0])
+	}
+	saveCtx, err := cliReadSaveContext(ctx, o, stdin)
+	if err != nil {
+		return nil, err
+	}
+	data, err := cliReadExport(ctx, args[0], stdin, o.maxBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -409,8 +418,11 @@ func cliImport(ctx context.Context, args []string, o cliOptions, stdin io.Reader
 	if parsed.Counts.Errors > 0 {
 		e.Status = "partial"
 	}
-	d := &cliDataset{ID: uuid.NewString(), Label: o.name, Created: time.Now().UTC(), InputSHA256: cliHash(data), ConfigurationSHA256: cliString(e.Provenance["configurationSha256"]), Result: parsed}
+	d := &cliDataset{ID: uuid.NewString(), Label: o.name, Created: time.Now().UTC(), InputSHA256: cliHash(data), ConfigurationSHA256: cliString(e.Provenance["configurationSha256"]), Result: parsed, SaveContext: saveCtx}
 	d.Expires = d.Created.Add(getRetentionPeriod())
+	if d.Label == "" && saveCtx != nil && saveCtx.SaveName != "" {
+		d.Label = saveCtx.SaveName
+	}
 	if d.Label == "" {
 		d.Label = filepath.Base(args[0])
 	}
@@ -467,4 +479,20 @@ func cliSortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// cliReadSaveContext reads and validates --save-context; nil when the flag is absent.
+func cliReadSaveContext(ctx context.Context, o cliOptions, stdin io.Reader) (*SaveContext, error) {
+	if o.saveContext == "" {
+		return nil, nil
+	}
+	data, err := cliReadInput(ctx, o.saveContext, stdin, maxSaveContextBytes)
+	if err != nil {
+		return nil, err
+	}
+	saveCtx, err := parseSaveContext(string(data))
+	if err != nil {
+		return nil, cliFail(3, "save context: %v", err)
+	}
+	return saveCtx, nil
 }

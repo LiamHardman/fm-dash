@@ -233,6 +233,9 @@ func (p *Player) ToProto(ctx context.Context) (*proto.Player, error) {
 		Condition:        safeIntToInt32(p.Condition),
 		Sharpness:        safeIntToInt32(p.Sharpness),
 		TeamSlot:         safeIntToInt32(p.TeamSlot),
+
+		ClubJoinDate:        p.ClubJoinDate,
+		SecondNationalities: p.SecondNationalities,
 	}
 
 	return protoPlayer, nil
@@ -349,6 +352,9 @@ func fillPlayerFromProto(player *Player, protoPlayer *proto.Player, formats *raw
 		Condition:    int(protoPlayer.GetCondition()),
 		Sharpness:    int(protoPlayer.GetSharpness()),
 		TeamSlot:     int(protoPlayer.GetTeamSlot()),
+
+		ClubJoinDate:        protoPlayer.GetClubJoinDate(),
+		SecondNationalities: protoPlayer.GetSecondNationalities(),
 	}.WithRoles(func() []RoleOverallScore {
 		roleSpecificOveralls := make([]RoleOverallScore, 0, len(protoPlayer.GetRoleSpecificOveralls()))
 		for _, protoRoleOverall := range protoPlayer.GetRoleSpecificOveralls() {

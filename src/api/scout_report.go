@@ -195,7 +195,7 @@ D: hard to justify on the evidence found — significantly overpriced, outclasse
 
 For the subject player's own subjectGrade (a player already at their club, not necessarily on the market): apply the same rubric using their actual current wage/value in place of "price relative to comparables", and weigh ability-vs-squad and age normally.`
 
-func buildScoutReportSystemPrompt(managedClub, managedDivision string, subject ScoutPlayerSummary, position string, percentiles map[string]map[string]float64) string {
+func buildScoutReportSystemPrompt(managedClub, managedDivision string, subject ScoutPlayerSummary, position string, percentiles map[string]map[string]float64, pc llmPromptContext, subjectPlayer *Player) string {
 	var b strings.Builder
 	b.WriteString("You are an Association Football Manager's head scout, currently employed at ")
 	b.WriteString(managedClub)
@@ -215,6 +215,13 @@ func buildScoutReportSystemPrompt(managedClub, managedDivision string, subject S
 	b.WriteString(renderPercentileTable(percentiles))
 	b.WriteString("\n\n")
 
+	if extra := renderScoutSaveFields(subjectPlayer, pc); extra != "" {
+		b.WriteString("More about " + subject.Name + " (field|value):\n" + extra + "\n\n")
+	}
+	if about := renderSaveContextPrompt(pc.SaveContext, pc.GameDate, pc.Partial); about != "" {
+		b.WriteString(about + "\n")
+	}
+
 	b.WriteString(scoutReportGradingRubric)
 	b.WriteString("\n\n")
 
@@ -226,9 +233,36 @@ func buildScoutReportSystemPrompt(managedClub, managedDivision string, subject S
 	b.WriteString("- Assign " + subject.Name + " their own subjectGrade using the same rubric.\n")
 	b.WriteString("- Write 2-5 pros and 2-5 cons for " + subject.Name + ", grounded in concrete numbers from the data above (attributes, percentiles, value, wage) — never invent a stat, attribute, or percentile that isn't given to you or returned by the tool.\n")
 	b.WriteString("- Use Football Manager terminology and this app's position/attribute naming conventions, not generic football commentary. Never reference FIFA-style aggregate ratings such as PAC, SHO, PAS, DRI, DEF, or PHY.\n")
-	b.WriteString("- Never state or imply a numeric \"CA\"/ability-estimate value — it is an internal figure, not something managers see in-game. Reason about ability qualitatively (attributes, percentiles, role suitability) instead.\n")
+	b.WriteString(renderLLMDataRules(pc))
+	if !pc.Reveal.CA {
+		b.WriteString("- The \"ca\" column above is an internal ability estimate used only to pick comparable players: never state or imply a numeric CA value. Reason about ability qualitatively (attributes, percentiles, role suitability) instead.\n")
+	}
 	b.WriteString("- Respond only in the structured format provided.\n")
 	return b.String()
+}
+
+// renderScoutSaveFields lists what the subject's table above lacks: contract, fitness,
+// nationality and club details and the personality label, plus hidden and ability values as
+// the manager's display settings allow, as field|value lines; "" when there are none.
+func renderScoutSaveFields(p *Player, pc llmPromptContext) string {
+	if p == nil {
+		return ""
+	}
+	groups := []string{llmGroupContract, llmGroupFitness, llmGroupIdentity, llmGroupPersonality}
+	if pc.Reveal.Hidden {
+		groups = append(groups, llmGroupHidden)
+	}
+	if pc.Reveal.CA || pc.Reveal.PA {
+		groups = append(groups, llmGroupAbility)
+	}
+	view := llmView{Groups: groups, Reveal: pc.Reveal, GameDate: pc.GameDate}
+	var lines []string
+	for _, col := range view.columns()[llmBaseColumnCount:] {
+		if v := col.value(p); v != "" {
+			lines = append(lines, col.name+"|"+chatTableFieldSafe(v))
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // renderPercentileTable encodes a player's percentile map (group -> stat -> percentile) as
@@ -286,7 +320,7 @@ func getSubjectDivisionPercentiles(players []Player, subject Player) map[string]
 
 // --- Error taxonomy (reused from Who to Sign as-is, per this map's Decisions) ---
 
-func writeScoutReportError(w http.ResponseWriter, r *http.Request, err *whoToSignError) {
+func writeScoutReportError(w http.ResponseWriter, r *http.Request, err *llmError) {
 	writeWhoToSignError(w, r, err)
 }
 
@@ -324,12 +358,12 @@ func scoutReportPostHandler(w http.ResponseWriter, r *http.Request, datasetID st
 		return
 	}
 	if req.PlayerUID == "" || req.Position == "" {
-		writeScoutReportError(w, r, &whoToSignError{http.StatusBadRequest, "playerUid and position are both required"})
+		writeScoutReportError(w, r, &llmError{http.StatusBadRequest, "playerUid and position are both required"})
 		return
 	}
 	playerUID, err := strconv.ParseInt(req.PlayerUID, 10, 64)
 	if err != nil {
-		writeScoutReportError(w, r, &whoToSignError{http.StatusBadRequest, "invalid playerUid"})
+		writeScoutReportError(w, r, &llmError{http.StatusBadRequest, "invalid playerUid"})
 		return
 	}
 
@@ -338,7 +372,7 @@ func scoutReportPostHandler(w http.ResponseWriter, r *http.Request, datasetID st
 		apiKey = whoToSignEnvAPIKey()
 	}
 	if apiKey == "" {
-		writeScoutReportError(w, r, &whoToSignError{http.StatusBadRequest, "no API key provided — add one in Settings"})
+		writeScoutReportError(w, r, &llmError{http.StatusBadRequest, "no API key provided — add one in Settings"})
 		return
 	}
 	llmConfig := readLLMRequestConfig(r)
@@ -374,7 +408,7 @@ func scoutReportPostHandler(w http.ResponseWriter, r *http.Request, datasetID st
 		return
 	}
 
-	result, scoutErr := generateScoutReport(ctx, client, datasetID, llmConfig.resolveModel(scoutReportModel), playerUID, req.Position, sendStatus)
+	result, scoutErr := generateScoutReport(ctx, client, datasetID, llmConfig.resolveModel(scoutReportModel), playerUID, req.Position, readLLMReveal(r), sendStatus)
 	if scoutErr != nil {
 		logWarn(ctx, "scout-report request failed", "dataset_id", datasetID, "status", scoutErr.status, "error", scoutErr.message)
 		writeSSEEvent(w, "error", map[string]string{"code": strconv.Itoa(scoutErr.status), "message": scoutErr.message})
@@ -395,10 +429,10 @@ func scoutReportPostHandler(w http.ResponseWriter, r *http.Request, datasetID st
 // compute stars, persist — shared by scoutReportPostHandler (HTTP) and the chatbot's
 // generate_scout_report tool (chatbot.go), so generation and persistence logic is never
 // duplicated between the two entry points (Scout Report v2 map tickets 01/03).
-func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, model string, playerUID int64, position string, sendStatus func(string)) (*ScoutReportWithMeta, *whoToSignError) {
+func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, model string, playerUID int64, position string, reveal llmReveal, sendStatus func(string)) (*ScoutReportWithMeta, *llmError) {
 	players, _, found := GetPlayerData(datasetID)
 	if !found {
-		return nil, &whoToSignError{http.StatusNotFound, "dataset not found"}
+		return nil, &llmError{http.StatusNotFound, "dataset not found"}
 	}
 
 	var subject *Player
@@ -409,7 +443,7 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 		}
 	}
 	if subject == nil {
-		return nil, &whoToSignError{http.StatusNotFound, "player not found in dataset"}
+		return nil, &llmError{http.StatusNotFound, "player not found in dataset"}
 	}
 
 	// Position defaults to the subject's own primary short position when omitted —
@@ -418,19 +452,20 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 	// dialog-triggered one agree by default.
 	if position == "" {
 		if len(subject.ShortPositions) == 0 {
-			return nil, &whoToSignError{http.StatusBadRequest, "player has no known position"}
+			return nil, &llmError{http.StatusBadRequest, "player has no known position"}
 		}
 		position = subject.ShortPositions[0]
 	}
 
 	managedTeam, err := loadManagedTeam(datasetID)
 	if err != nil {
-		return nil, &whoToSignError{http.StatusBadRequest, "set your managed team before generating a Scout Report"}
+		return nil, &llmError{http.StatusBadRequest, "set your managed team before generating a Scout Report"}
 	}
 
 	subjectSummary := buildScoutPlayerSummary(*subject, nil)
 	percentiles := getSubjectDivisionPercentiles(players, *subject)
-	systemPrompt := buildScoutReportSystemPrompt(managedTeam.Club, managedTeam.Division, subjectSummary, position, percentiles)
+	pc := loadLLMPromptContext(datasetID, players, reveal)
+	systemPrompt := buildScoutReportSystemPrompt(managedTeam.Club, managedTeam.Division, subjectSummary, position, percentiles, pc, subject)
 
 	logInfo(ctx, "Generating scout report", "dataset_id", datasetID, "player_uid", playerUID, "position", position)
 
@@ -488,7 +523,7 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 // runScoutReportLoop drives the Responses API tool-calling loop for find_comparable_players,
 // mirroring runWhoToSignLoop's shape exactly (who_to_sign.go) — same retry/error/round-cap
 // handling, reused as-is per this map's Decisions.
-func runScoutReportLoop(ctx context.Context, client *openai.Client, datasetID, model, systemPrompt string, subjectUID int64, sendStatus func(string)) (*llmScoutReportOutput, map[int64]Player, *whoToSignError) {
+func runScoutReportLoop(ctx context.Context, client *openai.Client, datasetID, model, systemPrompt string, subjectUID int64, sendStatus func(string)) (*llmScoutReportOutput, map[int64]Player, *llmError) {
 	candidates := make(map[int64]Player)
 	recordCandidates := func(results []Player) {
 		for _, p := range results {
@@ -561,7 +596,7 @@ func runScoutReportLoop(ctx context.Context, client *openai.Client, datasetID, m
 					"output_text", outputText,
 				)
 				RecordError(ctx, err, "Final response could not be parsed", WithFeature(scoutReportFeature), WithErrorCode("response_unparseable"))
-				return nil, nil, &whoToSignError{http.StatusInternalServerError, "the AI scout's response could not be parsed"}
+				return nil, nil, &llmError{http.StatusInternalServerError, "the AI scout's response could not be parsed"}
 			}
 			return &result, candidates, nil
 		}
@@ -630,7 +665,7 @@ func runScoutReportLoop(ctx context.Context, client *openai.Client, datasetID, m
 	}
 
 	RecordError(ctx, errToolRoundsExceeded, "Tool-call round cap exceeded", WithFeature(scoutReportFeature), WithErrorCode("tool_rounds_exceeded"))
-	return nil, nil, &whoToSignError{
+	return nil, nil, &llmError{
 		http.StatusGatewayTimeout,
 		"the AI scout couldn't settle on a report within the allowed search attempts — try again shortly.",
 	}

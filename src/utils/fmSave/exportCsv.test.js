@@ -147,7 +147,10 @@ describe('playersToCsv', () => {
     // Refresh it after an intended export change with UPDATE_FMSAVE_FIXTURE=1.
     const fixturePath = 'src/api/testdata/fmsave/save_export.csv'
     const { csv } = playersToCsv([
-      samplePlayer(),
+      samplePlayer({
+        clubJoinDate: '2026-07-01',
+        secondNations: [{ name: 'Spain', databaseId: 796 }],
+      }),
       samplePlayer({
         name: 'Ana Silva',
         nationDatabaseId: 999_999,
@@ -242,6 +245,8 @@ describe('save-only columns', () => {
       'Condition %',
       'Sharpness %',
       'Team Slot',
+      'Club Join Date',
+      'Second Nations',
     ])
     expect(CSV_HEADERS.slice(-SAVE_ONLY_HEADERS.length)).toEqual(SAVE_ONLY_HEADERS)
   })
@@ -267,8 +272,31 @@ describe('save-only columns', () => {
 
   it('blanks missing values', () => {
     const cells = cellsOf(samplePlayer({ ca: 0, pa: undefined, personality: undefined }))
-    for (const header of ['CA', 'PA', 'Adaptability', 'Temperament', 'Inf']) {
+    for (const header of [
+      'CA',
+      'PA',
+      'Adaptability',
+      'Temperament',
+      'Inf',
+      'Club Join Date',
+      'Second Nations',
+    ]) {
       expect(cells[header], header).toBe('')
     }
+  })
+
+  it('exports the club join date and other nations, FIFA codes first', () => {
+    const cells = cellsOf(
+      samplePlayer({
+        clubJoinDate: '2026-07-01',
+        secondNations: [
+          { name: 'Spain', databaseId: 796 },
+          { name: 'Atlantis, Republic of', databaseId: 999_999 },
+          { name: undefined, databaseId: undefined },
+        ],
+      })
+    )
+    expect(cells['Club Join Date']).toBe('2026-07-01')
+    expect(cells['Second Nations']).toBe(`${NATION_FIFA_CODES[796]}, Atlantis  Republic of`)
   })
 })

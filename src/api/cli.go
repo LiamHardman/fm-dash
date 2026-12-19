@@ -61,6 +61,7 @@ type cliOptions struct {
 	cpuProfile, heapProfile                                  string
 	headers                                                  cliHeaders
 	preset                                                   string
+	saveContext                                              string
 }
 
 var cliCommands = map[string]string{
@@ -147,6 +148,7 @@ func cliFlagSet(o *cliOptions) *flag.FlagSet {
 	f.StringVar(&o.heapProfile, "heap-profile", "", "Heap profile artifact path")
 	f.BoolVar(&o.replace, "replace", false, "Replace conflicting profile records during restore")
 	f.BoolVar(&o.dryRun, "dry-run", false, "Preview a mutation without writing")
+	f.StringVar(&o.saveContext, "save-context", "", "Save context JSON (the summary scripts/fm-save-export.mjs writes) to keep with an imported or uploaded save export")
 	return f
 }
 
@@ -424,7 +426,7 @@ func RunCLI(parent context.Context, args []string, stdin io.Reader, stdout, stde
 func cliExecute(ctx context.Context, command string, args []string, o cliOptions, stdin io.Reader, e *cliEnvelope) (any, error) {
 	switch command {
 	case "help", "capabilities":
-		return map[string]any{"commands": cliCommands, "usage": "fmdash <command> [subcommand] [input] [flags]", "flags": "fmdash schema", "nativeSaveCapability": "strings only; not player decoding"}, nil
+		return map[string]any{"commands": cliCommands, "usage": "fmdash <command> [subcommand] [input] [flags]", "flags": "fmdash schema", "nativeSaveCapability": "parse fm inspects strings only; decode players with `node scripts/fm-save-export.mjs <save.fm> --out <dir>` (writes players.csv.gz and save-context.json), then datasets import/upload the CSV with --save-context"}, nil
 	case "version":
 		return cliBuildInfo(), nil
 	case "schema":

@@ -81,6 +81,16 @@ func cliAPI(ctx context.Context, args []string, o cliOptions, stdin io.Reader) (
 		if _, err = part.Write(file); err != nil {
 			return nil, err
 		}
+		saveCtx, err := cliReadSaveContext(ctx, o, stdin)
+		if err != nil {
+			return nil, err
+		}
+		if saveCtx != nil {
+			encoded, _ := json.Marshal(saveCtx)
+			if err = writer.WriteField("saveContext", string(encoded)); err != nil {
+				return nil, err
+			}
+		}
 		if err = writer.Close(); err != nil {
 			return nil, err
 		}

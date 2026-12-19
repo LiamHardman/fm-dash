@@ -247,6 +247,11 @@ export function parseGameDb(
       nationName: person ? nations.nameFor(person.nationId) : undefined,
       nationDatabaseId: person ? nations.databaseIdFor(person.nationId) : undefined,
       secondNationIds: person?.secondNationIds ?? [],
+      // The other nations by name and database id (the export prefers the FIFA code).
+      secondNations: (person?.secondNationIds ?? []).map((id) => ({
+        name: nations.nameFor(id),
+        databaseId: nations.databaseIdFor(id),
+      })),
       personality: person
         ? Object.fromEntries(PERSONALITY_KEYS.map((key, i) => [key, person.personality[i]]))
         : undefined,

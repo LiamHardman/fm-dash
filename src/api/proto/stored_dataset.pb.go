@@ -359,9 +359,12 @@ type StoredPlayer struct {
 	RawExc     []*StoredRawEntry `protobuf:"bytes,39,rep,name=raw_exc,json=rawExc,proto3" json:"raw_exc,omitempty"`
 	RawFormats uint32            `protobuf:"varint,40,opt,name=raw_formats,json=rawFormats,proto3" json:"raw_formats,omitempty"`
 	// Save-only: ISO date the contract ends.
-	ContractEnd   string `protobuf:"bytes,41,opt,name=contract_end,json=contractEnd,proto3" json:"contract_end,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ContractEnd string `protobuf:"bytes,41,opt,name=contract_end,json=contractEnd,proto3" json:"contract_end,omitempty"`
+	// Save-only: ISO date the player joined their club, and their other nations (full names).
+	ClubJoinDate        string   `protobuf:"bytes,42,opt,name=club_join_date,json=clubJoinDate,proto3" json:"club_join_date,omitempty"`
+	SecondNationalities []string `protobuf:"bytes,43,rep,name=second_nationalities,json=secondNationalities,proto3" json:"second_nationalities,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *StoredPlayer) Reset() {
@@ -681,6 +684,20 @@ func (x *StoredPlayer) GetContractEnd() string {
 	return ""
 }
 
+func (x *StoredPlayer) GetClubJoinDate() string {
+	if x != nil {
+		return x.ClubJoinDate
+	}
+	return ""
+}
+
+func (x *StoredPlayer) GetSecondNationalities() []string {
+	if x != nil {
+		return x.SecondNationalities
+	}
+	return nil
+}
+
 var File_proto_stored_dataset_proto protoreflect.FileDescriptor
 
 const file_proto_stored_dataset_proto_rawDesc = "" +
@@ -707,8 +724,7 @@ const file_proto_stored_dataset_proto_rawDesc = "" +
 	"\x14StoredWidePercentile\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\rR\x05group\x12\x12\n" +
 	"\x04stat\x18\x02 \x01(\rR\x04stat\x12\x14\n" +
-	"\x05value\x18\x03 \x01(\x01R\x05value\"\xdf\n" +
-	"\n" +
+	"\x05value\x18\x03 \x01(\x01R\x05value\"\xb8\v\n" +
 	"\fStoredPlayer\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\x03R\x03uid\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
@@ -759,7 +775,9 @@ const file_proto_stored_dataset_proto_rawDesc = "" +
 	"\araw_exc\x18' \x03(\v2\x16.player.StoredRawEntryR\x06rawExc\x12\x1f\n" +
 	"\vraw_formats\x18( \x01(\rR\n" +
 	"rawFormats\x12!\n" +
-	"\fcontract_end\x18) \x01(\tR\vcontractEndB\vZ\tapi/protob\x06proto3"
+	"\fcontract_end\x18) \x01(\tR\vcontractEnd\x12$\n" +
+	"\x0eclub_join_date\x18* \x01(\tR\fclubJoinDate\x121\n" +
+	"\x14second_nationalities\x18+ \x03(\tR\x13secondNationalitiesB\vZ\tapi/protob\x06proto3"
 
 var (
 	file_proto_stored_dataset_proto_rawDescOnce sync.Once

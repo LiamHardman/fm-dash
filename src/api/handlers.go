@@ -558,6 +558,16 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		WriteErrorResponse(w, r, "partial_dataset_unavailable", "The dataset to replace is not a pending save import on this server", nil, http.StatusConflict)
 		return
 	}
+	// A save import's Save context (save_context.go). It is metadata: a bad one is logged and
+	// dropped rather than failing the import.
+	var saveCtx *SaveContext
+	if raw := r.FormValue("saveContext"); raw != "" {
+		if parsedCtx, ctxErr := parseSaveContext(raw); ctxErr != nil {
+			logWarn(ctx, "Ignoring invalid save context", "error", ctxErr.Error())
+		} else {
+			saveCtx = parsedCtx
+		}
+	}
 	SetSpanAttributes(ctx,
 		attribute.Bool("upload.squad_phase", isSquadPhase),
 		attribute.Bool("upload.replace", isReplace),
@@ -695,6 +705,11 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		PlayerCount:      len(playersList),
 		ParseCounts:      &parsed.Counts,
 		ParseDiagnostics: parsed.Diagnostics,
+	}
+	if saveCtx != nil {
+		if err := storeSaveContext(datasetID, saveCtx); err != nil {
+			logWarn(ctx, "Could not store the save context", "dataset_id", datasetID, "error", err.Error())
+		}
 	}
 	if isSquadPhase {
 		token, err := registerPartialDataset(datasetID)

@@ -88,6 +88,8 @@ message Player {
   int32 condition = 51;
   int32 sharpness = 52;
   int32 team_slot = 53;
+  string club_join_date = 54;
+  repeated string second_nationalities = 55;
 }
 
 message PerformancePercentileMap {

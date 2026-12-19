@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -319,9 +320,58 @@ func cliPaginate(players []Player, o cliOptions) (any, error) {
 	return map[string]any{"players": players[start:end], "total": len(players), "offset": start, "limit": o.limit}, nil
 }
 
-// Filter keys follow the GUI's Saved search criteria. Unsupported criteria fail
-// explicitly rather than silently broadening an agent's candidate pool.
+// cliSaveFilterKeys are the save-only filters (llm_player_view.go's saveFieldFilter), shared
+// with the Scout Assistant. minCA keeps its GUI meaning (the CA estimate), so it is not here.
+var cliSaveFilterKeys = []string{"minContractDays", "maxContractDays", "excludeInjured", "injuredOnly", "inf", "teamSlot", "minCondition", "minPA", "maxPA", "minHidden", "maxHidden", "clubTrained", "eligibleNation"}
+
+// cliSaveFilter splits the save-only filters off a filter document.
+func cliSaveFilter(players []Player, filters map[string]any) (saveFieldFilter, map[string]any, error) {
+	var f saveFieldFilter
+	saveKeys := map[string]any{}
+	rest := make(map[string]any, len(filters))
+	for key, value := range filters {
+		if slices.Contains(cliSaveFilterKeys, key) {
+			saveKeys[key] = value
+		} else {
+			rest[key] = value
+		}
+	}
+	if len(saveKeys) == 0 {
+		return f, rest, nil
+	}
+	encoded, _ := json.Marshal(saveKeys)
+	if err := json.Unmarshal(encoded, &f); err != nil {
+		return f, nil, cliFail(2, "invalid save filter: %v", err)
+	}
+	for _, n := range []int{f.MinContractDays, f.MaxContractDays, f.TeamSlot, f.MinCondition, f.MinPA, f.MaxPA} {
+		if n < 0 {
+			return f, nil, cliFail(2, "save filters must be nonnegative")
+		}
+	}
+	for _, m := range []map[string]int{f.MinHidden, f.MaxHidden} {
+		for _, n := range m {
+			if n < 0 || n > 20 {
+				return f, nil, cliFail(2, "hidden attribute bounds must be 0-20")
+			}
+		}
+	}
+	if msg := f.validate(llmReveal{CA: true, PA: true, Hidden: true}, measureSaveFieldCoverage(players)); msg != "" {
+		return f, nil, cliFail(5, "%s", msg)
+	}
+	return f, rest, nil
+}
+
+// Filter keys follow the GUI's Saved search criteria, plus the save-only cliSaveFilterKeys.
+// Unsupported criteria fail explicitly rather than silently broadening an agent's candidate pool.
 func cliFilterPlayers(players []Player, filters map[string]any) ([]Player, error) {
+	saveFilter, filters, err := cliSaveFilter(players, filters)
+	if err != nil {
+		return nil, err
+	}
+	gameDate := ""
+	if saveFilter.ClubTrained != "" {
+		gameDate = datasetGameDate(nil, players)
+	}
 	knownMinimum := map[string]bool{"Overall": true, "Salary": true, "PAC": true, "SHO": true, "PAS": true, "DRI": true, "DEF": true, "PHY": true, "GK": true, "DIV": true, "HAN": true, "REF": true, "KIC": true, "SPD": true, "POS": true, "MBR": true, "CA": true, "MEN": true}
 	canonicalAttributes := map[string]string{}
 	for key := range fmAttributeKeys {
@@ -392,6 +442,9 @@ func cliFilterPlayers(players []Player, filters map[string]any) ([]Player, error
 	}
 	result := []Player{}
 	for _, p := range players {
+		if !saveFilter.matches(&p, gameDate) {
+			continue
+		}
 		if text("name") != "" && !strings.Contains(strings.ToLower(p.Name), strings.ToLower(text("name"))) {
 			continue
 		}
@@ -521,6 +574,12 @@ func cliFilterPlayers(players []Player, filters map[string]any) ([]Player, error
 				b, _ = strconv.ParseFloat(result[j].Age, 64)
 			case "value":
 				a, b = float64(result[i].TransferValueAmount), float64(result[j].TransferValueAmount)
+			case "contractDays":
+				a, b = float64(result[i].ContractDays), float64(result[j].ContractDays)
+			case "pa":
+				a, b = float64(result[i].PA), float64(result[j].PA)
+			case "saveCa":
+				a, b = float64(result[i].SaveCA), float64(result[j].SaveCA)
 			default:
 				a, b = float64(result[i].AttrValue(field)), float64(result[j].AttrValue(field))
 			}

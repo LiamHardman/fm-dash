@@ -158,6 +158,15 @@ Content-Type: multipart/form-data
 }
 ```
 
+### Save imports and the AI features
+
+A browser FM27 save import (and `fmdash datasets upload --save-context`) adds form fields to `POST /api/upload`:
+
+- `saveContext` (optional): JSON describing the save — `saveName`, `build`, `gameDate` (ISO in-game date), `players` and the coverage counts `withClub`, `withDivision`, `withWage`, `withValue`, `withStats`, plus parser `warnings`. It is kept beside the Dataset (like the Managed club) and deleted with it. An invalid value is logged and ignored; it never fails the import.
+- `importPhase=squad`, then `replaceDatasetId` + `replaceToken`: the two-phase squad-first import (see `src/api/save_import.go`).
+
+The Scout Assistant (`/api/chatbot/{datasetId}`) and Scout Report (`/api/scout-report/{datasetId}`) accept `X-FMDash-LLM-Reveal`, a comma list of `ca`, `pa` and `hidden`. The frontend sends it from Settings › Display (Show CA / Show PA / Show hidden attributes). Without it, the model is never shown true CA/PA or hidden and personality attributes and is told not to mention them. With a save Dataset, the Scout Assistant's prompt carries the save's in-game date, coverage gaps and importer warnings, and it gains the `squad_status`, `contract_watch` and `get_player` tools plus save-field filters on `search_players`.
+
 ### 3. Player Data Retrieval
 
 Comprehensive player data with advanced filtering and search capabilities.

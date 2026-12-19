@@ -44,6 +44,7 @@ func DeleteDataset(datasetID string) error {
 
 	// Remove the duplicate mapping after successful deletion
 	removeDuplicateMapping(datasetID)
+	deleteSaveContext(datasetID)
 
 	return nil
 }

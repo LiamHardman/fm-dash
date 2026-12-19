@@ -29,6 +29,7 @@
     "build:prod-analyze": "NODE_ENV=production ANALYZE=true vite build",
     "analyze:bundle": "node scripts/analyze-bundle.js",
     "build:analyze:full": "npm run build && npm run analyze:bundle",
+    "export:save": "node scripts/fm-save-export.mjs",
     "generate:proto": "node scripts/generate-proto.cjs",
     "serve": "go run main.go",
     "lint": "biome check --write .",

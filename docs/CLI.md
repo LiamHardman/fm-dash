@@ -47,6 +47,16 @@ fmdash parse fm example.fm --output strings.json
 
 This validates the header, decompresses a bounded prefix and returns plausible length-prefixed strings from the first 2 MiB. Offsets refer to the decompressed archive. `scannedBytes`, `scanLimit`, `truncated`, and string-length limits describe coverage. This command does not decode player records or create a Dataset. Experimental scanning parameters are not exposed yet.
 
+To decode an FM27 save's players without a browser, run the Save Import page's own parser under Node (repository root, Node 22.15 or newer):
+
+```text
+node scripts/fm-save-export.mjs career.fm --out ./career
+fmdash datasets import ./career/players.csv.gz --save-context ./career/save-context.json --workspace ./experiment
+fmdash datasets upload ./career/players.csv.gz --save-context ./career/save-context.json --base-url http://localhost:8091
+```
+
+The script writes `players.csv.gz` (the same FM-style CSV the browser uploads, including the save-only columns) and `save-context.json` (save name, build, in-game date, coverage counts and parser warnings), and prints the import summary on stdout. It refuses to overwrite earlier output without `--overwrite`; exit 2 is a usage error, 3 an unreadable or unsupported save. `parse players`, `parse preflight` and `datasets import` read `.csv.gz` exports directly. A workspace Dataset keeps its Save context (`datasets show` returns it); the label defaults to the save's name.
+
 ## Accuracy manifests and benchmarks
 
 The shipped corpus has independent expected counts and values for equivalent CSV/HTML exports. A case has this shape:
@@ -100,7 +110,7 @@ Stateful commands default to `<OS user config directory>/fmdash`. Use an explici
 
 `datasets rename --name`, `datasets delete`, `ratings recalculate`, and `managed-club get/set/clear` operate on explicit `--dataset` IDs. A Managed club can be supplied with `--name` or `--body '{"club":"Example FC","division":"Test League"}'`. `datasets share --base-url` constructs a context URL; it does not upload a local Dataset to that backend.
 
-Filters support names, clubs, positions, exact role names, nationality/division, personality/media handling, age/value/wage bounds, overall/CA/MBR, FIFA categories and individual attribute minima. For example, `minPAC` targets the derived Pace category and `minPac` targets the FM Pace attribute. Sort by `overall`, `age`, `value` or an FM attribute with `sortDir: asc|desc`. `--limit 0` returns all matches; otherwise the default is 100. Unsupported criteria fail explicitly. Explicit CLI numeric bounds apply even at zero; invalid numeric input fails instead of broadening the search.
+Filters support names, clubs, positions, exact role names, nationality/division, personality/media handling, age/value/wage bounds, overall/CA/MBR, FIFA categories and individual attribute minima. For example, `minPAC` targets the derived Pace category and `minPac` targets the FM Pace attribute. Save imports add `minContractDays`/`maxContractDays` (days left as of the in-game date), `excludeInjured`/`injuredOnly`, `inf` (flags every result must carry, e.g. `["Loa"]`), `teamSlot` (1 = first team), `minCondition`, `minPA`/`maxPA` (true PA), `minHidden`/`maxHidden` (objects keyed by hidden or personality attribute name, e.g. `{"Injury Proneness":8}`), `clubTrained` (`yes`, `on track` or `no`: 36 months at the current club between ages 15 and 21) and `eligibleNation` (primary or second nationality). A save filter on a Dataset without that data fails with exit 5 rather than matching nothing. `minCA` keeps its existing meaning. Sort by `overall`, `age`, `value`, `contractDays`, `pa`, `saveCa` or an FM attribute with `sortDir: asc|desc`. `--limit 0` returns all matches; otherwise the default is 100. Unsupported criteria fail explicitly. Explicit CLI numeric bounds apply even at zero; invalid numeric input fails instead of broadening the search.
 
 Category exports accept the GUI options envelope, for example:
 

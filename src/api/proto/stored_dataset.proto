@@ -113,4 +113,7 @@ message StoredPlayer {
 
   // Save-only: ISO date the contract ends.
   string contract_end = 41;
+  // Save-only: ISO date the player joined their club, and their other nations (full names).
+  string club_join_date = 42;
+  repeated string second_nationalities = 43;
 }

@@ -17,6 +17,7 @@ import { Notify } from 'quasar'
 import { computed, ref } from 'vue'
 import playerService from '../services/playerService.js'
 import { apiUrl } from '../utils/apiEndpoint'
+import { saveContextFromSummary, squadSaveContext } from '../utils/fmSave/saveContext.js'
 import { setManagedClubIfAbsent } from '../utils/managedClubImport.js'
 import { usePlayerStore } from './playerStore'
 import { useRecentDatasetsStore } from './recentDatasetsStore'
@@ -165,6 +166,7 @@ export const useSaveImportStore = defineStore('saveImport', () => {
       const formData = new FormData()
       formData.append('importPhase', 'squad')
       formData.append('echo', 'none')
+      formData.append('saveContext', JSON.stringify(squadSaveContext(squad)))
       formData.append(
         'playerFile',
         new File([squad.csv], `${run.baseName}-squad.csv`, { type: 'text/csv' })
@@ -212,6 +214,8 @@ export const useSaveImportStore = defineStore('saveImport', () => {
 
     const formData = new FormData()
     formData.append('echo', 'none')
+    // The save's name, in-game date and decode coverage, for the AI features.
+    formData.append('saveContext', JSON.stringify(saveContextFromSummary(data.summary)))
     formData.append(
       'playerFile',
       new File([data.csv], `${run.baseName}.csv.gz`, { type: 'application/gzip' })
