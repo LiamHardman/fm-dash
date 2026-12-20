@@ -83,7 +83,7 @@ export function useCardGenerator(player) {
     exporting.value = true
     try {
       if (!card?.exportPng) throw new Error('The card is not ready to export.')
-      const blob = await card.exportPng(2)
+      const blob = await card.exportPng()
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url

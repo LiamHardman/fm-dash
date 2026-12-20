@@ -1,5 +1,10 @@
-/** Embed runtime images before export so the complete SVG can be decoded by Canvas. */
-export async function cardPngBlob(svgElement, scale = 2) {
+import { encodePng } from './png-encode.mjs';
+
+/**
+ * Embed runtime images before export so the complete SVG can be decoded by Canvas.
+ * Scale 1 is the card artwork's native resolution: higher scales only upsample it.
+ */
+export async function cardPngBlob(svgElement, scale = 1) {
   if (!Number.isFinite(scale) || scale <= 0 || scale > 4) throw new RangeError('Export scale must be between 0 and 4.');
   await document.fonts.ready;
   const clone = svgElement.cloneNode(true);
@@ -25,8 +30,16 @@ export async function cardPngBlob(svgElement, scale = 2) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(svgElement.viewBox.baseVal.width * scale);
     canvas.height = Math.round(svgElement.viewBox.baseVal.height * scale);
-    canvas.getContext('2d').drawImage(decoded, 0, 0, canvas.width, canvas.height);
-    return await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG encoding failed.')), 'image/png'));
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(decoded, 0, 0, canvas.width, canvas.height);
+    // Both encodings are lossless; keep whichever is smaller.
+    const [native, optimised] = await Promise.all([
+      new Promise(resolve => canvas.toBlob(resolve, 'image/png')),
+      Promise.resolve().then(() => encodePng(context.getImageData(0, 0, canvas.width, canvas.height))).catch(() => null),
+    ]);
+    const smallest = [native, optimised].filter(Boolean).sort((a, b) => a.size - b.size)[0];
+    if (!smallest) throw new Error('PNG encoding failed.');
+    return smallest;
   } finally {
     URL.revokeObjectURL(objectUrl);
   }

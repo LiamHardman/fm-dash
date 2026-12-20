@@ -60,11 +60,11 @@ watch(
   },
   { immediate: true }
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const svg = computed(() => {
+function cardMarkup(overrides = {}) {
   if (!images.value) return ''
   return renderPlayerCard({
     ...props,
+    ...overrides,
     artwork: images.value.artwork,
     portrait: images.value.portrait,
     player: {
@@ -73,8 +73,10 @@ const svg = computed(() => {
       club: props.player.club && { ...props.player.club, src: images.value.club },
     },
   })
-})
-async function exportPng(scale = 2) {
+}
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+const svg = computed(() => cardMarkup())
+async function exportPng(scale = 1) {
   let pending
   do {
     pending = readyPromise
@@ -82,9 +84,11 @@ async function exportPng(scale = 2) {
   } while (pending !== readyPromise)
   await nextTick()
   if (failure.value) throw new Error(failure.value)
-  const scene = root.value?.querySelector('svg')
-  if (!scene) throw new Error('The card is not ready to export.')
-  return cardPngBlob(scene, scale)
+  if (!root.value?.querySelector('svg')) throw new Error('The card is not ready to export.')
+  // The export is the card alone: the age / value / wage panel is for on-screen use only.
+  const holder = document.createElement('div')
+  holder.innerHTML = cardMarkup({ showSupportingInfo: false, idPrefix: `${props.idPrefix}-export` })
+  return cardPngBlob(holder.querySelector('svg'), scale)
 }
 function activate() {
   if (props.interactive) emit('activate', props.player)

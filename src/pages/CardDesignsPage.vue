@@ -41,7 +41,7 @@ async function download(presentation) {
   exporting.value = key
   exportError.value = ''
   try {
-    const blob = await cards.get(key).exportPng(2)
+    const blob = await cards.get(key).exportPng()
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url

@@ -110,7 +110,7 @@ describe('Card Generator integration', () => {
     const { state, wrapper } = studio()
     const exporter = vi.fn().mockRejectedValue(new Error('Image server denied export'))
     await state.exportAsPng({ exportPng: exporter }, 'Test Player')
-    expect(exporter).toHaveBeenCalledWith(2)
+    expect(exporter).toHaveBeenCalledWith()
     expect(state.exportError.value).toBe('Image server denied export')
     expect(state.exporting.value).toBe(false)
     wrapper.unmount()

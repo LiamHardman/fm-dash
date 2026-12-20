@@ -132,7 +132,7 @@ const portrait = computed(() => {
     ? `/api/faces?uid=${encodeURIComponent(uid)}&nationality=${encodeURIComponent(props.player.nationality_fifa_code || '')}`
     : ''
 })
-async function exportPng(scale = 2) {
+async function exportPng(scale = 1) {
   await nextTick()
   while (pendingData.size) {
     await Promise.allSettled([...pendingData])

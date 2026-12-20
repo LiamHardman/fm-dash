@@ -1626,7 +1626,7 @@ export default defineComponent({
       isSavingCardPng.value = true
       try {
         if (!playerCardRef.value?.exportPng) throw new Error('The card is not ready to export.')
-        const blob = await playerCardRef.value.exportPng(2)
+        const blob = await playerCardRef.value.exportPng()
         const url = URL.createObjectURL(blob)
         const anchor = document.createElement('a')
         anchor.href = url

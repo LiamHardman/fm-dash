@@ -50,6 +50,11 @@ describe('shared player card adapter', () => {
     expect(
       cardPngBlob.mock.calls[0][0].querySelector('[data-playstyle-plus="dead-ball"]')
     ).not.toBeNull()
+    // The on-screen card shows age, value and wage; the exported image is the card alone.
+    expect(wrapper.find('[aria-label="Supporting information"]').exists()).toBe(true)
+    const exported = cardPngBlob.mock.calls[0][0]
+    expect(exported.querySelector('[aria-label="Supporting information"]')).toBeNull()
+    expect(exported.getAttribute('viewBox')).toBe('0 0 1100 1536')
     await wrapper.setProps({ playstylePlus: '' })
     await settle()
     expect(wrapper.find('[data-playstyle-plus]').exists()).toBe(false)
