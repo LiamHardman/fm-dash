@@ -241,9 +241,8 @@
                                 no-caps
                                 color="primary"
                                 icon="download"
-                                :label="exportingCards ? `Exporting ${exportProgress} / ${squadShown.length}…` : 'Download cards'"
-                                :loading="exportingCards"
-                                :disable="!squadShown.length"
+                                label="Download cards"
+                                :disable="!squadShown.length || Boolean(cardExport)"
                                 @click="downloadSquadCards"
                             >
                                 <q-tooltip>Save every player shown in the table as a PNG card, in one ZIP</q-tooltip>
@@ -271,16 +270,6 @@
                             @team-selected="(club) => router.push(teamViewLink(club))"
                         />
                     </SectionCard>
-                    <!-- Off-screen: each card is rendered here, one at a time, to export it. -->
-                    <div v-if="exportingPlayer" class="card-export-stage" aria-hidden="true">
-                        <PlayerCards
-                            ref="exportCardRef"
-                            :key="exportingPlayer.uid"
-                            :player="exportingPlayer"
-                            :currency-symbol="currencySymbol"
-                            :dataset-id="datasetId"
-                        />
-                    </div>
                 </template>
             </template>
         </div>
@@ -291,6 +280,12 @@
             :currency-symbol="currencySymbol"
             :dataset-id="datasetId"
             @close="showPlayer = false"
+        />
+        <SquadCardsExportDialog
+            :job="cardExport"
+            :dataset-id="datasetId"
+            :currency-symbol="currencySymbol"
+            @close="cardExport = null"
         />
         <ManagedTeamDialog
             :show="showClubPicker"
@@ -315,9 +310,9 @@ import PageHeader from '../components/layout/PageHeader.vue'
 import SectionCard from '../components/layout/SectionCard.vue'
 import ManagedTeamDialog from '../components/ManagedTeamDialog.vue'
 import MatchdayPanel from '../components/MatchdayPanel.vue'
-import PlayerCards from '../components/PlayerCards.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
 import PlayerDetailDialog from '../components/PlayerDetailDialog.vue'
+import SquadCardsExportDialog from '../components/SquadCardsExportDialog.vue'
 import StarRating from '../components/StarRating.vue'
 import TeamLogo from '../components/TeamLogo.vue'
 import { fetchTeamData } from '../services/playerService'
@@ -328,7 +323,7 @@ import { apiUrl } from '../utils/apiEndpoint'
 import { caSourceOf } from '../utils/caSource'
 import { getUnifiedRatingClass } from '../utils/colourSets'
 import { formatCurrency } from '../utils/currencyUtils'
-import { inferGameYear, squadZipName, zipPngs } from '../utils/squadCardExport'
+import { inferGameYear, squadZipName } from '../utils/squadCardExport'
 import {
   expiringContracts,
   hasContractDates,
@@ -357,9 +352,9 @@ export default {
     ManagedTeamDialog,
     MatchdayPanel,
     PageHeader,
-    PlayerCards,
     PlayerDataTable,
     PlayerDetailDialog,
+    SquadCardsExportDialog,
     SectionCard,
     StarRating,
     TeamLogo,
@@ -509,60 +504,16 @@ export default {
     }
 
     // "Download cards": every player the table shows, as PNG cards in one ZIP.
-    const exportingCards = ref(false)
-    const exportProgress = ref(0)
-    const exportingPlayer = shallowRef(null)
-    const exportCardRef = ref(null)
-    const downloadSquadCards = async () => {
-      if (exportingCards.value || !team.value) return
-      const roster = [...squadShown.value]
-      const zipName = squadZipName(
-        team.value.club,
-        inferGameYear(players.value),
-        teams.value ? squadFilter.value : 'all'
-      )
-      exportingCards.value = true
-      exportProgress.value = 0
-      const files = []
-      const failed = []
-      try {
-        for (const player of roster) {
-          exportingPlayer.value = player
-          await nextTick()
-          try {
-            if (!exportCardRef.value) throw new Error('The card did not render.')
-            const blob = await exportCardRef.value.exportPng()
-            files.push({ name: player.name, data: new Uint8Array(await blob.arrayBuffer()) })
-          } catch {
-            failed.push(player.name)
-          }
-          exportProgress.value++
-        }
-        if (!files.length) throw new Error('None of the cards could be exported.')
-        const url = URL.createObjectURL(new Blob([zipPngs(files)], { type: 'application/zip' }))
-        const anchor = document.createElement('a')
-        anchor.href = url
-        anchor.download = zipName
-        document.body.appendChild(anchor)
-        anchor.click()
-        anchor.remove()
-        setTimeout(() => URL.revokeObjectURL(url), 10000)
-        if (failed.length) {
-          $q.notify({
-            type: 'warning',
-            message: `${failed.length} card${failed.length === 1 ? '' : 's'} could not be exported: ${failed.join(', ')}`,
-            position: 'top',
-          })
-        }
-      } catch (error) {
-        $q.notify({
-          type: 'negative',
-          message: `Couldn't export the cards: ${error.message}`,
-          position: 'top',
-        })
-      } finally {
-        exportingPlayer.value = null
-        exportingCards.value = false
+    const cardExport = shallowRef(null) // { players, zipName } while the export dialog is open
+    const downloadSquadCards = () => {
+      if (cardExport.value || !team.value || !squadShown.value.length) return
+      cardExport.value = {
+        players: [...squadShown.value],
+        zipName: squadZipName(
+          team.value.club,
+          inferGameYear(players.value),
+          teams.value ? squadFilter.value : 'all'
+        ),
       }
     }
 
@@ -600,11 +551,8 @@ export default {
       expanded,
       currencySymbol,
       errorMessage,
+      cardExport,
       downloadSquadCards,
-      exportCardRef,
-      exportingCards,
-      exportingPlayer,
-      exportProgress,
       importing,
       expiring,
       fromSave,
@@ -646,14 +594,6 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-.card-export-stage {
-    position: fixed;
-    left: -10000px;
-    top: 0;
-    width: 280px;
-    pointer-events: none;
-}
-
 .my-team-page {
     background: var(--surface-page);
 }
