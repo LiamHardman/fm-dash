@@ -1,0 +1,252 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+const careerTestDataset = "0b5d6c7e-1f2a-4b3c-9d8e-7f6a5b4c3d2e"
+
+func careerTestDoc(players string) string {
+	return `{"version":1,"fields":["year","kind","club","teamSlot","starts","subs","goals","assists","minutes","ratingSum","rated"],` +
+		`"clubs":["Levski Karlovo","Belasitsa","Bulgaria"],"players":{` + players + `}}`
+}
+
+const careerTestPlayers = `"2000492730":[[2046,7,0,1,35,3,11,9,3139,2615,37],[2047,7,1,1,24,0,3,5,2126,1640,24],[2048,8,2,0,2,1,0,0,200,0,0]],` +
+	`"77":[[0,7,-1,0,1,0,0,0,90,70,1]]`
+
+func TestParseCareerHistory(t *testing.T) {
+	h, err := parseCareerHistory([]byte(careerTestDoc(careerTestPlayers)))
+	if err != nil {
+		t.Fatalf("parseCareerHistory() error = %v", err)
+	}
+	if len(h.Clubs) != 3 || len(h.Players) != 2 {
+		t.Fatalf("got %d clubs and %d players", len(h.Clubs), len(h.Players))
+	}
+	seasons := h.Players[2000492730]
+	if len(seasons) != 3 || seasons[1][cfStarts] != 24 || seasons[1][cfClub] != 1 || seasons[2][cfKind] != careerKindUnattributed {
+		t.Fatalf("seasons = %v", seasons)
+	}
+
+	rows := careerSeasonResponses(h, seasons)
+	if rows[1].Club != "Belasitsa" || rows[1].Apps != 24 || rows[1].AverageRating == nil || *rows[1].AverageRating != 6.83 {
+		t.Errorf("response row = %+v", rows[1])
+	}
+	if !rows[2].Unattributed || rows[2].AverageRating != nil {
+		t.Errorf("unattributed row = %+v", rows[2])
+	}
+	current := careerSeasonResponses(h, h.Players[77])[0]
+	if !current.Current || current.Club != "" {
+		t.Errorf("current-season row = %+v", current)
+	}
+}
+
+func TestParseCareerHistoryRejects(t *testing.T) {
+	cases := map[string]string{
+		"version":          strings.Replace(careerTestDoc(careerTestPlayers), `"version":1`, `"version":2`, 1),
+		"fields":           strings.Replace(careerTestDoc(careerTestPlayers), `"rated"]`, `"rating"]`, 1),
+		"club index":       careerTestDoc(`"1":[[2046,7,3,1,0,0,0,0,0,0,0]]`),
+		"short row":        careerTestDoc(`"1":[[2046,7,0,1,0,0,0,0,0,0]]`),
+		"negative count":   careerTestDoc(`"1":[[2046,7,0,1,-2,0,0,0,0,0,0]]`),
+		"fraction":         careerTestDoc(`"1":[[2046,7,0,1,1.5,0,0,0,0,0,0]]`),
+		"kind":             careerTestDoc(`"1":[[2046,9,0,1,0,0,0,0,0,0,0]]`),
+		"year":             careerTestDoc(`"1":[[1700,7,0,1,0,0,0,0,0,0,0]]`),
+		"key":              careerTestDoc(`"abc":[]`),
+		"duplicate player": careerTestDoc(`"1":[],"1":[]`),
+		"players first":    `{"players":{},"version":1}`,
+		"no players":       strings.Replace(careerTestDoc(""), `,"players":{}`, ``, 1),
+		"trailing data":    careerTestDoc(careerTestPlayers) + `{}`,
+		"not an object":    `[]`,
+		"not json":         `{"version":`,
+	}
+	for name, doc := range cases {
+		if _, err := parseCareerHistory([]byte(doc)); err == nil {
+			t.Errorf("%s: parseCareerHistory() accepted %s", name, doc)
+		}
+	}
+}
+
+func TestEncodeCareerHistoryRoundTrip(t *testing.T) {
+	h, err := parseCareerHistory([]byte(careerTestDoc(careerTestPlayers)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := encodeCareerHistory(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inflated, err := inflateCareerHistory(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := parseCareerHistory(inflated)
+	if err != nil {
+		t.Fatalf("re-parse error = %v (%s)", err, inflated)
+	}
+	if len(again.Players) != 2 || again.Players[2000492730][1] != h.Players[2000492730][1] {
+		t.Errorf("round trip lost data: %v", again.Players)
+	}
+}
+
+func TestCareerHistoryTokenIsSingleUse(t *testing.T) {
+	token, err := registerCareerHistoryUpload(careerTestDataset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if consumeCareerHistoryToken(careerTestDataset, "wrong") {
+		t.Error("a wrong token was accepted")
+	}
+	if !consumeCareerHistoryToken(careerTestDataset, token) {
+		t.Fatal("the issued token was refused")
+	}
+	if consumeCareerHistoryToken(careerTestDataset, token) {
+		t.Error("the token was accepted twice")
+	}
+}
+
+func TestCareerHistoryHandlerPutGetDelete(t *testing.T) {
+	withTempConfigStorage(t)
+	cacheCareerHistory(careerTestDataset, nil)
+
+	put := func(token string, body []byte) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPut, "/api/career-history/"+careerTestDataset, bytes.NewReader(body))
+		req.Header.Set(careerHistoryTokenHeader, token)
+		rec := httptest.NewRecorder()
+		careerHistoryHandler(rec, req)
+		return rec
+	}
+	get := func(uid string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/api/career-history/"+careerTestDataset+"/"+uid, nil)
+		rec := httptest.NewRecorder()
+		careerHistoryHandler(rec, req)
+		return rec
+	}
+
+	if rec := get("77"); rec.Code != http.StatusNotFound {
+		t.Fatalf("GET before upload = %d, want 404", rec.Code)
+	}
+	if rec := put("no-token", gzipBytes(t, []byte(careerTestDoc(careerTestPlayers)))); rec.Code != http.StatusForbidden {
+		t.Fatalf("PUT without a token = %d, want 403", rec.Code)
+	}
+
+	token, _ := registerCareerHistoryUpload(careerTestDataset)
+	if rec := put(token, []byte("not gzip")); rec.Code != http.StatusBadRequest {
+		t.Fatalf("PUT of a bad body = %d, want 400", rec.Code)
+	}
+	token, _ = registerCareerHistoryUpload(careerTestDataset)
+	if rec := put(token, gzipBytes(t, []byte(careerTestDoc(careerTestPlayers)))); rec.Code != http.StatusCreated {
+		t.Fatalf("PUT = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Read back from storage, not the cache: a second replica would.
+	cacheCareerHistory(careerTestDataset, nil)
+	rec := get("2000492730")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET = %d: %s", rec.Code, rec.Body.String())
+	}
+	var body CareerHistoryResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.PlayerUID != 2000492730 || len(body.Seasons) != 3 || body.Seasons[0].Club != "Levski Karlovo" {
+		t.Errorf("GET body = %+v", body)
+	}
+	if rec := get("123"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"seasons":[]`) {
+		t.Errorf("GET of a player without history = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := get("x"); rec.Code != http.StatusBadRequest {
+		t.Errorf("GET with a bad UID = %d", rec.Code)
+	}
+
+	deleteCareerHistory(careerTestDataset)
+	if rec := get("2000492730"); rec.Code != http.StatusNotFound {
+		t.Errorf("GET after delete = %d, want 404", rec.Code)
+	}
+}
+
+func TestUploadIssuesCareerHistoryTokenOnlyForFullImports(t *testing.T) {
+	originalStorage := storage
+	backend := newWaitableStorage()
+	storage = backend
+	t.Cleanup(func() { storage = originalStorage })
+
+	csv := saveImportCSV("41;Career player;Career FC;Premier Division;England;M (C);24")
+	squad := postSaveImportUpload(t, "career-squad.csv", csv, map[string]string{
+		"importPhase": "squad", "echo": "none", "careerHistory": "pending",
+	})
+	var squadResponse UploadResponse
+	if err := json.Unmarshal(squad.Body.Bytes(), &squadResponse); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { datasetCache.remove(squadResponse.DatasetID) })
+	if squadResponse.CareerHistoryToken != "" {
+		t.Error("a squad upload got a career history token")
+	}
+
+	full := postSaveImportUpload(t, "career.csv", csv, map[string]string{
+		"replaceDatasetId": squadResponse.DatasetID, "replaceToken": squadResponse.ReplaceToken,
+		"echo": "none", "careerHistory": "pending",
+	})
+	if full.Code != http.StatusOK {
+		t.Fatalf("full upload returned %d: %s", full.Code, full.Body.String())
+	}
+	var fullResponse UploadResponse
+	if err := json.Unmarshal(full.Body.Bytes(), &fullResponse); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { removeDuplicateMapping(fullResponse.DatasetID) })
+	<-backend.stored
+	waitForPendingPercentileCalc(fullResponse.DatasetID)
+	if fullResponse.CareerHistoryToken == "" {
+		t.Fatal("the full upload got no career history token")
+	}
+	if !consumeCareerHistoryToken(fullResponse.DatasetID, fullResponse.CareerHistoryToken) {
+		t.Error("the issued token does not open the dataset's career history upload")
+	}
+}
+
+// Manual-gated: CAREER_HISTORY_FILE=career.json.gz go test -run RealCareerHistory -v
+// (the gzipped careerJson that src/utils/fmSave/exportSave.js returns for a real save).
+func TestRealCareerHistoryFile(t *testing.T) {
+	path := os.Getenv("CAREER_HISTORY_FILE")
+	if path == "" {
+		t.Skip("CAREER_HISTORY_FILE not set")
+	}
+	compressed, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	started := time.Now()
+	inflated, err := inflateCareerHistory(compressed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := parseCareerHistory(inflated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed := time.Since(started)
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	encoded, err := encodeCareerHistory(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seasons := 0
+	for _, s := range h.Players {
+		seasons += len(s)
+	}
+	t.Logf("players=%d seasons=%d clubs=%d parse=%s retained=%.1f MB stored=%.1f MB",
+		len(h.Players), seasons, len(h.Clubs), parsed,
+		float64(after.HeapAlloc-before.HeapAlloc)/1e6, float64(len(encoded))/1e6)
+}

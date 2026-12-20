@@ -1,6 +1,7 @@
 // The whole save -> CSV pipeline the import worker runs, kept free of worker and DOM APIs
 // so the manual real-save test exercises exactly what the browser does.
 
+import { careerHistoryJson } from './careerExport.js'
 import { playersToCsv } from './exportCsv.js'
 import { resolveManagedClub } from './managedClub.js'
 import { parseSave } from './parse.js'
@@ -39,8 +40,11 @@ export async function exportSave(source, onProgress = () => {}, { onSquad } = {}
   const players = parsed.players
   const count = (predicate) => players.filter(predicate).length
   const managedClub = resolveManagedClub(parsed.metadata.managedClubUid, parsed.clubs, players)
+  // Career history uploads beside the CSV (saveImportStore.js); undefined when the save had none.
+  const career = careerHistoryJson(players, parsed.clubs)
   return {
     csv,
+    careerJson: career?.json,
     parsed,
     summary: {
       saveName: parsed.metadata.saveName,
@@ -55,6 +59,7 @@ export async function exportSave(source, onProgress = () => {}, { onSquad } = {}
       withWage: count((p) => p.wage !== undefined && p.name),
       withValue: count((p) => p.transferValue !== undefined && p.name),
       withStats: count((p) => p.seasonStats && p.name),
+      withCareer: career?.players ?? 0,
       elapsedMs: parsed.report.elapsedMs,
       warnings: parsed.report.warnings,
       ...(managedClub ? { managedClub } : {}),

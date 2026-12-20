@@ -90,6 +90,8 @@ type UploadResponse struct {
 	ParseDiagnostics       []ParseDiagnostic `json:"parseDiagnostics,omitempty"`
 	// ReplaceToken lets a save import's full upload replace this Partial dataset (save_import.go).
 	ReplaceToken string `json:"replaceToken,omitempty"`
+	// CareerHistoryToken lets a save import PUT the dataset's Career history (career_history.go).
+	CareerHistoryToken string `json:"careerHistoryToken,omitempty"`
 }
 
 // PlayerDataWithCurrency is the JSON response for fetching player data, including the currency.

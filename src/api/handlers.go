@@ -550,6 +550,8 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	isReplace := replaceDatasetID != ""
 	// echo=none answers without the player rows, for a client that does not show them.
 	echoPlayers := r.FormValue("echo") != "none"
+	// A save import with a Career history to send next asks for its upload token.
+	wantsCareerHistory := r.FormValue("careerHistory") == "pending" && !isSquadPhase
 	if isSquadPhase && isReplace {
 		WriteErrorResponse(w, r, "invalid_import_phase", "A squad upload cannot replace a dataset", nil, http.StatusBadRequest)
 		return
@@ -610,6 +612,9 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 				Roles:                  extractRolesFromPlayers(existing.Players),
 				PercentilesReady:       true,
 				PlayerCount:            len(existing.Players),
+			}
+			if wantsCareerHistory {
+				response.CareerHistoryToken = careerHistoryTokenFor(ctx, existingDatasetID)
 			}
 			if err := writeUploadEcho(ctx, w, r, response, existing, echoPlayers); err != nil {
 				logWarn(ctx, "Duplicate upload response stream ended early", "dataset_id", existingDatasetID, "error", err)
@@ -718,6 +723,9 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		response.ReplaceToken = token
+	}
+	if wantsCareerHistory {
+		response.CareerHistoryToken = careerHistoryTokenFor(ctx, datasetID)
 	}
 	if err := writeUploadEcho(ctx, w, r, response, published, echoPlayers); err != nil {
 		// The status line has gone: the client sees a truncated body. The Dataset is
@@ -5161,6 +5169,9 @@ func writeUploadEcho(ctx context.Context, w http.ResponseWriter, r *http.Request
 	}
 	if response.ReplaceToken != "" {
 		o.field("replaceToken", response.ReplaceToken)
+	}
+	if response.CareerHistoryToken != "" {
+		o.field("careerHistoryToken", response.CareerHistoryToken)
 	}
 	if len(response.Roles) > 0 {
 		o.field("roles", response.Roles)

@@ -9,7 +9,7 @@
 // The container reads through a `source` = { size: number, read(offset, length): Promise<Uint8Array> },
 // so a browser File can be sliced without loading the whole save.
 
-import { decompress } from 'fzstd'
+import { Decompress, decompress } from 'fzstd'
 import { corrupt, decodeUtf8, readU32, readU64, SaveParseError } from './bytes.js'
 
 const FILE_MAGIC = [0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e] // "\x02\x01fmf."
@@ -165,6 +165,86 @@ export class SaveFile {
     const compressed = await this.source.read(span.offset, span.compressedSize)
     return decompressFrame(compressed, undefined, DEFAULT_FRAME_CAP, what)
   }
+
+  /**
+   * The first `length` decompressed bytes of an unlisted frame (fewer when the frame is
+   * shorter), reading only as much of the frame as that takes.
+   */
+  async peekFrame(span, length, what = 'an unlisted frame') {
+    const parts = []
+    let have = 0
+    const stream = new Decompress((chunk) => {
+      parts.push(chunk)
+      have += chunk.length
+    })
+    for (let at = 0; at < span.compressedSize && have < length; at += PEEK_READ_BYTES) {
+      const size = Math.min(PEEK_READ_BYTES, span.compressedSize - at)
+      const compressed = await this.source.read(span.offset + at, size)
+      try {
+        stream.push(compressed, at + size >= span.compressedSize)
+      } catch (error) {
+        throw corrupt(`${what} could not be decompressed: ${error?.message ?? error}`)
+      }
+    }
+    return concatPrefix(parts, Math.min(length, have))
+  }
+
+  /**
+   * Decompress a listed section piece by piece: `onData(chunk, offset)` sees every
+   * decompressed chunk in order (chunks are fzstd's blocks, at most 128 KiB). For sections
+   * too large to hold whole beside the rest of an import, and ones fzstd's one-shot
+   * decompress cannot handle (it fails on the 373 MB player_stats_hist_dt).
+   */
+  async streamSection(name, onData) {
+    const entry = this.sectionEntry(name)
+    let produced = 0
+    let failure
+    const stream = new Decompress((chunk) => {
+      if (failure) return
+      if (produced + chunk.length > entry.decompressedSize) {
+        failure = corrupt(`section "${name}" decompresses to more than it declares`)
+        return
+      }
+      try {
+        onData(chunk, produced)
+      } catch (error) {
+        failure = error
+      }
+      produced += chunk.length
+    })
+    for (let at = 0; at < entry.compressedSize && !failure; at += STREAM_READ_BYTES) {
+      const size = Math.min(STREAM_READ_BYTES, entry.compressedSize - at)
+      const compressed = await this.source.read(entry.frameOffset + at, size)
+      try {
+        stream.push(compressed, at + size >= entry.compressedSize)
+      } catch (error) {
+        throw corrupt(`section "${name}" could not be decompressed: ${error?.message ?? error}`)
+      }
+    }
+    if (failure) throw failure
+    if (produced !== entry.decompressedSize) {
+      throw corrupt(
+        `section "${name}" decompressed to ${produced} bytes, expected ${entry.decompressedSize}`
+      )
+    }
+    return produced
+  }
+}
+
+const PEEK_READ_BYTES = 16 * 1024
+const STREAM_READ_BYTES = 4 * 1024 * 1024
+
+function concatPrefix(parts, length) {
+  if (parts.length === 1 && parts[0].length === length) return parts[0]
+  const out = new Uint8Array(length)
+  let at = 0
+  for (const part of parts) {
+    if (at >= length) break
+    const take = Math.min(part.length, length - at)
+    out.set(part.subarray(0, take), at)
+    at += take
+  }
+  return out
 }
 
 function readLengthPrefixedString(bytes, offset, maxLen) {

@@ -6,7 +6,8 @@
 //      { type: 'squad', csv: string, rows, managedClub, saveName?, gameDate? }
 //        the managed club's players (no season stats), before the rest is decoded; not sent
 //        when the save's managed club can't be resolved
-//      { type: 'done', csv: Blob (gzipped CSV), summary, stages }
+//      { type: 'done', csv: Blob (gzipped CSV), career?: Blob (gzipped career-history JSON),
+//        summary, stages }
 //      { type: 'error', message, kind?, stages }
 // stages: milliseconds spent in each parse stage, for the import timings report.
 
@@ -38,10 +39,13 @@ function stageTimer() {
   }
 }
 
+const gzip = (text) =>
+  new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
+
 self.onmessage = async ({ data }) => {
   const timer = stageTimer()
   try {
-    const { csv, summary } = await exportSave(
+    const { csv, careerJson, summary } = await exportSave(
       blobSource(data.file),
       (progress) => {
         timer.enter(progress.stage)
@@ -52,11 +56,15 @@ self.onmessage = async ({ data }) => {
     // A whole-database export (~25 MB) exceeds the default upload limit; gzip brings it
     // to roughly a third, and /api/upload inflates `.csv.gz` uploads.
     timer.enter('gzip')
-    const gzipped = await new Response(
-      new Blob([csv]).stream().pipeThrough(new CompressionStream('gzip'))
-    ).blob()
+    const gzipped = await gzip(csv)
+    // Career history (~30 MB of JSON on a long save) goes up in its own request afterwards.
+    let career
+    if (careerJson) {
+      timer.enter('careerGzip')
+      career = await gzip(careerJson)
+    }
     timer.finish()
-    self.postMessage({ type: 'done', csv: gzipped, summary, stages: timer.stages })
+    self.postMessage({ type: 'done', csv: gzipped, career, summary, stages: timer.stages })
   } catch (error) {
     timer.finish()
     self.postMessage({

@@ -94,7 +94,8 @@ func isPartialDataset(datasetID string) bool {
 var (
 	saveImportStages = map[string]bool{
 		"opening": true, "decompressing": true, "injuries": true, "names": true, "scanning": true,
-		"clubs": true, "squad": true, "decoding": true, "stats": true, "exporting": true, "gzip": true,
+		"clubs": true, "squad": true, "decoding": true, "stats": true, "career": true, "exporting": true,
+		"gzip": true, "careerGzip": true,
 	}
 	saveImportMilestones = map[string]bool{
 		"squadParsed": true, "squadUploaded": true, "myTeamVisible": true,

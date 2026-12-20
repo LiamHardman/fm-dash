@@ -309,6 +309,7 @@ func main() {
 	mux.Handle("/api/nation-top-players/", wrapHandler(http.HandlerFunc(nationTopPlayersHandler), "nation-top-players"))
 	mux.Handle("/api/team-data/", wrapHandler(http.HandlerFunc(teamDataHandler), "team-data"))
 	mux.Handle("/api/save-import/timings", wrapHandler(http.HandlerFunc(saveImportTimingsHandler), "save-import-timings"))
+	mux.Handle("/api/career-history/", wrapHandler(http.HandlerFunc(careerHistoryHandler), "career-history"))
 
 	// API endpoint for finding player upgrades
 	mux.Handle("/api/upgrade-finder", wrapHandler(http.HandlerFunc(upgradeFinderHandler), "upgrade-finder"))

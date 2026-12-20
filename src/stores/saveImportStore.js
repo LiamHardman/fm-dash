@@ -52,6 +52,25 @@ class UploadError extends Error {
   }
 }
 
+// The career history goes up after the dataset, in its own request: it is large and
+// optional, so it neither counts against the upload limit nor holds the import up. A failure
+// only loses the career pane.
+async function uploadCareerHistory(datasetId, token, blob) {
+  try {
+    const response = await fetch(apiUrl(`/api/career-history/${encodeURIComponent(datasetId)}`), {
+      method: 'PUT',
+      body: blob,
+      headers: { 'Content-Type': 'application/gzip', 'X-Career-History-Token': token },
+    })
+    if (!response.ok) {
+      const body = await response.json().catch(() => null)
+      console.warn('[SaveImport] career history upload failed', response.status, body?.message)
+    }
+  } catch (error) {
+    console.warn('[SaveImport] career history upload failed', error)
+  }
+}
+
 async function upload(formData) {
   const response = await fetch(apiUrl('/api/upload'), {
     method: 'POST',
@@ -220,6 +239,8 @@ export const useSaveImportStore = defineStore('saveImport', () => {
       'playerFile',
       new File([data.csv], `${run.baseName}.csv.gz`, { type: 'application/gzip' })
     )
+    // Asks the server for a token to PUT the career history with (uploadCareerHistory).
+    if (data.career) formData.append('careerHistory', 'pending')
     if (squad) {
       formData.append('replaceDatasetId', squad.datasetId)
       formData.append('replaceToken', squad.replaceToken)
@@ -238,6 +259,9 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     if (run !== currentRun) return
 
     const id = response.datasetId
+    if (data.career && response.careerHistoryToken) {
+      uploadCareerHistory(id, response.careerHistoryToken, data.career)
+    }
     const replaced = squad?.datasetId === id
     if (!replaced) await setManagedClubIfAbsent(id, data.summary.managedClub)
     if (run !== currentRun) return

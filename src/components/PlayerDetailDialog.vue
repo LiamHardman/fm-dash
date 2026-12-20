@@ -809,207 +809,217 @@
                         </q-card>
                         
                         <div class="row q-col-gutter-lg attribute-columns-container">
-                            <div class="col-12 col-md-4">
-                                <q-card flat bordered class="attribute-card modern-attribute-card full-height-card">
-                                    <q-card-section class="attribute-card-header">
-                                        <div class="attribute-section-title">
-                                            <q-icon :name="isGoalkeeper ? 'sports_soccer' : 'build'" class="q-mr-sm" />
-                                            {{ isGoalkeeper ? "Goalkeeping" : "Technical" }}
-                                        </div>
-                                    </q-card-section>
+                            <div class="col-12 col-md-8">
+                                <div class="row q-col-gutter-lg">
+                                    <div class="col-12 col-md-6">
+                                        <q-card flat bordered class="attribute-card modern-attribute-card full-height-card">
+                                            <q-card-section class="attribute-card-header">
+                                                <div class="attribute-section-title">
+                                                    <q-icon :name="isGoalkeeper ? 'sports_soccer' : 'build'" class="q-mr-sm" />
+                                                    {{ isGoalkeeper ? "Goalkeeping" : "Technical" }}
+                                                </div>
+                                            </q-card-section>
                                     
-                                    <q-card-section class="q-pa-md">
-                                        <q-list separator dense class="attribute-list">
-                                            <q-item
-                                                v-for="attrKey in isGoalkeeper
-                                                    ? attributeCategories.goalkeeping
-                                                    : attributeCategories.technical"
-                                                :key="attrKey"
-                                                class="attribute-list-item modern-attribute-item"
-                                                v-show="!isLoadingDetailedData"
-                                            >
-                                                <q-item-section>
-                                                    <q-item-label lines="1" class="attribute-name">
-                                                        {{ attributeFullNameMap[attrKey] || attrKey }}
-                                                    </q-item-label>
-                                                    <q-tooltip
-                                                        :class="
-                                                            isDarkMode
-                                                                ? 'bg-grey-7 text-white'
-                                                                : 'bg-white text-dark'
-                                                        "
-                                                        :delay="500"
-                                                        max-width="300px"
-                                                        class="modern-tooltip"
+                                            <q-card-section class="q-pa-md">
+                                                <q-list separator dense class="attribute-list">
+                                                    <q-item
+                                                        v-for="attrKey in isGoalkeeper
+                                                            ? attributeCategories.goalkeeping
+                                                            : attributeCategories.technical"
+                                                        :key="attrKey"
+                                                        class="attribute-list-item modern-attribute-item"
+                                                        v-show="!isLoadingDetailedData"
                                                     >
-                                                        <div class="tooltip-header">
-                                                            {{ attributeFullNameMap[attrKey] || attrKey }}
-                                                        </div>
-                                                        <div class="tooltip-description">
-                                                            {{ attributeDescriptions[attrKey] || 'No description available' }}
-                                                        </div>
-                                                    </q-tooltip>
-                                                </q-item-section>
-                                                <q-item-section side>
-                                                    <span
-                                                        :class="[
-                                                            'attribute-value modern-attribute-value',
-                                                            getUnifiedRatingClass(displayPlayer?.attributes?.[attrKey], 20),
-                                                            { 'loading-attribute': isLoadingDetailedData }
-                                                        ]"
-                                                    >
-                                                        {{ getDisplayAttribute(attrKey) }}
-                                                    </span>
-                                                </q-item-section>
-                                            </q-item>
-                                            
-                                            <!-- Loading skeleton placeholders -->
-                                            <template v-if="isLoadingDetailedData">
-                                                <q-item 
-                                                    v-for="attrKey in (isGoalkeeper ? goalkeepingAttrsOrdered : technicalAttrsOrdered)" 
-                                                    :key="`loading-tech-${attrKey}`" 
-                                                    class="attribute-list-item modern-attribute-item"
-                                                >
-                                                    <q-item-section>
-                                                        <q-item-label lines="1" class="attribute-name">
-                                                            {{ attributeFullNameMap[attrKey] || attrKey }}
-                                                        </q-item-label>
-                                                        <q-tooltip
-                                                            :class="
-                                                                isDarkMode
-                                                                    ? 'bg-grey-7 text-white'
-                                                                    : 'bg-white text-dark'
-                                                            "
-                                                            :delay="500"
-                                                            max-width="300px"
-                                                            class="modern-tooltip"
-                                                        >
-                                                            <div class="tooltip-header">
+                                                        <q-item-section>
+                                                            <q-item-label lines="1" class="attribute-name">
                                                                 {{ attributeFullNameMap[attrKey] || attrKey }}
-                                                            </div>
-                                                            <div class="tooltip-description">
-                                                                {{ attributeDescriptions[attrKey] || 'No description available' }}
-                                                            </div>
-                                                        </q-tooltip>
-                                                    </q-item-section>
-                                                    <q-item-section side>
-                                                        <q-skeleton type="text" width="30px" class="loading-attribute-skeleton" />
-                                                    </q-item-section>
-                                                </q-item>
-                                            </template>
+                                                            </q-item-label>
+                                                            <q-tooltip
+                                                                :class="
+                                                                    isDarkMode
+                                                                        ? 'bg-grey-7 text-white'
+                                                                        : 'bg-white text-dark'
+                                                                "
+                                                                :delay="500"
+                                                                max-width="300px"
+                                                                class="modern-tooltip"
+                                                            >
+                                                                <div class="tooltip-header">
+                                                                    {{ attributeFullNameMap[attrKey] || attrKey }}
+                                                                </div>
+                                                                <div class="tooltip-description">
+                                                                    {{ attributeDescriptions[attrKey] || 'No description available' }}
+                                                                </div>
+                                                            </q-tooltip>
+                                                        </q-item-section>
+                                                        <q-item-section side>
+                                                            <span
+                                                                :class="[
+                                                                    'attribute-value modern-attribute-value',
+                                                                    getUnifiedRatingClass(displayPlayer?.attributes?.[attrKey], 20),
+                                                                    { 'loading-attribute': isLoadingDetailedData }
+                                                                ]"
+                                                            >
+                                                                {{ getDisplayAttribute(attrKey) }}
+                                                            </span>
+                                                        </q-item-section>
+                                                    </q-item>
                                             
-                                            <!-- No attributes message -->
-                                            <q-item
-                                                v-if="!isLoadingDetailedData && !(isGoalkeeper ? attributeCategories.goalkeeping : attributeCategories.technical).length"
-                                                class="no-attributes-item"
-                                            >
-                                                <q-item-section class="text-center q-py-md">
-                                                    <q-icon name="info_outline" size="sm" class="q-mr-sm" />
-                                                    No {{ isGoalkeeper ? "goalkeeping" : "technical" }} attributes.
-                                                </q-item-section>
-                                            </q-item>
-                                        </q-list>
-                                    </q-card-section>
-                                </q-card>
-                            </div>
+                                                    <!-- Loading skeleton placeholders -->
+                                                    <template v-if="isLoadingDetailedData">
+                                                        <q-item 
+                                                            v-for="attrKey in (isGoalkeeper ? goalkeepingAttrsOrdered : technicalAttrsOrdered)" 
+                                                            :key="`loading-tech-${attrKey}`" 
+                                                            class="attribute-list-item modern-attribute-item"
+                                                        >
+                                                            <q-item-section>
+                                                                <q-item-label lines="1" class="attribute-name">
+                                                                    {{ attributeFullNameMap[attrKey] || attrKey }}
+                                                                </q-item-label>
+                                                                <q-tooltip
+                                                                    :class="
+                                                                        isDarkMode
+                                                                            ? 'bg-grey-7 text-white'
+                                                                            : 'bg-white text-dark'
+                                                                    "
+                                                                    :delay="500"
+                                                                    max-width="300px"
+                                                                    class="modern-tooltip"
+                                                                >
+                                                                    <div class="tooltip-header">
+                                                                        {{ attributeFullNameMap[attrKey] || attrKey }}
+                                                                    </div>
+                                                                    <div class="tooltip-description">
+                                                                        {{ attributeDescriptions[attrKey] || 'No description available' }}
+                                                                    </div>
+                                                                </q-tooltip>
+                                                            </q-item-section>
+                                                            <q-item-section side>
+                                                                <q-skeleton type="text" width="30px" class="loading-attribute-skeleton" />
+                                                            </q-item-section>
+                                                        </q-item>
+                                                    </template>
+                                            
+                                                    <!-- No attributes message -->
+                                                    <q-item
+                                                        v-if="!isLoadingDetailedData && !(isGoalkeeper ? attributeCategories.goalkeeping : attributeCategories.technical).length"
+                                                        class="no-attributes-item"
+                                                    >
+                                                        <q-item-section class="text-center q-py-md">
+                                                            <q-icon name="info_outline" size="sm" class="q-mr-sm" />
+                                                            No {{ isGoalkeeper ? "goalkeeping" : "technical" }} attributes.
+                                                        </q-item-section>
+                                                    </q-item>
+                                                </q-list>
+                                            </q-card-section>
+                                        </q-card>
+                                    </div>
                             
-                            <div class="col-12 col-md-4">
-                                <q-card flat bordered class="attribute-card modern-attribute-card full-height-card">
-                                    <q-card-section class="attribute-card-header">
-                                        <div class="attribute-section-title">
-                                            <q-icon name="psychology" class="q-mr-sm" />
-                                            Mental
-                                        </div>
-                                    </q-card-section>
+                                    <div class="col-12 col-md-6">
+                                        <q-card flat bordered class="attribute-card modern-attribute-card full-height-card">
+                                            <q-card-section class="attribute-card-header">
+                                                <div class="attribute-section-title">
+                                                    <q-icon name="psychology" class="q-mr-sm" />
+                                                    Mental
+                                                </div>
+                                            </q-card-section>
                                     
-                                    <q-card-section class="q-pa-md">
-                                        <q-list separator dense class="attribute-list">
-                                            <q-item
-                                                v-for="attrKey in attributeCategories.mental"
-                                                :key="attrKey"
-                                                class="attribute-list-item modern-attribute-item"
-                                                v-show="!isLoadingDetailedData"
-                                            >
-                                                <q-item-section>
-                                                    <q-item-label lines="1" class="attribute-name">
-                                                        {{ attributeFullNameMap[attrKey] || attrKey }}
-                                                    </q-item-label>
-                                                    <q-tooltip
-                                                        :class="
-                                                            isDarkMode
-                                                                ? 'bg-grey-7 text-white'
-                                                                : 'bg-white text-dark'
-                                                        "
-                                                        :delay="500"
-                                                        max-width="300px"
-                                                        class="modern-tooltip"
+                                            <q-card-section class="q-pa-md">
+                                                <q-list separator dense class="attribute-list">
+                                                    <q-item
+                                                        v-for="attrKey in attributeCategories.mental"
+                                                        :key="attrKey"
+                                                        class="attribute-list-item modern-attribute-item"
+                                                        v-show="!isLoadingDetailedData"
                                                     >
-                                                        <div class="tooltip-header">
-                                                            {{ attributeFullNameMap[attrKey] || attrKey }}
-                                                        </div>
-                                                        <div class="tooltip-description">
-                                                            {{ attributeDescriptions[attrKey] || 'No description available' }}
-                                                        </div>
-                                                    </q-tooltip>
-                                                </q-item-section>
-                                                <q-item-section side>
-                                                    <span
-                                                        :class="[
-                                                            'attribute-value modern-attribute-value',
-                                                            getUnifiedRatingClass(displayPlayer?.attributes?.[attrKey], 20),
-                                                            { 'loading-attribute': isLoadingDetailedData }
-                                                        ]"
-                                                    >
-                                                        {{ getDisplayAttribute(attrKey) }}
-                                                    </span>
-                                                </q-item-section>
-                                            </q-item>
-                                            
-                                            <!-- Loading skeleton placeholders -->
-                                            <template v-if="isLoadingDetailedData">
-                                                <q-item 
-                                                    v-for="attrKey in mentalAttrsOrdered" 
-                                                    :key="`loading-mental-${attrKey}`" 
-                                                    class="attribute-list-item modern-attribute-item"
-                                                >
-                                                    <q-item-section>
-                                                        <q-item-label lines="1" class="attribute-name">
-                                                            {{ attributeFullNameMap[attrKey] || attrKey }}
-                                                        </q-item-label>
-                                                        <q-tooltip
-                                                            :class="
-                                                                isDarkMode
-                                                                    ? 'bg-grey-7 text-white'
-                                                                    : 'bg-white text-dark'
-                                                            "
-                                                            :delay="500"
-                                                            max-width="300px"
-                                                            class="modern-tooltip"
-                                                        >
-                                                            <div class="tooltip-header">
+                                                        <q-item-section>
+                                                            <q-item-label lines="1" class="attribute-name">
                                                                 {{ attributeFullNameMap[attrKey] || attrKey }}
-                                                            </div>
-                                                            <div class="tooltip-description">
-                                                                {{ attributeDescriptions[attrKey] || 'No description available' }}
-                                                            </div>
-                                                        </q-tooltip>
-                                                    </q-item-section>
-                                                    <q-item-section side>
-                                                        <q-skeleton type="text" width="30px" class="loading-attribute-skeleton" />
-                                                    </q-item-section>
-                                                </q-item>
-                                            </template>
+                                                            </q-item-label>
+                                                            <q-tooltip
+                                                                :class="
+                                                                    isDarkMode
+                                                                        ? 'bg-grey-7 text-white'
+                                                                        : 'bg-white text-dark'
+                                                                "
+                                                                :delay="500"
+                                                                max-width="300px"
+                                                                class="modern-tooltip"
+                                                            >
+                                                                <div class="tooltip-header">
+                                                                    {{ attributeFullNameMap[attrKey] || attrKey }}
+                                                                </div>
+                                                                <div class="tooltip-description">
+                                                                    {{ attributeDescriptions[attrKey] || 'No description available' }}
+                                                                </div>
+                                                            </q-tooltip>
+                                                        </q-item-section>
+                                                        <q-item-section side>
+                                                            <span
+                                                                :class="[
+                                                                    'attribute-value modern-attribute-value',
+                                                                    getUnifiedRatingClass(displayPlayer?.attributes?.[attrKey], 20),
+                                                                    { 'loading-attribute': isLoadingDetailedData }
+                                                                ]"
+                                                            >
+                                                                {{ getDisplayAttribute(attrKey) }}
+                                                            </span>
+                                                        </q-item-section>
+                                                    </q-item>
                                             
-                                            <!-- No attributes message -->
-                                            <q-item v-if="!isLoadingDetailedData && !attributeCategories.mental.length" class="no-attributes-item">
-                                                <q-item-section class="text-center q-py-md">
-                                                    <q-icon name="info_outline" size="sm" class="q-mr-sm" />
-                                                    No mental attributes.
-                                                </q-item-section>
-                                            </q-item>
-                                        </q-list>
-                                    </q-card-section>
-                                </q-card>
+                                                    <!-- Loading skeleton placeholders -->
+                                                    <template v-if="isLoadingDetailedData">
+                                                        <q-item 
+                                                            v-for="attrKey in mentalAttrsOrdered" 
+                                                            :key="`loading-mental-${attrKey}`" 
+                                                            class="attribute-list-item modern-attribute-item"
+                                                        >
+                                                            <q-item-section>
+                                                                <q-item-label lines="1" class="attribute-name">
+                                                                    {{ attributeFullNameMap[attrKey] || attrKey }}
+                                                                </q-item-label>
+                                                                <q-tooltip
+                                                                    :class="
+                                                                        isDarkMode
+                                                                            ? 'bg-grey-7 text-white'
+                                                                            : 'bg-white text-dark'
+                                                                    "
+                                                                    :delay="500"
+                                                                    max-width="300px"
+                                                                    class="modern-tooltip"
+                                                                >
+                                                                    <div class="tooltip-header">
+                                                                        {{ attributeFullNameMap[attrKey] || attrKey }}
+                                                                    </div>
+                                                                    <div class="tooltip-description">
+                                                                        {{ attributeDescriptions[attrKey] || 'No description available' }}
+                                                                    </div>
+                                                                </q-tooltip>
+                                                            </q-item-section>
+                                                            <q-item-section side>
+                                                                <q-skeleton type="text" width="30px" class="loading-attribute-skeleton" />
+                                                            </q-item-section>
+                                                        </q-item>
+                                                    </template>
+                                            
+                                                    <!-- No attributes message -->
+                                                    <q-item v-if="!isLoadingDetailedData && !attributeCategories.mental.length" class="no-attributes-item">
+                                                        <q-item-section class="text-center q-py-md">
+                                                            <q-icon name="info_outline" size="sm" class="q-mr-sm" />
+                                                            No mental attributes.
+                                                        </q-item-section>
+                                                    </q-item>
+                                                </q-list>
+                                            </q-card-section>
+                                        </q-card>
+                                    </div>
+                                    <CareerSummaryCard
+                                        v-if="activeTab === 'simple'"
+                                        :dataset-id="datasetId"
+                                        :player-uid="displayPlayer?.UID || displayPlayer?.uid"
+                                        :player-name="displayPlayer?.name"
+                                    />
+                                </div>
                             </div>
                             
                             <div class="col-12 col-md-4">
@@ -1220,6 +1230,7 @@ import logger from '../utils/logger.js'
 import { getCachedPlayerData, setCachedPlayerData } from '../utils/playerDetailOptimizer.js'
 import { deriveShortPositionsFromPositionString } from '../utils/playerUtils'
 import { ATTRIBUTE_NAME_TO_KEY, PLAYSTYLE_TAGLINES } from '../utils/playstyleTaglines.js'
+import CareerSummaryCard from './CareerSummaryCard.vue'
 import HiddenAttributesCard from './HiddenAttributesCard.vue'
 import EmptyState from './layout/EmptyState.vue'
 
@@ -1579,6 +1590,7 @@ const detailedGroupToShortPositionsMap = {
 export default defineComponent({
   name: 'PlayerDetailDialog',
   components: {
+    CareerSummaryCard,
     HiddenAttributesCard,
     TeamLogo,
     PlayerCards,

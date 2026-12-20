@@ -4,6 +4,7 @@
 // injuries, suspensions or roles). See ./THIRD_PARTY.md.
 
 import { MISSING_U32, parseError, readI16, readU8, readU16, readU32 } from './bytes.js'
+import { attachCareerHistory, readHistorySlot } from './careerHistory.js'
 import { ClubIndex, clubDisplayName } from './clubs.js'
 import { SaveFile } from './container.js'
 import { ContractDecoder } from './contracts.js'
@@ -73,6 +74,12 @@ export async function parseSave(source, onProgress = () => {}, { onSquad } = {})
   Object.assign(
     result.report,
     await attachSeasonStats(save, result.players, result.report.warnings, onProgress)
+  )
+  // After the season stats: a current season that only they hold joins the career.
+  onProgress({ stage: 'career' })
+  Object.assign(
+    result.report,
+    await attachCareerHistory(save, result.players, result.report.warnings, onProgress)
   )
   return {
     metadata: { ...metadata, saveName: save.saveName },
@@ -281,6 +288,10 @@ export function parseGameDb(
       teamSlot: club ? club.slot + 1 : undefined,
       listingFlags: contract?.listingFlags,
       listingCode: contract?.listingCode,
+      // internal: the player's career-history slot (careerHistory.js); not exported
+      historySlot: closing
+        ? readHistorySlot(gameDb, offset + L.DECODE_EXTENT, closing[0])
+        : undefined,
     }
     return { player, hasClub: Boolean(club), hasPerson: Boolean(person) }
   }
