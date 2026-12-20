@@ -164,6 +164,7 @@
 
         <q-page-container>
             <SaveImportStatus />
+            <CardExportBar v-if="cardExport.active" />
             <ErrorBoundary><router-view /></ErrorBoundary>
         </q-page-container>
 
@@ -193,7 +194,7 @@
 
 <script>
 import { useQuasar } from 'quasar'
-import { computed, defineComponent, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, defineComponent, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import ChatWidget from './components/ChatWidget.vue'
 import DatasetSwitcher from './components/DatasetSwitcher.vue'
@@ -205,6 +206,7 @@ import SettingsModal from './components/SettingsModal.vue'
 import UniversalSearch from './components/UniversalSearch.vue'
 import { useAnalytics } from './composables/useAnalytics'
 import playerService from './services/playerService'
+import { useCardExportStore } from './stores/cardExportStore'
 import { usePlayerStore } from './stores/playerStore'
 import { useSavedSearchStore } from './stores/savedSearchStore'
 import { useShortlistStore } from './stores/shortlistStore'
@@ -229,11 +231,14 @@ export default defineComponent({
     ChatWidget,
     DatasetSwitcher,
     SaveImportStatus,
+    // Loaded with the card renderer only when a squad card export starts.
+    CardExportBar: defineAsyncComponent(() => import('./components/CardExportBar.vue')),
   },
   setup() {
     const $q = useQuasar()
     const route = useRoute()
     const uiStore = useUiStore()
+    const cardExport = useCardExportStore()
     const playerStore = usePlayerStore()
     const shortlistStore = useShortlistStore()
     const savedSearchStore = useSavedSearchStore()
@@ -443,6 +448,7 @@ export default defineComponent({
     )
 
     return {
+      cardExport,
       uiStore,
       isDarkModeActive: uiStore.isDarkModeActive,
       toggleDarkMode: uiStore.toggleDarkMode,

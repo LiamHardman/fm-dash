@@ -1,7 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
-import SquadCardsExportDialog from './SquadCardsExportDialog.vue'
+import { useCardExportStore } from '../stores/cardExportStore'
+import CardExportBar from './CardExportBar.vue'
 
 const exportPng = vi.hoisted(() => vi.fn())
 const zipped = vi.hoisted(() => [])
@@ -25,28 +27,35 @@ vi.mock('./PlayerCards.vue', () => ({
   }),
 }))
 
-// jsdom's Blob has no arrayBuffer(); the dialog only needs the bytes back.
+// jsdom's Blob has no arrayBuffer(); the bar only needs the bytes back.
 const pngOf = (name) => ({ arrayBuffer: async () => new TextEncoder().encode(name).buffer })
 const stubs = {
-  QDialog: { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' },
-  QCard: { template: '<div><slot /></div>' },
-  QCardSection: { template: '<div><slot /></div>' },
-  QCardActions: { template: '<div><slot /></div>' },
+  QPageSticky: { template: '<div><slot /></div>' },
   QBtn: {
-    props: ['label'],
+    props: ['label', 'ariaLabel'],
     emits: ['click'],
-    template: '<button @click="$emit(\'click\')">{{ label }}</button>',
+    template: '<button :aria-label="ariaLabel" @click="$emit(\'click\')">{{ label }}</button>',
   },
   QIcon: true,
   QSpinner: true,
   QLinearProgress: true,
+  QTooltip: { template: '<span><slot /></span>' },
 }
-const players = ['Ann', 'Bo', 'Cy', 'Di', 'Ed'].map((name, uid) => ({ uid, name }))
+const players = ['Ann', 'Bo', 'Cy', 'Di', 'Ed'].map((name, uid) => ({ uid, name, age: 20 + uid }))
+const settle = async () => {
+  for (let i = 0; i < 25; i++) {
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 2))
+  }
+}
 
-describe('SquadCardsExportDialog', () => {
+describe('CardExportBar', () => {
   let zips
+  let store
 
   beforeEach(() => {
+    setActivePinia(createPinia())
+    store = useCardExportStore()
     zips = []
     zipped.length = 0
     exportPng.mockReset()
@@ -59,17 +68,9 @@ describe('SquadCardsExportDialog', () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
-  const run = async (job) => {
-    const wrapper = mount(SquadCardsExportDialog, { props: { job: null }, global: { stubs } })
-    await wrapper.setProps({ job })
-    for (let i = 0; i < 20; i++) {
-      await flushPromises()
-      await new Promise((resolve) => setTimeout(resolve))
-    }
-    return wrapper
-  }
+  const mountBar = () => mount(CardExportBar, { global: { stubs } })
 
-  it('exports every player in table order, in parallel, and downloads one ZIP', async () => {
+  it('exports every player in parallel and zips them in table order, named with age', async () => {
     let active = 0
     let peak = 0
     exportPng.mockImplementation(async (player) => {
@@ -78,14 +79,25 @@ describe('SquadCardsExportDialog', () => {
       active--
       return pngOf(player.name)
     })
-    const wrapper = await run({ players, zipName: 'Everton 2026 All.zip' })
+    const wrapper = mountBar()
+    store.start({ players, zipName: 'Everton 2026 All.zip', datasetId: 'd1' })
+    await settle()
 
     expect(peak).toBeGreaterThan(1)
     expect(zips).toHaveLength(1)
     // Cards finish out of order (later players are quicker) but are zipped in table order.
-    expect(zipped).toEqual([players.map((p) => p.name)])
-    expect(wrapper.text()).toContain('5 of 5 cards')
+    expect(zipped).toEqual([['Ann (20)', 'Bo (21)', 'Cy (22)', 'Di (23)', 'Ed (24)']])
+    expect(wrapper.text()).toContain('5 / 5')
     expect(wrapper.text()).toContain('Everton 2026 All.zip has been downloaded.')
+    expect(store.active).toBe(true)
+    await wrapper.get('[aria-label="Dismiss"]').trigger('click')
+    expect(store.active).toBe(false)
+  })
+
+  it('refuses a second export while one is running', () => {
+    expect(store.start({ players, zipName: 'a.zip' })).toBe(true)
+    expect(store.start({ players, zipName: 'b.zip' })).toBe(false)
+    expect(store.job.zipName).toBe('a.zip')
   })
 
   it('reports cards that fail and still downloads the rest', async () => {
@@ -93,25 +105,25 @@ describe('SquadCardsExportDialog', () => {
       if (player.name === 'Cy') throw new Error('no image')
       return pngOf(player.name)
     })
-    const wrapper = await run({ players, zipName: 'x.zip' })
-    expect(zipped).toEqual([['Ann', 'Bo', 'Di', 'Ed']])
-    expect(wrapper.text()).toContain('1 could not be exported: Cy')
+    const wrapper = mountBar()
+    store.start({ players, zipName: 'x.zip' })
+    await settle()
+    expect(zipped).toEqual([['Ann (20)', 'Bo (21)', 'Di (23)', 'Ed (24)']])
+    expect(wrapper.text()).toContain('Could not be exported: Cy')
   })
 
-  it('stops without downloading when cancelled', async () => {
+  it('stops without downloading when cancelled, and clears the export', async () => {
     exportPng.mockImplementation(async (player) => {
       await new Promise((resolve) => setTimeout(resolve, 5))
       return pngOf(player.name)
     })
-    const wrapper = mount(SquadCardsExportDialog, { props: { job: null }, global: { stubs } })
-    await wrapper.setProps({ job: { players, zipName: 'x.zip' } })
-    await wrapper.find('button').trigger('click')
-    for (let i = 0; i < 20; i++) {
-      await flushPromises()
-      await new Promise((resolve) => setTimeout(resolve, 2))
-    }
+    const wrapper = mountBar()
+    store.start({ players, zipName: 'x.zip' })
+    await flushPromises()
+    await wrapper.get('button').trigger('click')
+    await settle()
     expect(zips).toHaveLength(0)
-    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(store.active).toBe(false)
     expect(exportPng.mock.calls.length).toBeLessThan(players.length)
   })
 })

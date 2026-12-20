@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
-import { inferGameYear, squadZipName, zipPngs } from './squadCardExport'
+import { cardFileName, inferGameYear, squadZipName, zipPngs } from './squadCardExport'
 
 describe('squadCardExport', () => {
   it('infers the in-game year from contract end minus days remaining', () => {
@@ -20,6 +20,13 @@ describe('squadCardExport', () => {
       'Brighton & Hove Albion 2027 Youth & Reserves.zip'
     )
     expect(squadZipName('A/B: C', null, 'all')).toBe('A_B_ C All.zip')
+  })
+
+  it('names each card after the player and their age', () => {
+    expect(cardFileName({ name: 'Bukayo Saka', age: '23' })).toBe('Bukayo Saka (23)')
+    expect(cardFileName({ name: 'Bukayo Saka', age: 23 })).toBe('Bukayo Saka (23)')
+    expect(cardFileName({ name: 'Bukayo Saka' })).toBe('Bukayo Saka')
+    expect(cardFileName({ name: 'Bukayo Saka', age: '-' })).toBe('Bukayo Saka')
   })
 
   it('stores one PNG per player and numbers repeated names', () => {

@@ -35,6 +35,13 @@ export function squadZipName(teamName, gameYear, view) {
   return `${parts.filter(Boolean).join(' ')}.zip`
 }
 
+/** A card's file name, without extension: "Bukayo Saka (23)", or just the name if age is unknown. */
+export function cardFileName(player) {
+  const name = String(player?.name ?? '').trim() || 'Player'
+  const age = Number.parseInt(player?.age, 10)
+  return Number.isFinite(age) && age > 0 ? `${name} (${age})` : name
+}
+
 /** Zips [{ name, data: Uint8Array }] as "<name>.png" (repeated names numbered); returns the ZIP bytes. */
 export function zipPngs(files) {
   const used = new Map()

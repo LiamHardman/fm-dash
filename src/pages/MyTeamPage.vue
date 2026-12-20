@@ -242,10 +242,10 @@
                                 color="primary"
                                 icon="download"
                                 label="Download cards"
-                                :disable="!squadShown.length || Boolean(cardExport)"
+                                :disable="!squadShown.length || cardExport.active"
                                 @click="downloadSquadCards"
                             >
-                                <q-tooltip>Save every player shown in the table as a PNG card, in one ZIP</q-tooltip>
+                                <q-tooltip>{{ cardExport.active ? 'A card export is already running' : 'Save every player shown in the table as a PNG card, in one ZIP' }}</q-tooltip>
                             </q-btn>
                             <q-btn-toggle
                                 v-if="teams"
@@ -281,12 +281,6 @@
             :dataset-id="datasetId"
             @close="showPlayer = false"
         />
-        <SquadCardsExportDialog
-            :job="cardExport"
-            :dataset-id="datasetId"
-            :currency-symbol="currencySymbol"
-            @close="cardExport = null"
-        />
         <ManagedTeamDialog
             :show="showClubPicker"
             :dataset-id="datasetId"
@@ -312,10 +306,10 @@ import ManagedTeamDialog from '../components/ManagedTeamDialog.vue'
 import MatchdayPanel from '../components/MatchdayPanel.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
 import PlayerDetailDialog from '../components/PlayerDetailDialog.vue'
-import SquadCardsExportDialog from '../components/SquadCardsExportDialog.vue'
 import StarRating from '../components/StarRating.vue'
 import TeamLogo from '../components/TeamLogo.vue'
 import { fetchTeamData } from '../services/playerService'
+import { useCardExportStore } from '../stores/cardExportStore'
 import { usePlayerStore } from '../stores/playerStore'
 import { useSaveImportStore } from '../stores/saveImportStore'
 import { useUiStore } from '../stores/uiStore'
@@ -354,7 +348,6 @@ export default {
     PageHeader,
     PlayerDataTable,
     PlayerDetailDialog,
-    SquadCardsExportDialog,
     SectionCard,
     StarRating,
     TeamLogo,
@@ -504,17 +497,20 @@ export default {
     }
 
     // "Download cards": every player the table shows, as PNG cards in one ZIP.
-    const cardExport = shallowRef(null) // { players, zipName } while the export dialog is open
+    // It runs app-wide (CardExportBar in App.vue), so the user can carry on elsewhere meanwhile.
+    const cardExport = useCardExportStore()
     const downloadSquadCards = () => {
-      if (cardExport.value || !team.value || !squadShown.value.length) return
-      cardExport.value = {
-        players: [...squadShown.value],
+      if (!team.value) return
+      cardExport.start({
+        players: squadShown.value,
+        datasetId: props.datasetId,
+        currencySymbol: currencySymbol.value,
         zipName: squadZipName(
           team.value.club,
           inferGameYear(players.value),
           teams.value ? squadFilter.value : 'all'
         ),
-      }
+      })
     }
 
     // The picker lists every club in the Dataset, so it needs the full player list.
