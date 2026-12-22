@@ -2,11 +2,23 @@
  * ProtobufClient - Core utility for handling protobuf API responses
  */
 
-// Remove all dynamic import attempts and fallback paths
-// Only use the standard import
-import protobuf from 'protobufjs'
 import logger from './logger.js'
-import protoDescriptor from './proto-descriptor.js'
+
+// protobufjs is large, so it is downloaded with the first protobuf request.
+const loadProtobufLibrary = async () => {
+  const [{ default: protobuf }, { default: protoDescriptor }] = await Promise.all([
+    import('protobufjs'),
+    import('./proto-descriptor.js'),
+  ])
+  return { protobuf, protoDescriptor }
+}
+
+// Adds the _protobuf details to a JSON body. A list goes under `data`, as it does in a protobuf
+// GenericResponse.
+const withMetadata = (jsonData, metadata) =>
+  Array.isArray(jsonData)
+    ? { data: jsonData, _protobuf: metadata }
+    : { ...jsonData, _protobuf: metadata }
 
 class ProtobufClient {
   constructor() {
@@ -51,25 +63,10 @@ class ProtobufClient {
       try {
         this.protobufSupported = await this.detectProtobufSupport()
 
-        if (this.protobufSupported) {
-          // logger.info('Attempting to load protobufjs library...')
-          // The protobuf library is already imported at the top
-          // No additional import needed here
-          // logger.info('Successfully loaded protobufjs library', {
-          //   hasRoot: !!protobuf.Root,
-          //   hasFromJSON: !!protobuf.Root?.fromJSON,
-          //   protobufType: typeof protobuf,
-          //   protobufKeys: Object.keys(protobuf || {}),
-          //   rootType: typeof protobuf.Root
-          // })
-        }
-
         const definitionsLoaded = await this.loadProtobufDefinitions()
         if (!definitionsLoaded) {
           logger.error('Failed to load protobuf definitions, protobuf will not work')
           this.protobufSupported = false
-        } else {
-          // logger.info('Protobuf definitions loaded successfully')
         }
 
         this.initialized = true
@@ -106,33 +103,11 @@ class ProtobufClient {
    */
   async loadProtobufDefinitions() {
     try {
-      // Access the Root constructor
-      const Root = protobuf.Root
-
-      if (!Root) {
-        logger.error('Protobuf library not available', {
-          hasProtobuf: !!protobuf,
-          hasRoot: !!protobuf?.Root,
-          protobufType: typeof protobuf,
-          protobufKeys: Object.keys(protobuf || {}),
-        })
-        this.protoDefinitions = null
-        return false
-      }
-
-      // logger.info('Loading protobuf definitions...')
-
-      this.protoDefinitions = Root.fromJSON(protoDescriptor)
-
-      // logger.info('Successfully loaded protobuf definitions')
+      const { protobuf, protoDescriptor } = await loadProtobufLibrary()
+      this.protoDefinitions = protobuf.Root.fromJSON(protoDescriptor)
       return true
     } catch (error) {
       logger.error('Failed to load protobuf definitions:', error)
-      logger.error('Protobuf library state:', {
-        protobufAvailable: !!protobuf,
-        protobufRoot: !!protobuf?.Root,
-        protobufFromJSON: !!protobuf?.Root?.fromJSON,
-      })
       this.protoDefinitions = null
       return false
     }
@@ -142,13 +117,10 @@ class ProtobufClient {
    * Fetch data with protobuf support
    */
   async fetchWithProtobuf(url, options, messageType) {
-    await this.initialize()
+    if (this.protobufEnabled) await this.initialize()
 
-    if (!this.protobufSupported) {
-      throw new Error('Protobuf is not supported by this client')
-    }
-    if (!this.protobufEnabled) {
-      throw new Error('Protobuf is disabled')
+    if (!this.protobufEnabled || !this.protobufSupported) {
+      return await this.fallbackToJSON(url, options)
     }
 
     try {
@@ -258,13 +230,7 @@ class ProtobufClient {
 
     if (contentType?.includes('application/json')) {
       const jsonData = await response.json()
-      return {
-        ...jsonData,
-        _protobuf: {
-          format: 'json',
-          fallbackReason: 'server_returned_json',
-        },
-      }
+      return withMetadata(jsonData, { format: 'json', fallbackReason: 'server_returned_json' })
     }
 
     const textData = await response.text()
@@ -296,14 +262,11 @@ class ProtobufClient {
 
       const jsonData = await response.json()
 
-      return {
-        ...jsonData,
-        _protobuf: {
-          format: 'json',
-          fallbackReason: this.getFallbackReason(),
-          ...protobufMetadata,
-        },
-      }
+      return withMetadata(jsonData, {
+        format: 'json',
+        fallbackReason: this.getFallbackReason(),
+        ...protobufMetadata,
+      })
     } catch (error) {
       logger.error('Error in JSON fallback:', error)
       throw error
@@ -314,11 +277,11 @@ class ProtobufClient {
    * Get the reason for falling back to JSON
    */
   getFallbackReason() {
-    if (!this.protobufSupported) {
-      return 'client_unsupported'
-    }
     if (!this.protobufEnabled) {
       return 'client_disabled'
+    }
+    if (!this.protobufSupported) {
+      return 'client_unsupported'
     }
     return 'unknown'
   }
@@ -353,9 +316,6 @@ class ProtobufClient {
       initialized: this.initialized,
       serverSupportsProtobuf: this.serverSupportsProtobuf,
       definitionsLoaded: !!this.protoDefinitions,
-      protobufLibraryAvailable: !!protobuf,
-      protobufRootAvailable: !!protobuf?.Root,
-      protobufFromJSONAvailable: !!protobuf?.Root?.fromJSON,
     }
   }
 }

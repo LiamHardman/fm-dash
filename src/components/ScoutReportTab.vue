@@ -136,9 +136,9 @@ import { usePlayerStore } from '../stores/playerStore'
 import { useScoutReportStore } from '../stores/scoutReportStore'
 import { useUiStore } from '../stores/uiStore'
 import { formatCurrency } from '../utils/currencyUtils'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import { llmRequestHeaders } from '../utils/llmHeaders'
 import { consumeSSEStream } from '../utils/sseClient'
-import PlayerDetailDialog from './PlayerDetailDialog.vue'
 import StarRating from './StarRating.vue'
 
 const FUNNY_LOADING_MESSAGES = [

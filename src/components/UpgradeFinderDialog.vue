@@ -959,12 +959,12 @@ import { formations, getFormationLayout } from '@/utils/formations'
 import { getFlagUrl, getPlayerFaceUrl, getTeamLogoUrl } from '@/utils/imageOptimization'
 import { fetchFullPlayerStats, fetchTeamData, findPlayerUpgrades } from '../services/playerService'
 import { getUnifiedRatingClass as ratingColourClass } from '../utils/colourSets'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import EmptyState from './layout/EmptyState.vue'
 import SectionCard from './layout/SectionCard.vue'
 import PitchDisplay from './PitchDisplay.vue'
 import PlayerCards from './PlayerCards.vue'
 import PlayerDataTable from './PlayerDataTable.vue'
-import PlayerDetailDialog from './PlayerDetailDialog.vue'
 import TeamLogo from './TeamLogo.vue'
 
 // From PlayerFilters.vue for consistency

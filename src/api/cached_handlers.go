@@ -159,7 +159,7 @@ func cachedConfigHandler(w http.ResponseWriter, r *http.Request) {
 					w.Header().Set("Content-Type", "application/json")
 					w.Header().Set("X-Cache-Source", "memory")
 					w.Header().Set("X-Cache-Format", "json")
-					w.Header().Set("Cache-Control", "public, max-age=3600")
+					w.Header().Set("Cache-Control", "private, no-cache")
 					if err := json.NewEncoder(w).Encode(config); err != nil {
 						logError(r.Context(), "Error encoding config response", "error", err)
 					}
@@ -180,7 +180,7 @@ func cachedConfigHandler(w http.ResponseWriter, r *http.Request) {
 						w.Header().Set("Content-Type", serializer.ContentType())
 						w.Header().Set("X-Cache-Source", "memory")
 						w.Header().Set("X-Cache-Format", "protobuf")
-						w.Header().Set("Cache-Control", "public, max-age=3600")
+						w.Header().Set("Cache-Control", "private, no-cache")
 						if _, err := w.Write(responseData); err != nil {
 							logError(r.Context(), "Error writing protobuf response", "error", err)
 						}
@@ -234,7 +234,7 @@ func cachedConfigHandler(w http.ResponseWriter, r *http.Request) {
 				// Fallback to JSON on serialization error
 				logWarn(r.Context(), "Error serializing protobuf config, falling back to JSON", "error", err)
 				w.Header().Set("Content-Type", "application/json")
-				w.Header().Set("Cache-Control", "public, max-age=3600")
+				w.Header().Set("Cache-Control", "private, no-cache")
 				if err := json.NewEncoder(w).Encode(config); err != nil {
 					logError(r.Context(), "Error encoding config response", "error", err)
 				}
@@ -242,14 +242,14 @@ func cachedConfigHandler(w http.ResponseWriter, r *http.Request) {
 			}
 
 			w.Header().Set("Content-Type", serializer.ContentType())
-			w.Header().Set("Cache-Control", "public, max-age=3600")
+			w.Header().Set("Cache-Control", "private, no-cache")
 			if _, err := w.Write(responseData); err != nil {
 				logError(r.Context(), "Error writing protobuf response", "error", err)
 			}
 		} else {
 			// Default JSON response
 			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Cache-Control", "public, max-age=3600")
+			w.Header().Set("Cache-Control", "private, no-cache")
 			if err := json.NewEncoder(w).Encode(config); err != nil {
 				logError(r.Context(), "Error encoding config response", "error", err)
 			}

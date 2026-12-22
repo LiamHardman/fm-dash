@@ -496,7 +496,6 @@ import PageHeader from '../components/layout/PageHeader.vue'
 import SectionCard from '../components/layout/SectionCard.vue'
 import PitchDisplay from '../components/PitchDisplay.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
-import PlayerDetailDialog from '../components/PlayerDetailDialog.vue'
 import {
   fetchNationsSummary,
   fetchNationTopPlayers,
@@ -506,6 +505,7 @@ import { usePlayerStore } from '../stores/playerStore'
 import { getUnifiedRatingClass as ratingColourClass } from '../utils/colourSets'
 import { formationCache } from '../utils/formationCache'
 import { formations, getFormationLayout } from '../utils/formations'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import { cacheLogger } from '../utils/logger'
 import { getStarRating } from '../utils/starRating'
 

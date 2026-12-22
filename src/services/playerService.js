@@ -195,9 +195,7 @@ export default {
 
   async getAvailableRoles() {
     try {
-      // Use protobuf-aware API for roles
-      const { getRoles } = useProtobufApi('')
-      return await getRoles()
+      return await fetchJsonResponse('/api/roles')
     } catch (error) {
       logger.error('Error fetching available roles in playerService:', error)
       throw error
@@ -206,9 +204,7 @@ export default {
 
   async getConfig(clearCache = false) {
     try {
-      // Use protobuf-aware API for config
-      const { getConfig } = useProtobufApi('')
-      return await getConfig(clearCache)
+      return await fetchJsonResponse(`/api/config${clearCache ? '?clear_cache=true' : ''}`)
     } catch (error) {
       logger.error('Error fetching config in playerService:', error)
       return {
@@ -222,9 +218,10 @@ export default {
 
   async updateConfig(configUpdate) {
     try {
-      // Use protobuf-aware API for config updates
-      const { post } = useProtobufApi('')
-      return await post('/api/config', configUpdate, {}, 'api.GenericResponse')
+      return await fetchJsonResponse('/api/config', {
+        method: 'POST',
+        body: JSON.stringify(configUpdate),
+      })
     } catch (error) {
       logger.error('Error updating config in playerService:', error)
       throw error

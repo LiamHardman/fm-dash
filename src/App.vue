@@ -197,15 +197,10 @@
 import { useQuasar } from 'quasar'
 import { computed, defineAsyncComponent, defineComponent, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import ChatWidget from './components/ChatWidget.vue'
 import DatasetSaveWarning from './components/DatasetSaveWarning.vue'
 import DatasetSwitcher from './components/DatasetSwitcher.vue'
 import ErrorBoundary from './components/ErrorBoundary.vue'
-import FirstTimeTutorialModal from './components/FirstTimeTutorialModal.vue'
-import CustomizeListDialog from './components/layout/CustomizeListDialog.vue'
 import SaveImportStatus from './components/SaveImportStatus.vue'
-import SettingsModal from './components/SettingsModal.vue'
-import UniversalSearch from './components/UniversalSearch.vue'
 import { useAnalytics } from './composables/useAnalytics'
 import playerService from './services/playerService'
 import { useCardExportStore } from './stores/cardExportStore'
@@ -214,6 +209,7 @@ import { useSavedSearchStore } from './stores/savedSearchStore'
 import { useShortlistStore } from './stores/shortlistStore'
 import { useUiStore } from './stores/uiStore'
 import { useWeightsStore } from './stores/weightsStore'
+import { lazyDialog } from './utils/lazyDialog'
 
 const NAV_SECTIONS = [
   { id: 'start', label: 'Get started' },
@@ -225,12 +221,25 @@ const NAV_SECTIONS = [
 export default defineComponent({
   name: 'App',
   components: {
-    UniversalSearch,
-    SettingsModal,
-    FirstTimeTutorialModal,
-    CustomizeListDialog,
+    // Shown only once a dataset is loaded.
+    UniversalSearch: defineAsyncComponent(() => import('./components/UniversalSearch.vue')),
+    ChatWidget: defineAsyncComponent(() => import('./components/ChatWidget.vue')),
+    SettingsModal: lazyDialog(
+      'SettingsModal',
+      () => import('./components/SettingsModal.vue'),
+      'modelValue'
+    ),
+    FirstTimeTutorialModal: lazyDialog(
+      'FirstTimeTutorialModal',
+      () => import('./components/FirstTimeTutorialModal.vue'),
+      'modelValue'
+    ),
+    CustomizeListDialog: lazyDialog(
+      'CustomizeListDialog',
+      () => import('./components/layout/CustomizeListDialog.vue'),
+      'modelValue'
+    ),
     ErrorBoundary,
-    ChatWidget,
     DatasetSwitcher,
     SaveImportStatus,
     DatasetSaveWarning,

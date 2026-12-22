@@ -93,7 +93,7 @@ import { useRouter } from 'vue-router'
 import { usePlayerStore } from '../stores/playerStore'
 import { getUnifiedRatingClass as ratingColourClass } from '../utils/colourSets'
 import { debounce } from '../utils/debounce'
-import PlayerDetailDialog from './PlayerDetailDialog.vue'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 
 export default defineComponent({
   name: 'UniversalSearch',

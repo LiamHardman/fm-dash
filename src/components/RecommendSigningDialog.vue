@@ -168,9 +168,9 @@ import { computed, defineComponent, ref, watch } from 'vue'
 import { usePlayerStore } from '../stores/playerStore'
 import { getUnifiedRatingClass as ratingColourClass } from '../utils/colourSets'
 import { formatCurrency } from '../utils/currencyUtils'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import EmptyState from './layout/EmptyState.vue'
 import PlayerDataTable from './PlayerDataTable.vue'
-import PlayerDetailDialog from './PlayerDetailDialog.vue'
 
 export default defineComponent({
   name: 'RecommendSigningDialog',

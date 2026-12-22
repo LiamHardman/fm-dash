@@ -123,10 +123,10 @@
 <script>
 import { useQuasar } from 'quasar'
 import { defineComponent, onMounted, ref, watch } from 'vue'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import EmptyState from './layout/EmptyState.vue'
 import SectionCard from './layout/SectionCard.vue'
 import PlayerDataTable from './PlayerDataTable.vue'
-import PlayerDetailDialog from './PlayerDetailDialog.vue'
 
 export default defineComponent({
   name: 'FreeAgentsDialog',

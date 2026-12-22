@@ -172,9 +172,9 @@ import { useQuasar } from 'quasar'
 import { computed, defineComponent, onMounted, ref, watch } from 'vue'
 import { usePlayerStore } from '../stores/playerStore'
 import { formatCurrency } from '../utils/currencyUtils'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import SectionCard from './layout/SectionCard.vue'
 import PlayerDataTable from './PlayerDataTable.vue'
-import PlayerDetailDialog from './PlayerDetailDialog.vue'
 import WonderkidsScatterPlot from './WonderkidsScatterPlot.vue'
 
 // Position options matching PlayerFilters

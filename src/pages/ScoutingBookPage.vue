@@ -118,10 +118,10 @@ import EmptyState from '../components/layout/EmptyState.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
 import SectionCard from '../components/layout/SectionCard.vue'
 import StatTile from '../components/layout/StatTile.vue'
-import PlayerDetailDialog from '../components/PlayerDetailDialog.vue'
 import StarRating from '../components/StarRating.vue'
 import { usePlayerStore } from '../stores/playerStore'
 import { useWishlistStore } from '../stores/wishlistStore'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 
 const GRADE_COLORS = {
   'A+': '#16a34a',

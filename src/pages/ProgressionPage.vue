@@ -356,8 +356,6 @@ import SectionCard from '../components/layout/SectionCard.vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import StatTile from '../components/layout/StatTile.vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
-import PlayerDetailDialog from '../components/PlayerDetailDialog.vue'
-// biome-ignore lint/correctness/noUnusedImports: used in template
 import ProfileSyncStatus from '../components/ProfileSyncStatus.vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import ProgressionTrendChart from '../components/ProgressionTrendChart.vue'
@@ -370,6 +368,8 @@ import playerService from '../services/playerService'
 import { useProgressionProjectStore } from '../stores/progressionProjectStore'
 import { useProgressionStore } from '../stores/progressionStore'
 import { formatCurrency } from '../utils/currencyUtils'
+// biome-ignore lint/correctness/noUnusedImports: used in template
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 
 const $q = useQuasar()
 const progressionStore = useProgressionStore()

@@ -309,12 +309,12 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useUiStore } from '../stores/uiStore'
 import { formatCurrency } from '../utils/currencyUtils'
 import { getFlagUrl, getPlayerFaceUrl, getTeamLogoUrl } from '../utils/imageOptimization'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import { llmRequestHeaders } from '../utils/llmHeaders'
 import { consumeSSEStream } from '../utils/sseClient'
 import PlayerCards from './PlayerCards.vue'
 import PlayerComparisonDialog from './PlayerComparisonDialog.vue'
 import PlayerDataTable from './PlayerDataTable.vue'
-import PlayerDetailDialog from './PlayerDetailDialog.vue'
 
 const ATTRIBUTE_OPTIONS = [
   'Acceleration',

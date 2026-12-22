@@ -381,7 +381,6 @@ import SectionCard from '../components/layout/SectionCard.vue'
 import PitchDisplay from '../components/PitchDisplay.vue'
 import PlayerCards from '../components/PlayerCards.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
-import PlayerDetailDialog from '../components/PlayerDetailDialog.vue'
 import RecommendSigningDialog from '../components/RecommendSigningDialog.vue'
 import TeamLogo from '../components/TeamLogo.vue'
 import {
@@ -398,6 +397,7 @@ import { getUnifiedRatingClass as ratingColourClass } from '../utils/colourSets'
 import { debounce } from '../utils/debounce'
 import { formationCache } from '../utils/formationCache'
 import { formations, getFormationLayout } from '../utils/formations'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import { getStarRating } from '../utils/starRating'
 
 // Currency utils are not directly used here for formatting,

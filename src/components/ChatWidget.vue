@@ -198,9 +198,9 @@ import { usePlayerStore } from '../stores/playerStore'
 import { renderChatMessageHtml } from '../utils/chatCitations'
 import { getFormationLayout } from '../utils/formations'
 // biome-ignore lint/correctness/noUnusedImports: used in template
-import PitchDisplay from './PitchDisplay.vue'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 // biome-ignore lint/correctness/noUnusedImports: used in template
-import PlayerDetailDialog from './PlayerDetailDialog.vue'
+import PitchDisplay from './PitchDisplay.vue'
 
 ChartJS.register(
   RadialLinearScale,

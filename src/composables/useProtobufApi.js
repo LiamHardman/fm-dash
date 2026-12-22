@@ -249,44 +249,6 @@ export function useProtobufApi(initialBaseURL) {
   }
 
   /**
-   * Get available roles with protobuf support
-   */
-  const getRoles = async () => {
-    try {
-      return await get('/api/roles', {}, 'api.RolesResponse')
-    } catch (error) {
-      logger.error('Error fetching roles:', error)
-      throw error
-    }
-  }
-
-  /**
-   * Get configuration with protobuf support
-   */
-  const getConfig = async (clearCache = false) => {
-    try {
-      const params = clearCache ? { clear_cache: 'true' } : {}
-      const response = await get('/api/config', params, 'api.GenericResponse')
-
-      // Handle protobuf response structure where config is in the data field
-      if (response.data) {
-        try {
-          return JSON.parse(response.data)
-        } catch (parseError) {
-          logger.error('Error parsing config data from protobuf response:', parseError)
-          throw new Error('Invalid config data format')
-        }
-      }
-
-      // Fallback for JSON responses or direct config objects
-      return response
-    } catch (error) {
-      logger.error('Error fetching config:', error)
-      throw error
-    }
-  }
-
-  /**
    * Upload player file with progress tracking
    * @param {FormData} formData - File data
    * @param {number} maxSizeBytes - Maximum file size in bytes
@@ -398,8 +360,6 @@ export function useProtobufApi(initialBaseURL) {
     post,
     put,
     del,
-    getRoles,
-    getConfig,
     uploadPlayerFile,
     cancel,
     getClientStatus,

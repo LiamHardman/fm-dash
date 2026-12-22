@@ -343,7 +343,6 @@ import ManagedTeamDialog from '../components/ManagedTeamDialog.vue'
 import PlayerComparisonDialog from '../components/PlayerComparisonDialog.vue'
 import PlayerComparisonTray from '../components/PlayerComparisonTray.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
-import PlayerDetailDialog from '../components/PlayerDetailDialog.vue'
 import UpgradeFinderDialog from '../components/UpgradeFinderDialog.vue'
 import WhoToSignDialog from '../components/WhoToSignDialog.vue'
 import WonderkidsDialog from '../components/WonderkidsDialog.vue'
@@ -356,6 +355,7 @@ import { useWishlistStore } from '../stores/wishlistStore'
 import { exportPlayersToCSV } from '../utils/csvExport'
 import { defaultHiddenFilters, hasHiddenAttributes } from '../utils/hiddenAttributes.js'
 import { infFlagsAvailable } from '../utils/infFlags.js'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import {
   attributeFilterKey,
   createOverallView,

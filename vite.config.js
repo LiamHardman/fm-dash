@@ -121,60 +121,12 @@ export default defineConfig({
         warn(warning)
       },
       output: {
-        // Keep manual chunking limited to third-party libraries. Local source
-        // modules have enough cross-route dependencies that forcing them into
-        // named chunks can create ESM evaluation cycles in production builds.
+        // The framework gets its own chunks, which change less often than the app's code. Leave
+        // every other library to Rollup, which puts it with the pages that use it: naming a
+        // chunk for them all would load every library on every page.
         manualChunks: (id) => {
-          if (id.includes('node_modules')) {
-            // Core Vue framework - highest priority, keep small
-            if (
-              id.includes('vue/dist/vue.esm') ||
-              id.includes('vue-router/dist') ||
-              id.includes('pinia/dist')
-            ) {
-              return 'vendor-vue-core'
-            }
-
-            // Quasar UI framework - keep together to prevent initialization issues
-            if (id.includes('quasar') || id.includes('@quasar/extras')) {
-              return 'vendor-quasar'
-            }
-
-            // Charts and visualization - separate by library to reduce size
-            if (id.includes('chart.js/dist') || id.includes('chart.js/auto')) {
-              return 'vendor-chartjs-core'
-            }
-            if (id.includes('vue-chartjs')) {
-              return 'vendor-vue-chartjs'
-            }
-            if (id.includes('chartjs-plugin')) {
-              return 'vendor-chartjs-plugins'
-            }
-
-            // VueUse utilities - split by feature
-            if (id.includes('@vueuse/core')) {
-              return 'vendor-vueuse'
-            }
-
-            // CSS processing libraries
-            if (id.includes('sass') || id.includes('postcss') || id.includes('autoprefixer')) {
-              return 'vendor-css-processors'
-            }
-
-            // Development tools (should be excluded in production)
-            if (id.includes('rollup-plugin-visualizer') || id.includes('@vue/devtools')) {
-              return 'vendor-dev-tools'
-            }
-
-            // Other smaller vendor libraries
-            if (id.includes('node_modules')) {
-              // Group small utilities together
-              if (id.includes('biome')) {
-                return 'vendor-utils-small'
-              }
-              return 'vendor-misc'
-            }
-          }
+          if (/node_modules\/(@quasar|quasar)\//.test(id)) return 'vendor-quasar'
+          if (/node_modules\/(@vue|vue|vue-router|pinia)\//.test(id)) return 'vendor-vue'
         },
         chunkFileNames: (chunkInfo) => {
           const facadeModuleId = chunkInfo.facadeModuleId

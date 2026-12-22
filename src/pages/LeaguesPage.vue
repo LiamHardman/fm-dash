@@ -256,10 +256,10 @@ import EmptyState from '../components/layout/EmptyState.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
 import SectionCard from '../components/layout/SectionCard.vue'
 import PlayerCards from '../components/PlayerCards.vue'
-import PlayerDetailDialog from '../components/PlayerDetailDialog.vue'
 import { usePlayerUtils } from '../composables/usePlayerUtils'
 import { usePlayerStore } from '../stores/playerStore'
 import { getUnifiedRatingClass as ratingColourClass } from '../utils/colourSets'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import { getStarRating } from '../utils/starRating'
 
 export default {
