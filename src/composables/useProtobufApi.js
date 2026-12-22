@@ -32,59 +32,40 @@ const getBaseURL = () => {
   }
 }
 
+// The server explains what is wrong with a file in its `message`.
+const createUploadError = (status, body = '') => {
+  let message
+  try {
+    message = JSON.parse(body).message
+  } catch {
+    // For example the HTML of a proxy.
+  }
+  const error = new Error(message || `Upload failed with status ${status}`)
+  error.status = status
+  return error
+}
+
 export function useProtobufApi(initialBaseURL) {
   const baseURL = ref(initialBaseURL || getBaseURL())
   const isLoading = ref(false)
-  const abortController = ref(null)
-  const _errorDetails = ref(null)
-
-  /**
-   * Create a request with proper error handling
-   */
-  const createRequest = (_url, options = {}) => {
-    // Cancel any existing request
-    if (abortController.value) {
-      abortController.value.abort()
-    }
-
-    // Create new abort controller
-    abortController.value = new AbortController()
-
-    return {
-      ...options,
-      signal: options.signal || abortController.value.signal,
-    }
-  }
 
   /**
    * Make a protobuf request with fallback to JSON
    */
   const protobufRequest = async (url, options, messageType) => {
     const requestStartTime = performance.now()
-    const config = createRequest(url, options)
 
     try {
       isLoading.value = true
 
       // Use protobufClient to make the request
-      const response = await protobufClient.fetchWithProtobuf(url, config, messageType)
+      const response = await protobufClient.fetchWithProtobuf(url, options, messageType)
 
       // Update metrics
       const endTime = performance.now()
       updateMetrics(response, endTime - requestStartTime)
 
-      // Log successful requests with format information
       if (response._protobuf) {
-        // logger.info(`API request succeeded (${response._protobuf.format})`, {
-        //   url,
-        //   messageType,
-        //   format: response._protobuf.format,
-        //   processingTime: response._protobuf.processingTime,
-        //   payloadSize: response._protobuf.payloadSize,
-        //   fallbackReason: response._protobuf.fallbackReason || null,
-        //   retryCount: response._protobuf.retryCount || 0
-        // })
-
         // Track fallbacks for monitoring
         if (response._protobuf.fallbackReason) {
           metrics.fallbacks = metrics.fallbacks || {}
@@ -137,7 +118,6 @@ export function useProtobufApi(initialBaseURL) {
       throw error
     } finally {
       isLoading.value = false
-      abortController.value = null
     }
   }
 
@@ -217,118 +197,48 @@ export function useProtobufApi(initialBaseURL) {
   }
 
   /**
-   * Make a PUT request with protobuf support
-   * @param {string} url - API endpoint
-   * @param {Object} data - Request body
-   * @param {string} messageType - Protobuf message type
-   */
-  const put = async (url, data, messageType) => {
-    return protobufRequest(
-      url,
-      {
-        method: 'PUT',
-        body: JSON.stringify(data),
-      },
-      messageType
-    )
-  }
-
-  /**
-   * Make a DELETE request with protobuf support
-   * @param {string} url - API endpoint
-   * @param {string} messageType - Protobuf message type
-   */
-  const del = async (url, messageType) => {
-    return protobufRequest(
-      url,
-      {
-        method: 'DELETE',
-      },
-      messageType
-    )
-  }
-
-  /**
    * Upload player file with progress tracking
-   * @param {FormData} formData - File data
-   * @param {number} maxSizeBytes - Maximum file size in bytes
-   * @param {Function} onProgress - Progress callback
+   * @param {FormData} formData - The file, as `playerFile`
+   * @param {number|null} maxSizeBytes - Refuse larger files; null leaves it to the server
+   * @param {Function} onProgress - Called with the percentage sent
    */
-  const uploadPlayerFile = async (formData, maxSizeBytes = 15 * 1024 * 1024, onProgress = null) => {
-    if (!formData) {
-      throw new Error('FormData is required for file upload')
+  const uploadPlayerFile = async (formData, maxSizeBytes = null, onProgress = null) => {
+    if (maxSizeBytes && formData.get('playerFile')?.size > maxSizeBytes) {
+      throw createUploadError(413)
     }
 
-    try {
-      // Check file size
-      const file = formData.get('file')
-      if (file && file.size > maxSizeBytes) {
-        throw new Error(
-          `File size exceeds maximum allowed size of ${maxSizeBytes / (1024 * 1024)}MB`
-        )
-      }
-
-      const config = {
+    // Use standard fetch for uploads without progress tracking
+    if (!onProgress) {
+      const response = await fetch('/api/upload', {
         method: 'POST',
+        headers: { Accept: 'application/json' },
         body: formData,
-      }
-
-      // Add progress tracking if callback provided
-      if (onProgress && typeof XMLHttpRequest !== 'undefined') {
-        return new Promise((resolve, reject) => {
-          const xhr = new XMLHttpRequest()
-
-          xhr.upload.addEventListener('progress', (event) => {
-            if (event.lengthComputable) {
-              const percentComplete = (event.loaded / event.total) * 100
-              onProgress(percentComplete)
-            }
-          })
-
-          xhr.addEventListener('load', () => {
-            if (xhr.status >= 200 && xhr.status < 300) {
-              try {
-                const response = JSON.parse(xhr.responseText)
-                resolve({
-                  ...response,
-                  _protobuf: {
-                    format: 'json',
-                    fallbackReason: 'file_upload',
-                  },
-                })
-              } catch (_error) {
-                reject(new Error('Invalid JSON response from server'))
-              }
-            } else {
-              reject(new Error(`Upload failed with status ${xhr.status}`))
-            }
-          })
-
-          xhr.addEventListener('error', () => {
-            reject(new Error('Upload failed due to network error'))
-          })
-
-          xhr.open('POST', '/api/upload')
-          xhr.send(formData)
-        })
-      }
-
-      // Use standard fetch for uploads without progress tracking
-      return await protobufRequest('/api/upload', config, 'api.GenericResponse')
-    } catch (error) {
-      logger.error('Error uploading player file:', error)
-      throw error
+      })
+      if (!response.ok) throw createUploadError(response.status, await response.text())
+      return response.json()
     }
-  }
 
-  /**
-   * Cancel the current request
-   */
-  const cancel = () => {
-    if (abortController.value) {
-      abortController.value.abort()
-      logger.info('Request cancelled by user')
-    }
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.upload.addEventListener('progress', ({ lengthComputable, loaded, total }) => {
+        if (lengthComputable) onProgress((loaded / total) * 100)
+      })
+      xhr.addEventListener('load', () => {
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(createUploadError(xhr.status, xhr.responseText))
+          return
+        }
+        try {
+          resolve(JSON.parse(xhr.responseText))
+        } catch {
+          reject(new Error('Invalid JSON response from server'))
+        }
+      })
+      xhr.addEventListener('error', () => reject(new Error('Upload failed due to network error')))
+      xhr.open('POST', '/api/upload')
+      xhr.setRequestHeader('Accept', 'application/json')
+      xhr.send(formData)
+    })
   }
 
   /**
@@ -358,10 +268,7 @@ export function useProtobufApi(initialBaseURL) {
     // Methods
     get,
     post,
-    put,
-    del,
     uploadPlayerFile,
-    cancel,
     getClientStatus,
     setProtobufEnabled,
 

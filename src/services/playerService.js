@@ -84,7 +84,7 @@ export default {
     return result
   },
 
-  async uploadPlayerFile(formData, maxSizeBytes = 15 * 1024 * 1024, onProgress = null) {
+  async uploadPlayerFile(formData, maxSizeBytes = null, onProgress = null) {
     const file = formData.get('playerFile')
     if (!file) {
       throw new Error('No file found in form data')
@@ -98,9 +98,13 @@ export default {
     } catch (error) {
       logger.error('Upload error in playerService:', error)
 
-      if (error.message?.includes('413') || error.message?.includes('too large')) {
+      if (error.status === 413) {
         const maxSizeMB = Math.round(maxSizeBytes / (1024 * 1024))
-        const newError = new Error(`File too large. Maximum size allowed is ${maxSizeMB}MB.`)
+        const newError = new Error(
+          maxSizeBytes
+            ? `File too large. Maximum size allowed is ${maxSizeMB}MB.`
+            : 'File too large.'
+        )
         newError.status = 413
         throw newError
       }
@@ -305,6 +309,38 @@ export async function fetchFullPlayerStats(datasetID, playerUID) {
     })
     throw error
   }
+}
+
+/**
+ * How a player's performance stats rank among other players.
+ * @param {string} datasetID
+ * @param {number|string} playerUID
+ * @param {string} division Who to compare with: "all", "top5" or "same" (the player's division)
+ * @returns {Promise<Object>} Percentile per stat, per position group; negative without a value
+ */
+export async function fetchPlayerPercentiles(datasetID, playerUID, division) {
+  const { withRetry } = useErrorHandling()
+  return withRetry(
+    async () => {
+      const response = await fetch(`/api/player-percentiles/${encodeURIComponent(datasetID)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          playerUID: String(playerUID),
+          compareDivision: division,
+          // Every position group, rather than one.
+          comparePosition: 'Global',
+        }),
+      })
+      if (!response.ok) {
+        const error = new Error(`HTTP ${response.status}: ${response.statusText}`)
+        error.status = response.status
+        throw error
+      }
+      return response.json()
+    },
+    { retries: 3, initialDelay: 1000, shouldRetry: ({ status }) => !(status < 500) }
+  )
 }
 
 /**

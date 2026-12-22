@@ -186,7 +186,7 @@ export const usePlayerStore = defineStore('player', () => {
     return { min, max }
   })
 
-  async function uploadPlayerFile(formData, maxSizeBytes = 15 * 1024 * 1024, onProgress = null) {
+  async function uploadPlayerFile(formData, maxSizeBytes = null, onProgress = null) {
     // Start profiling the upload flow
     uploadFlowProfiler.startUploadFlow()
 

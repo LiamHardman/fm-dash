@@ -1,10 +1,10 @@
 <template>
     <!-- Career totals from a save import's career history; nothing for other Datasets -->
     <div v-if="seasons && seasons.length" class="col-12">
-        <q-card
-            flat
-            bordered
-            class="attribute-card modern-attribute-card career-summary-card"
+        <PanelCard
+            icon="history"
+            title="Career"
+            class="career-summary-card"
             role="button"
             tabindex="0"
             :aria-label="`Career history of ${playerName}: open the season-by-season breakdown`"
@@ -12,18 +12,13 @@
             @keydown.enter.prevent="showBreakdown = true"
             @keydown.space.prevent="showBreakdown = true"
         >
-            <q-card-section class="attribute-card-header career-summary-header">
-                <div class="attribute-section-title">
-                    <q-icon name="history" class="q-mr-sm" />
-                    Career
-                </div>
+            <template #header-end>
                 <div class="career-summary-hint">
                     Season by season
                     <q-icon name="chevron_right" size="xs" />
                 </div>
-            </q-card-section>
+            </template>
 
-            <q-card-section class="q-pa-md">
                 <div class="career-totals">
                     <div class="career-total" data-total="appearances">
                         <div class="career-total-value">
@@ -59,8 +54,7 @@
                 <div v-if="hiddenClubs > 0" class="career-more-clubs">
                     and {{ hiddenClubs }} more {{ hiddenClubs === 1 ? 'club' : 'clubs' }}
                 </div>
-            </q-card-section>
-        </q-card>
+        </PanelCard>
 
         <CareerHistoryDialog v-model="showBreakdown" :seasons="seasons" :player-name="playerName" />
     </div>
@@ -73,6 +67,8 @@ import { summariseCareer } from '../utils/careerHistory.js'
 import logger from '../utils/logger.js'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import CareerHistoryDialog from './CareerHistoryDialog.vue'
+// biome-ignore lint/correctness/noUnusedImports: used in template
+import PanelCard from './player-detail/PanelCard.vue'
 
 const props = defineProps({
   datasetId: { type: String, default: null },
@@ -115,32 +111,9 @@ watch(
 </script>
 
 <style scoped lang="scss">
-// Card layout copied from PlayerDetailDialog's scoped attribute-card styles, which don't
-// reach this child component (as in HiddenAttributesCard).
-.attribute-card {
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-1);
-    border: 1px solid var(--surface-border);
-    background: var(--surface-card);
-    transition: all 0.3s ease;
-}
-
-.attribute-card-header {
-    background: linear-gradient(135deg, var(--accent-soft-strong) 0%, var(--accent-soft) 100%);
-    border-radius: 12px 12px 0 0;
-    padding: 16px 20px;
-}
-
-.attribute-section-title {
-    font-size: 1.1rem;
-    font-weight: 600;
-    color: var(--accent);
-    display: flex;
-    align-items: center;
-}
-
 .career-summary-card {
     cursor: pointer;
+    transition: all 0.3s ease;
 
     &:hover {
         transform: translateY(-2px);
@@ -151,12 +124,6 @@ watch(
         outline: 2px solid var(--q-primary);
         outline-offset: 2px;
     }
-}
-
-.career-summary-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
 }
 
 .career-summary-hint {

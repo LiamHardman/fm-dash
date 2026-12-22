@@ -3,6 +3,7 @@
         <q-icon :name="icon" class="dialog-header__icon" />
         <h2 class="dialog-header__title">{{ title }}</h2>
         <q-space />
+        <slot name="actions" />
         <q-btn
             v-close-popup
             icon="close"
@@ -44,6 +45,9 @@ defineProps({
         font-weight: 600;
         line-height: 1.5;
         color: var(--text-primary);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     &__close {

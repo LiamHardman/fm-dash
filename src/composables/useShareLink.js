@@ -1,18 +1,5 @@
 import { useQuasar } from 'quasar'
-
-// navigator.clipboard is missing on plain HTTP, where the old command still works.
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text)
-  } catch {
-    const textArea = document.createElement('textarea')
-    textArea.value = text
-    document.body.appendChild(textArea)
-    textArea.select()
-    document.execCommand('copy')
-    textArea.remove()
-  }
-}
+import { copyText } from '../utils/copyText'
 
 /** Returns a function that copies a link to `path` on this site and tells the user so. */
 export function useShareLink() {
