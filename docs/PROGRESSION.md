@@ -42,7 +42,7 @@ No new persistent entity type — Progression is computed on-demand from existin
    - Returns `{ order: [datasetId...], players: []ProgressionPlayer }`.
 3. Filtering and sorting (see section 4) happen server-side in the same handler via query
    params/body, mirroring the existing `playerDataHandler` filter block — reused, not
-   reimplemented, by extracting the current inline filter logic in `handlers.go` into a
+   reimplemented, by extracting the current inline filter logic in `player_handlers.go` into a
    shared helper `applyPlayerFilters(players []Player, filters FilterParams) []Player` that
    both `playerDataHandler` and the new progression handler call against each player's
    **latest** snapshot.

@@ -12,7 +12,7 @@ import (
 	"api/proto"
 )
 
-// Logging functions are already defined in handlers.go
+// Logging functions are already defined in log_helpers.go
 
 func init() {
 	// Set up basic logging for tests

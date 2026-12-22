@@ -17,7 +17,7 @@ This document outlines the refined upload flow that eliminates the double loadin
 ### New Components Created
 
 #### 1. Processing Status API Endpoint (`/api/processing-status/{datasetId}`)
-- **Location**: `src/api/handlers.go`
+- **Location**: `src/api/upload_handler.go`
 - **Purpose**: Check if a dataset is still being processed or is ready
 - **Response**:
   ```json

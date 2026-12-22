@@ -291,7 +291,7 @@ func renderPercentileTable(percentiles map[string]map[string]float64) string {
 // getSubjectDivisionPercentiles computes the subject player's percentile standing within
 // their own division (DivisionFilterSame — the same comparison pool the division-scope
 // star rating uses, per this map's decision that both should tell one consistent story).
-// Mirrors playerPercentilesHandler's filter-then-recalculate pattern (handlers.go).
+// Mirrors playerPercentilesHandler's filter-then-recalculate pattern (percentile_handlers.go).
 func getSubjectDivisionPercentiles(players []Player, subject Player) map[string]map[string]float64 {
 	filtered := make([]Player, 0, len(players))
 	found := false

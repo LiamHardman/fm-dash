@@ -347,20 +347,22 @@ class ImageLoadingSystem {
 The backend follows a service-oriented architecture with clear separation of concerns:
 
 ```
-src/api/
-├── main.go                    # Application entry point
-├── handlers.go                # HTTP route handlers
-├── middleware.go              # HTTP middleware (CORS, auth, etc.)
-├── services/                  # Business logic layer
-│   ├── service_manager.go     # Service coordination
-│   ├── processing_service.go  # File processing logic
-│   ├── player_service.go      # Player data operations
-│   └── search_service.go      # Search and filtering
-├── errors/                    # Error handling
-│   ├── errors.go              # Custom error types
-│   └── middleware.go          # Error middleware
-├── workers/                   # Background processing
-└── utils/                     # Shared utilities
+src/api/                       # one Go package, a file per feature
+├── main.go                    # Entry point: configuration, middleware, server
+├── routes.go                  # Public routes, and the debug server's routes
+├── server_lifecycle.go        # Graceful shutdown and /api/health
+├── middleware.go              # Logging, compression, timeouts, CORS, panic recovery
+├── rate_limit.go              # Per-client limit on the AI endpoints
+├── upload_handler.go          # Upload, parse, publish, then save in the background
+├── dataset_saves.go           # Tracks background saves (/api/dataset-status/)
+├── *_handler.go, *_handlers.go  # Other endpoints: players, teams, nations, search, …
+├── dataset*.go                # Published datasets: cache, storage stream, rewrite
+├── derived_cache.go           # Cache keys and ETags for data derived from a dataset
+├── storage_*.go               # S3, local file and in-memory storage
+├── cli*.go                    # The command-line interface
+├── errors/                    # Shared error values
+├── proto/                     # Generated protobuf code
+└── internal/synthplayers/     # Synthetic players for tests and benchmarks
 ```
 
 ### Data Processing Pipeline
