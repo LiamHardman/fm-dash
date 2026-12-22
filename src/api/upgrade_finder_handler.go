@@ -172,7 +172,7 @@ func upgradeFinderHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Filter and find upgrades using optimized parallel processing
 	filterStart := time.Now()
-	upgrades := OptimizedFindPlayerUpgrades(players, teamPlayers, req)
+	upgrades := findPlayerUpgrades(players, teamPlayers, req)
 	filterTime := time.Since(filterStart)
 
 	logDebug(ctx, "Upgrade finder results",

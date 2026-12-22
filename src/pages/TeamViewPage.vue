@@ -173,7 +173,7 @@
 
                 <!-- Formation & Tactics Section -->
                 <div class="formation-tactics-layout">
-                    <SectionCard title="Tactical Setup" icon="diagram" class="formation-card">
+                    <SectionCard title="Tactical Setup" icon="grid_view" class="formation-card">
                         <p class="card-subtitle">Optimize your formation and lineup</p>
 
                         <div class="formation-controls">
@@ -383,22 +383,16 @@ import PlayerCards from '../components/PlayerCards.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
 import RecommendSigningDialog from '../components/RecommendSigningDialog.vue'
 import TeamLogo from '../components/TeamLogo.vue'
-import {
-  computeSquadComposition,
-  fallbackPositionMap,
-  getPlayerOverallForRole,
-  getSlotSelectionOrder,
-  MIN_SUITABILITY_THRESHOLD,
-  positionSideMap,
-} from '../composables/useBestXI'
+import { getSlotDisplayName, getSlotExactPositions } from '../composables/useBestXI'
+import { useLineup } from '../composables/useLineup'
+import { useShareLink } from '../composables/useShareLink'
 import { fetchTeamData } from '../services/playerService'
 import { usePlayerStore } from '../stores/playerStore'
+import { boostPlayer, getOverallValue } from '../utils/cardBoost'
 import { getUnifiedRatingClass as ratingColourClass } from '../utils/colourSets'
 import { debounce } from '../utils/debounce'
-import { formationCache } from '../utils/formationCache'
-import { formations, getFormationLayout } from '../utils/formations'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
-import { getStarRating } from '../utils/starRating'
+import { getStarFill } from '../utils/starRating'
 
 // Currency utils are not directly used here for formatting,
 // but PlayerDataTable and PlayerDetailDialog will use them with the passed symbol.
@@ -424,12 +418,12 @@ export default {
     const playerStore = usePlayerStore()
 
     const selectedTeamName = ref(null)
-    const teamPlayers = ref([])
+    const lineup = useLineup({ subject: 'team' })
+    const teamPlayers = lineup.players
     const loadingTeam = ref(false)
     const pageLoading = ref(true)
     const pageLoadingError = ref('')
 
-    const allPlayersData = computed(() => playerStore.allPlayers)
     const detectedCurrencySymbol = computed(() => playerStore.detectedCurrencySymbol)
     const currentDatasetId = computed(() => playerStore.currentDatasetId)
 
@@ -440,14 +434,6 @@ export default {
       return `/api/logos?teamId=${encodeURIComponent(selectedTeamName.value)}&size=256`
     })
 
-    const selectedFormationKey = ref(null)
-
-    const squadComposition = ref({})
-
-    const bestTeamAverageOverall = ref(null)
-    const calculationMessage = ref('')
-    const calculationMessageClass = ref('')
-
     const playerForDetailView = ref(null)
     const showPlayerDetailDialog = ref(false)
 
@@ -455,25 +441,7 @@ export default {
     const recommendSigningSlotRole = ref('')
     const recommendSigningSlotPositions = ref([])
 
-    const LINEUP_SELECTION_VERSION = 'v2-strict-positions'
-
-    const fetchDatasetMetadata = async (datasetId) => {
-      pageLoading.value = true
-      pageLoadingError.value = ''
-      try {
-        // Only set the ID in the store, don't fetch all players
-        playerStore.setCurrentDatasetId(datasetId)
-
-        // If we don't have a currency symbol yet, we'll get it from team data
-        // or we could potentially fetch just the config/metadata here if needed.
-      } catch (err) {
-        pageLoadingError.value = `Failed to initialize dataset: ${err.message || 'Unknown error'}.`
-      } finally {
-        pageLoading.value = false
-      }
-    }
-
-    onMounted(async () => {
+    onMounted(() => {
       const datasetIdFromQuery = route.query.datasetId
       const datasetIdFromRoute = route.params.datasetId
       const teamFromQuery = route.query.team
@@ -490,7 +458,8 @@ export default {
           // If loading from session, ensure query param is updated for consistency/bookmarking
           router.replace({ query: { datasetId: finalDatasetId } })
         }
-        await fetchDatasetMetadata(finalDatasetId)
+        playerStore.setCurrentDatasetId(finalDatasetId)
+        pageLoading.value = false
       } else {
         pageLoadingError.value =
           'No player dataset ID found. Please upload a file on the main page.'
@@ -508,150 +477,33 @@ export default {
 
     const loadTeamPlayersImmediate = async () => {
       if (!selectedTeamName.value) {
-        teamPlayers.value = []
-        squadComposition.value = {}
-        bestTeamAverageOverall.value = null
-        calculationMessage.value = ''
-        selectedFormationKey.value = null
+        lineup.clearSquad()
+        loadingTeam.value = false
         return
       }
-
+      const team = selectedTeamName.value
       loadingTeam.value = true
-
       try {
-        // Use the new team data API to get all detailed player data in one request
-        const teamData = await fetchTeamData(currentDatasetId.value, 'team', selectedTeamName.value)
-
-        if (teamData.data?.players) {
-          teamPlayers.value = teamData.data.players
-
-          // Update currency symbol if returned by the API
-          if (teamData.data.currency_symbol) {
-            playerStore.setCurrencySymbol(teamData.data.currency_symbol)
-          }
-
-          console.log('Team players loaded via API:', {
-            teamName: selectedTeamName.value,
-            playerCount: teamData.data.players.length,
-            currencySymbol: teamData.data.currency_symbol,
-          })
-
-          // Auto-select the best formation for this team
-          if (teamData.data.players.length > 0) {
-            const bestFormation = calculateBestFormationForTeam()
-            if (bestFormation) {
-              selectedFormationKey.value = bestFormation
-              calculationMessage.value = `Auto-selected best formation: ${formations[bestFormation].name}. Calculating Best XI...`
-              calculationMessageClass.value = quasarInstance.dark.isActive
-                ? 'bg-info text-white'
-                : 'bg-blue-2 text-primary'
-            } else {
-              selectedFormationKey.value = null
-              squadComposition.value = {}
-              bestTeamAverageOverall.value = null
-              calculationMessage.value = 'No suitable formation found for this team.'
-              calculationMessageClass.value = quasarInstance.dark.isActive
-                ? 'text-grey-5'
-                : 'text-grey-7'
-            }
-          } else {
-            selectedFormationKey.value = null
-            squadComposition.value = {}
-            bestTeamAverageOverall.value = null
-            calculationMessage.value = 'No players found for this team.'
-            calculationMessageClass.value = quasarInstance.dark.isActive
-              ? 'text-grey-5'
-              : 'text-grey-7'
-          }
-        } else {
-          throw new Error('Invalid team data response')
-        }
+        const { data } = await fetchTeamData(currentDatasetId.value, 'team', team)
+        if (team !== selectedTeamName.value) return // another team was chosen meanwhile
+        if (!data?.players) throw new Error('Invalid team data response')
+        if (data.currency_symbol) playerStore.setCurrencySymbol(data.currency_symbol)
+        lineup.setSquad(data.players)
       } catch (error) {
+        if (team !== selectedTeamName.value) return
         console.error('Error loading team players:', error)
-        calculationMessage.value = `Failed to load team players: ${error.message}`
-        calculationMessageClass.value = quasarInstance.dark.isActive ? 'text-red-5' : 'text-red-7'
-
-        // Fallback to empty state
-        teamPlayers.value = []
-        selectedFormationKey.value = null
-        squadComposition.value = {}
-        bestTeamAverageOverall.value = null
+        lineup.clearSquad(`Failed to load team players: ${error.message}`)
       }
-
       loadingTeam.value = false
     }
 
-    // Debounced version for better performance
-    const loadTeamPlayers = debounce(async () => {
-      await loadTeamPlayersImmediate()
-    }, 300)
+    const loadTeamPlayers = debounce(loadTeamPlayersImmediate, 300)
 
     // Simplified team clearing - now just resets the team name since navigation is handled by URL
     const clearTeamSelection = () => {
       selectedTeamName.value = null
-      teamPlayers.value = []
-      selectedFormationKey.value = null
-      squadComposition.value = {}
-      bestTeamAverageOverall.value = null
-      calculationMessage.value = ''
+      lineup.clearSquad()
     }
-
-    const formationOptions = computed(() => {
-      return Object.keys(formations).map((key) => ({
-        label: formations[key].name,
-        value: key,
-      }))
-    })
-
-    const currentFormationLayout = computed(() => {
-      if (!selectedFormationKey.value) {
-        return []
-      }
-      return getFormationLayout(selectedFormationKey.value) || []
-    })
-
-    const bestTeamPlayersForPitch = computed(() => {
-      const starters = {}
-      if (!squadComposition.value || Object.keys(squadComposition.value).length === 0) {
-        return starters
-      }
-      for (const slotId in squadComposition.value) {
-        if (squadComposition.value[slotId] && squadComposition.value[slotId].length > 0) {
-          const starterEntry = squadComposition.value[slotId][0]
-          // Use the role-specific score for this position, not their global Overall
-          // Add the exactMatch flag to display if the player is in their natural position
-          starters[slotId] = {
-            ...starterEntry.player, // Spread all player properties
-            Overall: starterEntry.overallInRole, // Use position-specific rating
-            exactPositionMatch: starterEntry.exactMatch, // Pass this to the pitch display
-          }
-        } else {
-          starters[slotId] = null // No player for this slot
-        }
-      }
-      return starters
-    })
-
-    const currentTeamSectionRatings = computed(() => {
-      if (!squadComposition.value || !currentFormationLayout.value) {
-        return { attRating: 0, midRating: 0, defRating: 0 }
-      }
-      return calculateSectionRatings(squadComposition.value, currentFormationLayout.value)
-    })
-
-    const teamIsGoalkeeperView = computed(() => {
-      // This computed property is for the PlayerDataTable on this page.
-      // It should only show goalkeeper view if the majority of players are goalkeepers,
-      // otherwise default to outfield player view which is what users typically want to see.
-      if (teamPlayers.value.length === 0) return false
-
-      const goalkeeperCount = teamPlayers.value.filter((p) =>
-        p.position_groups?.includes('Goalkeepers')
-      ).length
-
-      // Only show goalkeeper view if more than half the players are goalkeepers
-      return goalkeeperCount > teamPlayers.value.length / 2
-    })
 
     const teamDivision = computed(() => {
       // Get the division from the first player in the team
@@ -661,19 +513,7 @@ export default {
       return null
     })
 
-    const getStarClass = (overall, starPosition) => {
-      if (!overall || overall === 0) return 'star-empty'
-
-      const starRating = getStarRating(overall)
-
-      if (starPosition <= Math.floor(starRating)) {
-        return 'star-full'
-      }
-      if (starPosition === Math.floor(starRating) + 1 && starRating % 1 === 0.5) {
-        return 'star-half'
-      }
-      return 'star-empty'
-    }
+    const getStarClass = (overall, position) => `star-${getStarFill(overall, position)}`
 
     const handlePlayerSelectedFromTeam = (player) => {
       playerForDetailView.value = player
@@ -681,7 +521,7 @@ export default {
     }
 
     const getDepthAlertClass = (slotId) => {
-      const count = squadComposition.value[slotId]?.length || 0
+      const count = lineup.squadComposition.value[slotId]?.length || 0
       if (count === 0) return 'depth-alert-critical'
       if (count === 1) return 'depth-alert-thin'
       return ''
@@ -689,8 +529,7 @@ export default {
 
     const openRecommendSigning = (slot) => {
       recommendSigningSlotRole.value = slot.role
-      recommendSigningSlotPositions.value =
-        positionSideMap[slot.role.toUpperCase()] || positionSideMap[slot.role] || []
+      recommendSigningSlotPositions.value = getSlotExactPositions(slot.role)
       showRecommendSigningDialog.value = true
     }
 
@@ -711,413 +550,16 @@ export default {
 
     const getOverallClass = (overall) => ratingColourClass(overall, 100)
 
-    const calculateSectionRatings = (squadComposition, formationLayout) => {
-      if (!squadComposition || !formationLayout) {
-        return { attRating: 0, midRating: 0, defRating: 0 }
-      }
-
-      const formationSlots = formationLayout.flatMap((row) => row.positions)
-
-      // Define position categories
-      const defensivePositions = ['GK', 'D (R)', 'D (L)', 'D (C)', 'WB (R)', 'WB (L)']
-      const midfielderPositions = ['DM (C)', 'M (R)', 'M (L)', 'M (C)', 'AM (C)']
-      const attackingPositions = ['AM (R)', 'AM (L)', 'ST (C)']
-
-      let attSum = 0
-      let attCount = 0
-      let midSum = 0
-      let midCount = 0
-      let defSum = 0
-      let defCount = 0
-
-      for (const slot of formationSlots) {
-        const slotPlayers = squadComposition[slot.id]
-        if (slotPlayers && slotPlayers.length > 0) {
-          const starter = slotPlayers[0]
-          const rating = starter.overallInRole
-
-          if (attackingPositions.includes(slot.role)) {
-            attSum += rating
-            attCount++
-          } else if (midfielderPositions.includes(slot.role)) {
-            midSum += rating
-            midCount++
-          } else if (defensivePositions.includes(slot.role)) {
-            defSum += rating
-            defCount++
-          }
-        }
-      }
-
-      return {
-        attRating: attCount > 0 ? Math.round(attSum / attCount) : 0,
-        midRating: midCount > 0 ? Math.round(midSum / midCount) : 0,
-        defRating: defCount > 0 ? Math.round(defSum / defCount) : 0,
-      }
-    }
-
-    const getSlotDisplayName = (slot, allSlots) => {
-      const roleCounts = allSlots.reduce((acc, s) => {
-        acc[s.role] = (acc[s.role] || 0) + 1
-        return acc
-      }, {})
-
-      if (roleCounts[slot.role] > 1) {
-        // If multiple slots have the same base role (e.g., two "ST (C)"),
-        // use the more specific ID (like "STCL", "STCR").
-        // Extract the prefix from ID, e.g., "STCL" from "STCL_41212N"
-        return slot.id.split('_')[0]
-      }
-      return slot.role // Otherwise, use the general role name like "AM (C)"
-    }
-
-    const calculateBestFormationForTeam = () => {
-      if (teamPlayers.value.length === 0) {
-        // console.log('No team players available for formation calculation')
-        return null
-      }
-
-      console.log('Calculating best formation for team:', {
-        teamName: selectedTeamName.value,
-        playerCount: teamPlayers.value.length,
-        samplePlayerData: teamPlayers.value[0]
-          ? {
-              name: teamPlayers.value[0].name,
-              shortPositions: teamPlayers.value[0].shortPositions,
-              roleSpecificOveralls: teamPlayers.value[0].roleSpecificOveralls?.length || 0,
-              Overall: teamPlayers.value[0].Overall,
-            }
-          : null,
-      })
-
-      // Debug: Check position mappings
-      console.log('Position mappings for GK:', positionSideMap.GK)
-      console.log('Position mappings for ST (C):', positionSideMap['ST (C)'])
-      console.log('Fallback mappings for GK:', fallbackPositionMap.GK)
-
-      // Check cache first
-      const cacheKey = formationCache.generateKey(
-        teamPlayers.value,
-        `team-best-${LINEUP_SELECTION_VERSION}`
-      )
-      const cachedResult = formationCache.get(cacheKey)
-      if (cachedResult) {
-        // console.log('Using cached formation result:', cachedResult.bestFormationKey)
-        return cachedResult.bestFormationKey
-      }
-
-      let bestFormationKey = null
-      let bestAverageOverall = 0
-
-      // Test each formation to find the one with highest average overall
-      for (const formationKey of Object.keys(formations)) {
-        const formationLayoutForCalc = getFormationLayout(formationKey)
-        if (!formationLayoutForCalc) continue
-
-        const formationSlots = formationLayoutForCalc.flatMap((row) => row.positions)
-        const tempSquadComposition = {}
-
-        // Initialize slots
-        for (const slot of formationSlots) {
-          tempSquadComposition[slot.id] = []
-        }
-
-        // Calculate player scores for each position in this formation
-        const allPotentialPlayerAssignments = []
-        for (const slot of formationSlots) {
-          // Use the same logic as calculateBestTeamAndDepth for consistency
-          for (const player of teamPlayers.value) {
-            const overallInRole = getPlayerOverallForRole(player, slot.role)
-
-            if (overallInRole >= MIN_SUITABILITY_THRESHOLD) {
-              const slotPositions = positionSideMap[slot.role.toUpperCase()] || []
-              const fallbackPositions = fallbackPositionMap[slot.role.toUpperCase()] || []
-              const playerPositions = player.shortPositions || []
-
-              const isExactMatch = playerPositions.some((pos) => slotPositions.includes(pos))
-              const isFallbackMatch = playerPositions.some((pos) => fallbackPositions.includes(pos))
-
-              // Include both exact matches and fallback matches
-              if (isExactMatch || isFallbackMatch) {
-                const assignment = {
-                  player,
-                  slotId: slot.id,
-                  slotRole: slot.role,
-                  overallInRole: overallInRole,
-                  sortScore: overallInRole,
-                  exactMatch: isExactMatch,
-                }
-
-                if (isExactMatch) {
-                  assignment.sortScore += 10000
-                } else {
-                  assignment.sortScore -= 5000
-                }
-
-                allPotentialPlayerAssignments.push(assignment)
-              }
-            }
-          }
-
-          // Debug: Log the first few players and their position data
-          if (formationKey === '442_classic' && slot.role === 'GK') {
-            console.log('Debug - Sample players for GK position:')
-            for (let i = 0; i < Math.min(3, teamPlayers.value.length); i++) {
-              const player = teamPlayers.value[i]
-              const overallInRole = getPlayerOverallForRole(player, slot.role)
-              console.log(
-                `Player ${i}: ${player.name}, positions: ${player.shortPositions}, overall: ${overallInRole}, threshold: ${MIN_SUITABILITY_THRESHOLD}`
-              )
-            }
-          }
-        }
-
-        // Sort assignments by sort score
-        allPotentialPlayerAssignments.sort((a, b) => b.sortScore - a.sortScore)
-
-        const assignedPlayersToSlots = new Set()
-
-        // Fill scarce natural positions first so flexible players do not block wing-backs/full-backs.
-        for (const slot of getSlotSelectionOrder(formationSlots, teamPlayers.value)) {
-          for (const assignment of allPotentialPlayerAssignments) {
-            if (
-              assignment.slotId === slot.id &&
-              !assignedPlayersToSlots.has(assignment.player.name)
-            ) {
-              tempSquadComposition[slot.id].push({
-                player: assignment.player,
-                overallInRole: assignment.overallInRole,
-                exactMatch: assignment.exactMatch,
-              })
-              assignedPlayersToSlots.add(assignment.player.name)
-              break
-            }
-          }
-        }
-
-        // Calculate average overall for this formation
-        let sumOfStartersOverall = 0
-        let startersCount = 0
-        let filledPositions = 0
-        for (const slotPlayers of Object.values(tempSquadComposition)) {
-          if (slotPlayers && slotPlayers.length > 0) {
-            sumOfStartersOverall += slotPlayers[0].overallInRole
-            startersCount++
-            filledPositions++
-          }
-        }
-
-        // Only consider formations with at least 5 filled positions (minimum viable team)
-        const hasEnoughPlayers = filledPositions >= 5
-
-        console.log(
-          `Formation ${formationKey}: filled=${filledPositions}, avg=${startersCount > 0 ? (sumOfStartersOverall / startersCount).toFixed(1) : 0}, viable=${hasEnoughPlayers}`
-        )
-
-        if (startersCount > 0 && hasEnoughPlayers) {
-          const averageOverall = sumOfStartersOverall / startersCount
-          if (averageOverall > bestAverageOverall) {
-            bestAverageOverall = averageOverall
-            bestFormationKey = formationKey
-          }
-        }
-      }
-
-      console.log('Formation calculation result:', {
-        bestFormationKey,
-        bestAverageOverall,
-        totalFormationsTested: Object.keys(formations).length,
-      })
-
-      // Cache the result
-      if (bestFormationKey) {
-        formationCache.set(cacheKey, {
-          bestFormationKey,
-          bestAverageOverall,
-          teamName: selectedTeamName.value,
-        })
-      }
-
-      return bestFormationKey
-    }
-
-    const calculateBestTeamAndDepth = () => {
-      if (!selectedFormationKey.value || teamPlayers.value.length === 0) {
-        squadComposition.value = {}
-        bestTeamAverageOverall.value = null
-        calculationMessage.value = selectedFormationKey.value
-          ? 'No players in the selected team.'
-          : 'Select a formation.'
-        calculationMessageClass.value = 'bg-warning text-dark'
-        return
-      }
-
-      // Check cache first for squad composition
-      const cacheKey = formationCache.generateKey(
-        teamPlayers.value,
-        `team-depth-${LINEUP_SELECTION_VERSION}-${selectedFormationKey.value}`
-      )
-      const cachedResult = formationCache.get(cacheKey)
-      if (cachedResult) {
-        squadComposition.value = cachedResult.squadComposition
-        bestTeamAverageOverall.value = cachedResult.bestTeamAverageOverall
-        calculationMessage.value = `Best XI & Depth calculated (cached). Average Overall: ${cachedResult.bestTeamAverageOverall}.`
-        calculationMessageClass.value = quasarInstance.dark.isActive
-          ? 'bg-positive text-white'
-          : 'bg-green-2 text-positive'
-        return
-      }
-
-      calculationMessage.value = 'Calculating best team and depth...'
-      calculationMessageClass.value = quasarInstance.dark.isActive
-        ? 'bg-info text-white'
-        : 'bg-blue-2 text-primary'
-
-      const formationLayoutForCalc = getFormationLayout(selectedFormationKey.value)
-      if (!formationLayoutForCalc) {
-        calculationMessage.value = 'Invalid formation selected.'
-        calculationMessageClass.value = 'bg-negative text-white'
-        return
-      }
-
-      const { squadComposition: computedComposition, bestTeamAverageOverall: computedAverage } =
-        computeSquadComposition(teamPlayers.value, formationLayoutForCalc)
-      squadComposition.value = computedComposition
-      bestTeamAverageOverall.value = computedAverage
-
-      if (computedAverage > 0) {
-        calculationMessage.value = `Best XI & Depth calculated. Average Overall: ${bestTeamAverageOverall.value}.`
-        calculationMessageClass.value = quasarInstance.dark.isActive
-          ? 'bg-positive text-white'
-          : 'bg-green-2 text-positive'
-      } else {
-        calculationMessage.value = 'Could not assign any suitable players to form a Best XI.'
-        calculationMessageClass.value = quasarInstance.dark.isActive
-          ? 'bg-negative text-white'
-          : 'bg-red-2 text-negative'
-      }
-
-      // Cache the result
-      if (bestTeamAverageOverall.value > 0) {
-        formationCache.set(cacheKey, {
-          squadComposition: squadComposition.value,
-          bestTeamAverageOverall: bestTeamAverageOverall.value,
-          teamName: selectedTeamName.value,
-          formation: selectedFormationKey.value,
-        })
-      }
-    }
-
-    watch(selectedFormationKey, (newKey) => {
-      if (newKey && selectedTeamName.value) {
-        calculateBestTeamAndDepth()
-      } else {
-        squadComposition.value = {}
-        bestTeamAverageOverall.value = null
-        calculationMessage.value = 'Select a team and formation.'
-        calculationMessageClass.value = quasarInstance.dark.isActive ? 'text-grey-5' : 'text-grey-7'
-      }
-    })
-
-    const handlePlayerMovedOnPitch = (moveData) => {
-      const { player, fromSlotId, toSlotId, toSlotRole } = moveData
-
-      const currentStarters = JSON.parse(JSON.stringify(bestTeamPlayersForPitch.value))
-      const playerToMoveFullData = teamPlayers.value.find((p) => p.name === player.name)
-
-      if (!playerToMoveFullData) return
-
-      // Calculate the role-specific rating for this player in the new position
-      const overallInNewRole = getPlayerOverallForRole(playerToMoveFullData, toSlotRole)
-
-      // Check if player is in their natural position in the new slot
-      const playerPositions = playerToMoveFullData.shortPositions || []
-      const slotPositions = positionSideMap[toSlotRole.toUpperCase()] || []
-      const isExactMatch = playerPositions.some((pos) => slotPositions.includes(pos))
-
-      const playerCurrentlyInTargetSlotFullData = currentStarters[toSlotId]
-        ? teamPlayers.value.find((p) => p.name === currentStarters[toSlotId].name)
-        : null
-
-      // Update target slot with role-specific rating and position match info
-      currentStarters[toSlotId] = {
-        ...playerToMoveFullData,
-        Overall: overallInNewRole, // Role-specific rating for the position
-        exactPositionMatch: isExactMatch, // Position match flag for UI
-      }
-
-      // Update original slot
-      if (playerCurrentlyInTargetSlotFullData && fromSlotId) {
-        const originalRoleOfFromSlot = currentFormationLayout.value
-          .flatMap((r) => r.positions)
-          .find((p) => p.id === fromSlotId)?.role
-
-        if (originalRoleOfFromSlot) {
-          // Calculate role-specific rating for the player in the original slot
-          const overallInOldRole = getPlayerOverallForRole(
-            playerCurrentlyInTargetSlotFullData,
-            originalRoleOfFromSlot
-          )
-
-          // Check if player is in their natural position in the original slot
-          const playerPositions = playerCurrentlyInTargetSlotFullData.shortPositions || []
-          const slotPositions = positionSideMap[originalRoleOfFromSlot.toUpperCase()] || []
-          const isExactMatch = playerPositions.some((pos) => slotPositions.includes(pos))
-
-          currentStarters[fromSlotId] = {
-            ...playerCurrentlyInTargetSlotFullData,
-            Overall: overallInOldRole, // Role-specific rating
-            exactPositionMatch: isExactMatch, // Position match flag
-          }
-        } else {
-          currentStarters[fromSlotId] = null
-        }
-      } else if (fromSlotId) {
-        currentStarters[fromSlotId] = null
-      }
-
-      // To make PitchDisplay update, we need to change the object reference
-      // or ensure its internal properties are reactive.
-      // This is a simplified visual swap; it doesn't formally update squadComposition.
-      // For a temporary visual update of the pitch:
-      const newPitchState = { ...currentStarters }
-
-      let sumOfDisplayedOveralls = 0
-      let countOfDisplayedOveralls = 0
-      for (const p of Object.values(newPitchState)) {
-        if (p && typeof p.Overall === 'number') {
-          // p.Overall is now the position-specific rating
-          sumOfDisplayedOveralls += p.Overall
-          countOfDisplayedOveralls++
-        }
-      }
-      bestTeamAverageOverall.value =
-        countOfDisplayedOveralls > 0
-          ? Math.round(sumOfDisplayedOveralls / countOfDisplayedOveralls)
-          : 0
-
-      calculationMessage.value = `Team visually adjusted. New Avg Overall: ${bestTeamAverageOverall.value}. (Depth chart not updated by drag & drop).`
-      calculationMessageClass.value = quasarInstance.dark.isActive
-        ? 'bg-info text-white'
-        : 'bg-blue-2 text-primary'
-
-      // To actually make PitchDisplay update from this drag-drop,
-      // bestTeamPlayersForPitch would need to be made writable or a separate ref used.
-      // For now, this is a visual indication of the swap's effect on average overall.
-      // The actual `bestTeamPlayersForPitch` computed will still be based on `squadComposition`.
-      // To truly reflect the drag-drop, `squadComposition` itself would need to be modified.
-    }
-
     watch(
       () => route.query.datasetId,
-      async (newId, oldId) => {
-        if (newId && newId !== oldId) {
-          sessionStorage.setItem('currentDatasetId', newId)
-          await fetchDatasetMetadata(newId)
-          clearTeamSelection() // Reset team selection as data has changed
-          if (!pageLoadingError.value && selectedTeamName.value) {
-            loadTeamPlayers() // Reload team if already selected
-          }
+      (newId, oldId) => {
+        if (!newId || newId === oldId) return
+        sessionStorage.setItem('currentDatasetId', newId)
+        playerStore.setCurrentDatasetId(newId)
+        clearTeamSelection() // another dataset, so other players
+        if (route.query.team?.trim()) {
+          selectedTeamName.value = route.query.team
+          loadTeamPlayers()
         }
       }
     )
@@ -1134,94 +576,8 @@ export default {
       }
     )
 
-    const shareDataset = async () => {
-      if (!currentDatasetId.value) return
-
-      const shareUrl = `${window.location.origin}/team-view/${currentDatasetId.value}`
-
-      try {
-        await navigator.clipboard.writeText(shareUrl)
-        quasarInstance.notify({
-          message: 'Link copied to clipboard!',
-          color: 'positive',
-          icon: 'check_circle',
-          position: 'top',
-          timeout: 2000,
-        })
-      } catch (_err) {
-        // Fallback for older browsers
-        const textArea = document.createElement('textarea')
-        textArea.value = shareUrl
-        document.body.appendChild(textArea)
-        textArea.select()
-        document.execCommand('copy')
-        document.body.removeChild(textArea)
-
-        quasarInstance.notify({
-          message: 'Link copied to clipboard!',
-          color: 'positive',
-          icon: 'check_circle',
-          position: 'top',
-          timeout: 2000,
-        })
-      }
-    }
-
-    // --- Prestige Player Card Helpers ---
-    const clampNumber = (value, min, max) => Math.min(max, Math.max(min, value))
-
-    const getOverallValueLocal = (player) => {
-      const overall = Number(player?.Overall ?? player?.overall ?? 0)
-      return Number.isNaN(overall) ? 0 : overall
-    }
-
-    const outfieldStatKeys = ['pac', 'dri', 'sho', 'def', 'pas', 'phy']
-    const goalkeeperStatKeys = ['div', 'han', 'kic', 'ref', 'spd', 'pos']
-
-    const statRelevanceByPosition = {
-      GK: { div: 1.18, han: 1.08, kic: 0.72, ref: 1.2, spd: 0.55, pos: 1.12 },
-      LB: { pac: 0.9, dri: 0.65, sho: 0.22, def: 1.2, pas: 0.76, phy: 1.05 },
-      RB: { pac: 0.9, dri: 0.65, sho: 0.22, def: 1.2, pas: 0.76, phy: 1.05 },
-      CB: { pac: 0.58, dri: 0.28, sho: 0.18, def: 1.24, pas: 0.64, phy: 1.14 },
-      CDM: { pac: 0.5, dri: 0.68, sho: 0.36, def: 1.12, pas: 1.1, phy: 0.96 },
-      CM: { pac: 0.48, dri: 0.9, sho: 0.58, def: 0.68, pas: 1.18, phy: 0.78 },
-      CAM: { pac: 0.72, dri: 1.12, sho: 0.95, def: 0.24, pas: 1.16, phy: 0.52 },
-      LW: { pac: 1.12, dri: 1.14, sho: 0.82, def: 0.22, pas: 0.82, phy: 0.52 },
-      LM: { pac: 1.02, dri: 1.04, sho: 0.62, def: 0.48, pas: 0.92, phy: 0.62 },
-      ST: { pac: 0.84, dri: 0.72, sho: 1.22, def: 0.16, pas: 0.58, phy: 0.92 },
-      RW: { pac: 1.12, dri: 1.14, sho: 0.82, def: 0.22, pas: 0.82, phy: 0.52 },
-      RM: { pac: 1.02, dri: 1.04, sho: 0.62, def: 0.48, pas: 0.92, phy: 0.62 },
-    }
-
-    const getRelevantStatFloor = (targetOverall, relevance) => {
-      if (relevance >= 1.18) return targetOverall - 2
-      if (relevance >= 1) return targetOverall - 7
-      if (relevance >= 0.82) return targetOverall - 8
-      if (relevance >= 0.62) return targetOverall - 10
-      return 0
-    }
-
-    const getUpgradedStat = (
-      statValue,
-      baseOverall,
-      targetOverall,
-      relevance,
-      displayPosition,
-      positionBonus
-    ) => {
-      const numericStat = Number(statValue)
-      if (Number.isNaN(numericStat) || numericStat <= 0) return statValue
-      const overallBoost = Math.max(0, targetOverall - baseOverall)
-      let statBoost = overallBoost * (0.65 + relevance * 0.7) + positionBonus
-      if (numericStat >= targetOverall + 2) statBoost *= 0.35
-      else if (numericStat >= targetOverall) statBoost *= 0.5
-      const floor = getRelevantStatFloor(targetOverall, relevance)
-      const isAttacker = ['LW', 'LM', 'ST', 'RW', 'RM'].includes(displayPosition)
-      const positionCap =
-        relevance >= 0.62 ? targetOverall + 8 : targetOverall - (isAttacker ? 5 : 8)
-      const boosted = Math.max(numericStat + statBoost, floor)
-      return Math.round(clampNumber(boosted, numericStat, Math.min(99, positionCap)))
-    }
+    const copyShareLink = useShareLink()
+    const shareDataset = () => copyShareLink(`/team-view/${currentDatasetId.value}`)
 
     const shortToDisplayPosition = {
       GK: 'GK',
@@ -1251,39 +607,25 @@ export default {
     }
 
     const createPrestigePlayer = (player, boostAmount, minOverall = 0) => {
-      const baseOverall = getOverallValueLocal(player)
+      const baseOverall = getOverallValue(player)
       const displayPosition = getDisplayPosition(player)
-      const isGK = displayPosition === 'GK'
-      const targetOverall = Math.min(99, Math.max(baseOverall + boostAmount, minOverall))
-      const relevance = statRelevanceByPosition[displayPosition] || statRelevanceByPosition.CM
-      const statKeys = isGK ? goalkeeperStatKeys : outfieldStatKeys
-      const positionBonus = isGK ? 0 : 1
-
-      const boostedPlayer = { ...player, Overall: targetOverall, overall: targetOverall }
-      for (const key of statKeys) {
-        if (player[key] !== undefined) {
-          boostedPlayer[key] = getUpgradedStat(
-            player[key],
-            baseOverall,
-            targetOverall,
-            relevance[key] || 0.5,
-            displayPosition,
-            positionBonus
-          )
-        }
-      }
-      return boostedPlayer
+      return boostPlayer(player, {
+        displayPosition,
+        targetOverall: Math.min(99, Math.max(baseOverall + boostAmount, minOverall)),
+        positionBonus: displayPosition === 'GK' ? 0 : 1,
+        defaultRelevance: 0.5,
+      })
     }
 
     const iconCardPlayer = computed(() => {
       if (!teamPlayers.value.length) return null
       const best = teamPlayers.value.reduce((prev, curr) =>
-        getOverallValueLocal(curr) > getOverallValueLocal(prev) ? curr : prev
+        getOverallValue(curr) > getOverallValue(prev) ? curr : prev
       )
       return {
         ...createPrestigePlayer(best, 10, 85),
         isIcon: true,
-        originalOverall: getOverallValueLocal(best),
+        originalOverall: getOverallValue(best),
       }
     })
 
@@ -1301,7 +643,7 @@ export default {
       })
       return {
         ...createPrestigePlayer(oldest, 8),
-        originalOverall: getOverallValueLocal(oldest),
+        originalOverall: getOverallValue(oldest),
         originalAge: Number(oldest.age ?? oldest.Age ?? 0),
       }
     })
@@ -1321,55 +663,32 @@ export default {
         })
       } else {
         const sorted = [...teamPlayers.value].sort(
-          (a, b) => getOverallValueLocal(b) - getOverallValueLocal(a)
+          (a, b) => getOverallValue(b) - getOverallValue(a)
         )
         chosen = sorted[1] ?? sorted[0]
       }
       const avRat = Number(chosen['Av Rat'] ?? chosen.avRat ?? 0)
       return {
         ...createPrestigePlayer(chosen, 5),
-        originalAvgRating: avRat > 0 ? avRat : getOverallValueLocal(chosen),
+        originalAvgRating: avRat > 0 ? avRat : getOverallValue(chosen),
       }
-    })
-
-    const _startersWithRoleRatings = computed(() => {
-      if (!squadComposition.value || Object.keys(squadComposition.value).length === 0) {
-        return {}
-      }
-      const starters = {}
-      for (const [slotId, starterEntry] of Object.entries(squadComposition.value)) {
-        if (starterEntry?.player) {
-          starters[slotId] = {
-            ...starterEntry.player,
-            Overall: starterEntry.overallInRole,
-            exactPositionMatch: starterEntry.exactMatch,
-          }
-        } else {
-          starters[slotId] = null
-        }
-      }
-      return starters
     })
 
     return {
-      allPlayersData,
       selectedTeamName,
-      loadTeamPlayers,
-      clearTeamSelection,
       teamPlayers,
       loadingTeam,
       pageLoading,
       pageLoadingError,
-      selectedFormationKey,
-      formationOptions,
-      currentFormationLayout,
-      squadComposition,
-      bestTeamPlayersForPitch,
-      bestTeamAverageOverall,
-      currentTeamSectionRatings,
-      calculateSectionRatings,
-      calculationMessage,
-      calculationMessageClass,
+      selectedFormationKey: lineup.selectedFormationKey,
+      formationOptions: lineup.formationOptions,
+      currentFormationLayout: lineup.currentFormationLayout,
+      squadComposition: lineup.squadComposition,
+      bestTeamPlayersForPitch: lineup.starters,
+      bestTeamAverageOverall: lineup.averageOverall,
+      currentTeamSectionRatings: lineup.lineRatings,
+      calculationMessage: lineup.calculationMessage,
+      calculationMessageClass: lineup.calculationMessageClass,
       playerForDetailView,
       showPlayerDetailDialog,
       handlePlayerSelectedFromTeam,
@@ -1379,13 +698,12 @@ export default {
       showRecommendSigningDialog,
       recommendSigningSlotRole,
       recommendSigningSlotPositions,
-      teamIsGoalkeeperView,
+      teamIsGoalkeeperView: lineup.isGoalkeeperView,
       teamDivision,
-      getStarRating,
       getStarClass,
       getOverallClass,
       getSlotDisplayName,
-      handlePlayerMovedOnPitch,
+      handlePlayerMovedOnPitch: lineup.movePlayer,
       quasarInstance,
       router,
       detectedCurrencySymbol, // Expose currency symbol

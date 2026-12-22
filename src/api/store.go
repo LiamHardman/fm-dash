@@ -201,6 +201,5 @@ func publishOwnedPlayers(datasetID string, published []Player, currencySymbol st
 	// Derived caches and indexes were built from the previous version.
 	invalidateDatasetCache(datasetID)
 	GetHybridSearchService().InvalidateIndex(datasetID)
-	InvalidateRoleIndex()
 	return ds
 }

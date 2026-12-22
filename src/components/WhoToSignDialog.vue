@@ -185,8 +185,6 @@
                                         :player="fullPlayer(rec.mainPick.uid)"
                                         :currency-symbol="currencySymbol"
                                         :nation-flag-url="getFlagUrl(fullPlayer(rec.mainPick.uid).nationalityIso || fullPlayer(rec.mainPick.uid).nationality_fifa_code)"
-                                        :club-image-url="getTeamLogoUrl(fullPlayer(rec.mainPick.uid).club)"
-                                        :player-face-url="getPlayerFaceUrl(fullPlayer(rec.mainPick.uid).name, fullPlayer(rec.mainPick.uid).club)"
                                         :dataset-id="datasetId"
                                         @click="openDetail(fullPlayer(rec.mainPick.uid))"
                                     />
@@ -308,7 +306,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useUiStore } from '../stores/uiStore'
 import { formatCurrency } from '../utils/currencyUtils'
-import { getFlagUrl, getPlayerFaceUrl, getTeamLogoUrl } from '../utils/imageOptimization'
+import { getFlagUrl } from '../utils/flagUrl'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import { llmRequestHeaders } from '../utils/llmHeaders'
 import { consumeSSEStream } from '../utils/sseClient'
@@ -581,8 +579,6 @@ export default {
       submit,
       formatCurrency,
       getFlagUrl,
-      getTeamLogoUrl,
-      getPlayerFaceUrl,
       fullPlayer,
       gradeSlug,
       budgetPct,

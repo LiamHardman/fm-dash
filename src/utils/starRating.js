@@ -18,3 +18,14 @@ export function getStarRating(overall) {
   if (overall >= 50) return 0.5
   return 0
 }
+
+/**
+ * How much of one star to fill for a rating: 'full', 'half' or 'empty'.
+ * @param {number} overall
+ * @param {number} position 1 for the first star
+ */
+export function getStarFill(overall, position) {
+  const rating = getStarRating(overall)
+  if (position <= rating) return 'full'
+  return position - rating === 0.5 ? 'half' : 'empty'
+}

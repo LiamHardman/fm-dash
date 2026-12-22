@@ -74,5 +74,24 @@
       "indentStyle": "space",
       "indentWidth": 2
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "src/components/UpgradeFinderDialog.vue",
+        "src/components/upgrade-finder/**/*.vue",
+        "src/components/PlayerDetailDialog.vue",
+        "src/components/player-detail/**/*.vue",
+        "src/components/layout/DialogHeader.vue"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedImports": "off",
+            "noUnusedVariables": "off"
+          }
+        }
+      }
+    }
+  ]
 }

@@ -29,17 +29,13 @@ Object.defineProperty(globalThis, 'import', {
   writable: true,
 })
 
-global.IntersectionObserver = vi.fn(() => ({
-  disconnect: vi.fn(),
-  observe: vi.fn(),
-  unobserve: vi.fn(),
-}))
-
-global.ResizeObserver = vi.fn(() => ({
-  disconnect: vi.fn(),
-  observe: vi.fn(),
-  unobserve: vi.fn(),
-}))
+class ObserverStub {
+  observe = vi.fn()
+  unobserve = vi.fn()
+  disconnect = vi.fn()
+}
+global.IntersectionObserver = ObserverStub
+global.ResizeObserver = ObserverStub
 
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

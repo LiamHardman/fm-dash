@@ -243,7 +243,7 @@ func cliWorkflow(ctx context.Context, command string, args []string, o cliOption
 		if err = cliDecodeJSON(data, &req); err != nil {
 			return nil, err
 		}
-		return OptimizedFindPlayerUpgrades(players, filterByClub(players, req.Team), req), nil
+		return findPlayerUpgrades(players, filterByClub(players, req.Team), req), nil
 	}
 	filters, err := cliPreset(o.preset, players)
 	if err != nil {

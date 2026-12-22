@@ -1,12 +1,10 @@
-// Squad best-XI/depth-chart computation, extracted verbatim from TeamViewPage.vue's
-// setup() (map decision, see .scratch/llm-refinements/issues/
-// 03-chat-tactics-formation-display.md) so ChatWidget.vue's tactic-fit pitch display
-// and TeamViewPage.vue's own Best XI/depth chart call the exact same function and can
-// never disagree about who best fits a given formation. Every scoring/matching rule
-// below is unchanged from the original inline implementation -- only closed-over
-// component refs (teamPlayers.value) became explicit parameters.
+// The best XI and depth chart of a squad. Every page that shows a lineup uses these functions, so
+// they cannot disagree about who fits a formation best. The CLI has the same algorithm in Go
+// (src/api/squad_service.go); cliParity.test.js compares the two.
 
-export const fmSlotRoleMatcher = {
+import { formations, getFormationLayout } from '../utils/formations'
+
+const fmSlotRoleMatcher = {
   GK: ['Goalkeeper'],
   'D (R)': ['Defender (Right)', 'Right Back'],
   'D (L)': ['Defender (Left)', 'Left Back'],
@@ -75,7 +73,7 @@ export const positionSideMap = {
   GK: ['GK'],
 }
 
-export const fallbackPositionMap = {
+const fallbackPositionMap = {
   'D (R)': ['DR', 'WBR', 'MR'],
   'D (L)': ['DL', 'WBL', 'ML'],
   'D (C)': ['DC', 'DM'],
@@ -92,7 +90,7 @@ export const fallbackPositionMap = {
   GK: ['GK'],
 }
 
-export const MIN_SUITABILITY_THRESHOLD = 10
+const MIN_SUITABILITY_THRESHOLD = 10
 
 export function getPlayerShortPositions(player) {
   if (Array.isArray(player?.shortPositions)) return player.shortPositions
@@ -104,7 +102,7 @@ export function getSlotExactPositions(slotRole) {
   return positionSideMap[slotRole.toUpperCase()] || []
 }
 
-export function getSlotFallbackPositions(slotRole) {
+function getSlotFallbackPositions(slotRole) {
   const exactPositions = getSlotExactPositions(slotRole)
   const fallbackPositions = fallbackPositionMap[slotRole.toUpperCase()] || []
   return fallbackPositions.filter((position) => !exactPositions.includes(position))
@@ -119,7 +117,7 @@ function getExactCandidateCountForSlot(slot, players) {
 
 // Fills scarce natural positions first so flexible players don't block
 // wing-backs/full-backs that fewer players can actually cover.
-export function getSlotSelectionOrder(formationSlots, players) {
+function getSlotSelectionOrder(formationSlots, players) {
   return [...formationSlots].sort((a, b) => {
     const exactCandidateDifference =
       getExactCandidateCountForSlot(a, players) - getExactCandidateCountForSlot(b, players)
@@ -245,10 +243,91 @@ export function getPlayerOverallForRole(player, slotFormationRole) {
   return bestScoreForRole
 }
 
-// computeSquadComposition mirrors TeamViewPage.vue's former calculateBestTeamAndDepth
-// exactly (minus caching/UI-message state, which stay page-local): same scoring, same
-// exact-match/fallback two-pass fill per depth level, same 3-deep depth chart, same
-// final orphan-slot fallback pass. Returns { squadComposition, bestTeamAverageOverall }.
+// Every player who could fill each slot, best first: natural positions before fallback ones.
+function rankAssignments(players, formationSlots, ratePlayer) {
+  const assignments = []
+  for (const slot of formationSlots) {
+    const slotPositions = getSlotExactPositions(slot.role)
+    const fallbackPositions = getSlotFallbackPositions(slot.role)
+    for (const player of players) {
+      const overallInRole = ratePlayer(player, slot.role)
+      if (overallInRole < MIN_SUITABILITY_THRESHOLD) continue
+      const positions = getPlayerShortPositions(player)
+      const exactMatch = positions.some((pos) => slotPositions.includes(pos))
+      if (!exactMatch && !positions.some((pos) => fallbackPositions.includes(pos))) continue
+      assignments.push({
+        player,
+        slotId: slot.id,
+        overallInRole,
+        sortScore: overallInRole + (exactMatch ? 10000 : -5000),
+        exactMatch,
+      })
+    }
+  }
+  return assignments.sort((a, b) => b.sortScore - a.sortScore)
+}
+
+/**
+ * The formation whose starters have the highest average rating, or null when no formation gets
+ * `minStarters`.
+ * @param {Array} players
+ * @param {number} [minStarters]
+ * @returns {string|null} A key of `formations`
+ */
+export function findBestFormation(players, minStarters = 5) {
+  let bestKey = null
+  let bestAverage = 0
+  for (const key of Object.keys(formations)) {
+    const slots = getFormationLayout(key).flatMap((row) => row.positions)
+    const assignments = rankAssignments(players, slots, getPlayerOverallForRole)
+    const used = new Set()
+    let total = 0
+    for (const slot of getSlotSelectionOrder(slots, players)) {
+      const pick = assignments.find((a) => a.slotId === slot.id && !used.has(a.player.name))
+      if (!pick) continue
+      used.add(pick.player.name)
+      total += pick.overallInRole
+    }
+    if (used.size === 0 || used.size < minStarters) continue
+    const average = total / used.size
+    if (average > bestAverage) {
+      bestAverage = average
+      bestKey = key
+    }
+  }
+  return bestKey
+}
+
+const LINES = {
+  attRating: ['AM (R)', 'AM (L)', 'ST (C)'],
+  midRating: ['DM (C)', 'M (R)', 'M (L)', 'M (C)', 'AM (C)'],
+  defRating: ['GK', 'D (R)', 'D (L)', 'D (C)', 'WB (R)', 'WB (L)'],
+}
+
+/**
+ * The average rating of the attack, midfield and defence (0 for an empty line).
+ * @param {Object} starters Player per slot id, with the rating in that slot as `Overall`
+ * @param {Array} formationLayout
+ */
+export function rateLines(starters, formationLayout) {
+  const slots = formationLayout.flatMap((row) => row.positions)
+  const rate = (roles) => {
+    const ratings = slots
+      .filter((slot) => roles.includes(slot.role) && starters[slot.id])
+      .map((slot) => starters[slot.id].Overall)
+    return ratings.length ? Math.round(ratings.reduce((a, b) => a + b, 0) / ratings.length) : 0
+  }
+  return Object.fromEntries(Object.entries(LINES).map(([line, roles]) => [line, rate(roles)]))
+}
+
+/** A slot's name: its role, or its id ("STCL") when the formation has the role more than once. */
+export function getSlotDisplayName(slot, allSlots) {
+  const isUnique = allSlots.filter((other) => other.role === slot.role).length === 1
+  return isUnique ? slot.role : slot.id.split('_')[0]
+}
+
+// computeSquadComposition fills a formation three deep: natural positions first, then fallback
+// ones, at each depth. Returns { squadComposition, bestTeamAverageOverall }.
 // ratePlayer(player, slotRole) is the rating players are picked by; Matchday passes one that
 // allows for condition and sharpness.
 export function computeSquadComposition(
@@ -262,42 +341,7 @@ export function computeSquadComposition(
     tempSquadComposition[slot.id] = []
   }
 
-  const playerPositionMap = new Map()
-  for (const player of players) {
-    playerPositionMap.set(player.name, [...getPlayerShortPositions(player)])
-  }
-
-  const allPotentialPlayerAssignments = []
-  for (const slot of formationSlots) {
-    for (const player of players) {
-      const overallInRole = ratePlayer(player, slot.role)
-
-      if (overallInRole >= MIN_SUITABILITY_THRESHOLD) {
-        const slotPositions = getSlotExactPositions(slot.role)
-        const fallbackPositions = getSlotFallbackPositions(slot.role)
-        const playerPositions = playerPositionMap.get(player.name) || []
-
-        const isExactMatch = playerPositions.some((pos) => slotPositions.includes(pos))
-        const isFallbackMatch = playerPositions.some((pos) => fallbackPositions.includes(pos))
-        const canPlayInPosition = isExactMatch || isFallbackMatch
-
-        if (canPlayInPosition) {
-          const assignment = {
-            player,
-            slotId: slot.id,
-            slotRole: slot.role,
-            overallInRole,
-            sortScore: overallInRole,
-            exactMatch: isExactMatch,
-          }
-          assignment.sortScore += isExactMatch ? 10000 : -5000
-          allPotentialPlayerAssignments.push(assignment)
-        }
-      }
-    }
-  }
-
-  allPotentialPlayerAssignments.sort((a, b) => b.sortScore - a.sortScore)
+  const allPotentialPlayerAssignments = rankAssignments(players, formationSlots, ratePlayer)
 
   const assignedPlayersToSlots = new Set()
   const slotsByNaturalScarcity = getSlotSelectionOrder(formationSlots, players)
