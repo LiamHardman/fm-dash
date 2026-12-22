@@ -77,6 +77,7 @@ part 1        u32 n1, then n1 × u32 row byte offsets
 part 2        u32 n2 (list slots: 126,830), then n2 lists of
                 u32 count, count × i32 v
               decoded as  row[0] = v[0] / 168,  row[k] = (v[k] + v[k-1]) / 168
+              (sums taken modulo 2^32: v wraps round on long careers)
 free list     u32 n3, then n3 × u32 slot numbers: exactly the slots whose list is empty
 footer        a8 00 00 00  07 00        (168 = row size, 7 = the history section's schema)
 ```

@@ -145,7 +145,8 @@ export function parseCareerIndex(body, rowCount) {
 
 /**
  * The history rows of one slot, oldest first. The list stores each entry as the row's
- * byte offset minus the previous stored value: row[k] = v[k] + v[k-1].
+ * byte offset minus the previous stored value: row[k] = v[k] + v[k-1], in 32-bit arithmetic
+ * (the stored values wrap round on long careers).
  */
 export function careerRows(index, slot) {
   if (slot < 0 || slot >= index.slots) {
@@ -158,7 +159,7 @@ export function careerRows(index, slot) {
   let previous = 0
   for (let k = 0; k < count; k++) {
     const stored = readI32(body, at + 4 + 4 * k)
-    const offset = k === 0 ? stored : stored + previous
+    const offset = (stored + previous) >>> 0
     previous = stored
     const row = offset / HISTORY_ROW_BYTES
     if (!Number.isInteger(row) || row < 0 || row >= rowCount) {

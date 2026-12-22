@@ -132,6 +132,17 @@ describe('parseCareerIndex and careerRows', () => {
     expect(careerRows(index, 2)).toEqual([3])
   })
 
+  it('decodes stored values that wrap round 32 bits', () => {
+    // v[k] = row[k] - v[k-1], so alternating far and near rows drive v past 2^31.
+    const rowCount = 5_000_000
+    const list = Array.from({ length: 12 }, (_, k) => (k % 2 ? 7 + k : rowCount - 1 - k))
+    const stored = []
+    for (const row of list) stored.push(row * HISTORY_ROW_BYTES - (stored.at(-1) ?? 0))
+    expect(Math.max(...stored.map(Math.abs))).toBeGreaterThan(2 ** 31)
+    const index = parseCareerIndex(indexFrame({ lists: [list] }), rowCount)
+    expect(careerRows(index, 0)).toEqual(list)
+  })
+
   it('fails closed on a moved layout', () => {
     const good = indexFrame({ lists: [[1]] })
     expect(() => parseCareerIndex(good.slice(1), 4)).toThrow(/header/)
