@@ -65,19 +65,12 @@ function chunkSizeAnalyzer() {
 export default defineConfig({
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   optimizeDeps: {
-    include: ['vue', 'vue-router', 'pinia', '@quasar/extras', 'quasar'],
-    // Ensure proper module resolution
-    esbuildOptions: {
-      target: 'esnext',
-      // Add tree-shaking optimization
-      treeShaking: true,
-    },
     // Pre-bundle heavy dependencies for faster dev server startup
-    entries: ['src/main.js', 'src/stores/playerStore.js', 'src/composables/useApi.js'],
+    include: ['vue', 'vue-router', 'pinia', '@quasar/extras', 'quasar'],
   },
   plugins: [
     vue({
@@ -108,26 +101,22 @@ export default defineConfig({
       }),
   ].filter(Boolean),
   build: {
-    // Optimize build output with advanced chunking
-    rollupOptions: {
-      // Ensure proper module resolution
-      preserveEntrySignatures: 'strict',
-      // Handle ES module initialization issues
-      onwarn(warning, warn) {
-        // Suppress circular dependency warnings for now
-        if (warning.code === 'CIRCULAR_DEPENDENCY') {
-          return
-        }
-        warn(warning)
-      },
+    rolldownOptions: {
       output: {
         // The framework gets its own chunks, which change less often than the app's code. Leave
-        // every other library to Rollup, which puts it with the pages that use it: naming a
+        // every other library to Rolldown, which puts it with the pages that use it: naming a
         // chunk for them all would load every library on every page.
-        manualChunks: (id) => {
-          if (/node_modules\/(@quasar|quasar)\//.test(id)) return 'vendor-quasar'
-          if (/node_modules\/(@vue|vue|vue-router|pinia)\//.test(id)) return 'vendor-vue'
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-quasar', test: /node_modules\/(@quasar|quasar)\// },
+            { name: 'vendor-vue', test: /node_modules\/(@vue|vue|vue-router|pinia)\// },
+          ],
         },
+        // `npm run build:prod` leaves out the logging.
+        minify:
+          process.env.NODE_ENV === 'production'
+            ? { compress: { dropConsole: true, dropDebugger: true } }
+            : true,
         chunkFileNames: (chunkInfo) => {
           const facadeModuleId = chunkInfo.facadeModuleId
             ? chunkInfo.facadeModuleId.split('/').pop().replace('.vue', '')
@@ -152,19 +141,6 @@ export default defineConfig({
     sourcemap: process.env.NODE_ENV === 'development',
     cssCodeSplit: true,
     assetsInlineLimit: 2048, // Reduced from 4096 to avoid large inline assets
-    // Use esbuild for much faster minification (5-10x faster than terser)
-    minify: 'esbuild',
-    // Optional: esbuild minify options for production
-    ...(process.env.NODE_ENV === 'production' && {
-      esbuild: {
-        drop: ['console', 'debugger'],
-      },
-    }),
-    // CommonJS to ESM conversion optimization
-    commonjsOptions: {
-      include: [/node_modules/],
-      transformMixedEsModules: true,
-    },
     // Target modern browsers for smaller bundle
     target: 'es2020',
   },
@@ -202,9 +178,4 @@ export default defineConfig({
   },
   // Alternative way to expose env vars (prefixed with VITE_)
   envPrefix: ['VITE_'],
-
-  // CSS optimization
-  css: {
-    devSourcemap: process.env.NODE_ENV === 'development',
-  },
 })

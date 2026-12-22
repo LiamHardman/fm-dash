@@ -16,25 +16,9 @@ FM-Dash is optimized to handle large Football Manager datasets (50MB+ files, 10,
 
 ### Modern Build System
 
-```javascript
-// Vite Configuration Highlights
-export default defineConfig({
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          'vue-core': ['vue', 'vue-router', 'pinia'],
-          'ui-framework': ['quasar'],
-          'charts': ['chart.js', 'vue-chartjs'],
-          'utils': ['@vueuse/core']
-        }
-      }
-    },
-    chunkSizeWarningLimit: 500,
-    target: ['es2020', 'chrome80', 'firefox78', 'safari14']
-  }
-})
-```
+`vite.config.js` gives the framework two chunks of its own, `vendor-vue` and `vendor-quasar`, which change less often than the app's code. Every other library goes with the pages that use it. Pages and large dialogs load when they are first opened.
+
+`node scripts/check-bundle-size.mjs` fails when the files of the first page load outgrow their budget. CI runs it too.
 
 ### Advanced State Management
 
@@ -67,17 +51,8 @@ const filteredPlayers = computed(() => {
 ### 1. Bundle Optimization
 
 **Code Splitting Strategy**:
-- **Core Framework**: Vue, Router, Pinia in separate chunk
-- **UI Components**: Quasar components tree-shaken
-- **Feature-Based**: Charts, analytics in dedicated chunks
-- **Page-Based**: Route-level code splitting for better caching
-
-**Tree Shaking**:
-```javascript
-// Optimized imports - only load what's needed
-import { QTable, QBtn, QInput } from 'quasar'
-import { debounce } from '@vueuse/core'
-```
+- **Framework**: Vue, Router and Pinia in one chunk; the Quasar components in use in another
+- **Pages and dialogs**: loaded when first opened, with the libraries they need
 
 **Bundle Analysis**:
 ```bash
