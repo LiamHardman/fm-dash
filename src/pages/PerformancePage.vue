@@ -181,7 +181,6 @@ import PageHeader from '../components/layout/PageHeader.vue'
 import SectionCard from '../components/layout/SectionCard.vue'
 // Dynamic imports for better performance
 import { useDynamicComponents } from '../composables/useDynamicComponents.js'
-import { fetchPerformanceData } from '../services/playerService'
 import { usePlayerStore } from '../stores/playerStore'
 import { useUiStore } from '../stores/uiStore'
 import { exportPlayersToCSV } from '../utils/csvExport.js'
@@ -551,13 +550,9 @@ const fetchPlayersAndCurrency = async (datasetId) => {
   pageLoading.value = true
   pageLoadingError.value = ''
   try {
-    // Use the new performance API to get detailed player data with all attributes
-    const performanceResponse = await fetchPerformanceData(datasetId)
-
-    // Update the player store with the performance data
-    playerStore.setPlayers(performanceResponse.data.players)
-    playerStore.setCurrencySymbol(performanceResponse.data.currencySymbol)
-    playerStore.setCurrentDatasetId(datasetId)
+    // The shared player list has every stat this page plots. The player dialog loads
+    // percentiles itself.
+    await playerStore.ensurePlayers(datasetId)
 
     // Set default to all divisions and all positions for proper threshold calculation
     const allDivisions = [

@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -161,14 +163,16 @@ func processNationsSummaryData(players []Player) []NationSummary {
 		}
 	}
 
-	summaries := make([]NationSummary, 0, len(nations))
-	for nationName, indices := range nations {
+	names := slices.Collect(maps.Keys(nations))
+	summaries := make([]NationSummary, len(names))
+	parallelFor(len(names), 1, func(n int) {
+		nationName, indices := names[n], nations[names[n]]
 		nationPlayers := make([]Player, len(indices))
 		for i, index := range indices {
 			nationPlayers[i] = players[index]
 		}
 		ratings := calculateTeamRatings(selectTopNationPlayers(nationPlayers, nationName, 35))
-		summaries = append(summaries, NationSummary{
+		summaries[n] = NationSummary{
 			Name:                 nationName,
 			NationalityISO:       nationISO[nationName],
 			PlayerCount:          len(nationPlayers),
@@ -176,8 +180,8 @@ func processNationsSummaryData(players []Player) []NationSummary {
 			AttRating:            ratings.AttRating,
 			MidRating:            ratings.MidRating,
 			DefRating:            ratings.DefRating,
-		})
-	}
+		}
+	})
 
 	sort.Slice(summaries, func(i, j int) bool {
 		if summaries[i].BestFormationOverall != summaries[j].BestFormationOverall {

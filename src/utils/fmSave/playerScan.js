@@ -5,10 +5,19 @@
 // Two scans are merged: a fast scan for the `01 00 6c 07` marker, and a completeness
 // scan for the 15 rating bytes followed by 54 attribute bytes.
 
-import { findBytes, MISSING_U32, parseError, readI16, readU8, readU16, readU32 } from './bytes.js'
+import {
+  byteSearcher,
+  findBytes,
+  MISSING_U32,
+  parseError,
+  readI16,
+  readU8,
+  readU16,
+  readU32,
+} from './bytes.js'
 import { PlayerLayout as L } from './layout.js'
 
-const MARKER = new Uint8Array(L.MARKER)
+const findMarker = byteSearcher(new Uint8Array(L.MARKER))
 
 /**
  * @returns {{ records: Array<{offset:number,pindex:number,uid:number}>, markerless: number,
@@ -47,7 +56,7 @@ export function locatePlayerRecords(gameDb, namePoolsEnd) {
 
 function scanMarkers(gameDb) {
   const records = []
-  let markerAt = findBytes(gameDb, MARKER, 0)
+  let markerAt = findMarker(gameDb, 0)
   while (markerAt !== -1) {
     const recordOffset = markerAt - L.MARKER_OFFSET
     if (recordOffset >= 0) {
@@ -59,30 +68,35 @@ function scanMarkers(gameDb) {
         records.push({ offset: recordOffset, pindex: accepted[0], uid: accepted[1] })
       }
     }
-    markerAt = findBytes(gameDb, MARKER, markerAt + 1)
+    markerAt = findMarker(gameDb, markerAt + 1)
   }
   return records
 }
 
-// O(n): count consecutive bytes in 1..20; every true record's 15 rating bytes trigger a
-// check of the 54 attribute bytes that follow.
+// Visits every run of 15 bytes in 1..20; every true record's 15 rating bytes trigger a check of
+// the 54 attribute bytes that follow. Each window is checked from its end, so a byte out of range
+// skips every window that holds it.
 function scanCompleteness(gameDb, namePoolsEnd, markerOffsets) {
   const records = []
   const length = gameDb.length
-  let run = 0
-  for (let index = Math.min(namePoolsEnd, length); index < length; index++) {
-    const byte = gameDb[index]
-    if (byte >= 1 && byte <= 20) {
-      run++
-    } else {
-      run = 0
+  const count = L.RATINGS_COUNT
+  let checkedTo = Math.min(namePoolsEnd, length) // bytes before this are known to be in range
+  let ratingsStart = checkedTo - 1
+  for (;;) {
+    ratingsStart++
+    let index = ratingsStart + count - 1
+    if (index >= length) break
+    const windowEnd = index + 1
+    while (index >= checkedTo && gameDb[index] >= 1 && gameDb[index] <= 20) index--
+    if (index >= checkedTo) {
+      ratingsStart = index // the next window starts after the byte out of range
+      checkedTo = index + 1
       continue
     }
-    if (run < L.RATINGS_COUNT) continue
-    const ratingsStart = index + 1 - L.RATINGS_COUNT
+    checkedTo = windowEnd
     const recordOffset = ratingsStart - L.RATINGS_OFFSET
     if (recordOffset < 0 || markerOffsets.has(recordOffset)) continue
-    const attrsStart = ratingsStart + L.RATINGS_COUNT
+    const attrsStart = windowEnd
     const attrsEnd = attrsStart + L.ATTRIBUTE_COUNT
     if (attrsEnd > length) break
     let allInRange = true

@@ -623,6 +623,18 @@ func (s *pctStore) set(g, st int, v float64) {
 	s.wide = &next
 }
 
+// setSized stores v, a percentile (-1 to 100), in a group and stat that already have a cell
+// (ensureGroup, widen). It writes that one byte only, so different cells of one player may be
+// written at the same time.
+func (s *pctStore) setSized(g, st int, v float64) {
+	r, ok := s.row(g)
+	c, inline := pctInline(v)
+	if !ok || !inline {
+		panic(fmt.Sprintf("pctStore: no sized cell for %v in group %d", v, g))
+	}
+	s.vals[r+st] = c
+}
+
 func (s *pctStore) dropWide(match func(widePct) bool) {
 	if s.wide == nil {
 		return

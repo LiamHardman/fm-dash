@@ -146,7 +146,6 @@ import SectionCard from '../components/layout/SectionCard.vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import SaveAnalysisScatter from '../components/SaveAnalysisScatter.vue'
 import { useDynamicComponents } from '../composables/useDynamicComponents.js'
-import { fetchPerformanceData } from '../services/playerService'
 import { usePlayerStore } from '../stores/playerStore'
 import { useUiStore } from '../stores/uiStore'
 import { caLabel, caSourceOf } from '../utils/caSource.js'
@@ -379,10 +378,7 @@ const fetchPlayers = async (datasetId) => {
   pageLoading.value = true
   pageLoadingError.value = ''
   try {
-    const performanceResponse = await fetchPerformanceData(datasetId)
-    playerStore.setPlayers(performanceResponse.data.players)
-    playerStore.setCurrencySymbol(performanceResponse.data.currencySymbol)
-    playerStore.setCurrentDatasetId(datasetId)
+    await playerStore.ensurePlayers(datasetId)
   } catch (err) {
     pageLoadingError.value = `Failed to load save data: ${err.message || 'Unknown server error'}.`
   } finally {

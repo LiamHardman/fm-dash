@@ -20,6 +20,20 @@ var playersPercentileMutex sync.RWMutex
 // Keyed by group name (e.g., "Global", "Defenders", detailed groups), then stat key.
 type PercentileDistributions map[string]map[string][]float64
 
+// detailedGroupMembers lists the players (by index) of each detailed positional group. A player
+// belongs to every group that has one of their positions.
+func detailedGroupMembers(players []Player) map[string][]int {
+	members := make(map[string][]int)
+	for i := range players {
+		for groupName, positions := range DetailedPositionGroupsForPercentiles {
+			if slices.ContainsFunc(players[i].ShortPositions, func(pos string) bool { return slices.Contains(positions, pos) }) {
+				members[groupName] = append(members[groupName], i)
+			}
+		}
+	}
+	return members
+}
+
 // BuildPercentileDistributions constructs sorted value arrays for all percentile groups
 // according to the provided division filter. This avoids re-sorting on each request.
 func BuildPercentileDistributions(players []Player, divisionFilter DivisionFilter, targetDivision string) PercentileDistributions {
@@ -403,65 +417,90 @@ func CalculatePlayerPerformancePercentilesContext(ctx context.Context, players [
 			broadMembers[groupName] = append(broadMembers[groupName], i)
 		}
 	}
-	detailedMembers := make(map[string][]int)
-	for i := range players {
+	detailedMembers := detailedGroupMembers(players)
+	for detailedGroupName, members := range detailedMembers {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		for detailedGroupName, shortPositions := range DetailedPositionGroupsForPercentiles {
-			if slices.ContainsFunc(players[i].ShortPositions, func(pos string) bool { return slices.Contains(shortPositions, pos) }) {
-				detailedMembers[detailedGroupName] = append(detailedMembers[detailedGroupName], i)
-				players[i].EnsurePercentileGroup(detailedGroupName)
-			}
+		for _, i := range members {
+			players[i].EnsurePercentileGroup(detailedGroupName)
 		}
 	}
 
-	// One stat at a time: rank it within every group, then let its sorted values go. Only one
-	// stat's arrays are alive at once (about 3 MB for 112k players), not every group × stat.
-	var values []float64
-	rank := func(groupName, statKey string, members func(yield func(int) bool)) {
-		values = values[:0]
-		for i := range members {
-			if val, ok := players[i].Stat(statKey); ok && !math.IsNaN(val) {
-				values = append(values, val)
-			}
-		}
-		sort.Float64s(values)
-		for i := range members {
-			if val, ok := players[i].Stat(statKey); ok && !math.IsNaN(val) {
-				players[i].SetPercentile(groupName, statKey, calculatePercentileValue(val, values))
-			} else {
-				players[i].SetPercentile(groupName, statKey, -1)
-			}
+	// Each worker takes one stat at a time: it reads the stat into a column, ranks it within
+	// every group, then reuses its buffers. So only one stat's values per worker are alive at once
+	// (about 3 MB for 112k players), not every group × stat. Workers write different cells of a
+	// player's rows, which are sized here so that no write moves them.
+	type rankGroup struct {
+		index   int
+		members []int // nil: every player
+	}
+	groups := []rankGroup{{index: pctGroupKeys.intern("Global")}}
+	for _, groupName := range PositionGroupsForPercentiles {
+		if members := broadMembers[groupName]; len(members) > 0 {
+			groups = append(groups, rankGroup{pctGroupKeys.intern(groupName), members})
 		}
 	}
-	all := func(yield func(int) bool) {
+	for groupName, members := range detailedMembers {
+		groups = append(groups, rankGroup{pctGroupKeys.intern(groupName), members})
+	}
+	stats := make([]int, len(PerformanceStatKeys))
+	width := 0
+	for k, statKey := range PerformanceStatKeys {
+		stats[k] = pctStatKeys.intern(statKey)
+		width = max(width, stats[k]+1)
+	}
+	parallelFor(len(players), 1024, func(i int) { players[i].sizePercentiles(width) })
+
+	type buffers struct{ column, sorted []float64 }
+	pool := sync.Pool{New: func() any {
+		return &buffers{column: make([]float64, len(players)), sorted: make([]float64, 0, len(players))}
+	}}
+	parallelFor(len(stats), 1, func(k int) {
+		if ctx.Err() != nil {
+			return
+		}
+		b := pool.Get().(*buffers)
+		defer pool.Put(b)
+		source, known := columnKeys.lookup(PerformanceStatKeys[k])
 		for i := range players {
-			if !yield(i) {
-				return
-			}
-		}
-	}
-	of := func(idx []int) func(yield func(int) bool) {
-		return func(yield func(int) bool) {
-			for _, i := range idx {
-				if !yield(i) {
-					return
+			b.column[i] = math.NaN() // absent
+			if known {
+				if val, ok := players[i].statAt(source); ok {
+					b.column[i] = val
 				}
 			}
 		}
-	}
-	for _, statKey := range PerformanceStatKeys {
-		if err := ctx.Err(); err != nil {
-			return err
+		for _, group := range groups {
+			count := len(players)
+			if group.members != nil {
+				count = len(group.members)
+			}
+			member := func(m int) int {
+				if group.members != nil {
+					return group.members[m]
+				}
+				return m
+			}
+			sorted := b.sorted[:0]
+			for m := range count {
+				if val := b.column[member(m)]; !math.IsNaN(val) {
+					sorted = append(sorted, val)
+				}
+			}
+			slices.Sort(sorted)
+			for m := range count {
+				i := member(m)
+				percentile := -1.0
+				if val := b.column[i]; !math.IsNaN(val) {
+					percentile = calculatePercentileValue(val, sorted)
+				}
+				players[i].setSizedPercentile(group.index, stats[k], percentile)
+			}
 		}
-		rank("Global", statKey, all)
-		for _, groupName := range PositionGroupsForPercentiles {
-			rank(groupName, statKey, of(broadMembers[groupName]))
-		}
-		for detailedGroupName, idx := range detailedMembers {
-			rank(detailedGroupName, statKey, of(idx))
-		}
+	})
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 
 	// Final cleanup: remove empty percentile groups

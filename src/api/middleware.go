@@ -347,7 +347,7 @@ var playerListZstdPool = sync.Pool{
 	New: func() interface{} {
 		enc, _ := zstd.NewWriter(io.Discard,
 			zstd.WithEncoderLevel(zstd.SpeedBetterCompression),
-			zstd.WithEncoderConcurrency(1),
+			zstd.WithEncoderConcurrency(2), // matching and entropy coding overlap
 			zstd.WithWindowSize(8<<20),
 			zstd.WithLowerEncoderMem(true))
 		return enc

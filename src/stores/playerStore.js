@@ -505,6 +505,13 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
+  // Loads a Dataset's whole player list unless it is the one already loaded. For pages that need
+  // every player: moving between them must not download and rebuild the list again.
+  async function ensurePlayers(datasetId) {
+    if (allPlayers.value.length > 0 && currentDatasetId.value === datasetId) return
+    await fetchPlayersByDatasetId(datasetId)
+  }
+
   async function fetchAllAvailableRoles(force = false) {
     if (allAvailableRoles.value.length > 0 && !force) return
     try {
@@ -874,6 +881,7 @@ export const usePlayerStore = defineStore('player', () => {
     protobufMetrics,
     uploadPlayerFile,
     fetchPlayersByDatasetId,
+    ensurePlayers,
     fetchAllAvailableRoles,
     resetState,
     loadFromSessionStorage,

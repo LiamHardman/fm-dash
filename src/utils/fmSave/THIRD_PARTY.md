@@ -41,3 +41,8 @@ bytes. The thresholds and rule order are facts taken from **FM Starship**
 distributed under the PolyForm Noncommercial License 1.0.0. No FM Starship code was copied or
 translated: `personality.js` is an independent implementation written from the rule table in
 `.scratch/fm27-save-extras/research/personality-mapping.md` and checked against in-game labels.
+
+## zstddec (npm dependency)
+
+`zstd.js` decompresses large frames with [zstddec](https://github.com/donmccurdy/zstddec) (MIT), which embeds
+the Zstandard decoder (BSD-3-Clause, Copyright (c) Meta Platforms, Inc. and affiliates).

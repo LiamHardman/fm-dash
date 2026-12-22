@@ -11,6 +11,7 @@
 
 import { Decompress, decompress } from 'fzstd'
 import { corrupt, decodeUtf8, readU32, readU64, SaveParseError } from './bytes.js'
+import { decompressLarge, streamLarge, WASM_MIN_COMPRESSED } from './zstd.js'
 
 const FILE_MAGIC = [0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e] // "\x02\x01fmf."
 export const HEADER_SIZE = 26
@@ -123,11 +124,9 @@ export class SaveFile {
       throw corrupt(`section "${name}" is larger than the per-frame cap`)
     }
     const compressed = await this.source.read(entry.frameOffset, entry.compressedSize)
-    return decompressFrame(
-      compressed,
-      entry.decompressedSize,
-      DEFAULT_FRAME_CAP,
-      `section "${name}"`
+    return (
+      (await decompressLarge(compressed, entry.decompressedSize, DEFAULT_FRAME_CAP)) ??
+      decompressFrame(compressed, entry.decompressedSize, DEFAULT_FRAME_CAP, `section "${name}"`)
     )
   }
 
@@ -163,7 +162,10 @@ export class SaveFile {
   /** Decompress one unlisted frame (its content size is not declared). */
   async readFrame(span, what = 'an unlisted frame') {
     const compressed = await this.source.read(span.offset, span.compressedSize)
-    return decompressFrame(compressed, undefined, DEFAULT_FRAME_CAP, what)
+    return (
+      (await decompressLarge(compressed, undefined, DEFAULT_FRAME_CAP)) ??
+      decompressFrame(compressed, undefined, DEFAULT_FRAME_CAP, what)
+    )
   }
 
   /**
@@ -191,7 +193,7 @@ export class SaveFile {
 
   /**
    * Decompress a listed section piece by piece: `onData(chunk, offset)` sees every
-   * decompressed chunk in order (chunks are fzstd's blocks, at most 128 KiB). For sections
+   * decompressed chunk in order (at most 128 KiB each). For sections
    * too large to hold whole beside the rest of an import, and ones fzstd's one-shot
    * decompress cannot handle (it fails on the 373 MB player_stats_hist_dt).
    */
@@ -199,7 +201,7 @@ export class SaveFile {
     const entry = this.sectionEntry(name)
     let produced = 0
     let failure
-    const stream = new Decompress((chunk) => {
+    const deliver = (chunk) => {
       if (failure) return
       if (produced + chunk.length > entry.decompressedSize) {
         failure = corrupt(`section "${name}" decompresses to more than it declares`)
@@ -211,14 +213,30 @@ export class SaveFile {
         failure = error
       }
       produced += chunk.length
-    })
-    for (let at = 0; at < entry.compressedSize && !failure; at += STREAM_READ_BYTES) {
+    }
+    const undecodable = (error) =>
+      corrupt(`section "${name}" could not be decompressed: ${error?.message ?? error}`)
+
+    let streamed = false
+    if (entry.compressedSize >= WASM_MIN_COMPRESSED) {
+      const compressed = await this.source.read(entry.frameOffset, entry.compressedSize)
+      try {
+        streamed = await streamLarge(compressed, (chunk) => {
+          deliver(chunk)
+          if (failure) throw failure
+        })
+      } catch (error) {
+        throw failure ?? undecodable(error)
+      }
+    }
+    const stream = streamed ? undefined : new Decompress(deliver)
+    for (let at = 0; stream && at < entry.compressedSize && !failure; at += STREAM_READ_BYTES) {
       const size = Math.min(STREAM_READ_BYTES, entry.compressedSize - at)
       const compressed = await this.source.read(entry.frameOffset + at, size)
       try {
         stream.push(compressed, at + size >= entry.compressedSize)
       } catch (error) {
-        throw corrupt(`section "${name}" could not be decompressed: ${error?.message ?? error}`)
+        throw undecodable(error)
       }
     }
     if (failure) throw failure

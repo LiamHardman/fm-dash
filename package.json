@@ -71,7 +71,8 @@
     "quasar": "^2.35.2",
     "vue": "^3.5.44",
     "vue-chartjs": "^5.3.2",
-    "vue-router": "^5.7.6"
+    "vue-router": "^5.7.6",
+    "zstddec": "^0.3.4"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.1.1",

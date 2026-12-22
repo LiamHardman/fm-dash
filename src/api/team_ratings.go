@@ -119,13 +119,26 @@ func ratePlayerSlots(p *Player) slotRatings {
 // players can fill. It runs for every club and nation of a Dataset, so each player is rated
 // once up front and only those ratings are compared per formation.
 func calculateTeamRatings(players []Player) TeamRatings {
+	return calculateSquadRatings(playerPointers(players))
+}
+
+func playerPointers(players []Player) []*Player {
+	pointers := make([]*Player, len(players))
+	for i := range players {
+		pointers[i] = &players[i]
+	}
+	return pointers
+}
+
+// calculateSquadRatings is calculateTeamRatings for players of a shared Dataset, uncopied.
+func calculateSquadRatings(players []*Player) TeamRatings {
 	if len(players) < minRatedSquadSize {
 		return TeamRatings{}
 	}
 
 	ratings := make([]slotRatings, len(players))
 	for i := range players {
-		ratings[i] = ratePlayerSlots(&players[i])
+		ratings[i] = ratePlayerSlots(players[i])
 	}
 
 	var best TeamRatings
@@ -140,7 +153,7 @@ func calculateTeamRatings(players []Player) TeamRatings {
 // rateFormation fills formation's slots in order with the best unused player and averages the
 // result. Repeated slots (two centre backs) each take a player, but only the last one counts
 // towards the averages, as in the frontend's calculation.
-func rateFormation(players []Player, ratings []slotRatings, formation []int) TeamRatings {
+func rateFormation(players []*Player, ratings []slotRatings, formation []int) TeamRatings {
 	var filled slotRatings // rating of the player counted for each slot, 0 = unfilled
 	used := make([]string, 0, minRatedSquadSize)
 

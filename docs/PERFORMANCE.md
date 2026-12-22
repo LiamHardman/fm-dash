@@ -17,6 +17,18 @@ A full-database save import is the peak. Set `GOMEMLIMIT` below the container's 
 
 `src/api/memory_budget_test.go` fails when an import uses more memory than it should. `src/api/cmd/importbench` measures a whole import.
 
+### Benchmarks
+
+Both scripts hash what they produce: compare the hashes as well as the times. Run them with nothing else busy.
+
+```bash
+node scripts/bench-save-parse.mjs save.fm                     # the browser's save import
+node scripts/bench-save-parse.mjs save.fm --src ../old/src    # the same, for another checkout
+node scripts/fm-save-export.mjs save.fm --out /tmp/export     # makes the players.csv.gz used below
+cd src/api && GOEXPERIMENT=jsonv2 go build -o /tmp/server . && cd ../..
+node scripts/bench-api.mjs /tmp/server /tmp/export/players.csv.gz   # the requests behind each page
+```
+
 ### Profiling
 
 pprof runs on the debug port (8092), which nginx and the Kubernetes Service do not expose:
@@ -35,6 +47,8 @@ curl http://localhost:8092/api/debug/memory/analysis
 - **CI enforces a size budget** for the scripts and styles that every page loads: `node scripts/check-bundle-size.mjs`, after `npm run build`. Prefer loading code on demand to raising the budget.
 - **Brotli files are built ahead** and served by nginx (`brotli_static`).
 - **File names contain a hash**, so browsers keep them for a year. `index.html` and `config.js` are always revalidated.
+- **Pages share one player list.** Use `playerStore.ensurePlayers`, which only downloads it when another Dataset is loaded.
+- **Save files are decompressed by WebAssembly** (`src/utils/fmSave/zstd.js`), with fzstd as the fallback.
 - **Large tables are virtualised**, and save files are read in a web worker.
 
 To see what is in each chunk:

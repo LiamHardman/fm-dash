@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // getPlayerOverallForRoleGo calculates the rating for a player in a specific role (EXACT same logic as frontend)
@@ -48,7 +49,7 @@ func getPlayerOverallForRoleGo(player Player, role string, positionSideMap, fall
 		if len(exactPositionMatches) > 0 {
 			// Find best role-specific rating for exact matches
 			for _, rso := range player.RoleOveralls() {
-				rsoBasePosition := strings.Split(rso.RoleName, " - ")[0]
+				rsoBasePosition, _, _ := strings.Cut(rso.RoleName, " - ")
 				for _, exactMatch := range exactPositionMatches {
 					if rsoBasePosition == exactMatch {
 						if rso.Score > bestScoreForRole {
@@ -95,7 +96,7 @@ func getPlayerOverallForRoleGo(player Player, role string, positionSideMap, fall
 
 		// Check role-specific overalls against target prefixes
 		for _, rso := range player.RoleOveralls() {
-			rsoBasePosition := strings.Split(rso.RoleName, " - ")[0]
+			rsoBasePosition, _, _ := strings.Cut(rso.RoleName, " - ")
 			for _, targetPrefix := range targetRoleKeyPrefixes {
 				if rsoBasePosition == targetPrefix {
 					if rso.Score > bestScoreForRole {
@@ -228,7 +229,8 @@ func selectTopNationPlayers(players []Player, nationName string, limit int) []Pl
 		return []Player{}
 	}
 
-	bestFormation := selectBestNationFormation(provisionalPool)
+	scores := newNationRoleScores(provisionalPool)
+	bestFormation := selectBestNationFormation(provisionalPool, scores)
 	requiredRoleDepth := make(map[string]int)
 	if len(bestFormation.slots) > 0 {
 		for _, slot := range bestFormation.slots {
@@ -288,7 +290,7 @@ func selectTopNationPlayers(players []Player, nationName string, limit int) []Pl
 			continue
 		}
 
-		rolePlayers := rankedPlayersForRole(provisionalPool, role)
+		rolePlayers := rankedPlayersForRole(provisionalPool, scores, role)
 		for _, player := range rolePlayers {
 			if countSelectedForRole(role) >= requiredDepth {
 				break
@@ -342,13 +344,48 @@ type nationFormationSelection struct {
 	overall   int
 }
 
-func selectBestNationFormation(players []Player) nationFormationSelection {
-	formations := nationSelectionFormations()
-	positionSideMap, fallbackPositionMap, fmSlotRoleMatcher, fmMatcherToRoleKeyPrefix := nationSelectionRoleMaps()
+// nationRoleScores holds the pool's rating in each role, worked out once per role: every
+// formation needs the same ones.
+type nationRoleScores struct {
+	players []Player
+	ids     []string // playerSelectionKey of each player
+	byRole  map[string][]nationRoleScore
+}
 
+type nationRoleScore struct {
+	rating          int
+	exact, fallback bool // plays the role's own position, or one that can cover it
+}
+
+func newNationRoleScores(players []Player) *nationRoleScores {
+	s := &nationRoleScores{players: players, ids: make([]string, len(players)), byRole: make(map[string][]nationRoleScore)}
+	for i := range players {
+		s.ids[i] = playerSelectionKey(players[i])
+	}
+	return s
+}
+
+func (s *nationRoleScores) role(role string) []nationRoleScore {
+	if scores, ok := s.byRole[role]; ok {
+		return scores
+	}
+	positionSideMap, fallbackPositionMap, fmSlotRoleMatcher, fmMatcherToRoleKeyPrefix := nationSelectionRoleMaps()
+	scores := make([]nationRoleScore, len(s.players))
+	for i := range s.players {
+		scores[i] = nationRoleScore{
+			rating:   getPlayerOverallForRoleGo(s.players[i], role, positionSideMap, fallbackPositionMap, fmSlotRoleMatcher, fmMatcherToRoleKeyPrefix),
+			exact:    playerMatchesAnyPosition(s.players[i], positionSideMap[role]),
+			fallback: playerMatchesAnyPosition(s.players[i], fallbackPositionMap[role]),
+		}
+	}
+	s.byRole[role] = scores
+	return scores
+}
+
+func selectBestNationFormation(players []Player, scores *nationRoleScores) nationFormationSelection {
 	bestSelection := nationFormationSelection{}
-	for _, formationSlots := range formations {
-		selection := assignNationFormationPlayers(players, formationSlots, positionSideMap, fallbackPositionMap, fmSlotRoleMatcher, fmMatcherToRoleKeyPrefix)
+	for _, formationSlots := range nationSelectionFormations() {
+		selection := assignNationFormationPlayers(players, scores, formationSlots)
 		if len(selection.starters) > len(bestSelection.starters) ||
 			len(selection.starters) == len(bestSelection.starters) && selection.overall > bestSelection.overall {
 			bestSelection = selection
@@ -358,49 +395,38 @@ func selectBestNationFormation(players []Player) nationFormationSelection {
 	return bestSelection
 }
 
-func assignNationFormationPlayers(players []Player, slots []string, positionSideMap, fallbackPositionMap, fmSlotRoleMatcher map[string][]string, fmMatcherToRoleKeyPrefix map[string]string) nationFormationSelection {
-	usedPlayers := make(map[string]bool)
+func assignNationFormationPlayers(players []Player, scores *nationRoleScores, slots []string) nationFormationSelection {
+	usedPlayers := make(map[string]bool, len(slots))
 	starters := make([]Player, 0, len(slots))
 	totalRating := 0
 
 	for _, slot := range slots {
-		var bestPlayer Player
+		best := -1
 		bestSortScore := -1
 		bestRating := 0
 
-		for _, player := range players {
-			if usedPlayers[playerSelectionKey(player)] {
+		for i, score := range scores.role(slot) {
+			if score.rating < 10 || (!score.exact && !score.fallback) {
 				continue
 			}
 
-			rating := getPlayerOverallForRoleGo(player, slot, positionSideMap, fallbackPositionMap, fmSlotRoleMatcher, fmMatcherToRoleKeyPrefix)
-			if rating < 10 {
-				continue
-			}
-
-			exactMatch := playerMatchesAnyPosition(player, positionSideMap[slot])
-			fallbackMatch := playerMatchesAnyPosition(player, fallbackPositionMap[slot])
-			if !exactMatch && !fallbackMatch {
-				continue
-			}
-
-			sortScore := rating
-			if exactMatch {
+			sortScore := score.rating
+			if score.exact {
 				sortScore += 10000
 			} else {
 				sortScore -= 5000
 			}
 
-			if sortScore > bestSortScore {
+			if sortScore > bestSortScore && !usedPlayers[scores.ids[i]] {
 				bestSortScore = sortScore
-				bestRating = rating
-				bestPlayer = player
+				bestRating = score.rating
+				best = i
 			}
 		}
 
-		if bestPlayer.Name != "" {
-			starters = append(starters, bestPlayer)
-			usedPlayers[playerSelectionKey(bestPlayer)] = true
+		if best >= 0 && players[best].Name != "" {
+			starters = append(starters, players[best])
+			usedPlayers[scores.ids[best]] = true
 			totalRating += bestRating
 		}
 	}
@@ -418,22 +444,24 @@ func assignNationFormationPlayers(players []Player, slots []string, positionSide
 	}
 }
 
-func rankedPlayersForRole(players []Player, role string) []Player {
-	positionSideMap, fallbackPositionMap, fmSlotRoleMatcher, fmMatcherToRoleKeyPrefix := nationSelectionRoleMaps()
-	ranked := make([]Player, 0, len(players))
-	for _, player := range players {
-		if playerMatchesAnyPosition(player, positionSideMap[role]) || playerMatchesAnyPosition(player, fallbackPositionMap[role]) {
-			ranked = append(ranked, player)
+func rankedPlayersForRole(players []Player, scores *nationRoleScores, role string) []Player {
+	type candidate struct{ index, rating int }
+	candidates := make([]candidate, 0, len(players))
+	for i, score := range scores.role(role) {
+		if score.exact || score.fallback {
+			candidates = append(candidates, candidate{i, score.rating})
 		}
 	}
-	sort.Slice(ranked, func(i, j int) bool {
-		iScore := getPlayerOverallForRoleGo(ranked[i], role, positionSideMap, fallbackPositionMap, fmSlotRoleMatcher, fmMatcherToRoleKeyPrefix)
-		jScore := getPlayerOverallForRoleGo(ranked[j], role, positionSideMap, fallbackPositionMap, fmSlotRoleMatcher, fmMatcherToRoleKeyPrefix)
-		if iScore != jScore {
-			return iScore > jScore
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].rating != candidates[j].rating {
+			return candidates[i].rating > candidates[j].rating
 		}
-		return ranked[i].Overall > ranked[j].Overall
+		return players[candidates[i].index].Overall > players[candidates[j].index].Overall
 	})
+	ranked := make([]Player, len(candidates))
+	for i, c := range candidates {
+		ranked[i] = players[c.index]
+	}
 	return ranked
 }
 
@@ -490,7 +518,18 @@ func nationSelectionFormations() [][]string {
 	}
 }
 
+// nationSelectionRoleMaps returns shared maps: read them, never write to them.
 func nationSelectionRoleMaps() (map[string][]string, map[string][]string, map[string][]string, map[string]string) {
+	m := nationRoleMaps()
+	return m.exact, m.fallback, m.matchers, m.prefixes
+}
+
+type nationRoleMapSet struct {
+	exact, fallback, matchers map[string][]string
+	prefixes                  map[string]string
+}
+
+var nationRoleMaps = sync.OnceValue(func() nationRoleMapSet {
 	positionSideMap := map[string][]string{
 		"D (R)":  {"DR"},
 		"D (L)":  {"DL"},
@@ -571,8 +610,8 @@ func nationSelectionRoleMaps() (map[string][]string, map[string][]string, map[st
 		"STRIKER (CENTRE)":              "ST",
 		"STRIKER":                       "ST",
 	}
-	return positionSideMap, fallbackPositionMap, fmSlotRoleMatcher, fmMatcherToRoleKeyPrefix
-}
+	return nationRoleMapSet{positionSideMap, fallbackPositionMap, fmSlotRoleMatcher, fmMatcherToRoleKeyPrefix}
+})
 
 func prepareNationPlayersForRatings(players []Player, nationName string) []Player {
 	nationPlayers := make([]Player, 0, 64)

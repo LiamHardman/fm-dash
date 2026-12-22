@@ -31,7 +31,7 @@ func CreateConcurrentLeagueProcessor(workerCount int) *ConcurrentLeagueProcessor
 
 // ProcessLeaguesAsync processes league data with concurrent team calculations
 func (p *ConcurrentLeagueProcessor) ProcessLeaguesAsync(ctx context.Context, players []Player) []League {
-	players = playersWithClubMetadata(players)
+	clubs := newClubMetadata(players)
 	ctx, span := StartSpan(ctx, "async.process_leagues")
 	defer span.End()
 
@@ -40,15 +40,15 @@ func (p *ConcurrentLeagueProcessor) ProcessLeaguesAsync(ctx context.Context, pla
 	// and need a country suffix to disambiguate them.
 	divisionCountries := make(map[string]map[string]bool)
 	for i := range players {
-		div := players[i].Division
+		div, basedIn := clubs.of(&players[i])
 		if div == "" {
 			continue
 		}
 		if divisionCountries[div] == nil {
 			divisionCountries[div] = make(map[string]bool)
 		}
-		if players[i].BasedIn != "" {
-			divisionCountries[div][players[i].BasedIn] = true
+		if basedIn != "" {
+			divisionCountries[div][basedIn] = true
 		}
 	}
 	ambiguous := make(map[string]bool)
@@ -64,18 +64,18 @@ func (p *ConcurrentLeagueProcessor) ProcessLeaguesAsync(ctx context.Context, pla
 		name    string
 		country string
 	}
-	divMap := make(map[divisionKey][]Player)
+	divMap := make(map[divisionKey][]*Player)
 	for i := range players {
-		div := players[i].Division
+		div, basedIn := clubs.of(&players[i])
 		if div == "" {
 			continue
 		}
 		country := ""
 		if ambiguous[div] {
-			country = players[i].BasedIn
+			country = basedIn
 		}
 		key := divisionKey{name: div, country: country}
-		divMap[key] = append(divMap[key], players[i])
+		divMap[key] = append(divMap[key], &players[i])
 	}
 
 	SetSpanAttributes(ctx, attribute.Int("divisions.count", len(divMap)))
@@ -90,7 +90,7 @@ func (p *ConcurrentLeagueProcessor) ProcessLeaguesAsync(ctx context.Context, pla
 
 	for key, divisionPlayers := range divMap {
 		wg.Add(1)
-		go func(k divisionKey, playerList []Player) {
+		go func(k divisionKey, playerList []*Player) {
 			defer wg.Done()
 
 			p.semaphore <- struct{}{}
@@ -126,7 +126,7 @@ func (p *ConcurrentLeagueProcessor) ProcessLeaguesAsync(ctx context.Context, pla
 }
 
 // processLeagueSync processes a single league synchronously
-func (p *ConcurrentLeagueProcessor) processLeagueSync(divisionName, country string, divisionPlayers []Player) League {
+func (p *ConcurrentLeagueProcessor) processLeagueSync(divisionName, country string, divisionPlayers []*Player) League {
 	league := League{
 		Name:        divisionName,
 		Country:     country,
@@ -134,7 +134,7 @@ func (p *ConcurrentLeagueProcessor) processLeagueSync(divisionName, country stri
 	}
 
 	// Group players by team within this division
-	teamMap := make(map[string][]Player)
+	teamMap := make(map[string][]*Player)
 	for i := range divisionPlayers {
 		if divisionPlayers[i].Club != "" {
 			teamMap[divisionPlayers[i].Club] = append(teamMap[divisionPlayers[i].Club], divisionPlayers[i])
@@ -150,9 +150,9 @@ func (p *ConcurrentLeagueProcessor) processLeagueSync(divisionName, country stri
 	for _, teamPlayers := range teamMap {
 		if len(teamPlayers) >= 11 { // Only consider teams with enough players
 			teamWg.Add(1)
-			go func(players []Player) {
+			go func(players []*Player) {
 				defer teamWg.Done()
-				ratings := calculateTeamRatings(players)
+				ratings := calculateSquadRatings(players)
 				if ratings.BestOverall > 0 {
 					teamRatingsCh <- ratings
 				}

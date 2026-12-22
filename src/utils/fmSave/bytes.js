@@ -80,6 +80,34 @@ export function findBytes(haystack, needle, from = 0, end = haystack.length) {
   return -1
 }
 
+/**
+ * A search for one fixed needle over large ranges: (haystack, from, end) => first match wholly
+ * inside [from, end), or -1. Same results as findBytes, but it skips ahead by up to the needle's
+ * length (Boyer-Moore-Horspool), where findBytes stops at every copy of the first byte: the
+ * save's needles start with its commonest bytes (00, 01, ff).
+ */
+export function byteSearcher(needle) {
+  const length = needle.length
+  const lastByte = needle[length - 1]
+  const skip = new Uint8Array(256).fill(length)
+  for (let i = 0; i < length - 1; i++) skip[needle[i]] = length - 1 - i
+  return (haystack, from = 0, end = haystack.length) => {
+    const limit = Math.min(end, haystack.length)
+    let at = from + length - 1 // where the needle's last byte would be
+    while (at < limit) {
+      const byte = haystack[at]
+      if (byte === lastByte) {
+        const start = at - length + 1
+        let i = 0
+        while (i < length - 1 && haystack[start + i] === needle[i]) i++
+        if (i === length - 1) return start
+      }
+      at += skip[byte]
+    }
+    return -1
+  }
+}
+
 export class SaveParseError extends Error {
   constructor(kind, message) {
     super(message)

@@ -1,11 +1,13 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -403,39 +405,20 @@ func teamsHandler(w http.ResponseWriter, r *http.Request) {
 
 // processTeamsData returns detailed team data for a specific division
 func processTeamsData(players []Player, division, country string) []Team {
-	clubPlayers := playersWithClubMetadata(players)
-	// Pre-allocate division players with estimated capacity
-	estimatedDivisionPlayers := len(players) / 10 // Estimate ~10% of players in any given division
-	if estimatedDivisionPlayers < 50 {
-		estimatedDivisionPlayers = 50
-	}
-	divisionPlayers := make([]Player, 0, estimatedDivisionPlayers)
+	clubs := newClubMetadata(players)
 
-	// Filter players by division (and country/BasedIn when the league name is ambiguous)
+	// Players of the division (and country/BasedIn when the league name is ambiguous), by club
+	teamMap := make(map[string][]Player)
 	for i := range players {
-		if clubPlayers[i].Division != division {
+		p := &players[i]
+		if p.Club == "" {
 			continue
 		}
-		if country != "" && clubPlayers[i].BasedIn != country {
+		clubDivision, clubBasedIn := clubs.of(p)
+		if clubDivision != division || (country != "" && clubBasedIn != country) {
 			continue
 		}
-		divisionPlayers = append(divisionPlayers, players[i])
-	}
-
-	// Group by team with estimated team count
-	estimatedTeams := len(divisionPlayers) / 25 // Estimate ~25 players per team
-	if estimatedTeams < 10 {
-		estimatedTeams = 10 // Minimum reasonable team count
-	}
-	if estimatedTeams > 30 {
-		estimatedTeams = 30 // Maximum reasonable team count per division
-	}
-
-	teamMap := make(map[string][]Player, estimatedTeams)
-	for i := range divisionPlayers {
-		if divisionPlayers[i].Club != "" {
-			teamMap[divisionPlayers[i].Club] = append(teamMap[divisionPlayers[i].Club], divisionPlayers[i])
-		}
+		teamMap[p.Club] = append(teamMap[p.Club], *p)
 	}
 
 	teams := make([]Team, 0, len(teamMap))
@@ -456,12 +439,17 @@ func processTeamsData(players []Player, division, country string) []Team {
 		teams = append(teams, team)
 	}
 
-	// Sort teams by overall rating
-	sort.Slice(teams, func(i, j int) bool {
-		return teams[i].BestOverall > teams[j].BestOverall
-	})
+	sortTeams(teams)
 
 	return teams
+}
+
+// sortTeams puts the best teams first. Equal ratings go by name, so that the order, and which
+// teams a limit keeps, is the same on every load.
+func sortTeams(teams []Team) {
+	slices.SortFunc(teams, func(a, b Team) int {
+		return cmp.Or(cmp.Compare(b.BestOverall, a.BestOverall), cmp.Compare(a.Name, b.Name))
+	})
 }
 
 // TeamRatings holds the calculated ratings for a team
@@ -605,12 +593,11 @@ func teamDataHandler(w http.ResponseWriter, r *http.Request) {
 
 // processTopTeamsData returns the top teams across all divisions
 func processTopTeamsData(players []Player, limit int) []Team {
-	players = playersWithClubMetadata(players)
-	// Group all players by team
-	teamMap := make(map[string][]Player)
+	clubs := newClubMetadata(players)
+	teamMap := make(map[string][]*Player, len(clubs))
 	for i := range players {
-		if players[i].Club != "" {
-			teamMap[players[i].Club] = append(teamMap[players[i].Club], players[i])
+		if p := &players[i]; p.Club != "" {
+			teamMap[p.Club] = append(teamMap[p.Club], p)
 		}
 	}
 
@@ -620,26 +607,18 @@ func processTopTeamsData(players []Player, limit int) []Team {
 		if len(teamPlayers) < 5 {
 			continue
 		}
-
-		team := Team{
-			Name:        teamName,
-			Division:    teamPlayers[0].Division, // Use first player's division
-			PlayerCount: len(teamPlayers),
-		}
-
-		ratings := calculateTeamRatings(teamPlayers)
-		team.BestOverall = ratings.BestOverall
-		team.AttRating = ratings.AttRating
-		team.MidRating = ratings.MidRating
-		team.DefRating = ratings.DefRating
-
-		teams = append(teams, team)
+		division, _ := clubs.of(teamPlayers[0])
+		teams = append(teams, Team{Name: teamName, Division: division, PlayerCount: len(teamPlayers)})
 	}
-
-	// Sort teams by overall rating (best first)
-	sort.Slice(teams, func(i, j int) bool {
-		return teams[i].BestOverall > teams[j].BestOverall
+	parallelFor(len(teams), 16, func(i int) {
+		ratings := calculateSquadRatings(teamMap[teams[i].Name])
+		teams[i].BestOverall = ratings.BestOverall
+		teams[i].AttRating = ratings.AttRating
+		teams[i].MidRating = ratings.MidRating
+		teams[i].DefRating = ratings.DefRating
 	})
+
+	sortTeams(teams)
 
 	// Return top N teams
 	if limit > 0 && len(teams) > limit {
@@ -911,9 +890,10 @@ func divisionsHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Extract unique divisions
 	divisionsMap := make(map[string]bool)
-	for _, player := range playersWithClubMetadata(players) {
-		if player.Division != "" {
-			divisionsMap[player.Division] = true
+	clubs := newClubMetadata(players)
+	for i := range players {
+		if division, _ := clubs.of(&players[i]); division != "" {
+			divisionsMap[division] = true
 		}
 	}
 

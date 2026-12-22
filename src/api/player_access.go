@@ -390,6 +390,19 @@ func (p *Player) SetPercentile(group, stat string, v float64) {
 	p.PerformancePercentiles.set(pctGroupKeys.intern(group), pctStatKeys.intern(stat), v)
 }
 
+// statAt is Stat for a column index already looked up in columnKeys.
+func (p *Player) statAt(column int) (float64, bool) { return p.PerformanceStatsNumeric.get(column) }
+
+// sizePercentiles gives every percentile group the player has a cell for each stat index below
+// width, so that setSizedPercentile can write them.
+func (p *Player) sizePercentiles(width int) { p.PerformancePercentiles.widen(width) }
+
+// setSizedPercentile is SetPercentile by registry index, for a group and stat that already have
+// a cell (sizePercentiles). Different cells of one player may be written at the same time.
+func (p *Player) setSizedPercentile(group, stat int, v float64) {
+	p.PerformancePercentiles.setSized(group, stat, v)
+}
+
 // HasPercentiles reports whether the player has percentile storage (possibly empty).
 func (p *Player) HasPercentiles() bool { return p.PerformancePercentiles.has }
 

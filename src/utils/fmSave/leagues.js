@@ -8,7 +8,7 @@
 // competition id appearing in all three season windows of the club record. Other clubs
 // keep no league rather than a guessed one.
 
-import { findBytes, MISSING_U32, readU32 } from './bytes.js'
+import { byteSearcher, MISSING_U32, readU32 } from './bytes.js'
 import { COMPETITION_NAMES } from './competition-names.js'
 import { COMPETITION_SHORT_NAMES } from './competition-short-names.js'
 
@@ -24,7 +24,7 @@ const SEARCH_BYTES = 2_000_000
 const CHAIN_ROWS = 200
 const RESYNCHRONISATION_BYTES = 4_096
 
-const PAIR_MARKER = new Uint8Array([...new Array(16).fill(0xff), 0x01])
+const findPairMarker = byteSearcher(new Uint8Array([...new Array(16).fill(0xff), 0x01]))
 const RECORD_OFFSET_FROM_MARKER = 30
 const ENTITY_ID_RANGE = [1, 199_999]
 const DATABASE_ID_MAX = 0x7fffffff
@@ -194,9 +194,9 @@ function locateDatabaseIds(gameDb) {
   const values = new Map()
   const conflicts = new Set()
   for (
-    let markerAt = findBytes(gameDb, PAIR_MARKER, 0);
+    let markerAt = findPairMarker(gameDb, 0);
     markerAt !== -1;
-    markerAt = findBytes(gameDb, PAIR_MARKER, markerAt + 1)
+    markerAt = findPairMarker(gameDb, markerAt + 1)
   ) {
     const recordStart = markerAt + RECORD_OFFSET_FROM_MARKER
     const entityId = readU32(gameDb, recordStart)
@@ -297,7 +297,17 @@ export function scanMatchLogLeagues(gameDb, clubs, competitionsById, gameYear) {
   const view = new DataView(gameDb.buffer, gameDb.byteOffset, gameDb.byteLength)
   const entriesByClub = new Map() // club uid -> [[dayKey, competitionId]]
   const last = gameDb.length - MATCH_LOG_ENTRY_BYTES - 4
-  for (let p = 0; p <= last; p++) {
+  // The years looked for nearly always share their high byte (p + 4), which is far rarer than the
+  // leading 1: a native search for it visits the same entries in the same order.
+  const yearHigh = (gameYear - 2) >> 8
+  const next =
+    yearHigh === (gameYear + 1) >> 8
+      ? (p) => {
+          const at = gameDb.indexOf(yearHigh, p + 4)
+          return at === -1 ? last + 1 : at - 4
+        }
+      : (p) => p
+  for (let p = next(0); p <= last; p = next(p + 1)) {
     if (gameDb[p] !== 1) continue
     const year = view.getUint16(p + 3, true)
     if (year < gameYear - 2 || year > gameYear + 1) continue

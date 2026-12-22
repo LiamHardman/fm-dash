@@ -7,11 +7,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 )
 
@@ -71,7 +74,8 @@ type playerList struct {
 	players []Player // the shared Dataset's players: read, never written
 	rows    []int32  // indices into players, in response order; nil means all of them
 	// overlay, when set, adjusts the response's copy of a row (a struct copy: it may assign
-	// fields, or give the copy new storage, but never write into storage it shares).
+	// fields, or give the copy new storage, but never write into storage it shares). It is called
+	// from several goroutines at once.
 	overlay func(row *Player)
 }
 
@@ -90,49 +94,159 @@ func (l playerList) formats() *rawFormats {
 	return l.players[0].listRawFormats()
 }
 
-// players writes the list as name's value, an array, checking ctx before each player.
+// listChunkRows is how many players one encoding job covers: about 45 KB of JSON.
+const listChunkRows = 16
+
+const listChunkBytes = 64 << 10 // the first size of a chunk's buffer
+
+// maxListEncoders bounds the goroutines, and so the buffers, one response uses.
+const maxListEncoders = 4
+
+// players writes the list as name's value, an array. Chunks of players are encoded concurrently
+// and written in order, so that encoding does not wait for compression and the network, nor they
+// for it; at most a few chunks are held at once. ctx is checked before each player.
 func (o *jsonObjectWriter) players(ctx context.Context, name string, l playerList) {
 	o.key(name)
 	o.write([]byte{'['})
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
 	env := l.formats()
-	var row [1]Player // the response's copy of the current row
-	var raw []byte
-	for k := 0; k < l.len() && o.err == nil; k++ {
-		if err := ctx.Err(); err != nil {
-			o.err = err
+	workers := min(runtime.GOMAXPROCS(0), maxListEncoders)
+	if l.len() <= listChunkRows || workers == 1 {
+		enc := newRowEncoder(l, env)
+		buf := make([]byte, 0, listChunkBytes)
+		for from := 0; from < l.len() && o.err == nil; from += listChunkRows {
+			buf, o.err = enc.chunk(ctx, buf[:0], from)
+			o.write(buf)
+		}
+		o.write([]byte{']'})
+		return
+	}
+
+	type chunk struct {
+		from int
+		buf  []byte
+		err  error
+		done chan struct{}
+	}
+	ctx, stop := context.WithCancel(ctx)
+	jobs := make(chan *chunk)
+	order := make(chan *chunk, workers)    // chunks in response order
+	free := make(chan []byte, 2*workers+2) // buffers to reuse
+	var running sync.WaitGroup
+	// Nothing may read the players or call the overlay after this returns.
+	defer running.Wait()
+	defer stop()
+	for range workers {
+		running.Go(func() {
+			enc := newRowEncoder(l, env)
+			for c := range jobs {
+				select {
+				case c.buf = <-free:
+				default:
+					c.buf = make([]byte, 0, listChunkBytes)
+				}
+				c.buf, c.err = enc.chunk(ctx, c.buf[:0], c.from)
+				close(c.done)
+			}
+		})
+	}
+	running.Go(func() {
+		defer close(order)
+		defer close(jobs)
+		for from := 0; from < l.len(); from += listChunkRows {
+			c := &chunk{from: from, done: make(chan struct{})}
+			select {
+			case jobs <- c:
+			case <-ctx.Done():
+				return
+			}
+			select {
+			case order <- c:
+			case <-ctx.Done():
+				return
+			}
+		}
+	})
+	sent := 0
+	for c := range order {
+		<-c.done
+		if o.err == nil {
+			o.err = c.err
+		}
+		o.write(c.buf)
+		if o.err != nil {
 			return
+		}
+		sent = min(c.from+listChunkRows, l.len())
+		select {
+		case free <- c.buf:
+		default:
+		}
+	}
+	if sent < l.len() {
+		o.err = context.Cause(ctx) // cancelled between chunks
+		return
+	}
+	o.write([]byte{']'})
+}
+
+// rowEncoder encodes chunks of one list. Its state is reused from row to row, so a list costs
+// little garbage however long it is.
+type rowEncoder struct {
+	list playerList
+	env  *rawFormats
+	buf  bytes.Buffer
+	json *json.Encoder
+	row  [1]Player // the response's copy of the current row
+	raw  []byte
+}
+
+func newRowEncoder(l playerList, env *rawFormats) *rowEncoder {
+	e := &rowEncoder{list: l, env: env}
+	e.json = json.NewEncoder(&e.buf)
+	return e
+}
+
+// chunk appends the rows of the chunk starting at from to b, each after the list's first with a
+// comma before it. A panic becomes an error: outside the request's goroutine it would end the
+// process.
+func (e *rowEncoder) chunk(ctx context.Context, b []byte, from int) (out []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			out, err = nil, fmt.Errorf("encoding players from row %d: %v", from, r)
+		}
+	}()
+	l := e.list
+	for k := from; k < min(from+listChunkRows, l.len()); k++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
 		i := k
 		if l.rows != nil {
 			i = int(l.rows[k])
 		}
-		row[0] = l.players[i]
+		e.row[0] = l.players[i]
 		if l.overlay != nil {
-			l.overlay(&row[0])
+			l.overlay(&e.row[0])
 		}
-		buf.Reset()
-		if err := enc.Encode(&row[0]); err != nil {
-			o.err = err
-			return
+		e.buf.Reset()
+		if err := e.json.Encode(&e.row[0]); err != nil {
+			return nil, err
 		}
-		b := bytes.TrimSuffix(buf.Bytes(), []byte{'\n'}) // ends with the object's '}'
 		if k > 0 {
-			o.write([]byte{','})
+			b = append(b, ',')
 		}
-		raw = l.players[i].appendListRawAttributes(raw[:0], env)
-		if len(raw) == 0 {
-			o.write(b)
+		row := bytes.TrimSuffix(e.buf.Bytes(), []byte{'\n'}) // ends with the object's '}'
+		e.raw = l.players[i].appendListRawAttributes(e.raw[:0], e.env)
+		if len(e.raw) == 0 {
+			b = append(b, row...)
 			continue
 		}
-		o.write(b[:len(b)-1])
-		o.write([]byte(`,"rawAttributes":`))
-		o.write(raw)
-		o.write([]byte{'}'})
+		b = append(b, row[:len(row)-1]...)
+		b = append(b, `,"rawAttributes":`...)
+		b = append(b, e.raw...)
+		b = append(b, '}')
 	}
-	o.write([]byte{']'})
-	row[0] = Player{}
+	return b, nil
 }
 
 // ---- Revalidation ----

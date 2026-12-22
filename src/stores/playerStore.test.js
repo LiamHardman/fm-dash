@@ -166,6 +166,18 @@ describe('playerStore', () => {
       expect(playerService.getPlayersByDatasetId).toHaveBeenCalledTimes(1)
       expect(store.allPlayers[0].name).toBe('Shared')
     })
+    it('ensurePlayers loads a Dataset once, and again after a change or a release', async () => {
+      playerService.getPlayersByDatasetId.mockResolvedValue({ players: [{ name: 'A' }] })
+      await store.ensurePlayers('one')
+      await store.ensurePlayers('one')
+      expect(playerService.getPlayersByDatasetId).toHaveBeenCalledTimes(1)
+      await store.ensurePlayers('two')
+      expect(store.currentDatasetId).toBe('two')
+      store.releasePlayers()
+      await store.ensurePlayers('two')
+      expect(playerService.getPlayersByDatasetId).toHaveBeenCalledTimes(3)
+    })
+
     it('loads again once the shared request has finished', async () => {
       playerService.getPlayersByDatasetId.mockResolvedValue({ players: [{ uid: 1, name: 'A' }] })
       await store.fetchPlayersByDatasetId('ds-1')

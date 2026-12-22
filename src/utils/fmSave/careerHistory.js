@@ -10,7 +10,7 @@
 // Everything is checked as it is read, so a moved layout fails closed: the import goes on
 // without career history and the report says why.
 
-import { findBytes, parseError, readI32, readU16, readU32 } from './bytes.js'
+import { byteSearcher, parseError, readI32, readU16, readU32 } from './bytes.js'
 import { SEASON_STATS_REGION } from './seasonStats.js'
 
 export const HISTORY_SECTION = 'player_stats_hist_dt'
@@ -20,6 +20,7 @@ export const INDEX_HEADER = [0x03, 0x01, 0x74, 0x61, 0x64, 0x2e, 0x04, 0x00] // 
 // The footer repeats the row size and the history section's schema.
 export const INDEX_FOOTER = [HISTORY_ROW_BYTES, 0x00, 0x00, 0x00, 0x07, 0x00]
 export const SLOT_MARKER = [0x01, 0x00, 0x6c, 0x07, 0x01, 0x00, 0x6c, 0x07]
+const findSlotMarker = byteSearcher(SLOT_MARKER)
 const SLOT_YEAR_BEFORE_MARKER = 3
 const SLOT_AFTER_MARKER = 8
 const SLOT_YEAR_MIN = 1950
@@ -60,9 +61,9 @@ const startsWith = (bytes, prefix) => prefix.every((byte, i) => bytes[i] === byt
 export function readHistorySlot(gameDb, searchStart, closingOffset) {
   let slot
   for (
-    let hit = findBytes(gameDb, SLOT_MARKER, searchStart, closingOffset);
+    let hit = findSlotMarker(gameDb, searchStart, closingOffset);
     hit !== -1;
-    hit = findBytes(gameDb, SLOT_MARKER, hit + 1, closingOffset)
+    hit = findSlotMarker(gameDb, hit + 1, closingOffset)
   ) {
     if (hit < SLOT_YEAR_BEFORE_MARKER || hit + SLOT_AFTER_MARKER + 4 > closingOffset) continue
     const year = readU16(gameDb, hit - SLOT_YEAR_BEFORE_MARKER)
@@ -170,18 +171,16 @@ export function careerRows(index, slot) {
 
 /**
  * Find the index frame: among the unlisted frames after non_pl_hist_ls with the index's
- * header (peeked, not decompressed), the first, largest first, that checks out whole.
+ * header (peeked, not decompressed), the first, largest first, that checks out whole. Peeking
+ * still decodes a block, so the smaller frames are only peeked at when the larger ones fail.
  */
 export async function readCareerIndex(save, rowCount) {
   const frames = await save.unlistedFrames(SEASON_STATS_REGION)
-  const candidates = []
+  frames.sort((a, b) => b.compressedSize - a.compressedSize)
+  let lastError
   for (const span of frames) {
     const head = await save.peekFrame(span, INDEX_HEADER.length, 'a career-history candidate')
-    if (head.length === INDEX_HEADER.length && startsWith(head, INDEX_HEADER)) candidates.push(span)
-  }
-  candidates.sort((a, b) => b.compressedSize - a.compressedSize)
-  let lastError
-  for (const span of candidates) {
+    if (head.length !== INDEX_HEADER.length || !startsWith(head, INDEX_HEADER)) continue
     const body = await save.readFrame(span, 'a career-history candidate')
     try {
       return parseCareerIndex(body, rowCount)

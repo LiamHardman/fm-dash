@@ -138,7 +138,6 @@ const BLANK_STATS = SEASON_STAT_HEADERS.map(() => '')
 
 // Positions a player is at least accomplished in (rating 15+, fm27-scout-code's threshold).
 const POSITION_THRESHOLD = 15
-const SIDE_ORDER = ['R', 'L', 'C']
 // FM's position groups, in display order, with the save position names that feed them.
 const POSITION_GROUPS = [
   ['GK', { GK: '' }],
@@ -150,6 +149,12 @@ const POSITION_GROUPS = [
   ['AM', { AMR: 'R', AML: 'L', AMC: 'C' }],
   ['ST', { STC: 'C' }],
 ]
+// The same groups as [group, [[name, side], ...]] pairs. Every group lists its sides in
+// display order (R, L, C).
+const POSITION_GROUP_MEMBERS = POSITION_GROUPS.map(([group, members]) => [
+  group,
+  Object.entries(members),
+])
 
 /**
  * FM-style position string from the 15 position ratings, e.g. "D (RC), DM, ST (C)".
@@ -162,12 +167,15 @@ export function formatPositions(positions) {
     qualifies = (name) => positions[name] === best
   }
   const parts = []
-  for (const [group, members] of POSITION_GROUPS) {
-    const sides = Object.entries(members)
-      .filter(([name]) => qualifies(name))
-      .map(([, side]) => side)
-    if (sides.length === 0) continue
-    const lettered = SIDE_ORDER.filter((side) => sides.includes(side)).join('')
+  for (const [group, members] of POSITION_GROUP_MEMBERS) {
+    let any = false
+    let lettered = ''
+    for (const [name, side] of members) {
+      if (!qualifies(name)) continue
+      any = true
+      lettered += side
+    }
+    if (!any) continue
     parts.push(lettered ? `${group} (${lettered})` : group)
   }
   return parts.join(', ')
@@ -207,6 +215,7 @@ function formatDob(iso) {
 }
 
 function escapeCell(value) {
+  if (typeof value === 'number') return String(value) // nothing to quote
   const text = value === undefined || value === null ? '' : String(value)
   return /[;"\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
