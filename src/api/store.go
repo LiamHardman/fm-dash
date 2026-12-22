@@ -2,10 +2,8 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -101,7 +99,10 @@ func runCleanup() {
 
 // GetDatasetContext is GetDataset, except that it stops waiting for a load or rebuild when
 // reqCtx ends (the shared work carries on for other readers and the cache).
-func GetDatasetContext(reqCtx context.Context, datasetID string) (*Dataset, bool) {
+//
+// The error says why there is no Dataset: datasetMissing(err) when it does not exist, otherwise
+// storage could not be read. HTTP handlers answer it with writeDatasetError.
+func GetDatasetContext(reqCtx context.Context, datasetID string) (*Dataset, error) {
 	ctx, span := StartSpan(reqCtx, "store.get_dataset")
 	defer span.End()
 	SetSpanAttributes(ctx, attribute.String("dataset.id", datasetID))
@@ -110,7 +111,7 @@ func GetDatasetContext(reqCtx context.Context, datasetID string) (*Dataset, bool
 	if cached := datasetCache.get(datasetID); cached != nil {
 		if cached.RatingsVersion == version {
 			AddSpanEvent(ctx, "store.memory_cache_hit")
-			return cached, true
+			return cached, nil
 		}
 		AddSpanEvent(ctx, "store.ratings_rebuild")
 		ds, err := datasetFlights.doContext(ctx, "rebuild:"+datasetID+":"+version, func() (*Dataset, error) {
@@ -119,7 +120,7 @@ func GetDatasetContext(reqCtx context.Context, datasetID string) (*Dataset, bool
 			return rebuilt, nil
 		})
 		if err == nil {
-			return ds, true
+			return ds, nil
 		}
 	}
 
@@ -135,36 +136,40 @@ func GetDatasetContext(reqCtx context.Context, datasetID string) (*Dataset, bool
 		return datasetCache.putIfAbsent(ds), nil
 	})
 	if err != nil {
-		SetSpanAttributes(ctx, attribute.String("result", "not_found"))
-		return nil, false
+		result := "unavailable"
+		if datasetMissing(err) {
+			result = "not_found"
+		}
+		SetSpanAttributes(ctx, attribute.String("result", result))
+		return nil, err
 	}
 	SetSpanAttributes(ctx, attribute.Int("dataset.player_count", len(ds.Players)))
-	return ds, true
+	return ds, nil
 }
 
 // GetPlayerData returns the shared, read-only players of a Dataset and its currency. The slice
 // and everything a player holds belong to the published Dataset: never write, sort or append
 // to them (see Dataset).
-func GetPlayerData(datasetID string) ([]Player, string, bool) {
+func GetPlayerData(datasetID string) ([]Player, string, error) {
 	return GetPlayerDataContext(context.Background(), datasetID)
 }
 
 // GetPlayerDataContext is GetPlayerData for a request: it gives up when ctx ends.
-func GetPlayerDataContext(ctx context.Context, datasetID string) ([]Player, string, bool) {
-	ds, ok := GetDatasetContext(ctx, datasetID)
-	if !ok {
-		return nil, "", false
+func GetPlayerDataContext(ctx context.Context, datasetID string) ([]Player, string, error) {
+	ds, err := GetDatasetContext(ctx, datasetID)
+	if err != nil {
+		return nil, "", err
 	}
-	return ds.Players, ds.Currency, true
+	return ds.Players, ds.Currency, nil
 }
 
 // GetPlayerDataForUpgradeFinder is GetPlayerData; kept for the Upgrade Finder's callers.
-func GetPlayerDataForUpgradeFinder(datasetID string) ([]Player, string, bool) {
+func GetPlayerDataForUpgradeFinder(datasetID string) ([]Player, string, error) {
 	return GetPlayerData(datasetID)
 }
 
 // GetPlayerDataForIndexing is GetPlayerData; kept for the search indexers.
-func GetPlayerDataForIndexing(datasetID string) ([]Player, string, bool) {
+func GetPlayerDataForIndexing(datasetID string) ([]Player, string, error) {
 	return GetPlayerData(datasetID)
 }
 
@@ -198,52 +203,4 @@ func publishOwnedPlayers(datasetID string, published []Player, currencySymbol st
 	GetHybridSearchService().InvalidateIndex(datasetID)
 	InvalidateRoleIndex()
 	return ds
-}
-
-// invalidateDatasetCache clears cache entries related to a specific dataset
-func invalidateDatasetCache(datasetID string) {
-	// Invalidate memory cache entries for this dataset
-	patterns := []string{
-		fmt.Sprintf("leagues_%s", datasetID),
-		fmt.Sprintf("teams_%s_*", datasetID), // Note: This is a pattern, we'll need to iterate through keys
-		fmt.Sprintf("players_%s", datasetID),
-	}
-
-	for _, pattern := range patterns {
-		if strings.Contains(pattern, "*") {
-			// For wildcard patterns, we need to iterate through cache and match
-			invalidatePatternCache(pattern)
-		} else {
-			deleteFromMemCache(pattern)
-			LogDebug("Invalidated cache key: %s", pattern)
-		}
-	}
-
-	LogDebug("Invalidated all cache entries for dataset: %s", sanitizeForLogging(datasetID))
-}
-
-// invalidatePatternCache removes cache entries matching a pattern
-func invalidatePatternCache(pattern string) {
-	// Convert pattern to prefix (remove the * wildcard)
-	prefix := strings.TrimSuffix(pattern, "*")
-
-	// Get current cache stats to iterate
-	if memCache == nil {
-		return
-	}
-
-	memCache.mutex.RLock()
-	keysToDelete := make([]string, 0)
-	for key := range memCache.items {
-		if strings.HasPrefix(key, prefix) {
-			keysToDelete = append(keysToDelete, key)
-		}
-	}
-	memCache.mutex.RUnlock()
-
-	// Delete matching keys
-	for _, key := range keysToDelete {
-		deleteFromMemCache(key)
-		LogDebug("Invalidated cache key (pattern): %s", sanitizeForLogging(key))
-	}
 }

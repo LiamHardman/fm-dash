@@ -171,8 +171,8 @@ type chatSquadBucketStat struct {
 // overall — shared between the compare_squads tool and render_chart's team_bar
 // template (both new to this file; not a reuse of any pre-existing dialog's logic).
 func computeSquadBuckets(datasetID, club string) (map[string]chatSquadBucketStat, int, bool) {
-	players, _, found := GetPlayerData(datasetID)
-	if !found {
+	players, _, err := GetPlayerData(datasetID)
+	if err != nil {
 		return nil, 0, false
 	}
 	sums := make(map[string]int)
@@ -363,8 +363,8 @@ var chatRadarBgColors = []string{"rgba(59,130,246,0.15)", "rgba(239,68,68,0.15)"
 // buildPlayerRadarChart re-derives the plotted values fresh from the live dataset by
 // uid (ticket 04) — never trusts model-supplied numbers.
 func buildPlayerRadarChart(datasetID string, uids []int64) *ChatChart {
-	players, _, found := GetPlayerData(datasetID)
-	if !found {
+	players, _, err := GetPlayerData(datasetID)
+	if err != nil {
 		return nil
 	}
 	byUID := make(map[int64]Player, len(players))
@@ -462,8 +462,8 @@ var chatComparisonAttributeLabels = map[string]string{
 // dataset by uid — same grounding rationale as buildPlayerRadarChart: the model only
 // ever supplies identifiers, never the numbers themselves.
 func buildPlayerComparisonTable(datasetID string, uids []int64) *ChatChart {
-	players, _, found := GetPlayerData(datasetID)
-	if !found {
+	players, _, err := GetPlayerData(datasetID)
+	if err != nil {
 		return nil
 	}
 	byUID := make(map[int64]Player, len(players))
@@ -668,9 +668,10 @@ func chatbotHandler(w http.ResponseWriter, r *http.Request) {
 		writeChatbotPreStreamError(w, r, http.StatusBadRequest, "no managed team set for this dataset")
 		return
 	}
-	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		writeChatbotPreStreamError(w, r, http.StatusNotFound, "dataset not found")
+	players, _, err := GetPlayerDataContext(r.Context(), datasetID)
+	if err != nil {
+		llmErr := datasetLLMError(err)
+		writeChatbotPreStreamError(w, r, llmErr.status, llmErr.message)
 		return
 	}
 	promptCtx := loadLLMPromptContext(datasetID, players, readLLMReveal(r))
@@ -1029,8 +1030,8 @@ func decodeToolArgs(argsJSON string, target any) string {
 // a 1/0 success flag for the others, which have no natural "count" of their own.
 func runChatbotTool(ctx context.Context, s *chatSession, name, argsJSON string, st *chatTurnState) string {
 	datasetID := s.datasetID
-	players, _, found := GetPlayerData(datasetID)
-	if !found {
+	players, _, err := GetPlayerData(datasetID)
+	if err != nil {
 		RecordToolCall(ctx, name, argsJSON, 0)
 		return "The dataset is no longer available."
 	}

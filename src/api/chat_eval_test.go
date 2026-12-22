@@ -87,8 +87,8 @@ func publishChatEvalDataset(t testing.TB, id string, saveCtx *SaveContext) []Pla
 			t.Fatal(err)
 		}
 	}
-	players, _, ok := GetPlayerData(id)
-	if !ok {
+	players, _, err := GetPlayerData(id)
+	if err != nil {
 		t.Fatal("fixture dataset not published")
 	}
 	return players

@@ -25,8 +25,8 @@ func TestFormatAwareCacheDeleteDataset(t *testing.T) {
 	SetPlayerData(datasetID, players, currencySymbol)
 
 	// Verify that the dataset exists
-	storedPlayers, storedCurrency, found := GetPlayerData(datasetID)
-	if !found {
+	storedPlayers, storedCurrency, err := GetPlayerData(datasetID)
+	if err != nil {
 		t.Errorf("Expected dataset to exist after SetPlayerData")
 	}
 
@@ -42,8 +42,8 @@ func TestFormatAwareCacheDeleteDataset(t *testing.T) {
 	_ = DeleteDataset(datasetID)
 
 	// Verify that the dataset no longer exists
-	_, _, found = GetPlayerData(datasetID)
-	if found {
+	_, _, err = GetPlayerData(datasetID)
+	if err == nil {
 		t.Errorf("Expected dataset to be deleted after DeleteDataset")
 	}
 

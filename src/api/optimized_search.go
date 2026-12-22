@@ -5,45 +5,17 @@ import (
 	"sync"
 )
 
-// OptimizedPlayerSearch provides parallel search functions for better performance
-type OptimizedPlayerSearch struct {
-	cache map[string][]Player
-	mutex sync.RWMutex
-}
-
-// NewOptimizedPlayerSearch creates a new optimized search instance
-func NewOptimizedPlayerSearch() *OptimizedPlayerSearch {
-	return &OptimizedPlayerSearch{
-		cache: make(map[string][]Player),
-	}
-}
-
 // ParallelSearchPlayers searches players using parallel processing for large datasets
-func (ops *OptimizedPlayerSearch) ParallelSearchPlayers(players []Player, query string, searchFields []string) []Player {
+func ParallelSearchPlayers(players []Player, query string, searchFields []string) []Player {
 	if len(players) == 0 || query == "" {
 		return []Player{}
 	}
 
-	// Use cache for repeated searches
-	cacheKey := query + "|" + strings.Join(searchFields, ",")
-	ops.mutex.RLock()
-	if cached, exists := ops.cache[cacheKey]; exists {
-		ops.mutex.RUnlock()
-		return cached
-	}
-	ops.mutex.RUnlock()
-
-	// For smaller datasets, use sequential search
+	// Results are cached by the caller, per Dataset (derivedCacheKey).
 	if len(players) < 2000 {
-		results := sequentialSearch(players, query, searchFields)
-		ops.cacheResults(cacheKey, results)
-		return results
+		return sequentialSearch(players, query, searchFields)
 	}
-
-	// For larger datasets, use parallel search
-	results := parallelSearch(players, query, searchFields)
-	ops.cacheResults(cacheKey, results)
-	return results
+	return parallelSearch(players, query, searchFields)
 }
 
 // parallelSearch performs search using multiple goroutines
@@ -129,38 +101,4 @@ func playerMatchesQuery(player *Player, queryLower string, searchFields []string
 	}
 
 	return false
-}
-
-// cacheResults stores search results in cache with size limit
-func (ops *OptimizedPlayerSearch) cacheResults(key string, results []Player) {
-	ops.mutex.Lock()
-	defer ops.mutex.Unlock()
-
-	// Prevent cache from growing too large
-	if len(ops.cache) > 100 {
-		// Simple LRU eviction - clear half the cache
-		for k := range ops.cache {
-			delete(ops.cache, k)
-			if len(ops.cache) <= 50 {
-				break
-			}
-		}
-	}
-
-	ops.cache[key] = results
-}
-
-// ClearCache clears the search cache
-func (ops *OptimizedPlayerSearch) ClearCache() {
-	ops.mutex.Lock()
-	ops.cache = make(map[string][]Player)
-	ops.mutex.Unlock()
-}
-
-// Global optimized search instance
-var globalOptimizedSearch = NewOptimizedPlayerSearch()
-
-// GetOptimizedSearch returns the global optimized search instance
-func GetOptimizedSearch() *OptimizedPlayerSearch {
-	return globalOptimizedSearch
 }

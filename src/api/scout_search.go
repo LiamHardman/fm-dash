@@ -35,8 +35,8 @@ type PlayerSearchCriteria struct {
 // and trims to cap. Returns raw Player records — serialization to whatever summary shape
 // a caller needs (ScoutPlayerSummary today) stays the caller's responsibility.
 func searchPlayers(datasetID string, criteria PlayerSearchCriteria, cap int) []Player {
-	players, _, found := GetPlayerData(datasetID)
-	if !found {
+	players, _, err := GetPlayerData(datasetID)
+	if err != nil {
 		return nil
 	}
 

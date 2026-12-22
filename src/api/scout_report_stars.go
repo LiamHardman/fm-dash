@@ -121,9 +121,9 @@ func scoutReportStarsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		WriteErrorResponse(w, r, "dataset_not_found", "Dataset not found", nil, http.StatusNotFound)
+	players, _, err := GetPlayerDataContext(r.Context(), datasetID)
+	if err != nil {
+		writeDatasetError(w, r, err, "dataset_not_found", "Dataset not found")
 		return
 	}
 

@@ -517,21 +517,3 @@ func formatOverall(overall int) string {
 func formatInt(value int) string {
 	return strings.Replace(strings.Replace(fmt.Sprintf("%d", value), "000000", "M", 1), "000", "K", 1)
 }
-
-// GetIndexStats returns statistics about the search index
-func (si *SearchIndex) GetIndexStats() map[string]interface{} {
-	si.mutex.RLock()
-	defer si.mutex.RUnlock()
-
-	return map[string]interface{}{
-		"players":           len(si.players),
-		"teams":             len(si.teams),
-		"leagues":           len(si.leagues),
-		"nations":           len(si.nations),
-		"name_terms":        len(si.nameIndex),
-		"club_terms":        len(si.clubIndex),
-		"position_terms":    len(si.positionIndex),
-		"nationality_terms": len(si.nationalityIndex),
-		"division_terms":    len(si.divisionIndex),
-	}
-}

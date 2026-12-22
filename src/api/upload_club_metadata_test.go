@@ -85,8 +85,8 @@ func TestFreshUploadClubMetadata(t *testing.T) {
 				}
 			}
 			assertSource("first-view upload response", response.Players)
-			players, _, found := GetPlayerData(response.DatasetID)
-			if !found {
+			players, _, err := GetPlayerData(response.DatasetID)
+			if err != nil {
 				t.Fatal("uploaded dataset not found")
 			}
 			assertSource("subsequent dataset load", players)

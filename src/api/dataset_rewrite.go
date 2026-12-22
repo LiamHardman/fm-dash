@@ -71,7 +71,7 @@ func rewriteDatasetCompact(ctx context.Context, id string) datasetRewrite {
 	}
 	object, format, err := datasetObjectsOf(storage).openDatasetObject(ctx, id)
 	if err != nil {
-		if datasetObjectAbsent(err) {
+		if datasetMissing(err) {
 			r.Outcome = "absent"
 			return r
 		}
@@ -176,10 +176,6 @@ func removeLegacyDatasetObjects(ctx context.Context, s StorageInterface, id stri
 		// A blob store holds one object per Dataset, which StoreDataset replaced.
 		return nil
 	}
-}
-
-func datasetObjectAbsent(err error) bool {
-	return errors.Is(err, apperrors.ErrDatasetNotFound) || minio.ToErrorResponse(err).Code == "NoSuchKey"
 }
 
 func datasetFormatName(f datasetObjectFormat) string {

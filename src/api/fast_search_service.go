@@ -7,95 +7,62 @@ import (
 	"time"
 )
 
-// FastSearchService provides optimized search functionality using pre-built indexes
+// FastSearchService searches with a pre-built index of the Dataset searched last.
 type FastSearchService struct {
-	index          *SearchIndex
-	indexedDataset string
-	indexMutex     sync.RWMutex
-	lastIndexTime  time.Time
+	mu      sync.Mutex
+	current *datasetSearchIndex
+}
+
+// datasetSearchIndex is the index of one publication of a Dataset. It is not changed once
+// built, so a search keeps using it while another Dataset's index replaces it.
+type datasetSearchIndex struct {
+	datasetID string
+	version   uint64 // Dataset.version
+	index     *SearchIndex
 }
 
 // NewFastSearchService creates a new fast search service
 func NewFastSearchService() *FastSearchService {
-	return &FastSearchService{
-		index: NewSearchIndex(),
-	}
+	return &FastSearchService{}
 }
 
 // Search performs optimized search using pre-built indexes
 func (fss *FastSearchService) Search(ctx context.Context, datasetID, query string, maxResults int) ([]SearchResult, error) {
-	// Ensure index is built for the dataset
-	if err := fss.ensureIndexBuilt(ctx, datasetID); err != nil {
+	index, err := fss.indexFor(ctx, datasetID)
+	if err != nil {
 		return nil, err
 	}
-
-	// Perform fast search
-	return fss.index.FastSearch(query, maxResults), nil
+	return index.FastSearch(query, maxResults), nil
 }
 
-// ensureIndexBuilt ensures the search index is built for the given dataset
-func (fss *FastSearchService) ensureIndexBuilt(ctx context.Context, datasetID string) error {
-	fss.indexMutex.RLock()
-	if fss.indexedDataset == datasetID && !fss.lastIndexTime.IsZero() && time.Since(fss.lastIndexTime) < 30*time.Minute {
-		// Index is fresh and valid
-		fss.indexMutex.RUnlock()
-		return nil
-	}
-	fss.indexMutex.RUnlock()
-
-	// Need to rebuild index
-	fss.indexMutex.Lock()
-	defer fss.indexMutex.Unlock()
-
-	// Double-check after acquiring write lock
-	if fss.indexedDataset == datasetID && !fss.lastIndexTime.IsZero() && time.Since(fss.lastIndexTime) < 30*time.Minute {
-		return nil
+// indexFor returns the index of the Dataset's current publication, building it if needed.
+func (fss *FastSearchService) indexFor(ctx context.Context, datasetID string) (*SearchIndex, error) {
+	ds, err := GetDatasetContext(ctx, datasetID)
+	if err != nil {
+		return nil, fmt.Errorf("load dataset %s: %w", datasetID, err)
 	}
 
-	// Get player data (lightweight for search indexing - no deep copy or enhancements needed)
-	dataStart := time.Now()
-	players, _, found := GetPlayerDataForIndexing(datasetID)
-	dataLoadTime := time.Since(dataStart)
-	if !found {
-		return fmt.Errorf("dataset not found: %s", datasetID)
+	fss.mu.Lock()
+	defer fss.mu.Unlock()
+	if c := fss.current; c != nil && c.datasetID == datasetID && c.version == ds.version {
+		return c.index, nil
 	}
-
-	logInfo(ctx, "Player data loaded for search index",
-		"dataset_id", datasetID,
-		"player_count", len(players),
-		"data_load_time_ms", dataLoadTime.Milliseconds())
-
-	// Build index
 	startTime := time.Now()
-	fss.index.BuildIndex(players)
-	fss.indexedDataset = datasetID
-	fss.lastIndexTime = time.Now()
-
-	// Log index build time
-	buildTime := time.Since(startTime)
-	stats := fss.index.GetIndexStats()
-
+	index := NewSearchIndex()
+	index.BuildIndex(ds.Players)
+	fss.current = &datasetSearchIndex{datasetID: datasetID, version: ds.version, index: index}
 	logInfo(ctx, "Search index built",
 		"dataset_id", datasetID,
-		"build_time_ms", buildTime.Milliseconds(),
-		"players", stats["players"],
-		"teams", stats["teams"],
-		"leagues", stats["leagues"],
-		"nations", stats["nations"],
-		"total_terms", stats["name_terms"].(int)+stats["club_terms"].(int)+
-			stats["position_terms"].(int)+stats["nationality_terms"].(int)+
-			stats["division_terms"].(int))
-
-	return nil
+		"build_time_ms", time.Since(startTime).Milliseconds(),
+		"players", len(ds.Players))
+	return index, nil
 }
 
-// InvalidateIndex forces the index to be rebuilt on next search
+// InvalidateIndex frees the index of a Dataset that has a newer publication.
 func (fss *FastSearchService) InvalidateIndex(datasetID string) {
-	fss.indexMutex.Lock()
-	defer fss.indexMutex.Unlock()
-
-	if fss.indexedDataset == datasetID {
-		fss.indexedDataset = ""
-		fss.lastIndexTime = time.Time{}
+	fss.mu.Lock()
+	defer fss.mu.Unlock()
+	if fss.current != nil && fss.current.datasetID == datasetID {
+		fss.current = nil
 	}
 }

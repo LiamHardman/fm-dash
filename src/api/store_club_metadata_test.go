@@ -45,7 +45,7 @@ func TestStoredDatasetClubMetadata(t *testing.T) {
 			}
 			for _, read := range []struct {
 				name string
-				get  func(string) ([]Player, string, bool)
+				get  func(string) ([]Player, string, error)
 			}{
 				{"upgrade finder before player table", GetPlayerDataForUpgradeFinder},
 				{"search indexing before player table", GetPlayerDataForIndexing},
@@ -54,8 +54,8 @@ func TestStoredDatasetClubMetadata(t *testing.T) {
 				{"upgrade finder", GetPlayerDataForUpgradeFinder},
 				{"search indexing", GetPlayerDataForIndexing},
 			} {
-				got, currency, ok := read.get(datasetID)
-				if !ok || len(got) != len(players) || currency != "GBP" {
+				got, currency, err := read.get(datasetID)
+				if err != nil || len(got) != len(players) || currency != "GBP" {
 					t.Fatalf("%s: dataset not retrieved intact", read.name)
 				}
 				for _, player := range got {

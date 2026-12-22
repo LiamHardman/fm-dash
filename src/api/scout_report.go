@@ -430,9 +430,9 @@ func scoutReportPostHandler(w http.ResponseWriter, r *http.Request, datasetID st
 // generate_scout_report tool (chatbot.go), so generation and persistence logic is never
 // duplicated between the two entry points (Scout Report v2 map tickets 01/03).
 func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, model string, playerUID int64, position string, reveal llmReveal, sendStatus func(string)) (*ScoutReportWithMeta, *llmError) {
-	players, _, found := GetPlayerData(datasetID)
-	if !found {
-		return nil, &llmError{http.StatusNotFound, "dataset not found"}
+	players, _, err := GetPlayerData(datasetID)
+	if err != nil {
+		return nil, datasetLLMError(err)
 	}
 
 	var subject *Player

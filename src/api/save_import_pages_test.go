@@ -188,7 +188,7 @@ func TestSharedAggregateSharesWorkAndSurvivesTimeout(t *testing.T) {
 func TestSharedAggregateErrors(t *testing.T) {
 	InitInMemoryCache()
 	_, err := sharedAggregate(context.Background(), "missing_test", "no-such-dataset", func(context.Context, []Player) int { return 1 })
-	if !errors.Is(err, errAggregateDatasetNotFound) {
+	if !errors.Is(err, errAggregateDataset) {
 		t.Errorf("unknown dataset: got %v", err)
 	}
 

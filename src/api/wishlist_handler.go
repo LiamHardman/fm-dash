@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/google/uuid"
@@ -46,13 +45,13 @@ func wishlistHandler(w http.ResponseWriter, r *http.Request) {
 func wishlistGetHandler(w http.ResponseWriter, r *http.Request, datasetID string) {
 	key := wishlistStorageKey(datasetID)
 	data, err := configStorage.RetrieveConfig(key)
-	if err != nil {
-		if os.IsNotExist(err) {
-			WriteErrorResponse(w, r, "wishlist_not_found", "Wishlist not found", nil, http.StatusNotFound)
-			return
-		}
-		// For S3, treat any retrieval error as not found so the client falls back to localStorage
+	if configNotFound(err) {
 		WriteErrorResponse(w, r, "wishlist_not_found", "Wishlist not found", nil, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		LogWarn("wishlist: failed to load wishlist for dataset %s: %v", sanitizeForLogging(datasetID), err)
+		WriteErrorResponse(w, r, "storage_unavailable", storageUnavailableMessage, nil, http.StatusServiceUnavailable)
 		return
 	}
 

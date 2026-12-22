@@ -56,8 +56,8 @@ func TestProtobufStorageValidation(t *testing.T) {
 		SetPlayerData(datasetID, testData, currency)
 
 		// Retrieve data
-		retrievedPlayers, retrievedCurrency, found := GetPlayerData(datasetID)
-		if !found {
+		retrievedPlayers, retrievedCurrency, err := GetPlayerData(datasetID)
+		if err != nil {
 			t.Fatal("Data not found in JSON storage")
 		}
 
@@ -77,8 +77,8 @@ func TestProtobufStorageValidation(t *testing.T) {
 		SetPlayerData(datasetID, testData, currency)
 
 		// Retrieve data
-		retrievedPlayers, retrievedCurrency, found := GetPlayerData(datasetID)
-		if !found {
+		retrievedPlayers, retrievedCurrency, err := GetPlayerData(datasetID)
+		if err != nil {
 			t.Fatal("Data not found in Protobuf storage")
 		}
 

@@ -9,15 +9,13 @@ import (
 
 // HybridSearchService combines fast index-based search with parallel processing for large result sets
 type HybridSearchService struct {
-	fastSearch     *FastSearchService
-	parallelSearch *OptimizedPlayerSearch
+	fastSearch *FastSearchService
 }
 
 // NewHybridSearchService creates a new hybrid search service
 func NewHybridSearchService() *HybridSearchService {
 	return &HybridSearchService{
-		fastSearch:     NewFastSearchService(),
-		parallelSearch: NewOptimizedPlayerSearch(),
+		fastSearch: NewFastSearchService(),
 	}
 }
 
@@ -52,14 +50,14 @@ func (hss *HybridSearchService) Search(ctx context.Context, datasetID, query str
 // comprehensiveSearch performs a thorough search using parallel processing
 func (hss *HybridSearchService) comprehensiveSearch(ctx context.Context, datasetID, query string, maxResults int) ([]SearchResult, error) {
 	// Get player data
-	players, _, found := GetPlayerData(datasetID)
-	if !found {
-		return nil, fmt.Errorf("dataset not found: %s", datasetID)
+	players, _, err := GetPlayerData(datasetID)
+	if err != nil {
+		return nil, fmt.Errorf("load dataset %s: %w", datasetID, err)
 	}
 
 	// Use parallel search for comprehensive results
 	searchFields := []string{"name", "club", "position", "nationality", "division"}
-	playerMatches := hss.parallelSearch.ParallelSearchPlayers(players, query, searchFields)
+	playerMatches := ParallelSearchPlayers(players, query, searchFields)
 
 	// Convert to search results
 	var results []SearchResult
@@ -271,7 +269,6 @@ func matchesNationality(nationName, query string) bool {
 // InvalidateIndex invalidates the search index for a dataset
 func (hss *HybridSearchService) InvalidateIndex(datasetID string) {
 	hss.fastSearch.InvalidateIndex(datasetID)
-	hss.parallelSearch.ClearCache()
 }
 
 // Global hybrid search service instance

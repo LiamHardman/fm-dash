@@ -159,10 +159,10 @@ func progressionAnalyzeHandler(w http.ResponseWriter, r *http.Request) {
 	datasetPlayers := make(map[string][]Player, len(req.DatasetIDs))
 	var currencySymbol string
 	for _, id := range req.DatasetIDs {
-		players, currency, found := GetPlayerDataContext(r.Context(), id)
-		if !found {
-			logWarn(ctx, "Progression dataset not found", "dataset_id", id)
-			WriteErrorResponse(w, r, "dataset_not_found", "Dataset not found: "+id, []string{"datasetId: " + id}, http.StatusNotFound)
+		players, currency, err := GetPlayerDataContext(r.Context(), id)
+		if err != nil {
+			logWarn(ctx, "Progression dataset not found", "error", err, "dataset_id", id)
+			writeDatasetError(w, r, err, "dataset_not_found", "Dataset not found: "+id)
 			return
 		}
 		datasetPlayers[id] = players

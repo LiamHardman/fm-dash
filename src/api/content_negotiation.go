@@ -322,6 +322,9 @@ func WriteErrorResponse(w http.ResponseWriter, r *http.Request, errorCode, messa
 	if r.Method != "OPTIONS" {
 		setCORSHeaders(w, r)
 	}
+	// The handler may already have set the validators of the success response.
+	w.Header().Del("ETag")
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", serializer.ContentType())
 	if shouldGzipResponse(w, r, serializer) {
 		compressedData, err := gzipResponseData(responseData)

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/google/uuid"
@@ -57,12 +56,13 @@ func managedTeamHandler(w http.ResponseWriter, r *http.Request) {
 func managedTeamGetHandler(w http.ResponseWriter, r *http.Request, datasetID string) {
 	key := managedTeamStorageKey(datasetID)
 	data, err := configStorage.RetrieveConfig(key)
-	if err != nil {
-		if os.IsNotExist(err) {
-			WriteErrorResponse(w, r, "managed_team_not_found", "Managed team not set for this dataset", nil, http.StatusNotFound)
-			return
-		}
+	if configNotFound(err) {
 		WriteErrorResponse(w, r, "managed_team_not_found", "Managed team not set for this dataset", nil, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		LogWarn("managed-team: failed to load team for dataset %s: %v", sanitizeForLogging(datasetID), err)
+		WriteErrorResponse(w, r, "storage_unavailable", storageUnavailableMessage, nil, http.StatusServiceUnavailable)
 		return
 	}
 

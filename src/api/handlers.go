@@ -590,7 +590,8 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	// short-circuits to an existing Dataset.
 	if isDuplicate && !isSquadPhase && !isReplace {
 		// Verify the existing dataset still exists in storage
-		if existing, found := GetDatasetContext(r.Context(), existingDatasetID); found {
+		existing, loadErr := GetDatasetContext(r.Context(), existingDatasetID)
+		if loadErr == nil {
 			logInfo(ctx, "Duplicate upload detected, redirecting to existing dataset",
 				"filename", handler.Filename,
 				"existing_dataset_id", existingDatasetID,
@@ -625,11 +626,15 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// Dataset no longer exists, remove the stale mapping and continue processing
-		logWarn(ctx, "Stale duplicate mapping found, dataset no longer exists",
+		// Process the file as a new upload. The mapping goes only if the Dataset is gone, not
+		// when storage could not say.
+		logWarn(ctx, "Existing dataset for a duplicate upload could not be loaded",
 			"filename", handler.Filename,
-			"stale_dataset_id", existingDatasetID)
-		removeDuplicateMapping(existingDatasetID)
+			"dataset_id", existingDatasetID,
+			"error", loadErr)
+		if datasetMissing(loadErr) {
+			removeDuplicateMapping(existingDatasetID)
+		}
 	}
 
 	AddSpanEvent(ctx, "duplicate.check.completed", attribute.Bool("is_duplicate", isDuplicate))
@@ -889,15 +894,14 @@ func playerDataHandler(w http.ResponseWriter, r *http.Request) {
 	if datasetCache.peek(datasetID) != nil {
 		cacheStatus = "hit"
 	}
-	ds, found := GetDatasetContext(r.Context(), datasetID)
+	ds, err := GetDatasetContext(r.Context(), datasetID)
 	dataSpan.End()
 	if playerDataCacheStatusTotal != nil {
 		playerDataCacheStatusTotal.Add(ctx, 1, metric.WithAttributes(attribute.String("cache_status", cacheStatus)))
 	}
-	if !found {
-		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-		SetSpanAttributes(ctx, attribute.String("error.type", "dataset_not_found"))
-		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
+	if err != nil {
+		logWarn(ctx, "Player data not found", "error", err, "dataset_id", datasetID)
+		writeDatasetError(w, r, err, "dataset_not_found", "Player data not found for the given ID.")
 		return
 	}
 	players, currencySymbol := ds.Players, ds.Currency
@@ -1080,7 +1084,10 @@ func leaguesHandler(w http.ResponseWriter, r *http.Request) {
 	logInfo(ctx, "Processing leagues request", "dataset_id", datasetID)
 
 	// Try to get leagues data from cache first
-	cacheKey := fmt.Sprintf("leagues_%s", datasetID)
+	if derivedNotModified(w, r, datasetID) {
+		return
+	}
+	cacheKey := derivedCacheKey(datasetID, "leagues")
 	if cached, found := getFromMemCache(cacheKey); found {
 		if leaguesData, ok := cached.([]League); ok {
 			logInfo(ctx, "Retrieved leagues data from memory cache", "dataset_id", datasetID)
@@ -1109,7 +1116,6 @@ func leaguesHandler(w http.ResponseWriter, r *http.Request) {
 					// Protobuf serialization successful
 					w.Header().Set("Content-Type", serializer.ContentType())
 					w.Header().Set("X-Cache-Source", "memory")
-					w.Header().Set("Cache-Control", "public, max-age=300") // 5 minutes
 
 					if shouldGzipResponse(w, r, serializer) {
 						if compressed, cErr := gzipResponseData(responseBytes); cErr == nil {
@@ -1135,7 +1141,6 @@ func leaguesHandler(w http.ResponseWriter, r *http.Request) {
 			// Fallback to JSON
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("X-Cache-Source", "memory")
-			w.Header().Set("Cache-Control", "public, max-age=300") // 5 minutes
 			if err := json.NewEncoder(w).Encode(leaguesData); err != nil {
 				WriteErrorResponse(w, r, "serialization_error", "Error encoding response", nil, http.StatusInternalServerError)
 				logError(ctx, "Error encoding JSON response for cached leagues",
@@ -1177,7 +1182,6 @@ func leaguesHandler(w http.ResponseWriter, r *http.Request) {
 			// Protobuf serialization successful
 			w.Header().Set("Content-Type", serializer.ContentType())
 			w.Header().Set("X-Cache-Source", "computed")
-			w.Header().Set("Cache-Control", "public, max-age=300") // 5 minutes
 
 			if shouldGzipResponse(w, r, serializer) {
 				if compressed, cErr := gzipResponseData(responseBytes); cErr == nil {
@@ -1203,7 +1207,6 @@ func leaguesHandler(w http.ResponseWriter, r *http.Request) {
 	// Fallback to JSON
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Cache-Source", "computed")
-	w.Header().Set("Cache-Control", "public, max-age=300") // 5 minutes
 	if err := json.NewEncoder(w).Encode(leaguesData); err != nil {
 		WriteErrorResponse(w, r, "serialization_error", "Error encoding response", nil, http.StatusInternalServerError)
 		logError(ctx, "Error encoding JSON response for leagues",
@@ -1263,7 +1266,10 @@ func teamsHandler(w http.ResponseWriter, r *http.Request) {
 	logInfo(ctx, "Processing teams request", "dataset_id", datasetID, "division", division)
 
 	// Try to get teams data from cache first
-	cacheKey := fmt.Sprintf("teams_%s_%s_%s", datasetID, division, country)
+	if derivedNotModified(w, r, datasetID) {
+		return
+	}
+	cacheKey := derivedCacheKey(datasetID, "teams", division, country)
 	if cached, found := getFromMemCache(cacheKey); found {
 		if teamsData, ok := cached.([]Team); ok {
 			logInfo(ctx, "Retrieved teams data from memory cache", "dataset_id", datasetID, "division", division)
@@ -1292,7 +1298,6 @@ func teamsHandler(w http.ResponseWriter, r *http.Request) {
 					// Protobuf serialization successful
 					w.Header().Set("Content-Type", serializer.ContentType())
 					w.Header().Set("X-Cache-Source", "memory")
-					w.Header().Set("Cache-Control", "public, max-age=300") // 5 minutes
 
 					if shouldGzipResponse(w, r, serializer) {
 						if compressed, cErr := gzipResponseData(responseBytes); cErr == nil {
@@ -1318,7 +1323,6 @@ func teamsHandler(w http.ResponseWriter, r *http.Request) {
 			// Fallback to JSON
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("X-Cache-Source", "memory")
-			w.Header().Set("Cache-Control", "public, max-age=300") // 5 minutes
 			if err := json.NewEncoder(w).Encode(teamsData); err != nil {
 				WriteErrorResponse(w, r, "serialization_error", "Error encoding response", nil, http.StatusInternalServerError)
 				logError(ctx, "Error encoding JSON response for cached teams",
@@ -1331,10 +1335,10 @@ func teamsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get player data from storage
-	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-		http.Error(w, "Player data not found for the given ID.", http.StatusNotFound)
+	players, _, err := GetPlayerDataContext(r.Context(), datasetID)
+	if err != nil {
+		logWarn(ctx, "Player data not found", "error", err, "dataset_id", datasetID)
+		writeDatasetError(w, r, err, "dataset_not_found", "Player data not found for the given ID.")
 		return
 	}
 
@@ -1503,10 +1507,10 @@ func percentilesHandler(w http.ResponseWriter, r *http.Request) {
 		"target_division", req.TargetDivision)
 
 	// Get the full dataset
-	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
+	players, _, err := GetPlayerDataContext(r.Context(), datasetID)
+	if err != nil {
+		logWarn(ctx, "Player data not found", "error", err, "dataset_id", datasetID)
+		writeDatasetError(w, r, err, "dataset_not_found", "Player data not found for the given ID.")
 		return
 	}
 
@@ -1664,10 +1668,10 @@ func playerPercentilesHandler(w http.ResponseWriter, r *http.Request) {
 		"compare_position", req.ComparePosition)
 
 	// Get the full dataset
-	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
+	players, _, err := GetPlayerDataContext(r.Context(), datasetID)
+	if err != nil {
+		logWarn(ctx, "Player data not found", "error", err, "dataset_id", datasetID)
+		writeDatasetError(w, r, err, "dataset_not_found", "Player data not found for the given ID.")
 		return
 	}
 
@@ -1848,10 +1852,10 @@ func percentilesStatusHandler(w http.ResponseWriter, r *http.Request) {
 	logInfo(ctx, "Checking percentiles status", "dataset_id", datasetID)
 
 	// Get the dataset
-	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
+	players, _, err := GetPlayerDataContext(r.Context(), datasetID)
+	if err != nil {
+		logWarn(ctx, "Player data not found", "error", err, "dataset_id", datasetID)
+		writeDatasetError(w, r, err, "dataset_not_found", "Player data not found for the given ID.")
 		return
 	}
 
@@ -2168,19 +2172,20 @@ func searchHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Get player data
 	// Quick dataset existence check (no expensive operations)
-	_, _, found := GetPlayerDataForIndexing(datasetID)
-	if !found {
-		WriteErrorResponse(w, r, "dataset_not_found", "Dataset not found", nil, http.StatusNotFound)
+	_, _, err := GetPlayerDataForIndexing(datasetID)
+	if err != nil {
+		writeDatasetError(w, r, err, "dataset_not_found", "Dataset not found")
 		return
 	}
 
 	logDebug(ctx, "Performing search", "dataset_id", datasetID, "query", query)
 
 	// NEW: Generate cache key (lightweight)
-	cacheKey := generateSearchCacheKeyLightweight(ctx, datasetID, query)
+	cacheKey := derivedCacheKey(datasetID, "search", strings.ToLower(strings.TrimSpace(query)))
 
 	// Try to load from cache
-	if cachedResults, found := loadSearchFromCacheLightweight(ctx, cacheKey, datasetID, query); found {
+	if cached, found := getFromMemCache(cacheKey); found {
+		cachedResults, _ := cached.([]SearchResult)
 		logInfo(ctx, "Returning cached search results",
 			"dataset_id", datasetID,
 			"query", query,
@@ -2280,9 +2285,7 @@ func searchHandler(w http.ResponseWriter, r *http.Request) {
 
 	// NEW: Save to cache for future requests (only cache if results are not too large)
 	if len(results) <= 1000 { // Reasonable limit to avoid caching huge result sets
-		go func() {
-			saveSearchToCacheLightweight(ctx, cacheKey, datasetID, query, results)
-		}()
+		setInMemCache(cacheKey, results, aggregateCacheTTL)
 	}
 
 	SetSpanAttributes(ctx,
@@ -2588,10 +2591,10 @@ func bargainHunterHandler(w http.ResponseWriter, r *http.Request) {
 		"min_overall", req.MinOverall)
 
 	// Get player data from storage
-	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
+	players, _, err := GetPlayerDataContext(r.Context(), datasetID)
+	if err != nil {
+		logWarn(ctx, "Player data not found", "error", err, "dataset_id", datasetID)
+		writeDatasetError(w, r, err, "dataset_not_found", "Player data not found for the given ID.")
 		return
 	}
 
@@ -3260,14 +3263,14 @@ func fullPlayerStatsHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Get dataset
 	ctx, dataSpan := StartSpan(ctx, "storage.get_dataset")
-	players, currencySymbol, found := GetPlayerDataContext(r.Context(), datasetID)
+	players, currencySymbol, err := GetPlayerDataContext(r.Context(), datasetID)
 	dataSpan.End()
 
-	if !found {
-		logError(ctx, "Failed to get dataset for full player stats",
+	if err != nil {
+		logError(ctx, "Failed to get dataset for full player stats", "error", err,
 			"dataset_id", datasetID,
 			"player_uid", playerUID)
-		WriteErrorResponse(w, r, "dataset_not_found", "Dataset not found", nil, http.StatusNotFound)
+		writeDatasetError(w, r, err, "dataset_not_found", "Dataset not found")
 		return
 	}
 
@@ -3448,13 +3451,13 @@ func teamDataHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get dataset
-	players, currencySymbol, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		logError(ctx, "Failed to get dataset for team data",
+	players, currencySymbol, err := GetPlayerDataContext(r.Context(), datasetID)
+	if err != nil {
+		logError(ctx, "Failed to get dataset for team data", "error", err,
 			"dataset_id", datasetID,
 			"type", dataType,
 			"name", teamOrNationName)
-		WriteErrorResponse(w, r, "dataset_not_found", "Dataset not found", nil, http.StatusNotFound)
+		writeDatasetError(w, r, err, "dataset_not_found", "Dataset not found")
 		return
 	}
 
@@ -3564,7 +3567,10 @@ func nationTopPlayersHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	cacheKey := fmt.Sprintf("nation_top_players_v2_%s_%s_%d", datasetID, nationName, limit)
+	if derivedNotModified(w, r, datasetID) {
+		return
+	}
+	cacheKey := derivedCacheKey(datasetID, "nation_top_players", nationName, limit)
 	if cached, found := getFromMemCache(cacheKey); found {
 		if response, ok := cached.(map[string]interface{}); ok {
 			writeGenericJSONDataResponse(ctx, w, r, response, datasetID, "nation", nationName)
@@ -3572,12 +3578,12 @@ func nationTopPlayersHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	players, currencySymbol, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		logError(ctx, "Failed to get dataset for nation top players",
+	players, currencySymbol, err := GetPlayerDataContext(r.Context(), datasetID)
+	if err != nil {
+		logError(ctx, "Failed to get dataset for nation top players", "error", err,
 			"dataset_id", datasetID,
 			"nation", nationName)
-		WriteErrorResponse(w, r, "dataset_not_found", "Dataset not found", nil, http.StatusNotFound)
+		writeDatasetError(w, r, err, "dataset_not_found", "Dataset not found")
 		return
 	}
 
@@ -4223,9 +4229,12 @@ func performanceDataHandler(w http.ResponseWriter, r *http.Request) {
 		"position_compare", positionCompare)
 
 	// Create cache key for performance data
-	performanceCacheKey := fmt.Sprintf("performance:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s",
-		datasetID, filterPosition, filterRole, minAgeStr, maxAgeStr,
-		minTransferValueStr, maxTransferValueStr, maxSalaryStr, divisionFilterStr, targetDivision)
+	if derivedNotModified(w, r, datasetID) {
+		return
+	}
+	performanceCacheKey := derivedCacheKey(datasetID, "performance", serializer.ContentType(),
+		filterPosition, filterRole, minAgeStr, maxAgeStr, minTransferValueStr, maxTransferValueStr,
+		maxSalaryStr, divisionFilterStr, targetDivision)
 
 	// Check cache for performance data
 	if cachedPerformance, cacheFound := getFromMemCache(performanceCacheKey); cacheFound {
@@ -4233,7 +4242,6 @@ func performanceDataHandler(w http.ResponseWriter, r *http.Request) {
 			logDebug(ctx, "Serving performance data from cache", "dataset_id", datasetID)
 
 			w.Header().Set("Content-Type", cached.ContentType)
-			w.Header().Set("Cache-Control", "public, max-age=300") // Cache for 5 minutes
 			setCORSHeaders(w, r)
 			if _, err := w.Write(cached.Body); err != nil {
 				logError(ctx, "Error writing cached performance response", "error", err)
@@ -4248,13 +4256,12 @@ func performanceDataHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Use the storage interface to get player data
 	ctx, dataSpan := StartSpan(ctx, "storage.get_dataset")
-	players, currencySymbol, found := GetPlayerDataContext(r.Context(), datasetID)
+	players, currencySymbol, err := GetPlayerDataContext(r.Context(), datasetID)
 	dataSpan.End()
 
-	if !found {
-		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-		SetSpanAttributes(ctx, attribute.String("error.type", "dataset_not_found"))
-		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
+	if err != nil {
+		logWarn(ctx, "Player data not found", "error", err, "dataset_id", datasetID)
+		writeDatasetError(w, r, err, "dataset_not_found", "Player data not found for the given ID.")
 		return
 	}
 
@@ -4348,7 +4355,6 @@ func performanceDataHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Serialize response
 	var responseData []byte
-	var err error
 
 	if supportsProtobuf {
 		// For protobuf, we need to convert to JSON first, then wrap in protobuf
@@ -4384,8 +4390,6 @@ func performanceDataHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Cache the performance data alongside the Content-Type it was serialized as, since the same
-	// cache key can be hit by both JSON- and protobuf-negotiated requests.
 	setInMemCache(performanceCacheKey, &cachedPerformanceResponse{
 		Body:        responseData,
 		ContentType: serializer.ContentType(),
@@ -4393,7 +4397,6 @@ func performanceDataHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Set response headers
 	w.Header().Set("Content-Type", serializer.ContentType())
-	w.Header().Set("Cache-Control", "public, max-age=300") // Cache for 5 minutes
 	setCORSHeaders(w, r)
 
 	// Write response
@@ -4479,13 +4482,12 @@ func exportDataHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Use the storage interface to get player data
 	ctx, dataSpan := StartSpan(ctx, "storage.get_dataset")
-	players, currencySymbol, found := GetPlayerDataContext(r.Context(), datasetID)
+	players, currencySymbol, err := GetPlayerDataContext(r.Context(), datasetID)
 	dataSpan.End()
 
-	if !found {
-		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-		SetSpanAttributes(ctx, attribute.String("error.type", "dataset_not_found"))
-		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
+	if err != nil {
+		logWarn(ctx, "Player data not found", "error", err, "dataset_id", datasetID)
+		writeDatasetError(w, r, err, "dataset_not_found", "Player data not found for the given ID.")
 		return
 	}
 
@@ -5249,12 +5251,12 @@ func upgradeFinderHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Get players from the main dataset (transfer market) using optimized loader
 	dataLoadStart := time.Now()
-	players, currencySymbol, found := GetPlayerDataForUpgradeFinder(req.DatasetID)
+	players, currencySymbol, err := GetPlayerDataForUpgradeFinder(req.DatasetID)
 	dataLoadTime := time.Since(dataLoadStart)
 
-	if !found {
-		logWarn(ctx, "No players found for main dataset", "dataset_id", req.DatasetID)
-		WriteErrorResponse(w, r, "no_players_found", "No players found for the specified dataset", nil, http.StatusNotFound)
+	if err != nil {
+		logWarn(ctx, "No players found for main dataset", "error", err, "dataset_id", req.DatasetID)
+		writeDatasetError(w, r, err, "no_players_found", "No players found for the specified dataset")
 		return
 	}
 
@@ -5267,12 +5269,12 @@ func upgradeFinderHandler(w http.ResponseWriter, r *http.Request) {
 	var teamPlayers []Player
 	if req.TeamDatasetID != "" && req.TeamDatasetID != req.DatasetID {
 		teamLoadStart := time.Now()
-		teamPlayersData, _, teamFound := GetPlayerDataForUpgradeFinder(req.TeamDatasetID)
+		teamPlayersData, _, err := GetPlayerDataForUpgradeFinder(req.TeamDatasetID)
 		teamLoadTime := time.Since(teamLoadStart)
 
-		if !teamFound {
-			logWarn(ctx, "No players found for team dataset", "team_dataset_id", req.TeamDatasetID)
-			WriteErrorResponse(w, r, "no_team_players_found", "No players found for the specified team dataset", nil, http.StatusNotFound)
+		if err != nil {
+			logWarn(ctx, "No players found for team dataset", "error", err, "team_dataset_id", req.TeamDatasetID)
+			writeDatasetError(w, r, err, "no_team_players_found", "No players found for the specified team dataset")
 			return
 		}
 		teamPlayers = teamPlayersData
@@ -5440,7 +5442,10 @@ func topTeamsHandler(w http.ResponseWriter, r *http.Request) {
 	logInfo(ctx, "Processing top teams request", "dataset_id", datasetID, "limit", limit)
 
 	// Try to get top teams data from cache first
-	cacheKey := fmt.Sprintf("top_teams_summary_%s_%d", datasetID, limit)
+	if derivedNotModified(w, r, datasetID) {
+		return
+	}
+	cacheKey := derivedCacheKey(datasetID, "top_teams", limit)
 	if cached, found := getFromMemCache(cacheKey); found {
 		if teamsData, ok := cached.([]Team); ok {
 			logInfo(ctx, "Retrieved top teams data from memory cache", "dataset_id", datasetID, "limit", limit)
@@ -5462,7 +5467,6 @@ func topTeamsHandler(w http.ResponseWriter, r *http.Request) {
 						// Protobuf serialization successful
 						w.Header().Set("Content-Type", serializer.ContentType())
 						w.Header().Set("X-Cache-Source", "memory")
-						w.Header().Set("Cache-Control", "public, max-age=300") // 5 minutes
 
 						if shouldGzipResponse(w, r, serializer) {
 							if compressed, cErr := gzipResponseData(responseBytes); cErr == nil {
@@ -5489,7 +5493,6 @@ func topTeamsHandler(w http.ResponseWriter, r *http.Request) {
 			// Fallback to JSON
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("X-Cache-Source", "memory")
-			w.Header().Set("Cache-Control", "public, max-age=300") // 5 minutes
 			if err := json.NewEncoder(w).Encode(teamsData); err != nil {
 				WriteErrorResponse(w, r, "serialization_error", "Error encoding response", nil, http.StatusInternalServerError)
 				logError(ctx, "Error encoding JSON response for cached top teams",
@@ -5526,7 +5529,6 @@ func topTeamsHandler(w http.ResponseWriter, r *http.Request) {
 				// Protobuf serialization successful
 				w.Header().Set("Content-Type", serializer.ContentType())
 				w.Header().Set("X-Cache-Source", "computed")
-				w.Header().Set("Cache-Control", "public, max-age=300") // 5 minutes
 
 				if shouldGzipResponse(w, r, serializer) {
 					if compressed, cErr := gzipResponseData(responseBytes); cErr == nil {
@@ -5585,12 +5587,14 @@ func nationsSummaryHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	datasetID := pathParts[0]
 
-	cacheKey := fmt.Sprintf("nations_summary_v2_%s", datasetID)
+	if derivedNotModified(w, r, datasetID) {
+		return
+	}
+	cacheKey := derivedCacheKey(datasetID, "nations_summary")
 	if cached, found := getFromMemCache(cacheKey); found {
 		if summaryData, ok := cached.([]NationSummary); ok {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("X-Cache-Source", "memory")
-			w.Header().Set("Cache-Control", "public, max-age=300")
 			setCORSHeaders(w, r)
 			if err := json.NewEncoder(w).Encode(summaryData); err != nil {
 				WriteErrorResponse(w, r, "serialization_error", "Error encoding response", nil, http.StatusInternalServerError)
@@ -5609,7 +5613,6 @@ func nationsSummaryHandler(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Cache-Source", "computed")
-	w.Header().Set("Cache-Control", "public, max-age=300")
 	setCORSHeaders(w, r)
 	if err := json.NewEncoder(w).Encode(summaryData); err != nil {
 		logError(ctx, "Error encoding JSON response for nations summary", "dataset_id", sanitizeForLogging(datasetID), "error", err)
@@ -5713,7 +5716,10 @@ func divisionsHandler(w http.ResponseWriter, r *http.Request) {
 	logInfo(ctx, "Processing divisions request", "dataset_id", datasetID)
 
 	// Try to get divisions data from cache first
-	cacheKey := fmt.Sprintf("divisions_%s", datasetID)
+	if derivedNotModified(w, r, datasetID) {
+		return
+	}
+	cacheKey := derivedCacheKey(datasetID, "divisions")
 	if cached, found := getFromMemCache(cacheKey); found {
 		if divisionsData, ok := cached.([]string); ok {
 			logInfo(ctx, "Retrieved divisions data from memory cache", "dataset_id", datasetID)
@@ -5727,7 +5733,6 @@ func divisionsHandler(w http.ResponseWriter, r *http.Request) {
 			// Fallback to JSON
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("X-Cache-Source", "memory")
-			w.Header().Set("Cache-Control", "public, max-age=300") // 5 minutes
 			if err := json.NewEncoder(w).Encode(divisionsData); err != nil {
 				WriteErrorResponse(w, r, "serialization_error", "Error encoding response", nil, http.StatusInternalServerError)
 				logError(ctx, "Error encoding JSON response for cached divisions",
@@ -5744,10 +5749,10 @@ func divisionsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get player data from storage
-	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
+	players, _, err := GetPlayerDataContext(r.Context(), datasetID)
+	if err != nil {
+		logWarn(ctx, "Player data not found", "error", err, "dataset_id", datasetID)
+		writeDatasetError(w, r, err, "dataset_not_found", "Player data not found for the given ID.")
 		return
 	}
 
@@ -5767,7 +5772,7 @@ func divisionsHandler(w http.ResponseWriter, r *http.Request) {
 	sort.Strings(divisions)
 
 	// Cache the result
-	setInMemCache(cacheKey, divisions, 300) // Cache for 5 minutes
+	setInMemCache(cacheKey, divisions, aggregateCacheTTL)
 
 	// Set CORS headers
 	setCORSHeaders(w, r)
@@ -5777,7 +5782,6 @@ func divisionsHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Fallback to JSON
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "public, max-age=300") // 5 minutes
 	if err := json.NewEncoder(w).Encode(divisions); err != nil {
 		WriteErrorResponse(w, r, "serialization_error", "Error encoding response", nil, http.StatusInternalServerError)
 		logError(ctx, "Error encoding JSON response for divisions",
@@ -5801,9 +5805,9 @@ func debugPlayerDataHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	players, _, found := GetPlayerDataContext(r.Context(), datasetID)
-	if !found {
-		http.Error(w, "Dataset not found", http.StatusNotFound)
+	players, _, err := GetPlayerDataContext(r.Context(), datasetID)
+	if err != nil {
+		writeDatasetError(w, r, err, "dataset_not_found", "Dataset not found")
 		return
 	}
 

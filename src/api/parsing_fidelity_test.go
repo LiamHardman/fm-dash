@@ -171,8 +171,8 @@ func TestStoragePreservesPlayerSourceMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	served, _, ok := GetPlayerData(datasetID)
-	if !ok {
+	served, _, err := GetPlayerData(datasetID)
+	if err != nil {
 		t.Fatal("stored Dataset is unavailable")
 	}
 	for _, players := range [][]Player{stored, served} {

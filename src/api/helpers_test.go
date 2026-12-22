@@ -175,7 +175,8 @@ func ListDatasets() ([]string, error) {
 // Dataset computed under older settings is rebuilt once (copy-on-write) and republished.
 // Concurrent loads or rebuilds of the same Dataset run once.
 func GetDataset(datasetID string) (*Dataset, bool) {
-	return GetDatasetContext(context.Background(), datasetID)
+	ds, err := GetDatasetContext(context.Background(), datasetID)
+	return ds, err == nil
 }
 
 // publishPlayers publishes players as the current version of a Dataset, without persisting it.

@@ -179,10 +179,10 @@ func findPlayersForScout(datasetID string, args whoToSignFindPlayersArgs) []Scou
 // --- Squad lookup (ticket 07) ---
 
 // getSquadForTeam mirrors teamDataHandler's Club-based filter.
-func getSquadForTeam(datasetID, team string) ([]Player, bool) {
-	players, _, found := GetPlayerData(datasetID)
-	if !found {
-		return nil, false
+func getSquadForTeam(datasetID, team string) ([]Player, error) {
+	players, _, err := GetPlayerData(datasetID)
+	if err != nil {
+		return nil, err
 	}
 	squad := make([]Player, 0)
 	for _, player := range players {
@@ -190,7 +190,7 @@ func getSquadForTeam(datasetID, team string) ([]Player, bool) {
 			squad = append(squad, player)
 		}
 	}
-	return squad, true
+	return squad, nil
 }
 
 func buildSquadSummaries(squad []Player, req WhoToSignRequest) []ScoutPlayerSummary {
@@ -619,9 +619,9 @@ func whoToSignHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	llmConfig := readLLMRequestConfig(r)
 
-	squad, found := getSquadForTeam(datasetID, req.Team)
-	if !found {
-		writeWhoToSignError(w, r, &llmError{http.StatusNotFound, "dataset not found"})
+	squad, err := getSquadForTeam(datasetID, req.Team)
+	if err != nil {
+		writeWhoToSignError(w, r, datasetLLMError(err))
 		return
 	}
 	if len(squad) == 0 {

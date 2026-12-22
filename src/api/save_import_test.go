@@ -83,8 +83,8 @@ func TestSaveImportSquadThenFullReplacesUnderTheSameID(t *testing.T) {
 	if response.ReplaceToken == "" {
 		t.Fatal("squad upload returned no replace token")
 	}
-	if players, _, ok := GetPlayerData(datasetID); !ok || len(players) != 2 {
-		t.Fatalf("Partial dataset not published: ok=%v players=%d", ok, len(players))
+	if players, _, err := GetPlayerData(datasetID); err != nil || len(players) != 2 {
+		t.Fatalf("Partial dataset not published: err=%v players=%d", err, len(players))
 	}
 	select {
 	case <-backend.stored:
@@ -128,8 +128,8 @@ func TestSaveImportSquadThenFullReplacesUnderTheSameID(t *testing.T) {
 		t.Fatal("timed out waiting for the full dataset to persist")
 	}
 	waitForPendingPercentileCalc(datasetID)
-	if players, _, ok := GetPlayerData(datasetID); !ok || len(players) != 3 {
-		t.Fatalf("full dataset not published: ok=%v players=%d", ok, len(players))
+	if players, _, err := GetPlayerData(datasetID); err != nil || len(players) != 3 {
+		t.Fatalf("full dataset not published: err=%v players=%d", err, len(players))
 	}
 
 	// The token replaces its dataset once.

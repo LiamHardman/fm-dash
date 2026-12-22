@@ -3,6 +3,7 @@ package main
 import (
 	"container/list"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 )
@@ -248,6 +249,20 @@ func setInMemCache(key string, value interface{}, expiration time.Duration) {
 			time.Sleep(10 * time.Millisecond) // Brief delay to avoid blocking
 			memCache.enforceSizeLimits()
 		}()
+	}
+}
+
+// deletePrefixFromMemCache removes every entry whose key starts with prefix.
+func deletePrefixFromMemCache(prefix string) {
+	if memCache == nil {
+		return
+	}
+	memCache.mutex.Lock()
+	defer memCache.mutex.Unlock()
+	for key := range memCache.items {
+		if strings.HasPrefix(key, prefix) {
+			memCache.removeLRU(key)
+		}
 	}
 }
 

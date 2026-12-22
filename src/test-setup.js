@@ -1,5 +1,19 @@
 import { config } from '@vue/test-utils'
-import { vi } from 'vitest'
+import { afterAll, vi } from 'vitest'
+
+// Quasar's layout starts a 155 ms animation timer on mount. If a test file finishes first, the
+// timer fires after its DOM is gone and fails the whole run, so drop what is still pending.
+const nodeSetTimeout = globalThis.setTimeout
+const pendingTimers = new Set()
+globalThis.setTimeout = Object.assign((...args) => {
+  const timer = nodeSetTimeout(...args)
+  pendingTimers.add(timer)
+  return timer
+}, nodeSetTimeout)
+afterAll(() => {
+  for (const timer of pendingTimers) clearTimeout(timer)
+  pendingTimers.clear()
+})
 
 // Mock import.meta.env for test environment
 Object.defineProperty(globalThis, 'import', {

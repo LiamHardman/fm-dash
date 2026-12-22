@@ -24,7 +24,7 @@ import (
 const (
 	playerAccessFile  = "player_access.go"
 	playerHelpersFile = "player_access_helpers_test.go"
-	playerWireFile   = "player_wire.go"
+	playerWireFile    = "player_wire.go"
 )
 
 // playerMapFields are the Player fields whose storage the accessors hide: the five maps and the

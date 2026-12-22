@@ -2,10 +2,7 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
-
-	apperrors "api/errors"
 
 	"github.com/google/uuid"
 )
@@ -59,7 +56,7 @@ func playerReferencesHandler(w http.ResponseWriter, r *http.Request) {
 		players, _, err := RetrieveDataset(id)
 		if err != nil {
 			states[id] = "failed"
-			if errors.Is(err, apperrors.ErrDatasetNotFound) {
+			if datasetMissing(err) {
 				states[id] = "expired"
 			}
 			continue

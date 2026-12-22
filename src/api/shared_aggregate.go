@@ -11,7 +11,8 @@ import (
 
 const aggregateCacheTTL = 5 * time.Minute
 
-var errAggregateDatasetNotFound = errors.New("dataset not found")
+// errAggregateDataset marks an aggregate that failed because its Dataset could not be loaded.
+var errAggregateDataset = errors.New("load dataset for aggregate")
 
 // aggregateCall is one running computation of a per-Dataset aggregate.
 type aggregateCall struct {
@@ -28,8 +29,8 @@ var (
 // sharedAggregate returns the aggregate cached under cacheKey, computing it from the Dataset's
 // players when it is missing. Concurrent callers share one computation. It is detached from the
 // request: if the request times out or the client leaves, the result is still cached, so a
-// retry is served instead of starting over. Returns errAggregateDatasetNotFound for an unknown
-// Dataset and ctx's error when the caller stops waiting.
+// retry is served instead of starting over. Returns errAggregateDataset when the
+// Dataset cannot be loaded and ctx's error when the caller stops waiting.
 func sharedAggregate[T any](ctx context.Context, cacheKey, datasetID string, compute func(context.Context, []Player) T) (T, error) {
 	var zero T
 
@@ -45,9 +46,9 @@ func sharedAggregate[T any](ctx context.Context, cacheKey, datasetID string, com
 					return value, nil
 				}
 			}
-			players, _, found := GetPlayerDataContext(ctx, datasetID)
-			if !found {
-				return nil, errAggregateDatasetNotFound
+			players, _, err := GetPlayerDataContext(ctx, datasetID)
+			if err != nil {
+				return nil, fmt.Errorf("%w: %w", errAggregateDataset, err)
 			}
 			value := compute(ctx, players)
 			setInMemCache(cacheKey, value, aggregateCacheTTL)
@@ -88,9 +89,9 @@ func runAggregate(ctx context.Context, call *aggregateCall, cacheKey string, fn 
 // was cancelled gets no answer here: the timeout middleware has already written one.
 func writeAggregateError(ctx context.Context, w http.ResponseWriter, r *http.Request, datasetID string, err error) {
 	switch {
-	case errors.Is(err, errAggregateDatasetNotFound):
-		logWarn(ctx, "Player data not found", "dataset_id", datasetID)
-		WriteErrorResponse(w, r, "dataset_not_found", "Player data not found for the given ID.", nil, http.StatusNotFound)
+	case errors.Is(err, errAggregateDataset):
+		logWarn(ctx, "Player data not found", "dataset_id", datasetID, "error", err)
+		writeDatasetError(w, r, err, "dataset_not_found", "Player data not found for the given ID.")
 	case ctx.Err() != nil:
 	default:
 		logError(ctx, "Error computing dataset aggregate", "dataset_id", datasetID, "error", err)
