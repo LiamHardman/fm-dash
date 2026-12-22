@@ -24,7 +24,6 @@ func TestAPICompatibility(t *testing.T) {
 	// Initialize test environment
 	InitStore()
 	InitInMemoryCache()
-	InitCacheStorage(ctx)
 	InitializeMemoryOptimizations()
 
 	// Test with both storage backends

@@ -14,169 +14,59 @@ import (
 // Cache version - increment when calculation logic changes
 const cacheVersion = "1.1"
 
-// InitCacheStorage initializes the cache storage system
-func InitCacheStorage(ctx context.Context) {
-	logDebug(ctx, "Initializing cache storage system", "cache_version", cacheVersion)
-	start := time.Now()
-
-	// Cache storage initialization logic would go here
-
-	logDebug(ctx, "Cache storage system initialized successfully",
-		"cache_version", cacheVersion,
-		"duration_ms", time.Since(start).Milliseconds())
-}
-
-// cacheHandler handles cache operations for various cache types
+// cacheHandler reads (GET) and clears (DELETE) stored cache entries. Entries are only written by the
+// server itself: clients are not trusted to say what a calculation returned.
 func cacheHandler(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	ctx, span := StartSpan(ctx, "api.cache.operation")
 	defer span.End()
 
-	// Parse URL path to determine cache type and operation
-	path := strings.TrimPrefix(r.URL.Path, "/api/cache/")
-	pathParts := strings.Split(path, "/")
-
-	if len(pathParts) < 2 {
+	cacheType, cacheKey, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/api/cache/"), "/")
+	if !ok {
 		WriteErrorResponse(w, r, "invalid_cache_endpoint", "Invalid cache endpoint format", nil, http.StatusBadRequest)
 		return
 	}
-
-	cacheType := pathParts[0]
-	cacheKey := pathParts[1]
-
 	SetSpanAttributes(ctx,
 		attribute.String("cache.type", cacheType),
 		attribute.String("http.method", r.Method),
 	)
-
-	logDebug(ctx, "Processing cache request",
-		"cache_type", cacheType,
-		"cache_key", cacheKey,
-		"method", r.Method)
-
-	switch cacheType {
-	case "nation-ratings":
-		handleNationRatingsCache(w, r.WithContext(ctx), cacheKey)
-	case "percentiles":
-		handlePercentilesCache(w, r.WithContext(ctx), cacheKey)
-	case "bargain-hunter":
-		handleBargainHunterCache(w, r.WithContext(ctx), cacheKey)
-	case "search":
-		handleSearchCache(w, r.WithContext(ctx), cacheKey)
-	default:
+	prefix, ok := cacheEntryPrefixes[cacheType]
+	if !ok {
 		WriteErrorResponse(w, r, "unknown_cache_type", "Unknown cache type", nil, http.StatusBadRequest)
+		return
 	}
-}
-
-// handleNationRatingsCache handles nation ratings cache operations
-func handleNationRatingsCache(w http.ResponseWriter, r *http.Request, cacheKey string) {
-	ctx := r.Context()
-	cacheDatasetID := fmt.Sprintf("cache_nation_ratings_%s", cacheKey)
-
-	logInfo(ctx, "Handling nation ratings cache operation",
-		"method", r.Method,
-		"cache_key", cacheKey,
-		"cache_dataset_id", cacheDatasetID)
+	entryID := prefix + cacheKey
 
 	switch r.Method {
 	case http.MethodGet:
-		start := time.Now()
-		data, err := storage.Retrieve(cacheDatasetID)
+		data, err := storage.Retrieve(entryID)
 		if err != nil {
-			logError(ctx, "Cache retrieval failed",
-				"error", err,
-				"cache_dataset_id", cacheDatasetID,
-				"cache_key", cacheKey)
-			RecordCacheOperation(ctx, "nation-ratings", "get", "miss")
+			RecordCacheOperation(ctx, cacheType, "get", "miss")
 			WriteErrorResponse(w, r, "cache_not_found", "Cache not found", nil, http.StatusNotFound)
 			return
 		}
-		RecordCacheOperation(ctx, "nation-ratings", "get", "hit")
-
-		logDebug(ctx, "Cache hit for nation ratings",
-			"cache_key", cacheKey,
-			"retrieval_duration_ms", time.Since(start).Milliseconds())
-
+		RecordCacheOperation(ctx, cacheType, "get", "hit")
+		content := data.CacheData
+		if content == "" {
+			content = data.CurrencySymbol // where entries used to be kept
+		}
 		w.Header().Set("Content-Type", "application/json")
 		setCORSHeaders(w, r)
-
-		// Use CacheData field, fallback to CurrencySymbol for backward compatibility
-		cacheContent := data.CacheData
-		if cacheContent == "" {
-			cacheContent = data.CurrencySymbol
-			logDebug(ctx, "Using fallback CurrencySymbol for cache content", "cache_key", cacheKey)
-		}
-
-		if _, err := w.Write([]byte(cacheContent)); err != nil {
-			logError(ctx, "Error writing cache response",
-				"error", err,
-				"cache_key", cacheKey)
-		}
-
-	case http.MethodPost:
-		start := time.Now()
-		var cacheData json.RawMessage
-		if err := json.NewDecoder(r.Body).Decode(&cacheData); err != nil {
-			logError(ctx, "Invalid JSON body in cache POST request",
-				"error", err,
-				"cache_key", cacheKey)
-			WriteErrorResponse(w, r, "invalid_json_body", "Invalid JSON body", nil, http.StatusBadRequest)
-			return
-		}
-
-		logInfo(ctx, "Storing nation ratings cache",
-			"cache_key", cacheKey,
-			"data_size_bytes", len(cacheData))
-
-		cacheDataset := DatasetData{
-			Players:   []Player{},
-			CacheData: string(cacheData),
-		}
-
-		if err := storage.Store(cacheDatasetID, cacheDataset); err != nil {
-			logError(ctx, "Error storing nation ratings cache",
-				"error", err,
-				"cache_dataset_id", cacheDatasetID,
-				"cache_key", cacheKey)
-			RecordCacheOperation(ctx, "nation-ratings", "post", "error")
-			WriteErrorResponse(w, r, "cache_store_failed", "Failed to store cache", nil, http.StatusInternalServerError)
-			return
-		}
-		RecordCacheOperation(ctx, "nation-ratings", "post", "success")
-
-		logDebug(ctx, "Nation ratings cache stored successfully",
-			"cache_key", cacheKey,
-			"storage_duration_ms", time.Since(start).Milliseconds())
-
-		w.Header().Set("Content-Type", "application/json")
-		setCORSHeaders(w, r)
-		if err := json.NewEncoder(w).Encode(map[string]string{"status": "cached"}); err != nil {
-			logError(ctx, "Error encoding cache response",
-				"error", err,
-				"cache_key", cacheKey)
+		if _, err := w.Write([]byte(content)); err != nil {
+			logError(ctx, "Error writing cache response", "error", err, "cache_type", cacheType)
 		}
 
 	case http.MethodDelete:
-		start := time.Now()
-		if err := storage.Delete(cacheDatasetID); err != nil {
-			logError(ctx, "Error deleting nation ratings cache",
-				"error", err,
-				"cache_dataset_id", cacheDatasetID,
-				"cache_key", cacheKey)
-			RecordCacheOperation(ctx, "nation-ratings", "delete", "error")
-		} else {
-			logDebug(ctx, "Nation ratings cache deleted successfully",
-				"cache_key", cacheKey,
-				"deletion_duration_ms", time.Since(start).Milliseconds())
-			RecordCacheOperation(ctx, "nation-ratings", "delete", "success")
+		outcome := "success"
+		if err := storage.Delete(entryID); err != nil {
+			outcome = "error"
+			logError(ctx, "Error deleting cache entry", "error", err, "cache_type", cacheType, "cache_key", cacheKey)
 		}
-
+		RecordCacheOperation(ctx, cacheType, "delete", outcome)
 		w.Header().Set("Content-Type", "application/json")
 		setCORSHeaders(w, r)
 		if err := json.NewEncoder(w).Encode(map[string]string{"status": "deleted"}); err != nil {
-			logError(ctx, "Error encoding cache deletion response",
-				"error", err,
-				"cache_key", cacheKey)
+			logError(ctx, "Error encoding cache deletion response", "error", err, "cache_type", cacheType)
 		}
 
 	default:
@@ -184,223 +74,12 @@ func handleNationRatingsCache(w http.ResponseWriter, r *http.Request, cacheKey s
 	}
 }
 
-// handlePercentilesCache handles percentiles cache operations
-func handlePercentilesCache(w http.ResponseWriter, r *http.Request, cacheKey string) {
-	ctx := r.Context()
-	cacheDatasetID := fmt.Sprintf("cache_percentiles_%s", cacheKey)
-
-	logInfo(ctx, "Handling percentiles cache operation",
-		"method", r.Method,
-		"cache_key", cacheKey,
-		"cache_dataset_id", cacheDatasetID)
-
-	switch r.Method {
-	case http.MethodGet:
-		start := time.Now()
-		data, err := storage.Retrieve(cacheDatasetID)
-		if err != nil {
-			logError(ctx, "Percentiles cache retrieval failed",
-				"error", err,
-				"cache_dataset_id", cacheDatasetID,
-				"cache_key", cacheKey)
-			RecordCacheOperation(ctx, "percentiles", "get", "miss")
-			WriteErrorResponse(w, r, "cache_not_found", "Cache not found", nil, http.StatusNotFound)
-			return
-		}
-		RecordCacheOperation(ctx, "percentiles", "get", "hit")
-
-		logDebug(ctx, "Cache hit for percentiles",
-			"cache_key", cacheKey,
-			"retrieval_duration_ms", time.Since(start).Milliseconds())
-
-		w.Header().Set("Content-Type", "application/json")
-		setCORSHeaders(w, r)
-
-		// Use CacheData field, fallback to CurrencySymbol for backward compatibility
-		cacheContent := data.CacheData
-		if cacheContent == "" {
-			cacheContent = data.CurrencySymbol
-			logDebug(ctx, "Using fallback CurrencySymbol for percentiles cache content", "cache_key", cacheKey)
-		}
-
-		if _, err := w.Write([]byte(cacheContent)); err != nil {
-			logError(ctx, "Error writing percentiles cache response",
-				"error", err,
-				"cache_key", cacheKey)
-		}
-
-	case http.MethodDelete:
-		start := time.Now()
-		if err := storage.Delete(cacheDatasetID); err != nil {
-			logError(ctx, "Error deleting percentiles cache",
-				"error", err,
-				"cache_dataset_id", cacheDatasetID,
-				"cache_key", cacheKey)
-			RecordCacheOperation(ctx, "percentiles", "delete", "error")
-		} else {
-			logDebug(ctx, "Percentiles cache deleted successfully",
-				"cache_key", cacheKey,
-				"deletion_duration_ms", time.Since(start).Milliseconds())
-			RecordCacheOperation(ctx, "percentiles", "delete", "success")
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		setCORSHeaders(w, r)
-		if err := json.NewEncoder(w).Encode(map[string]string{"status": "deleted"}); err != nil {
-			logError(ctx, "Error encoding percentiles cache deletion response",
-				"error", err,
-				"cache_key", cacheKey)
-		}
-
-	default:
-		WriteErrorResponse(w, r, "method_not_allowed", "Method not allowed for percentiles cache", nil, http.StatusMethodNotAllowed)
-	}
-}
-
-// handleBargainHunterCache handles bargain hunter cache operations
-func handleBargainHunterCache(w http.ResponseWriter, r *http.Request, cacheKey string) {
-	ctx := r.Context()
-	cacheDatasetID := fmt.Sprintf("cache_bargain_hunter_%s", cacheKey)
-
-	logInfo(ctx, "Handling bargain hunter cache operation",
-		"method", r.Method,
-		"cache_key", cacheKey,
-		"cache_dataset_id", cacheDatasetID)
-
-	switch r.Method {
-	case http.MethodGet:
-		start := time.Now()
-		data, err := storage.Retrieve(cacheDatasetID)
-		if err != nil {
-			logError(ctx, "Bargain hunter cache retrieval failed",
-				"error", err,
-				"cache_dataset_id", cacheDatasetID,
-				"cache_key", cacheKey)
-			RecordCacheOperation(ctx, "bargain-hunter", "get", "miss")
-			WriteErrorResponse(w, r, "cache_not_found", "Cache not found", nil, http.StatusNotFound)
-			return
-		}
-		RecordCacheOperation(ctx, "bargain-hunter", "get", "hit")
-
-		logDebug(ctx, "Cache hit for bargain hunter",
-			"cache_key", cacheKey,
-			"retrieval_duration_ms", time.Since(start).Milliseconds())
-
-		w.Header().Set("Content-Type", "application/json")
-		setCORSHeaders(w, r)
-
-		// Use CacheData field, fallback to CurrencySymbol for backward compatibility
-		cacheContent := data.CacheData
-		if cacheContent == "" {
-			cacheContent = data.CurrencySymbol
-			logDebug(ctx, "Using fallback CurrencySymbol for bargain hunter cache content", "cache_key", cacheKey)
-		}
-
-		if _, err := w.Write([]byte(cacheContent)); err != nil {
-			logError(ctx, "Error writing bargain hunter cache response",
-				"error", err,
-				"cache_key", cacheKey)
-		}
-
-	case http.MethodDelete:
-		start := time.Now()
-		if err := storage.Delete(cacheDatasetID); err != nil {
-			logError(ctx, "Error deleting bargain hunter cache",
-				"error", err,
-				"cache_dataset_id", cacheDatasetID,
-				"cache_key", cacheKey)
-			RecordCacheOperation(ctx, "bargain-hunter", "delete", "error")
-		} else {
-			logDebug(ctx, "Bargain hunter cache deleted successfully",
-				"cache_key", cacheKey,
-				"deletion_duration_ms", time.Since(start).Milliseconds())
-			RecordCacheOperation(ctx, "bargain-hunter", "delete", "success")
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		setCORSHeaders(w, r)
-		if err := json.NewEncoder(w).Encode(map[string]string{"status": "deleted"}); err != nil {
-			logError(ctx, "Error encoding bargain hunter cache deletion response",
-				"error", err,
-				"cache_key", cacheKey)
-		}
-
-	default:
-		WriteErrorResponse(w, r, "method_not_allowed", "Method not allowed for bargain hunter cache", nil, http.StatusMethodNotAllowed)
-	}
-}
-
-// handleSearchCache handles search cache operations
-func handleSearchCache(w http.ResponseWriter, r *http.Request, cacheKey string) {
-	ctx := r.Context()
-	cacheDatasetID := fmt.Sprintf("cache_search_%s", cacheKey)
-
-	logInfo(ctx, "Handling search cache operation",
-		"method", r.Method,
-		"cache_key", cacheKey,
-		"cache_dataset_id", cacheDatasetID)
-
-	switch r.Method {
-	case http.MethodGet:
-		start := time.Now()
-		data, err := storage.Retrieve(cacheDatasetID)
-		if err != nil {
-			logError(ctx, "Search cache retrieval failed",
-				"error", err,
-				"cache_dataset_id", cacheDatasetID,
-				"cache_key", cacheKey)
-			RecordCacheOperation(ctx, "search", "get", "miss")
-			WriteErrorResponse(w, r, "cache_not_found", "Cache not found", nil, http.StatusNotFound)
-			return
-		}
-		RecordCacheOperation(ctx, "search", "get", "hit")
-
-		logDebug(ctx, "Cache hit for search",
-			"cache_key", cacheKey,
-			"retrieval_duration_ms", time.Since(start).Milliseconds())
-
-		w.Header().Set("Content-Type", "application/json")
-		setCORSHeaders(w, r)
-
-		// Use CacheData field, fallback to CurrencySymbol for backward compatibility
-		cacheContent := data.CacheData
-		if cacheContent == "" {
-			cacheContent = data.CurrencySymbol
-			logDebug(ctx, "Using fallback CurrencySymbol for search cache content", "cache_key", cacheKey)
-		}
-
-		if _, err := w.Write([]byte(cacheContent)); err != nil {
-			logError(ctx, "Error writing search cache response",
-				"error", err,
-				"cache_key", cacheKey)
-		}
-
-	case http.MethodDelete:
-		start := time.Now()
-		if err := storage.Delete(cacheDatasetID); err != nil {
-			logError(ctx, "Error deleting search cache",
-				"error", err,
-				"cache_dataset_id", cacheDatasetID,
-				"cache_key", cacheKey)
-			RecordCacheOperation(ctx, "search", "delete", "error")
-		} else {
-			logDebug(ctx, "Search cache deleted successfully",
-				"cache_key", cacheKey,
-				"deletion_duration_ms", time.Since(start).Milliseconds())
-			RecordCacheOperation(ctx, "search", "delete", "success")
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		setCORSHeaders(w, r)
-		if err := json.NewEncoder(w).Encode(map[string]string{"status": "deleted"}); err != nil {
-			logError(ctx, "Error encoding search cache deletion response",
-				"error", err,
-				"cache_key", cacheKey)
-		}
-
-	default:
-		WriteErrorResponse(w, r, "method_not_allowed", "Method not allowed for search cache", nil, http.StatusMethodNotAllowed)
-	}
+// cacheEntryPrefixes maps each cache type in a /api/cache/ path to the prefix of its entries in
+// storage.
+var cacheEntryPrefixes = map[string]string{
+	"percentiles":    "cache_percentiles_",
+	"bargain-hunter": "cache_bargain_hunter_",
+	"search":         "cache_search_",
 }
 
 // PercentilesCacheKey represents the cache key for percentiles calculation

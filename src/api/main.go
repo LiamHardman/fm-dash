@@ -152,9 +152,6 @@ func main() {
 	// Initialize in-memory cache
 	InitInMemoryCache()
 
-	// Initialize cache storage system
-	InitCacheStorage(context.Background())
-
 	// Initialize memory optimizations
 	InitializeMemoryOptimizations()
 

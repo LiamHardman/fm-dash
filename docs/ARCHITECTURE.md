@@ -817,43 +817,8 @@ func (h *Handler) GetPlayers(w http.ResponseWriter, r *http.Request) {
 
 ### Health Checks
 
-```go
-type HealthCheck struct {
-    Status      string            `json:"status"`
-    Checks      map[string]string `json:"checks"`
-    Uptime      string            `json:"uptime"`
-    MemoryUsage string            `json:"memory_usage"`
-    Goroutines  int               `json:"goroutines"`
-    Timestamp   time.Time         `json:"timestamp"`
-}
-
-func (h *Handler) HealthCheck(w http.ResponseWriter, r *http.Request) {
-    checks := make(map[string]string)
-    
-    // Check S3 connectivity
-    if err := h.storage.Ping(); err != nil {
-        checks["s3"] = "unhealthy: " + err.Error()
-    } else {
-        checks["s3"] = "healthy"
-    }
-    
-    // Memory stats
-    var m runtime.MemStats
-    runtime.ReadMemStats(&m)
-    
-    health := HealthCheck{
-        Status:      "healthy",
-        Checks:      checks,
-        Uptime:      time.Since(startTime).String(),
-        MemoryUsage: fmt.Sprintf("%.2f MB", float64(m.Alloc)/1024/1024),
-        Goroutines:  runtime.NumGoroutine(),
-        Timestamp:   time.Now(),
-    }
-    
-    w.Header().Set("Content-Type", "application/json")
-    json.NewEncoder(w).Encode(health)
-}
-```
+- `/api/health` (liveness) answers while the process is running.
+- `/api/ready` (readiness) also checks storage.
 
 ## Design Decisions
 

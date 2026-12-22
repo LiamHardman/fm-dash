@@ -15,10 +15,6 @@ COPY public ./public
 COPY assets ./assets
 COPY index.html vite.config.js ./
 
-ARG VITE_API_BASE_URL=/api
-ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
-RUN echo "Building Vue app with VITE_API_BASE_URL=${VITE_API_BASE_URL}"
-
 # Build the Vue application
 RUN npm run build
 

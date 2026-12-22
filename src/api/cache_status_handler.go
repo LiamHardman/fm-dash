@@ -22,7 +22,7 @@ func cacheStatusHandler(w http.ResponseWriter, r *http.Request) {
 		},
 		"persistent_cache": map[string]interface{}{
 			"version": cacheVersion,
-			"types":   []string{"percentiles", "bargain_hunter", "search", "nation_ratings"},
+			"types":   []string{"percentiles", "bargain_hunter", "search"},
 		},
 		"cache_config": map[string]interface{}{
 			"default_ttl":      "5m",

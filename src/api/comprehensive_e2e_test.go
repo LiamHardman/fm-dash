@@ -20,7 +20,6 @@ func TestComprehensiveEndToEndFunctionality(t *testing.T) {
 	// Initialize test environment
 	InitStore()
 	InitInMemoryCache()
-	InitCacheStorage(context.Background())
 	InitializeMemoryOptimizations()
 
 	// Test with both storage backends

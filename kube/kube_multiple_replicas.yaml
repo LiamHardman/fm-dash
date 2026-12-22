@@ -32,17 +32,11 @@ spec:
             - name: http-api
               containerPort: 8091
           env:
-            # Runtime Configuration Path
-            - name: CONFIG_FILE_PATH
-              value: "/app/config/app-config.yaml"
-            
             # Environment-specific overrides
             - name: MAX_UPLOAD_SIZE
               value: "100"
             - name: ENVIRONMENT
               value: "production"
-            - name: DEPLOYMENT_ENV
-              value: "kubernetes"
             - name: LOG_LEVEL
               value: "INFO"
             - name: USE_PROTOBUF
@@ -144,10 +138,6 @@ spec:
             - name: http-nginx
               containerPort: 8080
           env:
-            # Runtime Configuration Path
-            - name: CONFIG_FILE_PATH
-              value: "/app/config/app-config.yaml"
-            
             # Runtime Configuration (injected at container startup)
             # Use "" for relative paths (default). Set to a full URL for an external backend.
             - name: API_ENDPOINT
@@ -156,8 +146,6 @@ spec:
             # Environment-specific overrides
             - name: ENVIRONMENT
               value: "production"
-            - name: DEPLOYMENT_ENV
-              value: "kubernetes"
           resources:
             requests:
               cpu: "100m"

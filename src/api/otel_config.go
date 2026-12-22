@@ -32,11 +32,6 @@ type OTelConfig struct {
 	EnableMetrics            bool
 	EnableTracing            bool
 	EnableRuntimeMetrics     bool
-	LogLevel                 string
-	MaxAttributeValueLength  int
-	MaxAttributeCount        int
-	MaxSpanEvents            int
-	MaxSpanLinks             int
 }
 
 // LoadOTelConfig loads OpenTelemetry configuration from environment variables
@@ -58,11 +53,6 @@ func LoadOTelConfig() *OTelConfig {
 		EnableMetrics:            getEnvBool("OTEL_METRICS_ENABLED", true),
 		EnableTracing:            getEnvBool("OTEL_TRACES_ENABLED", true),
 		EnableRuntimeMetrics:     getEnvBool("OTEL_RUNTIME_METRICS_ENABLED", true),
-		LogLevel:                 getEnvWithDefault("OTEL_LOG_LEVEL", "info"),
-		MaxAttributeValueLength:  getEnvInt("OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT", 1024),
-		MaxAttributeCount:        getEnvInt("OTEL_ATTRIBUTE_COUNT_LIMIT", 128),
-		MaxSpanEvents:            getEnvInt("OTEL_SPAN_EVENT_COUNT_LIMIT", 128),
-		MaxSpanLinks:             getEnvInt("OTEL_SPAN_LINK_COUNT_LIMIT", 128),
 	}
 }
 

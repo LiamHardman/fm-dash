@@ -476,8 +476,6 @@ jobs:
           push: true
           tags: ${{ steps.meta-unified.outputs.tags }}
           labels: ${{ steps.meta-unified.outputs.labels }}
-          build-args: |
-            VITE_API_BASE_URL=/api
           platforms: linux/amd64,linux/arm64
           provenance: false
           sbom: false

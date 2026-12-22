@@ -73,10 +73,6 @@ jobs:
           file: ./Dockerfile # Path to your unified Dockerfile (assumed to be at root)
           push: true
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/${{ env.IMAGE_NAME }}:main # Tag is 'main'
-          build-args: |
-            VITE_API_BASE_URL=/api
-          # Comments about build args should be YAML comments, like this one.
-          # The VITE_API_BASE_URL=/api is for the Vue app to know its API endpoint.
 
       - name: Install kubectl
         run: |

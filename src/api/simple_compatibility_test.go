@@ -155,7 +155,6 @@ func TestSimpleAPICompatibility(t *testing.T) {
 	// Initialize test environment
 	InitStore()
 	InitInMemoryCache()
-	InitCacheStorage(context.Background())
 	InitializeMemoryOptimizations()
 
 	// Test with JSON backend first
@@ -366,7 +365,6 @@ func TestHTMLUploadWithTestData(t *testing.T) {
 	// Initialize test environment
 	InitStore()
 	InitInMemoryCache()
-	InitCacheStorage(context.Background())
 	InitializeMemoryOptimizations()
 
 	// Check if testdata.html exists

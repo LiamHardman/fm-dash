@@ -15,7 +15,6 @@ func TestProtobufStorageValidation(t *testing.T) {
 	// Initialize test environment
 	InitStore()
 	InitInMemoryCache()
-	InitCacheStorage(context.Background())
 	InitializeMemoryOptimizations()
 
 	// Test data integrity between JSON and Protobuf storage

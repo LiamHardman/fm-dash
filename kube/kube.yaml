@@ -33,17 +33,11 @@ spec:
             - name: http-nginx # Port Nginx listens on inside the container
               containerPort: 8080 # This should match EXPOSE in Dockerfile and listen directive in nginx.conf
           env:
-            # Runtime Configuration Path
-            - name: CONFIG_FILE_PATH
-              value: "/app/config/app-config.yaml"
-            
             # Environment-specific overrides
             - name: MAX_UPLOAD_SIZE
               value: "100"
             - name: ENVIRONMENT
               value: "production"
-            - name: DEPLOYMENT_ENV
-              value: "kubernetes"
             - name: LOG_LEVEL
               value: "INFO"
             # Decoded datasets kept in memory, in bytes (640 MiB, the default). 0 turns the cache off.

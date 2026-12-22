@@ -478,7 +478,7 @@ func RecordAssetResolution(ctx context.Context, assetType, outcome string) {
 }
 
 // RecordCacheOperation records one cache operation outcome (app-observability map ticket 06).
-// cacheType is one of nation-ratings/percentiles/bargain-hunter/search; operation is
+// cacheType is one of percentiles/bargain-hunter/search; operation is
 // get/post/delete; result is hit/miss/success/error -- all bounded, small sets.
 func RecordCacheOperation(ctx context.Context, cacheType, operation, result string) {
 	if !otelEnabled || cacheOperationsTotal == nil {

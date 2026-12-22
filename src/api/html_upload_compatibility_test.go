@@ -19,7 +19,6 @@ func TestHTMLUploadCompatibility(t *testing.T) {
 	// Initialize test environment
 	InitStore()
 	InitInMemoryCache()
-	InitCacheStorage(context.Background())
 	InitializeMemoryOptimizations()
 
 	// Check if testdata.html exists
@@ -441,7 +440,6 @@ func TestErrorResponseCompatibility(t *testing.T) {
 	// Initialize test environment
 	InitStore()
 	InitInMemoryCache()
-	InitCacheStorage(context.Background())
 	InitializeMemoryOptimizations()
 
 	testCases := []struct {

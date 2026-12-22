@@ -981,7 +981,7 @@ export default defineComponent({
       {
         id: 1,
         method: 'POST',
-        path: '/upload',
+        path: '/api/upload',
         description:
           'Upload and process Football Manager player data files (HTML format). Returns a dataset ID (file hash) on success.',
       },
@@ -1009,7 +1009,7 @@ export default defineComponent({
       {
         id: 5,
         method: 'GET',
-        path: '/api/teams/{dataset_id}?league={league_name}',
+        path: '/api/teams/{dataset_id}/{division}',
         description:
           'Get detailed team data for a specific league within a dataset. Includes player rosters, average ratings, and tactical information.',
       },
@@ -1044,23 +1044,9 @@ export default defineComponent({
       {
         id: 10,
         method: 'GET',
-        path: '/api/faces?id={face_id}',
+        path: '/api/faces?uid={player_uid}',
         description:
-          'Retrieve player face images by their unique face ID. Returns image data if available.',
-      },
-      {
-        id: 11,
-        method: 'GET',
-        path: '/api/cache/nation-ratings/{dataset_id}',
-        description:
-          'Retrieves cached aggregated ratings (attack, midfield, defense, overall) for all nations represented in the specified dataset.',
-      },
-      {
-        id: 12,
-        method: 'POST',
-        path: '/api/cache/nation-ratings/{dataset_id}',
-        description:
-          'Generates or updates the cached aggregated ratings for all nations in the specified dataset. (Primarily for internal use or administrative tasks).',
+          'Retrieve a player’s face by their unique ID. Returns image data if available.',
       },
     ]
 
@@ -1086,7 +1072,7 @@ export default defineComponent({
       {
         id: 3,
         icon: 'terminal',
-        title: 'Go (version 1.24 or higher)',
+        title: 'Go (version 1.26 or higher)',
         description: 'Required for manual setup. Needed to run the backend API server.',
         downloadUrl: 'https://golang.org/dl/',
         shortName: 'Go',
@@ -1119,15 +1105,8 @@ services:
     ports:
       - "3000:8080"
     environment:
-      - PORT_GO_API=8091
-      - PORT_NGINX=8080
-      - ENABLE_METRICS=false
-      - INSECURE_MODE=true
-      - SERVICE_NAME=fmdash-local
-      - MAX_UPLOAD_SIZE=50
-      - SERVICE_VERSION=v1.0.0
-      - ENVIRONMENT=local
-      - DEPLOYMENT_ENV=docker
+      - MAX_UPLOAD_SIZE=100
+      - DATASETS_DIR=/app/data
     volumes:
       - fmdash_data:/app/data
     restart: unless-stopped
@@ -1169,7 +1148,7 @@ volumes:
         title: 'Verify Go Installation',
         description: 'Make sure Go is properly installed and configured:',
         commands: ['go version'],
-        note: 'You should see version 1.24 or higher. If not, install Go from the prerequisites above',
+        note: 'You should see version 1.26 or higher. If not, install Go from the prerequisites above',
       },
       {
         title: 'Start the Application',

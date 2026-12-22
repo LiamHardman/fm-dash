@@ -254,32 +254,6 @@ observer.observe({ entryTypes: ['measure'] })
 
 ## Configuration Options
 
-### Environment Variables
-
-```bash
-# Bundle Optimization
-VITE_CODE_SPLITTING=true
-VITE_TREE_SHAKING=true
-VITE_CHUNK_SIZE_WARNING=500
-
-# Memory Management
-VITE_VIRTUAL_SCROLL_BUFFER=5
-VITE_OBJECT_POOL_SIZE=50
-VITE_LRU_CACHE_SIZE=100
-VITE_MEMORY_THRESHOLD=200
-
-# Image Optimization
-VITE_LAZY_LOADING=true
-VITE_WEBP_SUPPORT=true
-VITE_AVIF_SUPPORT=true
-VITE_IMAGE_PRELOAD_COUNT=5
-
-# Performance Monitoring
-VITE_PERFORMANCE_TRACKING=true
-VITE_CORE_WEB_VITALS=true
-VITE_MEMORY_MONITORING=true
-```
-
 ### Runtime Configuration
 
 ```javascript

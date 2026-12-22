@@ -350,8 +350,6 @@ jobs:
           push: true
           tags: ${{ steps.meta-unified.outputs.tags }}
           labels: ${{ steps.meta-unified.outputs.labels }}
-          build-args: |
-            VITE_API_BASE_URL=/api
           platforms: linux/amd64,linux/arm64
           cache-from: type=registry,ref=${{ env.CACHE_BASE }}-unified:buildcache
           cache-to: type=registry,ref=${{ env.CACHE_BASE }}-unified:buildcache,mode=max
