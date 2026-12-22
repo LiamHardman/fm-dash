@@ -446,17 +446,6 @@ func loadCareerHistory(datasetID string) (*careerHistory, error) {
 	return h, nil
 }
 
-// deleteCareerHistory drops a deleted Dataset's Career history; a missing one is not an error.
-func deleteCareerHistory(datasetID string) {
-	cacheCareerHistory(datasetID, nil)
-	if configStorage == nil {
-		return
-	}
-	if err := configStorage.DeleteConfig(careerHistoryStorageKey(datasetID)); err != nil {
-		LogDebug("career-history: delete for dataset %s: %v", sanitizeForLogging(datasetID), err)
-	}
-}
-
 // --- HTTP ---
 
 // CareerSeasonResponse is one season of GET /api/career-history/{datasetID}/{playerUID}.

@@ -122,8 +122,8 @@ func TestHTMLUploadCompatibility(t *testing.T) {
 // testHTMLUpload tests uploading the HTML file with a specific storage backend
 func testHTMLUpload(ctx context.Context, t *testing.T, testHTML []byte, useProtobuf bool) (UploadResponse, string) {
 	start := time.Now()
-	logInfo(ctx, "Starting HTML upload test", 
-		"backend_type", getBackendName(useProtobuf), 
+	logInfo(ctx, "Starting HTML upload test",
+		"backend_type", getBackendName(useProtobuf),
 		"use_protobuf", useProtobuf,
 		"html_size_bytes", len(testHTML))
 	// Create multipart form data
@@ -181,12 +181,12 @@ func testHTMLUpload(ctx context.Context, t *testing.T, testHTML []byte, useProto
 		t.Errorf("DetectedCurrencySymbol should not be empty with %s backend", getBackendName(useProtobuf))
 	}
 
-	logInfo(ctx, "HTML upload completed successfully", 
-		"backend_type", getBackendName(useProtobuf), 
-		"dataset_id", response.DatasetID, 
+	logInfo(ctx, "HTML upload completed successfully",
+		"backend_type", getBackendName(useProtobuf),
+		"dataset_id", response.DatasetID,
 		"currency", response.DetectedCurrencySymbol,
 		"duration_ms", time.Since(start).Milliseconds())
-	
+
 	t.Logf("HTML upload successful with %s backend. DatasetID: %s, Currency: %s",
 		getBackendName(useProtobuf), response.DatasetID, response.DetectedCurrencySymbol)
 

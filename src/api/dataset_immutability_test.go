@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -310,5 +311,24 @@ func TestConcurrentReadsDuringSettingsChanges(t *testing.T) {
 		time.Sleep(30 * time.Millisecond)
 	}
 	close(stop)
+	wg.Wait()
+}
+
+// Re-enhancing a player must not write into the position slices it shares with a published
+// Dataset (and with positionGroupCache).
+func TestEnhancementLeavesSharedPositionSlicesAlone(t *testing.T) {
+	original := Player{Name: "A", Club: "C", Position: "D (LC), DM"}
+	EnhancePlayerWithCalculations(&original)
+	if len(original.ParsedPositions) == 0 || len(original.PositionGroups) == 0 {
+		t.Fatal("fixture has no positions")
+	}
+	var wg sync.WaitGroup
+	for range 4 {
+		again := original // shares the slices
+		wg.Go(func() { EnhancePlayerWithCalculations(&again) })
+		for _, s := range [][]string{original.ParsedPositions, original.ShortPositions, original.PositionGroups} {
+			_ = strings.Join(s, "") // the race detector reports a concurrent write
+		}
+	}
 	wg.Wait()
 }

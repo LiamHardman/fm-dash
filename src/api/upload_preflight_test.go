@@ -6,18 +6,26 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
-	"os"
 )
 
 func TestUploadPreflightAcceptsProvidedMoneyballExport(t *testing.T) {
 	content, err := os.ReadFile("../../moneyball_export_20260827_120808.csv")
-	if err != nil { t.Skipf("provided export is not available in this checkout: %v", err) }
+	if err != nil {
+		t.Skipf("provided export is not available in this checkout: %v", err)
+	}
 	format, headers, err := extractExportHeaders("moneyball_export_20260827_120808.csv", content)
-	if err != nil { t.Fatalf("extract headers: %v", err) }
-	if format != "csv" { t.Fatalf("expected csv, got %q", format) }
-	if missing := missingRequiredExportHeaders(headers); len(missing) > 0 { t.Fatalf("provided export is missing required columns: %v", missing) }
+	if err != nil {
+		t.Fatalf("extract headers: %v", err)
+	}
+	if format != "csv" {
+		t.Fatalf("expected csv, got %q", format)
+	}
+	if missing := missingRequiredExportHeaders(headers); len(missing) > 0 {
+		t.Fatalf("provided export is missing required columns: %v", missing)
+	}
 }
 
 func TestUploadPreflightAcceptsCompleteCSVProfile(t *testing.T) {

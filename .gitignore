@@ -16,6 +16,11 @@ build/
 *.dll
 bin/
 src/api/importbench-api
+src/api/api
+src/api/fmdash-api
+fm24-golang/api
+fm-dash-backend
+fm-dash-*.tar.gz
 
 # Environment files
 .env

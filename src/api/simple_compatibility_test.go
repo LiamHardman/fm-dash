@@ -355,7 +355,7 @@ func testSimpleCacheStatus(ctx context.Context, t *testing.T, useProtobuf bool) 
 		return
 	}
 
-	logInfo(ctx, "Cache status test completed successfully", 
+	logInfo(ctx, "Cache status test completed successfully",
 		"backend", getBackendName(useProtobuf),
 		"duration_ms", time.Since(start).Milliseconds())
 	t.Logf("Cache status successful with %s backend", getBackendName(useProtobuf))
@@ -436,7 +436,7 @@ func testHTMLUploadWithData(ctx context.Context, t *testing.T, testHTML []byte, 
 	uploadHandler(w, req)
 
 	if w.Code != http.StatusOK {
-		logError(ctx, "HTML upload request failed", "error", fmt.Sprintf("status %d", w.Code), 
+		logError(ctx, "HTML upload request failed", "error", fmt.Sprintf("status %d", w.Code),
 			"backend", getBackendName(useProtobuf), "response", w.Body.String())
 		t.Errorf("HTML upload failed with %s backend. Status: %d, Response: %s",
 			getBackendName(useProtobuf), w.Code, w.Body.String())
@@ -456,7 +456,7 @@ func testHTMLUploadWithData(ctx context.Context, t *testing.T, testHTML []byte, 
 		return
 	}
 
-	logInfo(ctx, "HTML upload completed successfully", "backend", getBackendName(useProtobuf), 
+	logInfo(ctx, "HTML upload completed successfully", "backend", getBackendName(useProtobuf),
 		"dataset_id", response.DatasetID, "currency", response.DetectedCurrencySymbol)
 	t.Logf("HTML upload successful with %s backend. DatasetID: %s, Currency: %s",
 		getBackendName(useProtobuf), response.DatasetID, response.DetectedCurrencySymbol)
@@ -485,7 +485,7 @@ func testHTMLUploadWithData(ctx context.Context, t *testing.T, testHTML []byte, 
 	}
 
 	if err := json.Unmarshal(w.Body.Bytes(), &dataResponse); err != nil {
-		logError(ctx, "Failed to parse player data after HTML upload", "error", err, 
+		logError(ctx, "Failed to parse player data after HTML upload", "error", err,
 			"dataset_id", response.DatasetID, "backend", getBackendName(useProtobuf))
 		t.Errorf("Failed to parse player data response: %v", err)
 		return
@@ -497,8 +497,8 @@ func testHTMLUploadWithData(ctx context.Context, t *testing.T, testHTML []byte, 
 		return
 	}
 
-	logInfo(ctx, "HTML upload and retrieval test completed successfully", 
-		"backend", getBackendName(useProtobuf), 
+	logInfo(ctx, "HTML upload and retrieval test completed successfully",
+		"backend", getBackendName(useProtobuf),
 		"dataset_id", response.DatasetID,
 		"player_count", len(dataResponse.Players),
 		"duration_ms", time.Since(start).Milliseconds())

@@ -766,14 +766,6 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 	return nil
 }
 
-// RecalculatePlayerRatings recalculates all ratings for a player based on the current calculation method setting
-func RecalculatePlayerRatings(player *Player) {
-	// First, ensure numeric attributes are properly converted from string attributes
-	// This is crucial for FIFA-style calculations
-	EnhancePlayerWithCalculations(player)
-	recalculateRatingFields(player)
-}
-
 // recalculateRatingFields recomputes the FIFA stats, role-specific overalls, Overall,
 // BestRoleOverall and AttributeMasked from the player's numeric attributes and the current
 // rating settings. It writes struct fields and a new RoleSpecificOveralls slice only.

@@ -1,12 +1,9 @@
 package main
 
 import (
-	"context"
-	"io"
 	"math"
 	"strconv"
 	"strings"
-	"sync"
 )
 
 // Comprehensive list of world currencies used in Football Manager
@@ -138,29 +135,6 @@ func ParseMonetaryValueGo(rawValue string) (originalDisplay string, numericValue
 	return FastParseMonetaryValue(rawValue)
 }
 
-// ParseHTMLPlayerTable tokenizes an HTML file stream (typically a player squad view)
-// and sends extracted table headers and row data (as slices of strings) to respective channels.
-// It manages the HTML parsing state machine with optimized performance.
-func ParseHTMLPlayerTable(file io.Reader, headersSnapshot *[]string, rowCellsChan chan []string, numWorkers int, resultsChan chan<- PlayerParseResult, wg *sync.WaitGroup) error {
-	return parseLegacyTable(file, "html", headersSnapshot, rowCellsChan, numWorkers, resultsChan, wg)
-}
-
-func parseLegacyTable(file io.Reader, format string, headersSnapshot *[]string, rowCellsChan chan []string, numWorkers int, resultsChan chan<- PlayerParseResult, wg *sync.WaitGroup) error {
-	defer close(rowCellsChan)
-	return scanExport(context.Background(), file, format, func(_ int, cells []string, header bool) error {
-		if header {
-			*headersSnapshot = normalizeCSVHeaders(cells)
-			wg.Add(numWorkers)
-			for i := 0; i < numWorkers; i++ {
-				go PlayerParserWorker(i, rowCellsChan, resultsChan, wg, *headersSnapshot)
-			}
-		} else {
-			rowCellsChan <- cells
-		}
-		return nil
-	})
-}
-
 // csvHeaderNormalize maps CSV-specific header names to the canonical header names
 // used by parseCellsToPlayer, so the same worker logic handles both HTML and CSV exports.
 // FM's CSV export uses full attribute names; the HTML view uses the short abbreviations
@@ -259,12 +233,4 @@ var csvHeaderNormalize = map[string]string{
 	"Rushing Out (Tendency)": "TRO",
 	"Throwing":               "Thr",
 	"Punching":               "Pun",
-}
-
-// ParseCSVPlayerTable parses a CSV player export — semicolon-delimited from FM's own
-// "Export to CSV" view option, or comma-delimited from the FM27 CSV export mod — and
-// feeds rows into the same worker pipeline used by
-// ParseHTMLPlayerTable. The first non-empty line is treated as the header row.
-func ParseCSVPlayerTable(file io.Reader, headersSnapshot *[]string, rowCellsChan chan []string, numWorkers int, resultsChan chan<- PlayerParseResult, wg *sync.WaitGroup) error {
-	return parseLegacyTable(file, "csv", headersSnapshot, rowCellsChan, numWorkers, resultsChan, wg)
 }

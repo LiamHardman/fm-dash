@@ -7,18 +7,19 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/proto"
 	pb "api/proto"
+
+	"google.golang.org/protobuf/proto"
 )
 
 func TestProtobufSerializer_Serialize(t *testing.T) {
 	serializer := &ProtobufSerializer{}
 
 	tests := []struct {
-		name     string
-		data     interface{}
-		wantErr  bool
-		errMsg   string
+		name    string
+		data    interface{}
+		wantErr bool
+		errMsg  string
 	}{
 		{
 			name: "PlayerDataResponse serialization",
@@ -173,8 +174,8 @@ func TestJSONSerializer_Serialize(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "Array serialization",
-			data: []string{"item1", "item2", "item3"},
+			name:    "Array serialization",
+			data:    []string{"item1", "item2", "item3"},
 			wantErr: false,
 		},
 		{
@@ -227,9 +228,9 @@ func TestJSONSerializer_Properties(t *testing.T) {
 
 func TestContentNegotiator_SelectSerializer(t *testing.T) {
 	tests := []struct {
-		name           string
-		acceptHeader   string
-		expectedType   string
+		name         string
+		acceptHeader string
+		expectedType string
 	}{
 		{
 			name:         "Protobuf preferred",
@@ -458,28 +459,28 @@ func TestWriteResponse_FallbackMechanism(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			req := httptest.NewRequest("GET", "/test", nil)
 			req.Header.Set("Accept", tt.acceptHeader)
-			
+
 			recorder := httptest.NewRecorder()
-			
+
 			err := WriteResponse(recorder, req, tt.data)
-			
+
 			if tt.expectError && err == nil {
 				t.Error("Expected error but got none")
 				return
 			}
-			
+
 			if !tt.expectError && err != nil {
 				t.Errorf("Unexpected error: %v", err)
 				return
 			}
-			
+
 			contentType := recorder.Header().Get("Content-Type")
-			
+
 			if tt.expectJSON {
 				if contentType != "application/json" {
 					t.Errorf("Expected JSON content type, got: %s", contentType)
 				}
-				
+
 				// Verify response is valid JSON
 				var parsed interface{}
 				if err := json.Unmarshal(recorder.Body.Bytes(), &parsed); err != nil {
@@ -489,7 +490,7 @@ func TestWriteResponse_FallbackMechanism(t *testing.T) {
 				if contentType != "application/x-protobuf" {
 					t.Errorf("Expected protobuf content type, got: %s", contentType)
 				}
-				
+
 				// Verify response is valid protobuf
 				if len(recorder.Body.Bytes()) == 0 {
 					t.Error("Expected non-empty protobuf response")
@@ -540,25 +541,25 @@ func TestWriteErrorResponse(t *testing.T) {
 			if tt.acceptHeader != "" {
 				req.Header.Set("Accept", tt.acceptHeader)
 			}
-			
+
 			recorder := httptest.NewRecorder()
-			
+
 			WriteErrorResponse(recorder, req, tt.errorCode, tt.message, tt.details, tt.statusCode)
-			
+
 			if recorder.Code != tt.statusCode {
 				t.Errorf("Expected status code %d, got: %d", tt.statusCode, recorder.Code)
 			}
-			
+
 			contentType := recorder.Header().Get("Content-Type")
 			if contentType == "" {
 				t.Error("Expected Content-Type header to be set")
 			}
-			
+
 			// Verify response body is not empty
 			if recorder.Body.Len() == 0 {
 				t.Error("Expected non-empty error response body")
 			}
-			
+
 			// If JSON response, verify it's valid JSON
 			if strings.Contains(contentType, "application/json") {
 				var parsed interface{}
@@ -574,122 +575,30 @@ func TestCreateResponseMetadata(t *testing.T) {
 	requestID := "test-request-123"
 	totalCount := int32(42)
 	fromCache := true
-	
+
 	metadata := CreateResponseMetadata(requestID, totalCount, fromCache)
-	
+
 	if metadata == nil {
 		t.Fatal("Expected non-nil metadata")
 	}
-	
+
 	if metadata.RequestId != requestID {
 		t.Errorf("Expected request ID %s, got: %s", requestID, metadata.RequestId)
 	}
-	
+
 	if metadata.TotalCount != totalCount {
 		t.Errorf("Expected total count %d, got: %d", totalCount, metadata.TotalCount)
 	}
-	
+
 	if metadata.FromCache != fromCache {
 		t.Errorf("Expected from cache %v, got: %v", fromCache, metadata.FromCache)
 	}
-	
+
 	if metadata.ApiVersion != "1.0" {
 		t.Errorf("Expected API version '1.0', got: %s", metadata.ApiVersion)
 	}
-	
+
 	if metadata.Timestamp == 0 {
 		t.Error("Expected non-zero timestamp")
-	}
-}
-
-func TestCreatePaginationInfo(t *testing.T) {
-	tests := []struct {
-		name           string
-		page           int32
-		perPage        int32
-		totalCount     int32
-		expectedPages  int32
-		expectedNext   bool
-		expectedPrev   bool
-	}{
-		{
-			name:          "First page with more pages",
-			page:          1,
-			perPage:       10,
-			totalCount:    25,
-			expectedPages: 3,
-			expectedNext:  true,
-			expectedPrev:  false,
-		},
-		{
-			name:          "Middle page",
-			page:          2,
-			perPage:       10,
-			totalCount:    25,
-			expectedPages: 3,
-			expectedNext:  true,
-			expectedPrev:  true,
-		},
-		{
-			name:          "Last page",
-			page:          3,
-			perPage:       10,
-			totalCount:    25,
-			expectedPages: 3,
-			expectedNext:  false,
-			expectedPrev:  true,
-		},
-		{
-			name:          "Single page",
-			page:          1,
-			perPage:       10,
-			totalCount:    5,
-			expectedPages: 1,
-			expectedNext:  false,
-			expectedPrev:  false,
-		},
-		{
-			name:          "Zero per page",
-			page:          1,
-			perPage:       0,
-			totalCount:    10,
-			expectedPages: 0,
-			expectedNext:  false,
-			expectedPrev:  false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			pagination := CreatePaginationInfo(tt.page, tt.perPage, tt.totalCount)
-			
-			if pagination == nil {
-				t.Fatal("Expected non-nil pagination info")
-			}
-			
-			if pagination.Page != tt.page {
-				t.Errorf("Expected page %d, got: %d", tt.page, pagination.Page)
-			}
-			
-			if pagination.PerPage != tt.perPage {
-				t.Errorf("Expected per page %d, got: %d", tt.perPage, pagination.PerPage)
-			}
-			
-			if pagination.TotalCount != tt.totalCount {
-				t.Errorf("Expected total count %d, got: %d", tt.totalCount, pagination.TotalCount)
-			}
-			
-			if pagination.TotalPages != tt.expectedPages {
-				t.Errorf("Expected total pages %d, got: %d", tt.expectedPages, pagination.TotalPages)
-			}
-			
-			if pagination.HasNext != tt.expectedNext {
-				t.Errorf("Expected has next %v, got: %v", tt.expectedNext, pagination.HasNext)
-			}
-			
-			if pagination.HasPrevious != tt.expectedPrev {
-				t.Errorf("Expected has previous %v, got: %v", tt.expectedPrev, pagination.HasPrevious)
-			}
-		})
 	}
 }

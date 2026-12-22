@@ -41,24 +41,6 @@ func InitializeStorage(ctx context.Context) StorageInterface {
 	return readableJSONStorage{baseStorage}
 }
 
-// CreateProtobufEnabledStorage creates a storage instance with protobuf serialization enabled
-// This factory method allows explicit creation of protobuf storage for testing or specific use cases
-//
-//nolint:ireturn // StorageInterface is the intended return type for this factory function
-func CreateProtobufEnabledStorage(ctx context.Context, backend StorageInterface) StorageInterface {
-	logDebug(ctx, "Creating protobuf-enabled storage wrapper")
-	return CreateProtobufStorage(backend)
-}
-
-// CreateJSONStorage creates a storage instance with JSON serialization (no protobuf wrapper)
-// This factory method allows explicit creation of JSON-only storage for testing or specific use cases
-//
-//nolint:ireturn // StorageInterface is the intended return type for this factory function
-func CreateJSONStorage(ctx context.Context) StorageInterface {
-	logInfo(ctx, "Creating JSON-only storage without protobuf wrapper")
-	return readableJSONStorage{initializeBaseStorage(ctx)}
-}
-
 // StorageConfiguration holds the validated storage configuration
 type StorageConfiguration struct {
 	UseProtobuf bool

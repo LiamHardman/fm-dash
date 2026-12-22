@@ -379,44 +379,6 @@ func CalculateMeanCategoryOverall(roleScores []RoleOverallScore) int {
 	return total / len(bestByCategory)
 }
 
-// categoryStatValue returns the FIFA stat value for a named category key without allocating a map.
-func categoryStatValue(player *Player, catName string) (int, bool) {
-	switch catName {
-	case "PAC":
-		return player.PAC, true
-	case "SHO":
-		return player.SHO, true
-	case "PAS":
-		return player.PAS, true
-	case "DRI":
-		return player.DRI, true
-	case "DEF":
-		return player.DEF, true
-	case "PHY":
-		return player.PHY, true
-	}
-	return 0, false
-}
-
-// CalculateCategoryBasedOverall calculates a general overall score based on FIFA stat categories (PAC, SHO, etc.).
-func CalculateCategoryBasedOverall(player *Player, categoryWeights map[string]int) int {
-	var weightedSum float64
-	var totalWeight float64
-
-	for catName, catWeight := range categoryWeights {
-		if catValue, exists := categoryStatValue(player, catName); exists {
-			weightedSum += float64(catValue * catWeight)
-			totalWeight += float64(catWeight)
-		}
-	}
-
-	if totalWeight == 0 {
-		return 0
-	}
-
-	return Clamp(int(math.Round(weightedSum/totalWeight)), 0, 99)
-}
-
 // CalculateTotalStats calculates the sum of all physical, mental, and technical attributes
 func CalculateTotalStats(playerNumericAttributes attrSource) int {
 	total := 0

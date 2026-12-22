@@ -255,75 +255,6 @@ func OptimizedFindPlayerUpgrades(players []Player, teamPlayers []Player, req Upg
 	return result
 }
 
-// passesEarlyFilters applies the cheapest filters first to quickly eliminate players
-//
-//nolint:unused // Retained as the non-indexed upgrade filter implementation.
-func passesEarlyFilters(player *Player, req UpgradeFinderRequest, teamPlayerMap map[string]bool) bool {
-	// Skip players from the same team (fastest check)
-	if req.Team != "" && player.Club == req.Team {
-		return false
-	}
-
-	// Skip players already in team (if using separate datasets)
-	if len(teamPlayerMap) > 0 {
-		playerKey := player.Name + "|" + player.Position
-		if teamPlayerMap[playerKey] {
-			return false
-		}
-	}
-
-	// Quick position check with caching
-	if !CachedMatchesPositionForUpgradePtr(player, req.Position) {
-		return false
-	}
-
-	// Quick overall check (use main overall as approximation for early filtering)
-	if player.Overall < req.MinOverall-5 { // Allow some tolerance for role-specific calculations
-		return false
-	}
-
-	return true
-}
-
-// passesAdvancedFilters applies more expensive filters after early filtering
-//
-//nolint:unused // Retained as the non-indexed upgrade filter implementation.
-func passesAdvancedFilters(player *Player, req UpgradeFinderRequest) bool {
-	// Precise role-based overall check (use pointer to avoid copying)
-	playerOverall := getPlayerOverallForRolePtr(player, req.Role, req.Position)
-	if playerOverall < req.MinOverall {
-		return false
-	}
-
-	// Age filter
-	if req.MaxAge > 0 {
-		if playerAge, err := strconv.Atoi(player.Age); err == nil {
-			if playerAge > req.MaxAge {
-				return false
-			}
-		}
-	}
-
-	// Transfer value filter
-	if req.MaxTransferValue > 0 {
-		if player.TransferValue == "Not for Sale" ||
-			strings.Contains(strings.ToLower(player.TransferValue), "not for sale") {
-			return false
-		}
-		if player.TransferValueAmount > req.MaxTransferValue {
-			return false
-		}
-	}
-
-	// Salary filter
-	if req.MaxSalary > 0 && player.WageAmount > req.MaxSalary {
-		return false
-	}
-
-	// Attribute filters (batch check for efficiency)
-	return passesAttributeFilters(player, req)
-}
-
 // passesAttributeFilters checks all attribute filters efficiently
 func passesAttributeFilters(player *Player, req UpgradeFinderRequest) bool {
 	// Use a slice of checks for better CPU cache performance
@@ -471,30 +402,4 @@ func matchesPositionForUpgradePtr(player *Player, position string) bool {
 	}
 
 	return false
-}
-
-// getPlayerOverallForRolePtr works with pointer and uses the global index when possible
-//
-//nolint:unused // Retained by the non-indexed advanced filter path.
-func getPlayerOverallForRolePtr(player *Player, role, position string) int {
-	// Try to use the global index first (much faster)
-	if roleOverall := globalRoleIndex.GetRoleOverall(player.UID, role, position); roleOverall > 0 {
-		return roleOverall
-	}
-
-	// Fallback to direct calculation if not in index
-	return player.Overall
-}
-
-// getCachedPlayerOverallForRolePtr uses the global index for efficiency
-//
-//nolint:unused // Retained by the full-slice role sorting path.
-func getCachedPlayerOverallForRolePtr(player *Player, role, position string) int {
-	// Use the global index which is already optimized
-	if roleOverall := globalRoleIndex.GetRoleOverall(player.UID, role, position); roleOverall > 0 {
-		return roleOverall
-	}
-
-	// Fallback to main overall
-	return player.Overall
 }

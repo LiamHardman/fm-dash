@@ -1,58 +1,35 @@
 package main
 
-import (
-	"sync"
-)
+// Test helpers that reach into Player's stores, as player_access.go does.
 
-// FastDeepCopyPlayers creates an optimized deep copy that's safe but much faster than deepCopyPlayers
-// This avoids the COW race conditions while being significantly more efficient
-func FastDeepCopyPlayers(players []Player) []Player {
-	if len(players) == 0 {
-		return nil
+// copyDataFrom gives p its own copy of all of src's per-player data, role overalls included.
+func (p *Player) copyDataFrom(src *Player) {
+	clone := func(b bitset) bitset {
+		if b.hi != nil {
+			hi := append([]uint64(nil), *b.hi...)
+			b.hi = &hi
+		}
+		return b
 	}
-
-	// Pre-allocate result slice
-	result := make([]Player, len(players))
-
-	// Use worker goroutines for parallel copying of large datasets
-	if len(players) > 1000 {
-		return fastDeepCopyParallel(players)
-	}
-
-	// For smaller datasets, use optimized sequential copy
-	for i := range players {
-		result[i] = fastDeepCopyPlayer(&players[i])
-	}
-
-	return result
+	a := src.NumericAttributes
+	a.bits, a.vals = clone(a.bits), exact(append([]uint8(nil), a.vals...))
+	h := src.HiddenAttributes
+	h.bits, h.vals = clone(h.bits), exact(append([]uint8(nil), h.vals...))
+	st := src.PerformanceStatsNumeric
+	st.bits, st.vals = clone(st.bits), exact(append([]float64(nil), st.vals...))
+	pc := src.PerformancePercentiles
+	pc.groups, pc.vals = clone(pc.groups), exact(append([]int8(nil), pc.vals...))
+	r := src.Attributes
+	r.derived, r.listed, r.exc = clone(r.derived), clone(r.listed), exact(append([]rawEntry(nil), r.exc...))
+	ro := src.RoleSpecificOveralls
+	ro.e = exact(append([]roleEntry(nil), ro.e...))
+	// The wide lists are copied on every change, so sharing them is safe.
+	p.NumericAttributes, p.HiddenAttributes, p.PerformanceStatsNumeric = a, h, st
+	p.PerformancePercentiles, p.Attributes, p.RoleSpecificOveralls = pc, r, ro
 }
 
-// fastDeepCopyParallel uses goroutines to copy players in parallel for large datasets
-func fastDeepCopyParallel(players []Player) []Player {
-	result := make([]Player, len(players))
-
-	// Calculate optimal chunk size based on CPU cores and data size
-	numWorkers := Min(8, (len(players)/500)+1) // Adaptive worker count
-	chunkSize := (len(players) + numWorkers - 1) / numWorkers
-
-	var wg sync.WaitGroup
-	wg.Add(numWorkers)
-
-	for i := 0; i < numWorkers; i++ {
-		start := i * chunkSize
-		end := Min(start+chunkSize, len(players))
-
-		go func(start, end int) {
-			defer wg.Done()
-			for j := start; j < end; j++ {
-				result[j] = fastDeepCopyPlayer(&players[j])
-			}
-		}(start, end)
-	}
-
-	wg.Wait()
-	return result
-}
+// derivedRawCount is the number of raw attributes rebuilt from the player's values on read.
+func (p *Player) derivedRawCount() int { return p.Attributes.derived.count() }
 
 // fastDeepCopyPlayer creates an optimized deep copy of a single player
 func fastDeepCopyPlayer(original *Player) Player {

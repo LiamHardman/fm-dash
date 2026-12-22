@@ -535,11 +535,3 @@ func (si *SearchIndex) GetIndexStats() map[string]interface{} {
 		"division_terms":    len(si.divisionIndex),
 	}
 }
-
-// Global search index instance
-var globalSearchIndex = NewSearchIndex()
-
-// GetSearchIndex returns the global search index
-func GetSearchIndex() *SearchIndex {
-	return globalSearchIndex
-}

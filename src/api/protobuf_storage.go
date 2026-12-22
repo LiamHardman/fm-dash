@@ -308,15 +308,6 @@ func (s *ProtobufStorage) storeProtobufBytes(ctx context.Context, datasetID stri
 	return nil
 }
 
-// retrieveProtobufBytes retrieves raw protobuf bytes by decoding from the special dataset
-func (s *ProtobufStorage) retrieveProtobufBytes(ctx context.Context, datasetID string) ([]byte, error) {
-	dataset, err := s.backend.Retrieve(datasetID)
-	if err != nil {
-		return nil, err
-	}
-	return protobufBytesFromDataset(ctx, datasetID, dataset)
-}
-
 func protobufBytesFromDataset(ctx context.Context, datasetID string, dataset DatasetData) ([]byte, error) {
 	if len(dataset.RawBytes) > 0 {
 		logDebug(ctx, "Successfully retrieved protobuf bytes natively", "dataset_id", datasetID, "size_bytes", len(dataset.RawBytes))
@@ -338,60 +329,6 @@ func protobufBytesFromDataset(ctx context.Context, datasetID string, dataset Dat
 
 	logDebug(ctx, "Dataset is not in protobuf format", "dataset_id", datasetID, "currency_symbol", dataset.CurrencySymbol)
 	return nil, ErrNotProtobufFormat
-}
-
-// storeWithJSONFallback falls back to JSON storage when protobuf fails
-//
-//nolint:unused // Retained for deployments that choose JSON fallback instead of hard protobuf failures.
-func (s *ProtobufStorage) storeWithJSONFallback(ctx context.Context, datasetID string, data DatasetData) error {
-	logInfo(ctx, "Using JSON fallback for storing dataset", "dataset_id", datasetID)
-	return s.backend.Store(datasetID, data)
-}
-
-// retrieveWithJSONFallback falls back to JSON retrieval when protobuf fails.
-// It guards against accidentally returning the raw protobuf wrapper as player data:
-// if the underlying record is a protobuf-format file (identified by the __PROTOBUF_MARKER__
-// currency symbol or non-empty RawBytes), deserialization already failed upstream and
-// returning an empty DatasetData here would silently surface as "0 players found".
-// Returning an error instead surfaces the problem clearly to callers.
-//
-//nolint:unused // Retained for deployments that choose JSON fallback instead of hard protobuf failures.
-func (s *ProtobufStorage) retrieveWithJSONFallback(ctx context.Context, datasetID string) (DatasetData, error) {
-	logInfo(ctx, "Using JSON fallback for retrieving dataset", "dataset_id", datasetID)
-	data, err := s.backend.Retrieve(datasetID)
-	if err != nil {
-		return DatasetData{}, err
-	}
-	if data.CurrencySymbol == "__PROTOBUF_MARKER__" || len(data.RawBytes) > 0 {
-		return DatasetData{}, fmt.Errorf(
-			"dataset %s is stored in protobuf format but protobuf deserialization failed; the dataset may be corrupted",
-			datasetID,
-		)
-	}
-	return data, nil
-}
-
-// logFallbackEvent logs protobuf fallback events for monitoring and debugging
-func (s *ProtobufStorage) logFallbackEvent(event ProtobufFallbackEvent) {
-	// Create a context for logging - in a real scenario this would be passed from the caller
-	ctx := context.Background()
-
-	// Log fallback event with detailed context
-	logWarn(ctx, "Protobuf fallback event occurred - switching to JSON storage",
-		"dataset_id", event.DatasetID,
-		"fallback_reason", string(event.Reason),
-		"fallback_message", event.Message,
-		"original_error", event.Error.Error(),
-		"storage_format", "json",
-		"fallback_triggered", true)
-
-	// Log structured fallback metrics for monitoring
-	logInfo(ctx, "Storage fallback metrics",
-		"dataset_id", event.DatasetID,
-		"fallback_type", "protobuf_to_json",
-		"failure_stage", string(event.Reason),
-		"impact", "performance_degradation",
-		"action_required", s.getFallbackActionRequired(event.Reason))
 }
 
 // logPerformanceImprovement logs detailed performance improvement metrics
@@ -434,20 +371,4 @@ func (s *ProtobufStorage) logPerformanceImprovement(ctx context.Context, metrics
 		"bytes_per_player", bytesPerPlayer,
 		"ms_per_player", msPerPlayer,
 		"compression_efficiency", fmt.Sprintf("%.1f%%", metrics.SpaceSavedPercent))
-}
-
-// getFallbackActionRequired returns recommended action for different fallback reasons
-func (s *ProtobufStorage) getFallbackActionRequired(reason ProtobufFallbackReason) string {
-	switch reason {
-	case FallbackReasonConversionFailed:
-		return "check_data_schema_compatibility"
-	case FallbackReasonMarshalFailed, FallbackReasonUnmarshalFailed:
-		return "verify_protobuf_schema_version"
-	case FallbackReasonCompressionFailed, FallbackReasonDecompressionFailed:
-		return "check_compression_library_status"
-	case FallbackReasonStorageFailed, FallbackReasonRetrievalFailed:
-		return "verify_storage_backend_health"
-	default:
-		return "investigate_protobuf_implementation"
-	}
 }

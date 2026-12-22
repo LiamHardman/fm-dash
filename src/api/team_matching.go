@@ -53,7 +53,6 @@ func initTeamsData() error {
 	possiblePaths := []string{
 		"utils/teams_data.json",         // Containerized environment
 		"src/api/utils/teams_data.json", // Local development
-		"src/utils/teams_data.json",     // Alternative local path
 		"teams_data.json",               // Root fallback
 	}
 

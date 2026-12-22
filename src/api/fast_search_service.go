@@ -99,23 +99,3 @@ func (fss *FastSearchService) InvalidateIndex(datasetID string) {
 		fss.lastIndexTime = time.Time{}
 	}
 }
-
-// GetIndexStats returns statistics about the current search index
-func (fss *FastSearchService) GetIndexStats() map[string]interface{} {
-	fss.indexMutex.RLock()
-	defer fss.indexMutex.RUnlock()
-
-	stats := fss.index.GetIndexStats()
-	stats["indexed_dataset"] = fss.indexedDataset
-	stats["last_index_time"] = fss.lastIndexTime
-
-	return stats
-}
-
-// Global fast search service instance
-var globalFastSearchService = NewFastSearchService()
-
-// GetFastSearchService returns the global fast search service
-func GetFastSearchService() *FastSearchService {
-	return globalFastSearchService
-}

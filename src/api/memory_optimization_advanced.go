@@ -38,32 +38,6 @@ func NewStringPool() *StringPool {
 	}
 }
 
-// Intern returns an interned version of the string
-func (sp *StringPool) Intern(s string) string {
-	if s == "" {
-		return ""
-	}
-
-	sp.mu.RLock()
-	if interned, exists := sp.pool[s]; exists {
-		sp.mu.RUnlock()
-		return interned
-	}
-	sp.mu.RUnlock()
-
-	sp.mu.Lock()
-	defer sp.mu.Unlock()
-
-	// Double-check after acquiring write lock
-	if interned, exists := sp.pool[s]; exists {
-		return interned
-	}
-
-	// Store the string in the pool
-	sp.pool[s] = s
-	return s
-}
-
 // GlobalAdvancedOptimizer is the global instance
 var GlobalAdvancedOptimizer = &AdvancedMemoryOptimizer{
 	useOptimizedStructs: true,

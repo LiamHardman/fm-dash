@@ -48,6 +48,9 @@ func TestMemoryBudget(t *testing.T) {
 	if testing.Short() {
 		t.Skip("memory budget skipped in -short mode")
 	}
+	if raceEnabled {
+		t.Skip("the race detector's own allocations would count against the budget")
+	}
 	if os.Getenv(memoryBudgetProcess) == "" {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestMemoryBudget$", "-test.v", "-test.timeout=10m")
 		cmd.Env = append(os.Environ(), memoryBudgetProcess+"=1")

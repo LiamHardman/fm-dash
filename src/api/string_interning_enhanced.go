@@ -9,14 +9,8 @@ import (
 
 // CompressedStringInterning provides memory-efficient string deduplication with compression
 type CompressedStringInterning struct {
-	strings map[string]string
-	mutex   sync.RWMutex
-	stats   struct {
-		totalRequests int64
-		cacheHits     int64
-		memSaved      int64
-		compressions  int64
-	}
+	strings              map[string]string
+	mutex                sync.RWMutex
 	compressionThreshold int // Minimum string length to consider compression
 }
 
@@ -43,7 +37,6 @@ func (csi *CompressedStringInterning) SmartIntern(s string) string {
 	csi.mutex.RLock()
 	if interned, exists := csi.strings[s]; exists {
 		csi.mutex.RUnlock()
-		csi.stats.cacheHits++
 		return csi.decompressIfNeeded(interned)
 	}
 	csi.mutex.RUnlock()
@@ -53,7 +46,6 @@ func (csi *CompressedStringInterning) SmartIntern(s string) string {
 
 	// Double-check after acquiring write lock
 	if interned, exists := csi.strings[s]; exists {
-		csi.stats.cacheHits++
 		return csi.decompressIfNeeded(interned)
 	}
 
@@ -62,7 +54,6 @@ func (csi *CompressedStringInterning) SmartIntern(s string) string {
 	if len(s) >= csi.compressionThreshold && csi.shouldCompress(s) {
 		if compressed, err := csi.compressString(s); err == nil && len(compressed) < len(s) {
 			stored = compressed
-			csi.stats.compressions++
 		} else {
 			stored = s // Fall back to uncompressed if compression fails or doesn't help
 		}
@@ -72,8 +63,6 @@ func (csi *CompressedStringInterning) SmartIntern(s string) string {
 
 	// Store the string and return original
 	csi.strings[s] = stored
-	csi.stats.totalRequests++
-	csi.stats.memSaved += int64(len(s) - len(stored))
 	return s
 }
 
@@ -166,44 +155,8 @@ func EnhancedOptimizePlayerStrings(player *Player) {
 	// Use enhanced interning for club names (can be long and have repeated patterns)
 	player.Club = enhancedClubInterning.SmartIntern(player.Club)
 
-	// Intern position-related slices
-	for i, pos := range player.ParsedPositions {
-		player.ParsedPositions[i] = safePositionInterning.SafeIntern(pos)
-	}
-	for i, pos := range player.ShortPositions {
-		player.ShortPositions[i] = safePositionInterning.SafeIntern(pos)
-	}
-	for i, group := range player.PositionGroups {
-		player.PositionGroups[i] = safePositionInterning.SafeIntern(group)
-	}
+	// The position slices are left alone: they are shared with published (read-only) Datasets
+	// and the position-group cache, and enhancement replaces them just after this.
 
 	player.BestRoleOverall = safePositionInterning.SafeIntern(player.BestRoleOverall)
-}
-
-// GetEnhancedStringInterningStats returns statistics for enhanced interning pools
-func GetEnhancedStringInterningStats() map[string]map[string]int64 {
-	stats := GetSafeStringInterningStats() // Get existing stats
-
-	// Add enhanced stats
-	enhancedClubInterning.mutex.RLock()
-	stats["enhanced_clubs"] = map[string]int64{
-		"unique_strings": int64(len(enhancedClubInterning.strings)),
-		"total_requests": enhancedClubInterning.stats.totalRequests,
-		"cache_hits":     enhancedClubInterning.stats.cacheHits,
-		"memory_saved":   enhancedClubInterning.stats.memSaved,
-		"compressions":   enhancedClubInterning.stats.compressions,
-	}
-	enhancedClubInterning.mutex.RUnlock()
-
-	enhancedPersonalityInterning.mutex.RLock()
-	stats["enhanced_personality"] = map[string]int64{
-		"unique_strings": int64(len(enhancedPersonalityInterning.strings)),
-		"total_requests": enhancedPersonalityInterning.stats.totalRequests,
-		"cache_hits":     enhancedPersonalityInterning.stats.cacheHits,
-		"memory_saved":   enhancedPersonalityInterning.stats.memSaved,
-		"compressions":   enhancedPersonalityInterning.stats.compressions,
-	}
-	enhancedPersonalityInterning.mutex.RUnlock()
-
-	return stats
 }

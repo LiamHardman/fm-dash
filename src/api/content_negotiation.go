@@ -207,23 +207,6 @@ func CreateResponseMetadata(requestID string, totalCount int32, fromCache bool) 
 	}
 }
 
-// CreatePaginationInfo creates pagination information
-func CreatePaginationInfo(page, perPage, totalCount int32) *pb.PaginationInfo {
-	totalPages := int32(0)
-	if perPage > 0 {
-		totalPages = (totalCount + perPage - 1) / perPage
-	}
-
-	return &pb.PaginationInfo{
-		Page:        page,
-		PerPage:     perPage,
-		TotalPages:  totalPages,
-		TotalCount:  totalCount,
-		HasNext:     page < totalPages,
-		HasPrevious: page > 1,
-	}
-}
-
 // WriteResponse writes the response using the appropriate serializer
 func WriteResponse(w http.ResponseWriter, r *http.Request, data interface{}) error {
 	logDebug(r.Context(), "WriteResponse called", "data_type", fmt.Sprintf("%T", data))

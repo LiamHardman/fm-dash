@@ -30,24 +30,6 @@ type FMSaveField struct {
 	Value  string `json:"value"`
 }
 
-// FMSaveInfo is the basic information extracted from a Football Manager .fm save file.
-type FMSaveInfo struct {
-	Fields []FMSaveField `json:"fields"`
-}
-
-// ParseFMSave decompresses an .fm save file and scans a window near the start of the
-// decompressed archive for length-prefixed ASCII strings (u32 LE length + raw ASCII bytes, no
-// terminator) -- the only confirmed decoding primitive for this undocumented, proprietary
-// format (see .scratch/fm-save-parsing/map.md). There is no known record schema, so results are
-// an ordered list of whatever plausible strings were found, not a fixed set of named fields.
-func ParseFMSave(r io.Reader) (*FMSaveInfo, error) {
-	inspection, err := inspectFMSaveReader(r)
-	if err != nil {
-		return nil, err
-	}
-	return &FMSaveInfo{Fields: inspection.Fields}, nil
-}
-
 func inspectFMSaveReader(r io.Reader) (*FMSaveInspection, error) {
 	header := make([]byte, fmSaveHeaderSize)
 	if _, err := io.ReadFull(r, header); err != nil {

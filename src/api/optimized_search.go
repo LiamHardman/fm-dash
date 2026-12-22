@@ -157,64 +157,6 @@ func (ops *OptimizedPlayerSearch) ClearCache() {
 	ops.mutex.Unlock()
 }
 
-// ParallelFilterPlayers filters players using parallel processing
-func ParallelFilterPlayers(players []Player, filterFunc func(*Player) bool) []Player {
-	if len(players) == 0 {
-		return []Player{}
-	}
-
-	// For smaller datasets, use sequential filtering
-	if len(players) < 2000 {
-		var results []Player
-		for i := range players {
-			if filterFunc(&players[i]) {
-				results = append(results, players[i])
-			}
-		}
-		return results
-	}
-
-	// For larger datasets, use parallel filtering
-	numWorkers := Min(8, len(players)/1000+1)
-	chunkSize := (len(players) + numWorkers - 1) / numWorkers
-
-	resultsChan := make(chan []Player, numWorkers)
-	var wg sync.WaitGroup
-
-	for i := 0; i < numWorkers; i++ {
-		start := i * chunkSize
-		end := Min(start+chunkSize, len(players))
-
-		wg.Add(1)
-		go func(start, end int) {
-			defer wg.Done()
-
-			var matches []Player
-			for j := start; j < end; j++ {
-				if filterFunc(&players[j]) {
-					matches = append(matches, players[j])
-				}
-			}
-
-			if len(matches) > 0 {
-				resultsChan <- matches
-			}
-		}(start, end)
-	}
-
-	go func() {
-		wg.Wait()
-		close(resultsChan)
-	}()
-
-	var allResults []Player
-	for results := range resultsChan {
-		allResults = append(allResults, results...)
-	}
-
-	return allResults
-}
-
 // Global optimized search instance
 var globalOptimizedSearch = NewOptimizedPlayerSearch()
 

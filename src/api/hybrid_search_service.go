@@ -274,14 +274,6 @@ func (hss *HybridSearchService) InvalidateIndex(datasetID string) {
 	hss.parallelSearch.ClearCache()
 }
 
-// GetSearchStats returns statistics about the search performance
-func (hss *HybridSearchService) GetSearchStats() map[string]interface{} {
-	stats := hss.fastSearch.GetIndexStats()
-	stats["parallel_cache_size"] = len(hss.parallelSearch.cache)
-
-	return stats
-}
-
 // Global hybrid search service instance
 var globalHybridSearchService = NewHybridSearchService()
 

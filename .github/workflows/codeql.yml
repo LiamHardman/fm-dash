@@ -2,9 +2,9 @@ name: "CodeQL Security Analysis"
 
 on:
   push:
-    branches: [ "develop" ]
+    branches: [main, dev]
   pull_request:
-    branches: [ "develop" ]
+    branches: [main, dev]
 
 # encoding/json runs on json/v2 (Go 1.26 still gates it behind this experiment): the player
 # lists stream through it with almost no garbage (.scratch/import-memory-impl ticket 09).
@@ -43,13 +43,13 @@ jobs:
       uses: actions/setup-go@v5
       with:
         go-version: '1.26.x'
-        cache-dependency-path: go.sum
+        cache-dependency-path: src/api/go.sum
 
     - name: Setup Node.js (for JavaScript analysis)
       if: matrix.language == 'javascript-typescript'
       uses: actions/setup-node@v4
       with:
-        node-version: '20'
+        node-version-file: package.json
         cache: 'npm'
 
     - name: Install frontend dependencies (for JavaScript analysis)
@@ -57,7 +57,7 @@ jobs:
       run: npm ci --legacy-peer-deps
 
     - name: Initialize CodeQL
-      uses: github/codeql-action/init@v3
+      uses: github/codeql-action/init@v4
       with:
         languages: ${{ matrix.language }}
         build-mode: ${{ matrix.build-mode }}
@@ -67,7 +67,7 @@ jobs:
         queries: +security-and-quality
 
     - name: Perform CodeQL Analysis
-      uses: github/codeql-action/analyze@v3
+      uses: github/codeql-action/analyze@v4
       with:
         category: "/language:${{matrix.language}}"
         upload: true

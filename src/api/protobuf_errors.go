@@ -31,17 +31,7 @@ func NewProtobufError(ctx context.Context, operation, datasetID, message string,
 		"operation", operation,
 		"dataset_id", datasetID,
 		"message", message)
-	
-	return &ProtobufError{
-		Operation: operation,
-		DatasetID: datasetID,
-		Message:   message,
-		Cause:     cause,
-	}
-}
 
-// NewProtobufErrorLegacy creates a new ProtobufError without context (for backward compatibility)
-func NewProtobufErrorLegacy(operation, datasetID, message string, cause error) *ProtobufError {
 	return &ProtobufError{
 		Operation: operation,
 		DatasetID: datasetID,
@@ -73,17 +63,7 @@ func NewProtobufConversionError(ctx context.Context, direction, dataType, datase
 		"direction", direction,
 		"data_type", dataType,
 		"dataset_id", datasetID)
-	
-	return &ProtobufConversionError{
-		Direction: direction,
-		DataType:  dataType,
-		DatasetID: datasetID,
-		Cause:     cause,
-	}
-}
 
-// NewProtobufConversionErrorLegacy creates a new ProtobufConversionError without context (for backward compatibility)
-func NewProtobufConversionErrorLegacy(direction, dataType, datasetID string, cause error) *ProtobufConversionError {
 	return &ProtobufConversionError{
 		Direction: direction,
 		DataType:  dataType,
@@ -113,7 +93,7 @@ func NewProtobufCompressionError(ctx context.Context, operation, datasetID strin
 		"error", cause,
 		"operation", operation,
 		"dataset_id", datasetID)
-	
+
 	return &ProtobufCompressionError{
 		Operation: operation,
 		DatasetID: datasetID,
@@ -121,46 +101,4 @@ func NewProtobufCompressionError(ctx context.Context, operation, datasetID strin
 	}
 }
 
-// NewProtobufCompressionErrorLegacy creates a new ProtobufCompressionError without context (for backward compatibility)
-func NewProtobufCompressionErrorLegacy(operation, datasetID string, cause error) *ProtobufCompressionError {
-	return &ProtobufCompressionError{
-		Operation: operation,
-		DatasetID: datasetID,
-		Cause:     cause,
-	}
-}
-
-
-
-// ProtobufFallbackReason represents the reason for falling back to JSON
-type ProtobufFallbackReason string
-
-const (
-	// FallbackReasonConversionFailed indicates protobuf conversion failed
-	FallbackReasonConversionFailed    ProtobufFallbackReason = "protobuf_conversion_failed"
-	// FallbackReasonMarshalFailed indicates protobuf marshaling failed
-	FallbackReasonMarshalFailed       ProtobufFallbackReason = "protobuf_marshal_failed"
-	// FallbackReasonUnmarshalFailed indicates protobuf unmarshaling failed
-	FallbackReasonUnmarshalFailed     ProtobufFallbackReason = "protobuf_unmarshal_failed"
-	// FallbackReasonCompressionFailed indicates protobuf compression failed
-	FallbackReasonCompressionFailed   ProtobufFallbackReason = "protobuf_compression_failed"
-	// FallbackReasonDecompressionFailed indicates protobuf decompression failed
-	FallbackReasonDecompressionFailed ProtobufFallbackReason = "protobuf_decompression_failed"
-	// FallbackReasonStorageFailed indicates protobuf storage operation failed
-	FallbackReasonStorageFailed       ProtobufFallbackReason = "protobuf_storage_failed"
-	// FallbackReasonRetrievalFailed indicates protobuf data retrieval failed
-	FallbackReasonRetrievalFailed     ProtobufFallbackReason = "protobuf_retrieval_failed"
-)
-
-// ProtobufFallbackEvent represents a fallback event for logging and monitoring
-type ProtobufFallbackEvent struct {
-	DatasetID string
-	Reason    ProtobufFallbackReason
-	Error     error
-	Message   string
-}
-
-func (e *ProtobufFallbackEvent) String() string {
-	return fmt.Sprintf("Protobuf fallback for dataset %s: %s - %s (error: %v)",
-		e.DatasetID, e.Reason, e.Message, e.Error)
-}
+const ()

@@ -1,0 +1,107 @@
+name: Checks
+
+# The one definition of "this commit is good": CI runs it for every push and pull request, and
+# the deploy (dev-build.yml) and release (release-please.yml) workflows depend on it.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# encoding/json runs on json/v2 (Go 1.26 still gates it behind this experiment): the player
+# lists stream through it with almost no garbage (.scratch/import-memory-impl ticket 09).
+env:
+  GOEXPERIMENT: jsonv2
+
+jobs:
+  frontend-lint:
+    name: Frontend Code Quality (Biome)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm run lint:check
+      - run: npm run format:check
+
+  backend-lint:
+    name: Backend Code Quality (Go)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache-dependency-path: src/api/go.sum
+          check-latest: true
+      - name: Verify Go modules
+        working-directory: src/api
+        run: |
+          go mod verify
+          go mod tidy -diff
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12.1
+          working-directory: ./src/api
+      - name: Check for dead code
+        run: ./scripts/check-dead-go.sh
+
+  frontend-tests:
+    name: Frontend Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm run test:run
+
+  # Without the race detector: this is the run that enforces the memory budget.
+  backend-tests:
+    name: Go Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache-dependency-path: src/api/go.sum
+      - working-directory: src/api
+        run: go test -timeout=10m ./...
+
+  backend-race:
+    name: Go Tests (race detector)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache-dependency-path: src/api/go.sum
+      - working-directory: src/api
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -timeout=20m ./...
+
+  build:
+    name: Build Application
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm run build
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache-dependency-path: src/api/go.sum
+      - working-directory: src/api
+        run: go build -o /tmp/fm-dash-api .

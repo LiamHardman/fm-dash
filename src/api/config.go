@@ -52,12 +52,9 @@ func parseLogLevel(level string) int {
 }
 
 const (
-	// Default capacity constants for better performance - OPTIMIZED
-	defaultPlayerCapacity    = 4096             // Increased from 2048 for better pre-allocation
-	defaultAttributeCapacity = 120              // Increased from 80 for FM attributes + extras
-	defaultCellCapacity      = 120              // Increased from 80 for table cells + extras
-	overallScalingFactor     = 5.9              // Used for scaling role-specific attribute averages (1-20) to 0-99; recalibrated for the mean-of-categories Overall aggregation (rating-algorithm ticket 02)
-	maxTokenBufferSize       = 16 * 1024 * 1024 // Increased from 4MB to 16MB for larger files
+	defaultAttributeCapacity = 120 // Increased from 80 for FM attributes + extras
+
+	overallScalingFactor = 5.9 // Used for scaling role-specific attribute averages (1-20) to 0-99; recalibrated for the mean-of-categories Overall aggregation (rating-algorithm ticket 02)
 
 	// General limits
 	// maxFileSize           = 50 * 1024 * 1024 // 50MB file size limit
@@ -441,12 +438,6 @@ func GetAttributeWeightsSnapshot() map[string]map[string]int {
 	return deepCopyWeights(attributeWeights)
 }
 
-// GetDefaultAttributeWeightsSnapshot returns a deep copy of the compiled-in default attribute
-// weights, regardless of what is currently active -- used by clients to offer a "reset to default".
-func GetDefaultAttributeWeightsSnapshot() map[string]map[string]int {
-	return deepCopyWeights(defaultAttributeWeightsGo)
-}
-
 // maxAttributeWeightValue bounds a single attribute's weight to keep player-supplied weight
 // profiles from overflowing the int64 accumulators in calculateWeightedAverage.
 const maxAttributeWeightValue = 1000
@@ -527,13 +518,5 @@ func LogWarn(format string, args ...interface{}) {
 	if shouldLog(LogLevelWarn) {
 		// Use slog so logs go to SignOz via OTLP handler
 		slog.Warn("[WARN] " + fmt.Sprintf(format, args...))
-	}
-}
-
-// LogCritical logs a critical message if critical logging is enabled
-func LogCritical(format string, args ...interface{}) {
-	if shouldLog(LogLevelCritical) {
-		// Use slog so logs go to SignOz via OTLP handler
-		slog.Error("[CRITICAL] " + fmt.Sprintf(format, args...))
 	}
 }

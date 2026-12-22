@@ -570,8 +570,6 @@ type llmError struct {
 	message string
 }
 
-func (e *llmError) Error() string { return e.message }
-
 // errToolRoundsExceeded is the sentinel passed to RecordError when a feature's
 // tool-calling loop hits its round cap without a final answer — shared by all three
 // LLM features (tracing map ticket 02's "tool_rounds_exceeded" reason).

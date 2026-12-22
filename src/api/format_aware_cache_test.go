@@ -38,58 +38,8 @@ func TestFormatAwareCacheKey(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			result := FormatAwareCacheKey(tt.baseKey, tt.format)
 			if result != tt.expected {
-				t.Errorf("FormatAwareCacheKey(%q, %q) = %q, want %q", 
+				t.Errorf("FormatAwareCacheKey(%q, %q) = %q, want %q",
 					tt.baseKey, tt.format, result, tt.expected)
-			}
-		})
-	}
-}
-
-func TestParseFormatAwareCacheKey(t *testing.T) {
-	tests := []struct {
-		name           string
-		key            string
-		expectedBase   string
-		expectedFormat FormatType
-	}{
-		{
-			name:           "JSON format",
-			key:            "test_key:json",
-			expectedBase:   "test_key",
-			expectedFormat: FormatTypeJSON,
-		},
-		{
-			name:           "Protobuf format",
-			key:            "test_key:protobuf",
-			expectedBase:   "test_key",
-			expectedFormat: FormatTypeProtobuf,
-		},
-		{
-			name:           "Complex key with JSON format",
-			key:            "players:dataset123:filtered:json",
-			expectedBase:   "players:dataset123:filtered",
-			expectedFormat: FormatTypeJSON,
-		},
-		{
-			name:           "Invalid format defaults to JSON",
-			key:            "test_key:invalid",
-			expectedBase:   "test_key",
-			expectedFormat: FormatTypeJSON,
-		},
-		{
-			name:           "No format defaults to JSON",
-			key:            "test_key",
-			expectedBase:   "test_key",
-			expectedFormat: FormatTypeJSON,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			base, format := ParseFormatAwareCacheKey(tt.key)
-			if base != tt.expectedBase || format != tt.expectedFormat {
-				t.Errorf("ParseFormatAwareCacheKey(%q) = (%q, %q), want (%q, %q)", 
-					tt.key, base, format, tt.expectedBase, tt.expectedFormat)
 			}
 		})
 	}
@@ -134,10 +84,10 @@ func TestGetCacheFormatFromRequest(t *testing.T) {
 			if tt.acceptHeader != "" {
 				req.Header.Set("Accept", tt.acceptHeader)
 			}
-			
+
 			format := GetCacheFormatFromRequest(req)
 			if format != tt.expectedFormat {
-				t.Errorf("GetCacheFormatFromRequest() with Accept: %q = %q, want %q", 
+				t.Errorf("GetCacheFormatFromRequest() with Accept: %q = %q, want %q",
 					tt.acceptHeader, format, tt.expectedFormat)
 			}
 		})
@@ -148,58 +98,58 @@ func TestFormatAwareCacheOperations(t *testing.T) {
 	// Initialize cache
 	InitInMemoryCache()
 	defer StopMemCache()
-	
+
 	// Test data
 	const baseKey = "test_cache_key"
 	jsonValue := map[string]interface{}{"name": "test", "value": 123}
 	protobufValue := "mock_protobuf_data"
-	
+
 	// Test setting and getting JSON format
 	SetFormatAwareCacheItem(baseKey, FormatTypeJSON, jsonValue, 1*time.Minute)
 	cachedJSON, foundJSON := GetFormatAwareCacheItem(baseKey, FormatTypeJSON)
-	
+
 	if !foundJSON {
 		t.Errorf("JSON value not found in cache")
 	}
-	
+
 	if cachedJSON == nil {
 		t.Errorf("JSON value is nil")
 	}
-	
+
 	// Test setting and getting Protobuf format
 	SetFormatAwareCacheItem(baseKey, FormatTypeProtobuf, protobufValue, 1*time.Minute)
 	cachedProtobuf, foundProtobuf := GetFormatAwareCacheItem(baseKey, FormatTypeProtobuf)
-	
+
 	if !foundProtobuf {
 		t.Errorf("Protobuf value not found in cache")
 	}
-	
+
 	if cachedProtobuf == nil {
 		t.Errorf("Protobuf value is nil")
 	}
-	
+
 	// Test deleting specific format
 	DeleteFormatAwareCacheItem(baseKey, FormatTypeJSON)
 	_, foundJSONAfterDelete := GetFormatAwareCacheItem(baseKey, FormatTypeJSON)
 	_, foundProtobufAfterJSONDelete := GetFormatAwareCacheItem(baseKey, FormatTypeProtobuf)
-	
+
 	if foundJSONAfterDelete {
 		t.Errorf("JSON value still found after deletion")
 	}
-	
+
 	if !foundProtobufAfterJSONDelete {
 		t.Errorf("Protobuf value not found after JSON deletion")
 	}
-	
+
 	// Test deleting all format variants
 	DeleteAllFormatVariants(baseKey)
 	_, foundJSONAfterDeleteAll := GetFormatAwareCacheItem(baseKey, FormatTypeJSON)
 	_, foundProtobufAfterDeleteAll := GetFormatAwareCacheItem(baseKey, FormatTypeProtobuf)
-	
+
 	if foundJSONAfterDeleteAll {
 		t.Errorf("JSON value still found after DeleteAllFormatVariants")
 	}
-	
+
 	if foundProtobufAfterDeleteAll {
 		t.Errorf("Protobuf value still found after DeleteAllFormatVariants")
 	}

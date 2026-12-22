@@ -39,46 +39,6 @@ func (r *RoleOverallScore) ToProto(ctx context.Context) (*proto.RoleOverallScore
 	}, nil
 }
 
-// RoleOverallScoreFromProto converts a protobuf RoleOverallScore to our struct
-func RoleOverallScoreFromProto(ctx context.Context, protoRole *proto.RoleOverallScore) (*RoleOverallScore, error) {
-	ctx, span := StartSpanWithAttributes(ctx, "protobuf.conversion.role_overall_score_from_proto", []attribute.KeyValue{
-		attribute.String("conversion.type", "role_overall_score"),
-		attribute.String("conversion.direction", "from_protobuf"),
-	})
-	defer span.End()
-
-	if protoRole == nil {
-		RecordError(ctx, ErrNilProtobufRoleOverallScore, "Cannot convert nil protobuf RoleOverallScore",
-			WithErrorCategory("validation"),
-			WithSeverity("medium"))
-		return nil, ErrNilProtobufRoleOverallScore
-	}
-
-	SetSpanAttributes(ctx,
-		attribute.String("proto_role.name", protoRole.RoleName),
-		attribute.Int("proto_role.score", int(protoRole.Score)),
-	)
-
-	logDebug(ctx, "Converting protobuf RoleOverallScore to struct",
-		"proto_role_name", protoRole.RoleName,
-		"proto_role_score", protoRole.Score,
-		"conversion_type", "role_overall_score",
-		"conversion_direction", "from_protobuf")
-
-	role := &RoleOverallScore{
-		RoleName: protoRole.RoleName,
-		Score:    int(protoRole.Score),
-	}
-
-	logDebug(ctx, "Successfully converted protobuf RoleOverallScore to struct",
-		"proto_role_name", protoRole.RoleName,
-		"proto_role_score", protoRole.Score,
-		"role_name", role.RoleName,
-		"role_score", role.Score)
-
-	return role, nil
-}
-
 // --- Player Conversion Functions ---
 
 // ToProto converts a Player struct to protobuf format (optimized for frontend)
@@ -239,11 +199,6 @@ func (p *Player) ToProto(ctx context.Context) (*proto.Player, error) {
 	}
 
 	return protoPlayer, nil
-}
-
-// PlayerFromProto converts a protobuf Player to the native struct
-func PlayerFromProto(ctx context.Context, protoPlayer *proto.Player) (*Player, error) {
-	return playerFromProto(ctx, protoPlayer, nil)
 }
 
 // playerFromProto converts one player; formats are the raw-text format rules of the Dataset

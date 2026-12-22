@@ -31,18 +31,6 @@ type attrSource interface {
 	AttrCount() int
 }
 
-// attrMap adapts a plain map (weights, test fixtures, request bodies) to attrSource.
-type attrMap map[string]int
-
-// Attr implements attrSource.
-func (m attrMap) Attr(key string) (int, bool) {
-	v, ok := m[key]
-	return v, ok
-}
-
-// AttrCount implements attrSource.
-func (m attrMap) AttrCount() int { return len(m) }
-
 // ---- Numeric attributes (1–20 scale, keyed by export column name) ----
 
 // Attr returns a numeric attribute.
@@ -155,9 +143,6 @@ func (p *Player) RawAttrs() iter.Seq2[string, string] {
 		p.Attributes.derived.each(func(i, _ int) bool { return yield(columnKeys.name(i), p.renderRaw(i)) })
 	}
 }
-
-// derivedRawCount is the number of raw attributes rebuilt from the player's values on read.
-func (p *Player) derivedRawCount() int { return p.Attributes.derived.count() }
 
 // HasRawAttrs reports whether the player has raw-attribute storage (possibly empty).
 func (p *Player) HasRawAttrs() bool { return p.Attributes.has }
@@ -575,32 +560,6 @@ func (p *Player) MapsCopy() PlayerMaps {
 	}
 }
 
-// copyDataFrom gives p its own copy of all of src's per-player data, role overalls included.
-func (p *Player) copyDataFrom(src *Player) {
-	clone := func(b bitset) bitset {
-		if b.hi != nil {
-			hi := append([]uint64(nil), *b.hi...)
-			b.hi = &hi
-		}
-		return b
-	}
-	a := src.NumericAttributes
-	a.bits, a.vals = clone(a.bits), exact(append([]uint8(nil), a.vals...))
-	h := src.HiddenAttributes
-	h.bits, h.vals = clone(h.bits), exact(append([]uint8(nil), h.vals...))
-	st := src.PerformanceStatsNumeric
-	st.bits, st.vals = clone(st.bits), exact(append([]float64(nil), st.vals...))
-	pc := src.PerformancePercentiles
-	pc.groups, pc.vals = clone(pc.groups), exact(append([]int8(nil), pc.vals...))
-	r := src.Attributes
-	r.derived, r.listed, r.exc = clone(r.derived), clone(r.listed), exact(append([]rawEntry(nil), r.exc...))
-	ro := src.RoleSpecificOveralls
-	ro.e = exact(append([]roleEntry(nil), ro.e...))
-	// The wide lists are copied on every change, so sharing them is safe.
-	p.NumericAttributes, p.HiddenAttributes, p.PerformanceStatsNumeric = a, h, st
-	p.PerformancePercentiles, p.Attributes, p.RoleSpecificOveralls = pc, r, ro
-}
-
 // compactStorage finishes building a player: raw text its values render back to is dropped, and
 // every packed slice is trimmed to its length (see player_store.go on sharing).
 func (p *Player) compactStorage() {
@@ -617,9 +576,6 @@ func (p *Player) dataSizeBytes() int64 {
 		p.PerformanceStatsNumeric.heapBytes() + p.PerformancePercentiles.heapBytes() +
 		p.Attributes.heapBytes() + p.RoleSpecificOveralls.heapBytes()
 }
-
-// ptrTo returns a pointer to a copy of v (for building *Player literals with WithMaps).
-func ptrTo[T any](v T) *T { return &v }
 
 // ---- The player list's raw text (GET /api/players/{id} and the upload response) ----
 

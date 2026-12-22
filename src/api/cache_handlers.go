@@ -1,7 +1,6 @@
 package main
 
 import (
-	"api/errors"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,108 +13,6 @@ import (
 
 // Cache version - increment when calculation logic changes
 const cacheVersion = "1.1"
-
-// NationRatingsCache represents cached nation rating data
-type NationRatingsCache struct {
-	Version     string         `json:"version"`
-	DatasetID   string         `json:"datasetId"`
-	GeneratedAt time.Time      `json:"generatedAt"`
-	PlayerCount int            `json:"playerCount"`
-	NationsData []CachedNation `json:"nationsData"`
-}
-
-// CachedNation represents a nation's cached rating data
-type CachedNation struct {
-	Name                 string `json:"name"`
-	NationalityISO       string `json:"nationalityIso"` // Changed from nationality_iso to nationalityIso
-	PlayerCount          int    `json:"playerCount"`
-	BestFormationOverall int    `json:"bestFormationOverall"`
-	AttRating            int    `json:"attRating"`
-	MidRating            int    `json:"midRating"`
-	DefRating            int    `json:"defRating"`
-}
-
-// CacheStorageWrapper wraps the existing storage interface for cache operations
-type CacheStorageWrapper struct {
-	storage StorageInterface
-}
-
-// CreateCacheStorageWrapper creates a new cache storage wrapper
-func CreateCacheStorageWrapper(storage StorageInterface) *CacheStorageWrapper {
-	return &CacheStorageWrapper{storage: storage}
-}
-
-// StoreCacheData stores cache data using the existing storage interface
-func (c *CacheStorageWrapper) StoreCacheData(ctx context.Context, cacheKey string, data *NationRatingsCache) error {
-	logInfo(ctx, "Starting cache data storage", "cache_key", cacheKey, "player_count", data.PlayerCount)
-	start := time.Now()
-
-	// Convert cache data to JSON
-	jsonData, err := json.Marshal(data)
-	if err != nil {
-		logError(ctx, "Failed to marshal cache data", "error", err, "cache_key", cacheKey)
-		return fmt.Errorf("failed to marshal cache data: %w", err)
-	}
-
-	// Store using existing storage interface
-	cacheDataset := DatasetData{
-		Players:   []Player{},
-		CacheData: string(jsonData), // Store JSON data in cache data field
-	}
-
-	err = c.storage.Store(cacheKey, cacheDataset)
-	if err != nil {
-		logError(ctx, "Failed to store cache data", "error", err, "cache_key", cacheKey)
-		return err
-	}
-
-	logDebug(ctx, "Cache data stored successfully", "cache_key", cacheKey, "duration_ms", time.Since(start).Milliseconds())
-	return nil
-}
-
-// RetrieveCacheData retrieves cache data using the existing storage interface
-func (c *CacheStorageWrapper) RetrieveCacheData(ctx context.Context, cacheKey string) (NationRatingsCache, error) {
-	logInfo(ctx, "Starting cache data retrieval", "cache_key", cacheKey)
-	start := time.Now()
-
-	cacheDatasetID := fmt.Sprintf("cache_%s", cacheKey)
-
-	data, err := c.storage.Retrieve(cacheDatasetID)
-	if err != nil {
-		logError(ctx, "Failed to retrieve cache data", "error", err, "cache_key", cacheKey, "cache_dataset_id", cacheDatasetID)
-		return NationRatingsCache{}, err
-	}
-
-	// Extract cache data from the dummy player
-	if len(data.Players) == 0 || data.Players[0].Name != "__CACHE_DATA__" {
-		logError(ctx, "Invalid cache data format", "cache_key", cacheKey, "player_count", len(data.Players))
-		return NationRatingsCache{}, errors.ErrInvalidCacheDataFormat
-	}
-
-	var cacheData NationRatingsCache
-	if err := json.Unmarshal([]byte(data.Players[0].Personality), &cacheData); err != nil {
-		logError(ctx, "Failed to unmarshal cache data", "error", err, "cache_key", cacheKey)
-		return NationRatingsCache{}, fmt.Errorf("failed to unmarshal cache data: %w", err)
-	}
-
-	logDebug(ctx, "Cache data retrieved successfully", "cache_key", cacheKey, "player_count", cacheData.PlayerCount, "duration_ms", time.Since(start).Milliseconds())
-	return cacheData, nil
-}
-
-// DeleteCacheData deletes cache data
-func (c *CacheStorageWrapper) DeleteCacheData(ctx context.Context, cacheKey string) error {
-	logInfo(ctx, "Starting cache data deletion", "cache_key", cacheKey)
-	start := time.Now()
-
-	err := c.storage.Delete(cacheKey)
-	if err != nil {
-		logError(ctx, "Failed to delete cache data", "error", err, "cache_key", cacheKey)
-		return err
-	}
-
-	logDebug(ctx, "Cache data deleted successfully", "cache_key", cacheKey, "duration_ms", time.Since(start).Milliseconds())
-	return nil
-}
 
 // InitCacheStorage initializes the cache storage system
 func InitCacheStorage(ctx context.Context) {

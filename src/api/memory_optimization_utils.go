@@ -191,12 +191,6 @@ func InitializeMemoryOptimizations() {
 		"duration_ms", time.Since(start).Milliseconds())
 }
 
-// Global variables to track memory monitoring state
-var (
-	lastLoggedMemoryMB float64
-	lastLoggedGCCount  uint32
-)
-
 // abs returns the absolute value of a float64
 func abs(x float64) float64 {
 	if x < 0 {
@@ -215,6 +209,10 @@ func startMemoryMonitoring() {
 	ticker := time.NewTicker(30 * time.Second) // Changed back to 30s for better responsiveness
 	defer ticker.Stop()
 
+	var (
+		lastLoggedMemoryMB float64
+		lastLoggedGCCount  uint32
+	)
 	for range ticker.C {
 		stats := GetCurrentMemoryStats()
 
@@ -292,26 +290,4 @@ func startMemoryMonitoring() {
 			debug.SetGCPercent(100) // Default GC behavior
 		}
 	}
-}
-
-// LogImmediateMemoryStats logs memory stats immediately (for use after parsing completion)
-func LogImmediateMemoryStats(ctx context.Context) {
-	start := time.Now()
-	logDebug(ctx, "Logging immediate memory stats")
-
-	stats := GetCurrentMemoryStats()
-
-	if stats.TotalAllocMB > 64 {
-		logInfo(ctx, "Memory stats",
-			"allocated_mb", stats.TotalAllocMB,
-			"system_mb", stats.SysMemoryMB,
-			"gc_count", stats.NumGC,
-			"gc_pause_ms", stats.GCPauseMS)
-
-		// Update last logged values to prevent duplicate logging
-		lastLoggedMemoryMB = stats.TotalAllocMB
-		lastLoggedGCCount = stats.NumGC
-	}
-
-	logDebug(ctx, "Memory stats logging completed", "duration_ms", time.Since(start).Milliseconds())
 }

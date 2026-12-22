@@ -71,12 +71,6 @@ type Player struct {
 	SecondNationalities []string `json:"secondNationalities,omitempty"`
 }
 
-// PlayerParseResult is used by worker goroutines to return a parsed player or an error.
-type PlayerParseResult struct {
-	Player Player
-	Err    error
-}
-
 // UploadResponse is the JSON response sent after a successful file upload and parse.
 type UploadResponse struct {
 	DatasetID              string            `json:"datasetId"`

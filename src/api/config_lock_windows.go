@@ -2,8 +2,9 @@ package main
 
 import (
 	"errors"
-	"golang.org/x/sys/windows"
 	"os"
+
+	"golang.org/x/sys/windows"
 )
 
 func tryLockConfigFile(file *os.File) (bool, error) {

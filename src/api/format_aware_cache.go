@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 )
 
@@ -20,29 +19,6 @@ const (
 // FormatAwareCacheKey generates a cache key that includes the response format
 func FormatAwareCacheKey(baseKey string, format FormatType) string {
 	return fmt.Sprintf("%s:%s", baseKey, format)
-}
-
-// ParseFormatAwareCacheKey parses a format-aware cache key into base key and format
-func ParseFormatAwareCacheKey(key string) (string, FormatType) {
-	parts := strings.Split(key, ":")
-	if len(parts) < 2 {
-		return key, FormatTypeJSON // Default to JSON if no format specified
-	}
-
-	format := FormatType(parts[len(parts)-1])
-	baseKey := strings.Join(parts[:len(parts)-1], ":")
-
-	// Validate format type
-	if format != FormatTypeJSON && format != FormatTypeProtobuf {
-		return baseKey, FormatTypeJSON // Default to JSON for invalid formats
-	}
-
-	return baseKey, format
-}
-
-// FormatAwareCache provides format-specific caching operations
-type FormatAwareCache struct {
-	// Underlying cache implementation
 }
 
 // GetFormatAwareCacheItem retrieves a cached item with format awareness

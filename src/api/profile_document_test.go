@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"github.com/minio/minio-go/v7"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/minio/minio-go/v7"
 )
 
 type unavailableProfileStorage struct{ ConfigStorage }

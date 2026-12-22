@@ -53,11 +53,6 @@ func RequestContextMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// RequestTimeoutMiddleware wraps handlers with a fixed configurable timeout.
-func RequestTimeoutMiddleware(timeout time.Duration) func(http.Handler) http.Handler {
-	return RequestTimeoutMiddlewareFunc(func(_ *http.Request) time.Duration { return timeout })
-}
-
 // RequestTimeoutMiddlewareFunc wraps handlers with a per-request timeout, decided by
 // timeoutFor — e.g. giving a specific route more room than the app-wide default.
 func RequestTimeoutMiddlewareFunc(timeoutFor func(*http.Request) time.Duration) func(http.Handler) http.Handler {
@@ -132,46 +127,6 @@ func RequestTimeoutMiddlewareFunc(timeoutFor func(*http.Request) time.Duration) 
 				return
 			}
 		})
-	}
-}
-
-// RetryConfig defines configuration for retry middleware
-type RetryConfig struct {
-	MaxRetries int
-	BaseDelay  time.Duration
-	MaxDelay   time.Duration
-}
-
-// DefaultRetryConfig provides sensible defaults for retry behavior
-var DefaultRetryConfig = RetryConfig{
-	MaxRetries: 3,
-	BaseDelay:  100 * time.Millisecond,
-	MaxDelay:   5 * time.Second,
-}
-
-// ExponentialBackoff calculates the delay for a given attempt
-func (c RetryConfig) ExponentialBackoff(attempt int) time.Duration {
-	// Prevent integer overflow by limiting the attempt value
-	if attempt > 30 { // 2^30 is already very large
-		attempt = 30
-	}
-	delay := c.BaseDelay * time.Duration(1<<attempt) // 2^attempt
-	if delay > c.MaxDelay {
-		delay = c.MaxDelay
-	}
-	return delay
-}
-
-// ShouldRetry determines if an HTTP status code warrants a retry
-func ShouldRetry(statusCode int) bool {
-	switch statusCode {
-	case http.StatusInternalServerError, // 500
-		http.StatusBadGateway,         // 502
-		http.StatusServiceUnavailable, // 503
-		http.StatusGatewayTimeout:     // 504
-		return true
-	default:
-		return false
 	}
 }
 

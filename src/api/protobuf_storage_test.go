@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -529,43 +528,6 @@ func TestProtobufStorage_ErrorHandling(t *testing.T) {
 	}
 }
 
-func TestProtobufStorage_CustomErrors(t *testing.T) {
-	// Test ProtobufError
-	err := NewProtobufErrorLegacy("marshal", "test-dataset", "test message", ErrUnderlyingError)
-	expectedMsg := "protobuf marshal failed for dataset test-dataset: test message"
-	if err.Error() != expectedMsg {
-		t.Errorf("Expected error message %s, got %s", expectedMsg, err.Error())
-	}
-
-	// Test ProtobufConversionError
-	convErr := NewProtobufConversionErrorLegacy("to_protobuf", "Player", "test-dataset", ErrConversionFailed)
-	expectedConvMsg := "protobuf conversion error (to_protobuf Player) for dataset test-dataset: conversion failed"
-	if convErr.Error() != expectedConvMsg {
-		t.Errorf("Expected conversion error message %s, got %s", expectedConvMsg, convErr.Error())
-	}
-
-	// Test ProtobufCompressionError
-	compErr := NewProtobufCompressionErrorLegacy("compress", "test-dataset", ErrCompressionFailed)
-	expectedCompMsg := "protobuf compress error for dataset test-dataset: compression failed"
-	if compErr.Error() != expectedCompMsg {
-		t.Errorf("Expected compression error message %s, got %s", expectedCompMsg, compErr.Error())
-	}
-}
-
-func TestProtobufStorage_FallbackEvent(t *testing.T) {
-	event := ProtobufFallbackEvent{
-		DatasetID: "test-dataset",
-		Reason:    FallbackReasonConversionFailed,
-		Error:     ErrTestError,
-		Message:   "test message",
-	}
-
-	expectedStr := "Protobuf fallback for dataset test-dataset: protobuf_conversion_failed - test message (error: test error)"
-	if event.String() != expectedStr {
-		t.Errorf("Expected fallback event string %s, got %s", expectedStr, event.String())
-	}
-}
-
 func TestProtobufStorage_RetrieveNonExistentDataset(t *testing.T) {
 	backend := CreateInMemoryStorage()
 	storage := CreateProtobufStorage(backend)
@@ -641,41 +603,6 @@ func TestProtobufStorage_InvalidProtobufData(t *testing.T) {
 		t.Fatal("expected corrupt protobuf to fail without returning marker players")
 	}
 
-}
-
-func TestProtobufStorage_LogFallbackEvent(_ *testing.T) {
-	storage := CreateProtobufStorage(CreateInMemoryStorage())
-
-	// Test that logFallbackEvent doesn't panic
-	event := ProtobufFallbackEvent{
-		DatasetID: "test-dataset",
-		Reason:    FallbackReasonMarshalFailed,
-		Error:     ErrTestError,
-		Message:   "test message",
-	}
-
-	// This should not panic
-	storage.logFallbackEvent(event)
-}
-
-func TestProtobufStorage_ErrorWrapping(t *testing.T) {
-	// Test that custom errors properly wrap underlying errors
-	underlyingErr := ErrUnderlyingError
-
-	protobufErr := NewProtobufErrorLegacy("test", "dataset", "message", underlyingErr)
-	if !errors.Is(protobufErr.Unwrap(), underlyingErr) {
-		t.Error("ProtobufError should properly wrap underlying error")
-	}
-
-	convErr := NewProtobufConversionErrorLegacy("to_protobuf", "Player", "dataset", underlyingErr)
-	if !errors.Is(convErr.Unwrap(), underlyingErr) {
-		t.Error("ProtobufConversionError should properly wrap underlying error")
-	}
-
-	compErr := NewProtobufCompressionErrorLegacy("compress", "dataset", underlyingErr)
-	if !errors.Is(compErr.Unwrap(), underlyingErr) {
-		t.Error("ProtobufCompressionError should properly wrap underlying error")
-	}
 }
 
 // TestProtobufStorage_AllStorageBackends tests protobuf storage with different backend types

@@ -19,11 +19,6 @@ linters:
         linters:
           - revive
   settings:
-    govet:
-      disable:
-        # Player currently embeds sync.RWMutex and is copied throughout legacy data
-        # processing paths. Keep the rest of govet enabled while this is paid down.
-        - copylocks
     revive:
       rules:
         - name: exported

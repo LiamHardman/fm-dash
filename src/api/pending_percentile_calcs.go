@@ -2,7 +2,6 @@ package main
 
 import (
 	"sync"
-	"time"
 )
 
 // pendingPercentileCalcs maps datasetID → done channel.
@@ -23,21 +22,4 @@ func registerPendingPercentileCalc(datasetID string) chan struct{} {
 func completePendingPercentileCalc(datasetID string, doneCh chan struct{}) {
 	close(doneCh)
 	pendingPercentileCalcs.Delete(datasetID)
-}
-
-// waitForPendingPercentileCalc blocks until the in-progress background calculation
-// for datasetID finishes, or until the timeout elapses. Returns true if the
-// calculation completed (caller should reload player data), false on timeout.
-func waitForPendingPercentileCalc(datasetID string) bool {
-	val, ok := pendingPercentileCalcs.Load(datasetID)
-	if !ok {
-		return false
-	}
-	doneCh := val.(chan struct{})
-	select {
-	case <-doneCh:
-		return true
-	case <-time.After(60 * time.Second):
-		return false
-	}
 }

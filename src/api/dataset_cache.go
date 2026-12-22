@@ -126,38 +126,11 @@ func (c *datasetLRU) putLocked(ds *Dataset) {
 	}
 }
 
-func (c *datasetLRU) remove(id string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if el, ok := c.entries[id]; ok {
-		c.removeLocked(el)
-	}
-}
-
 func (c *datasetLRU) removeLocked(el *list.Element) {
 	e := el.Value.(*datasetCacheEntry)
 	c.order.Remove(el)
 	delete(c.entries, e.ds.ID)
 	c.bytes -= e.size
-}
-
-// clear drops every cached Dataset.
-func (c *datasetLRU) clear() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.order.Init()
-	c.entries = make(map[string]*list.Element)
-	c.bytes = 0
-}
-
-// setMaxBytes changes the bound (tests and diagnostics) and evicts down to it.
-func (c *datasetLRU) setMaxBytes(n int64) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.maxBytes = n
-	for c.order.Len() > 0 && (c.maxBytes == 0 || (c.bytes > c.maxBytes && c.order.Len() > 1)) {
-		c.removeLocked(c.order.Back())
-	}
 }
 
 // snapshot returns the cached Datasets, most recently used first.
@@ -169,19 +142,6 @@ func (c *datasetLRU) snapshot() []*Dataset {
 		out = append(out, el.Value.(*datasetCacheEntry).ds)
 	}
 	return out
-}
-
-// datasetCacheStats describes the cache for diagnostics.
-type datasetCacheStats struct {
-	Datasets int   `json:"datasets"`
-	Bytes    int64 `json:"bytes"`
-	MaxBytes int64 `json:"maxBytes"`
-}
-
-func (c *datasetLRU) stats() datasetCacheStats {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return datasetCacheStats{Datasets: c.order.Len(), Bytes: c.bytes, MaxBytes: c.maxBytes}
 }
 
 // ---- Sizes ----

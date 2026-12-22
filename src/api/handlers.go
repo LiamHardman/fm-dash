@@ -3409,64 +3409,6 @@ func fullPlayerStatsHandler(w http.ResponseWriter, r *http.Request) {
 		"response_time_ms", time.Since(startTime).Milliseconds())
 }
 
-// getSimilarPlayersForComparison returns a subset of players for percentile calculation
-// This avoids calculating percentiles for the entire dataset when only one player is needed
-//
-//nolint:unused // Retained as an optimization option for targeted percentile comparisons.
-func getSimilarPlayersForComparison(allPlayers []Player, targetPlayer *Player) []Player {
-	// Start with the target player
-	similarPlayers := []Player{*targetPlayer}
-
-	// Add players in the same position for comparison
-	// This provides enough data for meaningful percentiles without processing the entire dataset
-	position := targetPlayer.Position
-
-	// Collect up to 100 similar players for comparison
-	maxSimilarPlayers := 100
-	count := 0
-
-	for _, player := range allPlayers {
-		if count >= maxSimilarPlayers {
-			break
-		}
-
-		// Skip the target player (already added)
-		if player.UID == targetPlayer.UID {
-			continue
-		}
-
-		// Add players with similar position
-		if position != "" && player.Position == position {
-			similarPlayers = append(similarPlayers, player)
-			count++
-		}
-	}
-
-	// If we don't have enough similar players, add some random players for broader comparison
-	if len(similarPlayers) < 50 {
-		for _, player := range allPlayers {
-			if len(similarPlayers) >= maxSimilarPlayers {
-				break
-			}
-
-			// Skip if already included
-			alreadyIncluded := false
-			for _, included := range similarPlayers {
-				if included.UID == player.UID {
-					alreadyIncluded = true
-					break
-				}
-			}
-
-			if !alreadyIncluded {
-				similarPlayers = append(similarPlayers, player)
-			}
-		}
-	}
-
-	return similarPlayers
-}
-
 // teamSquad returns copies of club's players. Save imports cover the whole database, where
 // clubs in different countries share a name ("Everton", "River Plate"): a non-empty division
 // keeps only the club playing in it. A save's Division is the club's own, so every squad
@@ -5399,57 +5341,6 @@ func upgradeFinderHandler(w http.ResponseWriter, r *http.Request) {
 	logDebug(ctx, "Upgrade finder response served",
 		"upgrades_found", len(upgrades),
 		"processing_time_ms", time.Since(startTime).Milliseconds())
-}
-
-// matchesPositionForUpgrade checks if a player matches the required position
-func matchesPositionForUpgrade(player Player, position string) bool {
-	// Check short positions first
-	for _, pos := range player.ShortPositions {
-		if pos == position {
-			return true
-		}
-	}
-
-	// Check parsed positions
-	for _, pos := range player.ParsedPositions {
-		if pos == position {
-			return true
-		}
-	}
-
-	return false
-}
-
-// getPlayerOverallForRole gets the overall rating for a player in a specific role
-//
-//nolint:unused // Retained for non-pointer role scoring callers.
-func getPlayerOverallForRole(player Player, role, position string) int {
-	// If role is specified, try to get role-specific overall
-	if role != "" {
-		for _, roleOverall := range player.RoleOveralls() {
-			if roleOverall.RoleName == role {
-				return roleOverall.Score
-			}
-		}
-	}
-
-	// If position is specified, find the best role-specific overall for that position
-	if position != "" {
-		bestOverall := 0
-		for _, roleOverall := range player.RoleOveralls() {
-			if strings.HasPrefix(roleOverall.RoleName, position+" - ") {
-				if roleOverall.Score > bestOverall {
-					bestOverall = roleOverall.Score
-				}
-			}
-		}
-		if bestOverall > 0 {
-			return bestOverall
-		}
-	}
-
-	// Fall back to main overall
-	return player.Overall
 }
 
 // processTopTeamsData returns the top teams across all divisions

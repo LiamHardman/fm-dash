@@ -48,15 +48,6 @@ type ParseTimer struct {
 	context   context.Context
 }
 
-// CreateParseTimer creates a new timer for tracking parsing performance
-func CreateParseTimer(operation string) *ParseTimer {
-	return &ParseTimer{
-		startTime: time.Now(),
-		operation: operation,
-		context:   context.Background(),
-	}
-}
-
 // CreateParseTimerWithContext creates a timer with context
 func CreateParseTimerWithContext(ctx context.Context, operation string) *ParseTimer {
 	return &ParseTimer{
@@ -86,53 +77,6 @@ func (pt *ParseTimer) Finish(rowsProcessed, errors int64) {
 		"duration_ms", duration.Milliseconds(),
 		"avg_time_per_row_ns", duration.Nanoseconds()/MaxInt64(rowsProcessed, 1),
 		"errors", errors)
-}
-
-// JSONTimer tracks JSON operation performance
-type JSONTimer struct {
-	startTime   time.Time
-	isUnmarshal bool
-}
-
-// CreateJSONTimer creates a new timer for tracking JSON operations
-func CreateJSONTimer(isUnmarshal bool) *JSONTimer {
-	return &JSONTimer{
-		startTime:   time.Now(),
-		isUnmarshal: isUnmarshal,
-	}
-}
-
-// Finish completes JSON timing
-func (jt *JSONTimer) Finish() {
-	duration := time.Since(jt.startTime)
-
-	if jt.isUnmarshal {
-		atomic.AddInt64(&globalMetrics.JSONUnmarshalOperations, 1)
-		atomic.AddInt64(&globalMetrics.JSONUnmarshalTime, duration.Nanoseconds())
-	} else {
-		atomic.AddInt64(&globalMetrics.JSONMarshalOperations, 1)
-		atomic.AddInt64(&globalMetrics.JSONMarshalTime, duration.Nanoseconds())
-	}
-}
-
-// RecordBackpressure records a backpressure event
-func RecordBackpressure() {
-	atomic.AddInt64(&globalMetrics.ChannelBackpressureEvents, 1)
-}
-
-// RecordChannelTimeout records a channel timeout
-func RecordChannelTimeout() {
-	atomic.AddInt64(&globalMetrics.ChannelTimeouts, 1)
-}
-
-// RecordWorkerStart increments active worker count
-func RecordWorkerStart() {
-	atomic.AddInt32(&globalMetrics.ActiveWorkers, 1)
-}
-
-// RecordWorkerEnd decrements active worker count
-func RecordWorkerEnd() {
-	atomic.AddInt32(&globalMetrics.ActiveWorkers, -1)
 }
 
 // UpdateMemoryMetrics updates memory usage statistics
@@ -185,66 +129,6 @@ func GetMetricsSnapshot() PerformanceMetrics {
 		JSONUnmarshalTime:         atomic.LoadInt64(&globalMetrics.JSONUnmarshalTime),
 		ChannelBackpressureEvents: atomic.LoadInt64(&globalMetrics.ChannelBackpressureEvents),
 		ChannelTimeouts:           atomic.LoadInt64(&globalMetrics.ChannelTimeouts),
-	}
-}
-
-// LogPerformanceReport logs a detailed performance report
-func LogPerformanceReport(ctx context.Context) {
-	logInfo(ctx, "Generating performance report")
-	start := time.Now()
-
-	metrics := GetMetricsSnapshot()
-
-	logInfo(ctx, "=== PERFORMANCE REPORT ===")
-	logInfo(ctx, "Parsing metrics",
-		"rows_parsed", metrics.TotalRowsParsed,
-		"players_processed", metrics.TotalPlayersProcessed,
-		"parse_errors", metrics.TotalParseErrors)
-	logInfo(ctx, "Parse timing",
-		"avg_parse_time_per_row_ns", metrics.AverageParseTimePerRow,
-		"avg_parse_time_per_row", time.Duration(metrics.AverageParseTimePerRow).String())
-	logInfo(ctx, "Memory metrics",
-		"current_memory", formatBytes(metrics.CurrentMemoryUsage),
-		"peak_memory", formatBytes(metrics.PeakMemoryUsage),
-		"gc_collections", metrics.GCCollections)
-	logInfo(ctx, "Worker metrics",
-		"active_workers", metrics.ActiveWorkers,
-		"goroutines", metrics.CurrentGoroutines)
-	logInfo(ctx, "JSON operation metrics",
-		"marshal_operations", metrics.JSONMarshalOperations,
-		"marshal_avg_time", time.Duration(metrics.JSONMarshalTime/MaxInt64(metrics.JSONMarshalOperations, 1)).String(),
-		"unmarshal_operations", metrics.JSONUnmarshalOperations,
-		"unmarshal_avg_time", time.Duration(metrics.JSONUnmarshalTime/MaxInt64(metrics.JSONUnmarshalOperations, 1)).String())
-	logInfo(ctx, "Channel metrics",
-		"backpressure_events", metrics.ChannelBackpressureEvents,
-		"timeouts", metrics.ChannelTimeouts)
-
-	logDebug(ctx, "Performance report generation completed",
-		"duration_ms", time.Since(start).Milliseconds())
-}
-
-// LogImmediatePerformanceStats logs performance stats immediately (for use after parsing completion)
-func LogImmediatePerformanceStats() {
-	UpdateMemoryMetrics()
-	metrics := GetMetricsSnapshot()
-
-	if metrics.TotalRowsParsed > 0 {
-		totalTimeSeconds := float64(metrics.TotalParseTime) / 1e9 // Convert nanoseconds to seconds
-		var rowsPerSecond float64
-		if totalTimeSeconds > 0 {
-			rowsPerSecond = float64(metrics.TotalRowsParsed) / totalTimeSeconds
-		}
-
-		LogInfo("Performance: %d rows parsed, %s memory, %d goroutines, %d workers, %.1fs total time, %.0f rows/sec",
-			metrics.TotalRowsParsed,
-			formatBytes(metrics.CurrentMemoryUsage),
-			metrics.CurrentGoroutines,
-			metrics.ActiveWorkers,
-			totalTimeSeconds,
-			rowsPerSecond)
-
-		// Update the last logged count to prevent duplicate logging
-		lastLoggedParseCount = metrics.TotalRowsParsed
 	}
 }
 

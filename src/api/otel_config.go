@@ -106,35 +106,6 @@ func getEnvDuration(key string, defaultValue time.Duration) time.Duration {
 	return defaultValue
 }
 
-// GetSampler returns the configured OpenTelemetry sampler
-//
-//nolint:ireturn // OpenTelemetry API requires interface return
-func (c *OTelConfig) GetSampler() sdktrace.Sampler {
-	// Use explicit sample rate if provided
-	if c.TraceSampleRate >= 0 {
-		switch {
-		case c.TraceSampleRate <= 0.0:
-			return sdktrace.NeverSample()
-		case c.TraceSampleRate >= 1.0:
-			return sdktrace.AlwaysSample()
-		default:
-			return sdktrace.ParentBased(sdktrace.TraceIDRatioBased(c.TraceSampleRate))
-		}
-	}
-
-	// Adaptive sampling based on environment
-	switch c.Environment {
-	case "production":
-		return sdktrace.ParentBased(sdktrace.TraceIDRatioBased(0.1)) // 10% sampling
-	case "staging":
-		return sdktrace.ParentBased(sdktrace.TraceIDRatioBased(0.5)) // 50% sampling
-	case "development", "local":
-		return sdktrace.AlwaysSample() // Full sampling for development
-	default:
-		return sdktrace.ParentBased(sdktrace.TraceIDRatioBased(0.1))
-	}
-}
-
 // GetMetricInterval returns appropriate metric collection interval
 func (c *OTelConfig) GetMetricInterval() time.Duration {
 	if c.MetricExportInterval > 0 {

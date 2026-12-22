@@ -125,16 +125,6 @@ func getSaveContext(datasetID string) *SaveContext {
 	return &c
 }
 
-// deleteSaveContext drops a deleted Dataset's Save context; a missing one is not an error.
-func deleteSaveContext(datasetID string) {
-	if configStorage == nil {
-		return
-	}
-	if err := configStorage.DeleteConfig(saveContextStorageKey(datasetID)); err != nil {
-		LogDebug("save-context: delete for dataset %s: %v", sanitizeForLogging(datasetID), err)
-	}
-}
-
 // datasetGameDate is the in-game date a Dataset's contract and age figures are relative to:
 // the Save context's, else inferred from any player's contract end minus its days remaining
 // (both come from the save, so they agree), else "".

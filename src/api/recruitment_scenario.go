@@ -1,9 +1,10 @@
 package main
 
 import (
-	"github.com/google/uuid"
 	"math"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 type RecruitmentScenario struct {

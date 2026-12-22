@@ -19,9 +19,11 @@ import (
 )
 
 // playerAccessFile is the only file allowed to touch Player's map fields directly, besides
-// playerWireFile, which converts the stores to and from the persisted record.
+// playerWireFile, which converts the stores to and from the persisted record, and
+// playerHelpersFile, the accessors only tests need.
 const (
-	playerAccessFile = "player_access.go"
+	playerAccessFile  = "player_access.go"
+	playerHelpersFile = "player_access_helpers_test.go"
 	playerWireFile   = "player_wire.go"
 )
 
@@ -101,7 +103,7 @@ func playerMapFieldUses() ([]string, error) {
 	var out []string
 	report := func(pos token.Pos, name string) {
 		p := fset.Position(pos)
-		if base := filepath.Base(p.Filename); base == playerAccessFile || base == playerWireFile {
+		if base := filepath.Base(p.Filename); base == playerAccessFile || base == playerWireFile || base == playerHelpersFile {
 			return
 		}
 		v := fmt.Sprintf("%s:%d: %s", filepath.Base(p.Filename), p.Line, name)

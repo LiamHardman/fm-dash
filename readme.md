@@ -11,7 +11,7 @@
 [![Quasar Version](https://img.shields.io/badge/Quasar-2.0+-1976D2?style=flat-square&logo=quasar)](https://quasar.dev)
 [![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg?style=flat-square)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 
-[![CI/CD](https://github.com/LiamHardman/fm-dash/actions/workflows/code-quality.yml/badge.svg)](https://github.com/LiamHardman/fm-dash/actions/workflows/code-quality.yml)
+[![CI/CD](https://github.com/LiamHardman/fm-dash/actions/workflows/ci.yml/badge.svg)](https://github.com/LiamHardman/fm-dash/actions/workflows/ci.yml)
 [![Release](https://github.com/LiamHardman/fm-dash/actions/workflows/release.yml/badge.svg)](https://github.com/LiamHardman/fm-dash/actions/workflows/release.yml)
 [![Docker](https://github.com/LiamHardman/fm-dash/actions/workflows/deploy.yml/badge.svg)](https://github.com/LiamHardman/fm-dash/actions/workflows/deploy.yml)
 [![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/LiamHardman/fm-dash?sort=semver&style=flat-square)](https://github.com/LiamHardman/fm-dash/releases)

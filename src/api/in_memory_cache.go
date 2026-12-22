@@ -272,37 +272,6 @@ func getMemCacheStats() (itemCount, totalCount int) {
 	return count, count
 }
 
-// GetMemCacheDetailedStats returns detailed cache statistics
-func GetMemCacheDetailedStats() map[string]interface{} {
-	if memCache == nil {
-		return map[string]interface{}{
-			"initialized": false,
-		}
-	}
-
-	memCache.mutex.RLock()
-	defer memCache.mutex.RUnlock()
-
-	return map[string]interface{}{
-		"initialized":   true,
-		"item_count":    len(memCache.items),
-		"max_items":     memCache.maxItems,
-		"current_size":  memCache.currentSize,
-		"max_size":      memCache.maxSize,
-		"size_mb":       float64(memCache.currentSize) / (1024 * 1024),
-		"max_size_mb":   float64(memCache.maxSize) / (1024 * 1024),
-		"usage_percent": float64(memCache.currentSize) / float64(memCache.maxSize) * 100,
-	}
-}
-
-// StopMemCache stops the in-memory cache system
-func StopMemCache() {
-	if memCache != nil && memCache.cleanup != nil {
-		memCache.cleanup.Stop()
-		close(memCache.done)
-	}
-}
-
 // unsizedCacheTypes records the value types reflectHeapBytes could not count, so each is logged
 // once.
 var unsizedCacheTypes sync.Map

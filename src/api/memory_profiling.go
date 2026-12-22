@@ -8,6 +8,7 @@ import (
 	"os"
 	"runtime"
 	"sort"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -15,6 +16,7 @@ import (
 
 // MemoryProfiler provides memory profiling and analysis capabilities
 type MemoryProfiler struct {
+	mu        sync.Mutex // guards snapshots: the ticker and the debug endpoints both use them
 	snapshots []MemorySnapshot
 	maxSize   int
 }
@@ -136,6 +138,8 @@ func (mp *MemoryProfiler) TakeSnapshot() MemorySnapshot {
 	}
 
 	// Store snapshot
+	mp.mu.Lock()
+	defer mp.mu.Unlock()
 	mp.snapshots = append(mp.snapshots, snapshot)
 	if len(mp.snapshots) > mp.maxSize {
 		mp.snapshots = mp.snapshots[1:]
@@ -146,10 +150,15 @@ func (mp *MemoryProfiler) TakeSnapshot() MemorySnapshot {
 
 // AnalyzeMemoryUsage provides comprehensive memory analysis
 func (mp *MemoryProfiler) AnalyzeMemoryUsage() MemoryAnalysis {
-	if len(mp.snapshots) == 0 {
+	mp.mu.Lock()
+	empty := len(mp.snapshots) == 0
+	mp.mu.Unlock()
+	if empty {
 		mp.TakeSnapshot()
 	}
 
+	mp.mu.Lock()
+	defer mp.mu.Unlock()
 	latest := mp.snapshots[len(mp.snapshots)-1]
 
 	analysis := MemoryAnalysis{

@@ -32,29 +32,6 @@ func RetrieveDataset(datasetID string) ([]Player, string, error) {
 	return ds.Players, ds.Currency, nil
 }
 
-// DeleteDataset deletes player data using the storage interface
-func DeleteDataset(datasetID string) error {
-	err := storage.Delete(datasetID)
-	if err != nil {
-		return err
-	}
-
-	// Drop the cached Dataset too, or a deleted Dataset keeps being served until evicted.
-	datasetCache.remove(datasetID)
-
-	// Remove the duplicate mapping after successful deletion
-	removeDuplicateMapping(datasetID)
-	deleteSaveContext(datasetID)
-	deleteCareerHistory(datasetID)
-
-	return nil
-}
-
-// ListDatasets lists all available dataset IDs
-func ListDatasets() ([]string, error) {
-	return storage.List()
-}
-
 // CleanupOldDatasets removes datasets older than the specified duration, excluding specified datasets
 func CleanupOldDatasets(maxAge time.Duration, excludeDatasets []string) error {
 	return storage.CleanupOldDatasets(maxAge, excludeDatasets)
@@ -121,14 +98,6 @@ func runCleanup() {
 }
 
 // Legacy functions for backward compatibility
-
-// GetDataset returns the published Dataset for datasetID, shared with every other reader and
-// read-only (see Dataset). Its rating fields follow the current rating settings: a cached
-// Dataset computed under older settings is rebuilt once (copy-on-write) and republished.
-// Concurrent loads or rebuilds of the same Dataset run once.
-func GetDataset(datasetID string) (*Dataset, bool) {
-	return GetDatasetContext(context.Background(), datasetID)
-}
 
 // GetDatasetContext is GetDataset, except that it stops waiting for a load or rebuild when
 // reqCtx ends (the shared work carries on for other readers and the cache).
@@ -218,25 +187,6 @@ func cacheDataset(datasetID string, players []Player, currencySymbol, version st
 	return ds
 }
 
-// publishPlayers publishes players as the current version of a Dataset, without persisting it.
-// players becomes part of the published Dataset: the caller must not write into a map or slice
-// of it afterwards (assigning a player's fields on its own []Player is fine, because the
-// published Dataset has its own header array).
-func publishPlayers(datasetID string, players []Player, currencySymbol string) *Dataset {
-	ctx, span := StartSpan(context.Background(), "store.publish_players")
-	defer span.End()
-	SetSpanAttributes(ctx,
-		attribute.String("dataset.id", datasetID),
-		attribute.Int("dataset.player_count", len(players)),
-	)
-	if err := EnsureConfigInitialized(10 * time.Second); err != nil {
-		LogWarn("Configuration initialization timed out while publishing a dataset, proceeding with default weights - error: %v, dataset_id: %s", err, datasetID)
-	}
-	published := make([]Player, len(players))
-	copy(published, players)
-	return publishOwnedPlayers(datasetID, published, currencySymbol)
-}
-
 // publishOwnedPlayers is publishPlayers for a []Player the caller hands over: the array itself
 // becomes the published Dataset's, with no copy, and the caller must not write to it afterwards.
 func publishOwnedPlayers(datasetID string, published []Player, currencySymbol string) *Dataset {
@@ -248,14 +198,6 @@ func publishOwnedPlayers(datasetID string, published []Player, currencySymbol st
 	GetHybridSearchService().InvalidateIndex(datasetID)
 	InvalidateRoleIndex()
 	return ds
-}
-
-// SetPlayerData publishes a new version of a Dataset and persists it (see publishPlayers).
-func SetPlayerData(datasetID string, players []Player, currencySymbol string) {
-	ds := publishPlayers(datasetID, players, currencySymbol)
-	if err := StoreDataset(context.Background(), ds); err != nil {
-		LogWarn("Error storing dataset %s: %v", sanitizeForLogging(datasetID), err)
-	}
 }
 
 // invalidateDatasetCache clears cache entries related to a specific dataset

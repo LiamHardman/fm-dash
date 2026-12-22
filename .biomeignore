@@ -40,7 +40,6 @@ tmp/
 temp/
 
 # Data files that don't need linting
-src/utils/teams_data.json
 public/config.js
 
 # Vite config (contains intentional console statements)

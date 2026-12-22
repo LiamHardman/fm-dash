@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"runtime"
-	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -215,68 +214,4 @@ func collectRuntimeMetrics(_ context.Context, o metric.Observer) error {
 	}
 
 	return nil
-}
-
-// GetMemoryStats returns current memory statistics for logging/debugging
-func GetMemoryStats() map[string]interface{} {
-	var m runtime.MemStats
-	runtime.ReadMemStats(&m)
-
-	return map[string]interface{}{
-		"alloc_bytes":       m.Alloc,
-		"total_alloc_bytes": m.TotalAlloc,
-		"sys_bytes":         m.Sys,
-		"heap_alloc_bytes":  m.HeapAlloc,
-		"heap_sys_bytes":    m.HeapSys,
-		"heap_inuse_bytes":  m.HeapInuse,
-		"heap_idle_bytes":   m.HeapIdle,
-		"stack_sys_bytes":   m.StackSys,
-		"stack_inuse_bytes": m.StackInuse,
-		"num_gc":            m.NumGC,
-		"gc_pause_total_ns": m.PauseTotalNs,
-		"next_gc_bytes":     m.NextGC,
-		"last_gc_ns":        m.LastGC,
-		"num_goroutine":     runtime.NumGoroutine(),
-		"num_cgo_call":      runtime.NumCgoCall(),
-	}
-}
-
-// LogMemoryStats logs current memory statistics
-func LogMemoryStats(ctx context.Context) {
-	if !otelEnabled {
-		return
-	}
-
-	stats := GetMemoryStats()
-	if GetMinLogLevel() <= LogLevelInfo {
-		slog.InfoContext(ctx, "Runtime memory statistics", "stats", stats)
-	}
-}
-
-// StartMemoryMonitoring starts a goroutine that periodically logs memory stats
-func StartMemoryMonitoring(ctx context.Context, interval time.Duration) {
-	if !otelEnabled {
-		return
-	}
-
-	go func() {
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-
-		for {
-			select {
-			case <-ticker.C:
-				LogMemoryStats(ctx)
-			case <-ctx.Done():
-				if GetMinLogLevel() <= LogLevelInfo {
-					slog.InfoContext(ctx, "Memory monitoring stopped")
-				}
-				return
-			}
-		}
-	}()
-
-	if GetMinLogLevel() <= LogLevelInfo {
-		slog.InfoContext(ctx, "Memory monitoring started", "interval", interval)
-	}
 }

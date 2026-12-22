@@ -11,50 +11,14 @@ This directory contains the CI/CD workflows for the FM24 Golang project.
 **Purpose:** Builds and deploys the application to Kubernetes
 
 **Steps:**
-1. **Quick Code Quality Check** (informational only)
-   - Runs Biome linting on frontend code
-   - Does NOT block deployment if issues are found
-   - Provides visibility into code quality
-
-2. **Build & Deploy**
-   - Builds Docker image with unified Nginx + Go backend
-   - Pushes to container registry
-   - Deploys to Kubernetes cluster
-
-**Key Features:**
-- 🔒 Code quality checks are informational only
-- 🚀 Deployment always proceeds regardless of linting results
-- 🔄 Handles both new deployments and rolling updates
+1. **Lint and Test**: Biome, frontend tests, `go vet` and the Go tests. A failure stops the deployment.
+2. **Build & Deploy**: builds and pushes the unified Nginx + Go image, then restarts the Kubernetes deployment.
 
 ### 🔍 `code-quality.yaml` - Code Quality Checks
 
-**Triggers:** 
-- Push to `main` or `develop` branches
-- Pull requests to `main` or `develop` branches
+**Triggers:** Pull requests to `main`
 
-**Purpose:** Comprehensive code quality analysis (informational only)
-
-**Jobs:**
-
-#### Frontend Code Quality (Biome)
-- Runs Biome linting checks
-- Checks code formatting
-- Provides suggestions for fixes
-
-#### Backend Code Quality (Go)
-- Runs golangci-lint with comprehensive rules
-- Executes Go test suite
-- Validates Go code quality standards
-
-#### Code Quality Summary
-- Aggregates results from both frontend and backend
-- Provides helpful commands for local development
-- Shows overall status
-
-**Key Features:**
-- 🛡️ `continue-on-error: true` ensures workflow always succeeds
-- 📊 Provides detailed feedback without blocking development
-- 💡 Includes helpful commands for local fixes
+Runs the same lint and test job as `deploy.yaml`, and fails when a check fails.
 
 ### 🏷️ `release.yaml` - Conventional Commit Release
 
