@@ -19,6 +19,7 @@ spec:
       labels:
         app: v2fmdash # Application name
     spec:
+      terminationGracePeriodSeconds: 60
       # Optional: Define security context if needed.
       # Supervisord runs as root by default, and Nginx often needs to.
       # If you run Go app as non-root under supervisord, ensure permissions.
@@ -45,8 +46,13 @@ spec:
               value: "kubernetes"
             - name: LOG_LEVEL
               value: "INFO"
-            - name: DISABLE_IN_MEMORY_DATASET_CACHE
-              value: "true"
+            # Decoded datasets kept in memory, in bytes (640 MiB, the default). 0 turns the cache off.
+            - name: DATASET_CACHE_MAX_BYTES
+              value: "671088640"
+            # Time to finish requests and save uploads after SIGTERM. Together with the preStop
+            # sleep it must stay under terminationGracePeriodSeconds.
+            - name: SHUTDOWN_TIMEOUT_SECONDS
+              value: "45"
             - name: USE_PROTOBUF
               value: "true"
             # Soft heap cap (6.5 GiB) below the 8Gi container limit so the GC works harder before an OOM-kill.
@@ -98,17 +104,22 @@ spec:
             limits:
               cpu: "4500m"
               memory: "8Gi" # full-database save import + first load peaks ~6.7 GB (see OOM_REPORT.md)
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5 # let the Service stop sending traffic here before the server stops
+          # Both probes go through nginx to the Go server, so either of them failing is noticed.
           readinessProbe:
             httpGet:
-              path: / # Vue app's root, served by Nginx
-              port: http-nginx # Use the named port
+              path: /api/ready # storage is reachable, and the server is not shutting down
+              port: http-nginx
             initialDelaySeconds: 20
             periodSeconds: 15
             timeoutSeconds: 5
             failureThreshold: 3
           livenessProbe:
             httpGet:
-              path: / # Or a dedicated /healthz endpoint served by Nginx/Go
+              path: /api/health # leaves storage out: a restart cannot fix it, and loses unsaved uploads
               port: http-nginx
             initialDelaySeconds: 45
             periodSeconds: 30

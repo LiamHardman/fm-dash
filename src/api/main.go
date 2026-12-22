@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"strconv"
@@ -141,11 +140,6 @@ func main() {
 			slog.Error("Failed to initialize OpenTelemetry: initOTel returned nil cleanup function")
 			os.Exit(1)
 		}
-		defer func() {
-			if err := cleanup(context.Background()); err != nil {
-				LogWarn("Warning: Error during OpenTelemetry cleanup: %v", err)
-			}
-		}()
 		slog.Debug("OpenTelemetry initialized", "logs_streaming", true)
 
 	} else {
@@ -184,37 +178,6 @@ func main() {
 
 	// Start performance monitoring (log metrics every 30 seconds)
 	StartPerformanceMonitoring(30 * time.Second)
-	// Serve the main index.html page (assuming it's built into a 'public' or 'dist' folder by Vue)
-	// Adjust the path according to your frontend build output.
-	// If Vue serves on a different port (e.g., 3000) and proxies API calls, this might not be needed here.
-	// However, if Go is serving everything, ensure this path is correct.
-	indexHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
-			// Fallback to serving static files if not root, or let fsPublic handle it
-			// For a Single Page Application, usually all non-API routes serve index.html
-			// http.ServeFile(w, r, filepath.Join(".", "public", "index.html")) // Example
-			// For now, let's keep it simple: only "/" serves index.html directly.
-			// Other static assets are handled by fsPublic.
-			// If you have client-side routing, you'll need a more sophisticated setup here.
-			http.NotFound(w, r)
-			return
-		}
-		// This path assumes your Go executable is run from the root of the Go API module,
-		// and 'public/index.html' is relative to that.
-		// If your Vue build output is elsewhere, adjust this path.
-		// For example, if Vue builds to '../dist', it might be filepath.Join("..", "dist", "index.html")
-		http.ServeFile(w, r, filepath.Join(".", "public", "index.html"))
-	})
-	http.Handle("/", wrapHandler(indexHandler, "index"))
-
-	// Serve static files from the "public" directory (e.g., CSS, JS from Vue build, weight JSONs)
-	// This path also assumes the 'public' folder is relative to where the Go executable is run.
-	fsPublic := http.FileServer(http.Dir("./public"))
-	http.Handle("/public/", http.StripPrefix("/public/", fsPublic))
-	// If your Vue assets are in 'dist/assets', you might need:
-	// fsAssets := http.FileServer(http.Dir("./dist/assets"))
-	// http.Handle("/assets/", http.StripPrefix("/assets/", fsAssets))
-
 	// Create HTTP server with timeouts and middleware
 	mux := http.NewServeMux()
 
@@ -247,95 +210,8 @@ func main() {
 	handler = RequestContextMiddleware(handler)
 	handler = PanicRecoveryMiddleware(handler)
 
-	// Re-register all routes with the new mux
-	mux.Handle("/", wrapHandler(indexHandler, "index"))
-	mux.Handle("/public/", http.StripPrefix("/public/", fsPublic))
-	// Readiness: unwrapped, so probes add no spans.
-	mux.Handle("/api/ready", http.HandlerFunc(readyHandler))
-	mux.Handle("/api/upload", wrapHandler(http.HandlerFunc(uploadHandler), "upload"))
-	mux.Handle("/api/upload/preflight", wrapHandler(http.HandlerFunc(uploadPreflightHandler), "upload-preflight"))
-	mux.Handle("/api/players/", wrapHandler(http.HandlerFunc(playerDataHandler), "player-data"))
-	mux.Handle("/api/roles", wrapHandler(http.HandlerFunc(cachedRolesHandler), "roles"))
-	mux.Handle("/api/leagues/", wrapHandler(http.HandlerFunc(leaguesHandler), "leagues"))
-	mux.Handle("/api/divisions/", wrapHandler(http.HandlerFunc(divisionsHandler), "divisions"))
-	mux.Handle("/api/teams/", wrapHandler(http.HandlerFunc(teamsHandler), "teams"))
-	mux.Handle("/api/top-teams/", wrapHandler(http.HandlerFunc(topTeamsHandler), "top-teams"))
-	mux.Handle("/api/nations-summary/", wrapHandler(http.HandlerFunc(nationsSummaryHandler), "nations-summary"))
-	mux.Handle("/api/percentiles/", wrapHandler(http.HandlerFunc(percentilesHandler), "percentiles"))
-	mux.Handle("/api/player-percentiles/", wrapHandler(http.HandlerFunc(playerPercentilesHandler), "player-percentiles"))
-	mux.Handle("/api/percentiles-status/", wrapHandler(http.HandlerFunc(percentilesStatusHandler), "percentiles-status"))
-	mux.Handle("/api/search/", wrapHandler(http.HandlerFunc(searchHandler), "search"))
-	mux.Handle("/api/config", wrapHandler(http.HandlerFunc(cachedConfigHandler), "config"))
-	mux.Handle("/api/bargain-hunter/", wrapHandler(http.HandlerFunc(bargainHunterHandler), "bargain-hunter"))
-	mux.Handle("/api/who-to-sign/", wrapHandler(http.HandlerFunc(whoToSignHandler), "who-to-sign"))
-	mux.Handle("/api/managed-team/", wrapHandler(http.HandlerFunc(managedTeamHandler), "managed-team"))
-	mux.Handle("/api/scout-report-stars/", wrapHandler(http.HandlerFunc(scoutReportStarsHandler), "scout-report-stars"))
-	mux.Handle("/api/scout-report/", wrapHandler(http.HandlerFunc(scoutReportHandler), "scout-report"))
-	mux.Handle("/api/scout-reports/", wrapHandler(http.HandlerFunc(scoutReportsBookHandler), "scout-reports-book"))
-	mux.Handle("/api/chatbot/", wrapHandler(http.HandlerFunc(chatbotHandler), "chatbot"))
-	mux.Handle("/api/llm/models", wrapHandler(http.HandlerFunc(llmModelsHandler), "llm-models"))
-
-	// API endpoint for serving player face images
-	mux.Handle("/api/faces", wrapHandler(http.HandlerFunc(facesHandler), "faces"))
-
-	// API endpoint for serving team logo images
-	mux.Handle("/api/logos", wrapHandler(http.HandlerFunc(logosHandler), "logos"))
-
-	// API endpoint for team name to ID matching
-	mux.Handle("/api/team-match", wrapHandler(http.HandlerFunc(teamMatchHandler), "team-match"))
-
-	// API endpoint for resolving a club name to logo display metadata
-	mux.Handle("/api/club-logo/resolve", wrapHandler(http.HandlerFunc(clubLogoResolveHandler), "club-logo-resolve"))
-
-	// API endpoint for managing user-confirmed/rejected club logo overrides
-	mux.Handle("/api/club-logo/overrides", wrapHandler(http.HandlerFunc(clubLogoOverridesHandler), "club-logo-overrides"))
-
-	// API endpoint for cache operations (nation ratings, etc.)
-	mux.Handle("/api/cache/", wrapHandler(http.HandlerFunc(cacheHandler), "cache"))
-
-	// API endpoint for cache status and monitoring
-	mux.Handle("/api/cache-status", wrapHandler(http.HandlerFunc(cacheStatusHandler), "cache-status"))
-
-	// API endpoint for memory optimization reports
-	mux.Handle("/api/memory-optimization", wrapHandler(http.HandlerFunc(GetMemoryOptimizationHandler()), "memory-optimization"))
-
-	// Debug endpoint for checking JSON serialization
-	mux.Handle("/api/debug/player", wrapHandler(http.HandlerFunc(debugPlayerDataHandler), "debug-player"))
-
-	// API endpoint for processing status checks
-
-	// API endpoint for detailed player stats
-	mux.Handle("/api/fullplayerstats/", wrapHandler(http.HandlerFunc(fullPlayerStatsHandler), "full-player-stats"))
-	mux.Handle("/api/nation-top-players/", wrapHandler(http.HandlerFunc(nationTopPlayersHandler), "nation-top-players"))
-	mux.Handle("/api/team-data/", wrapHandler(http.HandlerFunc(teamDataHandler), "team-data"))
-	mux.Handle("/api/save-import/timings", wrapHandler(http.HandlerFunc(saveImportTimingsHandler), "save-import-timings"))
-	mux.Handle("/api/career-history/", wrapHandler(http.HandlerFunc(careerHistoryHandler), "career-history"))
-
-	// API endpoint for finding player upgrades
-	mux.Handle("/api/upgrade-finder", wrapHandler(http.HandlerFunc(upgradeFinderHandler), "upgrade-finder"))
-
-	// API endpoint for performance data
-	mux.Handle("/api/performance/", wrapHandler(http.HandlerFunc(performanceDataHandler), "performance-data"))
-
-	// API endpoint for exporting complete dataset data
-	mux.Handle("/api/export/", wrapHandler(http.HandlerFunc(exportDataHandler), "export-data"))
-
-	// API endpoint for persisting per-dataset wishlists
-	mux.Handle("/api/wishlists/", wrapHandler(http.HandlerFunc(wishlistHandler), "wishlists"))
-	// API endpoint for installation-level, cross-dataset shortlists
-	mux.Handle("/api/shortlists", wrapHandler(http.HandlerFunc(shortlistsHandler), "shortlists"))
-	mux.Handle("/api/profile/validate-backup", wrapHandler(http.HandlerFunc(profileBackupValidateHandler), "profile-backup-validation"))
-	mux.Handle("/api/profile/player-references", wrapHandler(http.HandlerFunc(playerReferencesHandler), "player-references"))
-	// API endpoint for installation-level saved filter recipes
-	mux.Handle("/api/saved-searches", wrapHandler(http.HandlerFunc(savedSearchesHandler), "saved-searches"))
-	mux.Handle("/api/colour-sets/", wrapHandler(http.HandlerFunc(colourSetsHandler), "colour-sets"))
-
-	// API endpoint for multi-snapshot player progression analysis
-	mux.Handle("/api/progression/analyze", wrapHandler(http.HandlerFunc(progressionAnalyzeHandler), "progression-analyze"))
-	mux.Handle("/api/progression/projects", wrapHandler(http.HandlerFunc(progressionProjectsHandler), "progression-projects"))
-
-	// Register memory profiling and pprof endpoints
-	RegisterMemoryProfileEndpoints(mux)
+	registerRoutes(mux)
+	startDebugServer()
 
 	// Create server with proper timeouts.
 	//
@@ -363,9 +239,17 @@ func main() {
 		"write_timeout", "130s",
 		"idle_timeout", "60s")
 
-	if err := server.ListenAndServe(); err != nil {
-		slog.Error("Server failed to start", "error", err)
-		//nolint:gocritic // exitAfterDefer: this is at the end of main, defers have already run
-		os.Exit(1)
+	exitCode := 0
+	if err := runServer(server, shutdownTimeout()); err != nil {
+		slog.Error("Server stopped", "error", err)
+		exitCode = 1
 	}
+	if cleanup != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		if err := cleanup(ctx); err != nil {
+			LogWarn("Warning: Error during OpenTelemetry cleanup: %v", err)
+		}
+		cancel()
+	}
+	os.Exit(exitCode)
 }

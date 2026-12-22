@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/pprof"
-	"os"
 	"runtime"
 	"sort"
 	"sync"
@@ -457,41 +455,4 @@ func advancedOptimizationHandler(w http.ResponseWriter, r *http.Request) {
 		logError(ctx, "Failed to encode optimization stats", "error", err)
 		http.Error(w, "Failed to encode optimization stats", http.StatusInternalServerError)
 	}
-}
-
-// RegisterMemoryProfileEndpoints registers memory profiling endpoints on the main mux
-// and starts a separate bare debug server for pprof (no middleware — pprof writes its
-// own gzip binary format and must not be wrapped by CompressionMiddleware).
-func RegisterMemoryProfileEndpoints(mux *http.ServeMux) {
-	// Memory analysis endpoints go on the main mux (middleware is fine here)
-	mux.Handle("/api/debug/memory/analysis", wrapHandler(http.HandlerFunc(memoryProfileHandler), "memory-analysis"))
-	mux.Handle("/api/debug/memory/snapshot", wrapHandler(http.HandlerFunc(memorySnapshotHandler), "memory-snapshot"))
-	mux.Handle("/api/debug/memory/gc", wrapHandler(http.HandlerFunc(garbageCollectHandler), "force-gc"))
-	mux.Handle("/api/debug/memory/optimize", wrapHandler(http.HandlerFunc(advancedOptimizationHandler), "advanced-optimization"))
-
-	// pprof runs on its own bare mux so that CompressionMiddleware never intercepts it.
-	debugPort := os.Getenv("DEBUG_PORT")
-	if debugPort == "" {
-		debugPort = "8092"
-	}
-	debugMux := http.NewServeMux()
-	debugMux.HandleFunc("/debug/pprof/", pprof.Index)
-	debugMux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
-	debugMux.HandleFunc("/debug/pprof/profile", pprof.Profile)
-	debugMux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
-	debugMux.HandleFunc("/debug/pprof/trace", pprof.Trace)
-	debugMux.Handle("/debug/pprof/heap", pprof.Handler("heap"))
-	debugMux.Handle("/debug/pprof/allocs", pprof.Handler("allocs"))
-	debugMux.Handle("/debug/pprof/goroutine", pprof.Handler("goroutine"))
-	debugMux.Handle("/debug/pprof/block", pprof.Handler("block"))
-	debugMux.Handle("/debug/pprof/mutex", pprof.Handler("mutex"))
-
-	go func() {
-		LogInfo("pprof debug server listening on :%s", debugPort)
-		if err := http.ListenAndServe(":"+debugPort, debugMux); err != nil {
-			LogWarn("pprof debug server stopped: %v", err)
-		}
-	}()
-
-	LogInfo("Memory profiling endpoints registered at /api/debug/memory/* and pprof at :%s/debug/pprof/*", debugPort)
 }

@@ -13,6 +13,8 @@ import (
 	"strings"
 )
 
+const defaultCLIBaseURL = "http://localhost:8091"
+
 type cliHeaders []string
 
 func (h *cliHeaders) String() string     { return "" }

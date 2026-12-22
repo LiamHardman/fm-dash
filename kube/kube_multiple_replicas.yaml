@@ -22,6 +22,8 @@ spec:
         app: v2fmdash-backend
         component: backend
     spec:
+      # Longer than the preStop sleep and SHUTDOWN_TIMEOUT_SECONDS together
+      terminationGracePeriodSeconds: 60
       containers:
         - name: v2fmdash-backend-container
           image: ghcr.io/liamhardman/fm-dash-backend:dev
@@ -44,7 +46,9 @@ spec:
             - name: LOG_LEVEL
               value: "INFO"
             - name: USE_PROTOBUF
-              value: "true"              
+              value: "true"
+            - name: SHUTDOWN_TIMEOUT_SECONDS
+              value: "45"
             # CI/CD populated values (will be set by your CI/CD pipeline)
             - name: GIT_COMMIT_SHA
               value: "main"
@@ -89,9 +93,13 @@ spec:
             limits:
               cpu: "1000m"
               memory: "2Gi"
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           readinessProbe:
             httpGet:
-              path: /api/config
+              path: /api/readyg
               port: http-api
             initialDelaySeconds: 10
             periodSeconds: 10
@@ -99,7 +107,7 @@ spec:
             failureThreshold: 3
           livenessProbe:
             httpGet:
-              path: /api/config
+              path: /api/healthg
               port: http-api
             initialDelaySeconds: 30
             periodSeconds: 30

@@ -21,8 +21,8 @@ echo "  API_ENDPOINT='${API_ENDPOINT}'"
 echo "Starting Nginx..."
 nginx -g 'daemon on; master_process on;'
 
-# Start the Go API server in the foreground.
-# This will be the main process that keeps the container running.
+# Replace this shell with the Go API server, so that it receives the container's SIGTERM and
+# can save uploads in progress before it exits.
 echo "Starting Go API server on port ${PORT_GO_API}..."
 # PORT_GO_API is an environment variable set in the Dockerfile.
-/app/v2fmdash-server
+exec /app/v2fmdash-server

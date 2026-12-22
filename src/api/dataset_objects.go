@@ -320,10 +320,15 @@ type readinessChecker interface {
 
 // readyHandler serves GET /api/ready: 200 when storage is reachable, 503 otherwise. With S3
 // configured there is no in-memory fallback, so an unreachable S3 means the API is not ready.
+// It also answers 503 once the server is shutting down.
 func readyHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	if err := storageReady(r.Context()); err != nil {
+	err := storageReady(r.Context())
+	if shuttingDown.Load() {
+		err = errors.New("the server is shutting down")
+	}
+	if err != nil {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "unavailable", "error": err.Error()})
 		return

@@ -134,7 +134,7 @@ func cliFlagSet(o *cliOptions) *flag.FlagSet {
 	f.StringVar(&o.name, "name", "", "Label, club, nation or role")
 	f.StringVar(&o.query, "query", "", "JSON filter object, search text, or API query string")
 	f.StringVar(&o.body, "body", "", "Request JSON or @path (use @- for stdin)")
-	f.StringVar(&o.baseURL, "base-url", "http://localhost:8091", "Backend URL for api commands")
+	f.StringVar(&o.baseURL, "base-url", defaultCLIBaseURL, "Backend URL for api commands (debug player: the debug server, port 8092)")
 	f.StringVar(&o.method, "method", "GET", "HTTP method for api")
 	f.StringVar(&o.manifest, "manifest", "", "Corpus manifest path")
 	f.StringVar(&o.baseline, "baseline", "", "Baseline result or benchmark report")
@@ -448,6 +448,9 @@ func cliExecute(ctx context.Context, command string, args []string, o cliOptions
 		return cliAPI(ctx, []string{"/api/upload"}, o, stdin)
 	}
 	if path, method, ok := cliRemoteOperation(command, o); ok {
+		if command == "debug player" && o.baseURL == defaultCLIBaseURL {
+			o.baseURL = "http://localhost:" + getEnvWithDefault("DEBUG_PORT", defaultDebugPort)
+		}
 		if command == "cache clear" {
 			if err := cliRequired(o.name, "--name cache path"); err != nil {
 				return nil, err

@@ -164,6 +164,7 @@
 
         <q-page-container>
             <SaveImportStatus />
+            <DatasetSaveWarning />
             <CardExportBar v-if="cardExport.active" />
             <ErrorBoundary><router-view /></ErrorBoundary>
         </q-page-container>
@@ -197,6 +198,7 @@ import { useQuasar } from 'quasar'
 import { computed, defineAsyncComponent, defineComponent, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import ChatWidget from './components/ChatWidget.vue'
+import DatasetSaveWarning from './components/DatasetSaveWarning.vue'
 import DatasetSwitcher from './components/DatasetSwitcher.vue'
 import ErrorBoundary from './components/ErrorBoundary.vue'
 import FirstTimeTutorialModal from './components/FirstTimeTutorialModal.vue'
@@ -231,6 +233,7 @@ export default defineComponent({
     ChatWidget,
     DatasetSwitcher,
     SaveImportStatus,
+    DatasetSaveWarning,
     // Loaded with the card renderer only when a squad card export starts.
     CardExportBar: defineAsyncComponent(() => import('./components/CardExportBar.vue')),
   },

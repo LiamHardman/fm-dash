@@ -49,6 +49,7 @@ WORKDIR /app
 # Install only essential packages, use nginx from Alpine repos
 RUN apk add --no-cache \
     nginx \
+    nginx-mod-http-brotli \
     ca-certificates \
     && rm -rf /var/cache/apk/*
 

@@ -16,6 +16,8 @@ var (
 	ErrNilProtobufDatasetData = errors.New("nil protobuf DatasetData")
 
 	// Storage errors
+	ErrUploadInterrupted = errors.New("the upload stopped before its dataset was saved")
+	ErrDatasetsUnsaved   = errors.New("datasets were not saved before the shutdown timeout")
 	ErrNotProtobufFormat = errors.New("dataset is not in protobuf format")
 
 	ErrProtobufStorageWrapper = errors.New("failed to create protobuf storage wrapper")

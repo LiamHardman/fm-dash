@@ -732,6 +732,17 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	if wantsCareerHistory {
 		response.CareerHistoryToken = careerHistoryTokenFor(ctx, datasetID)
 	}
+	// The save is pending from before the client is answered, so neither a status request nor a
+	// shutdown can miss it.
+	var finishSave func(error)
+	if !isSquadPhase {
+		finishSave = datasetSaves.begin(datasetID)
+		defer func() {
+			if finishSave != nil { // not handed to the background goroutine: a panic
+				finishSave(ErrUploadInterrupted)
+			}
+		}()
+	}
 	if err := writeUploadEcho(ctx, w, r, response, published, echoPlayers); err != nil {
 		// The status line has gone: the client sees a truncated body. The Dataset is
 		// published, so its percentiles and persist still go ahead.
@@ -750,6 +761,8 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	asyncDoneCh := registerPendingPercentileCalc(datasetID)
 
 	// Start async percentile calculation
+	saveDone := finishSave
+	finishSave = nil
 	go func() {
 		ctx, asyncSpan := StartSpan(context.Background(), "async.percentile_calculation")
 		defer asyncSpan.End()
@@ -777,7 +790,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		ds := publishOwnedPlayers(datasetID, enriched, finalDatasetCurrencySymbol)
 		completePendingPercentileCalc(datasetID, asyncDoneCh)
 		calculationTime := time.Since(startTime)
-		_ = persistUploadedDataset(ctx, ds, fileHash)
+		saveDone(persistUploadedDataset(ctx, ds, fileHash))
 
 		logInfo(ctx, "Completed async percentile calculation for dataset %s in %v", datasetID, calculationTime)
 
