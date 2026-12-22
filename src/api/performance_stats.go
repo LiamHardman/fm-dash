@@ -126,20 +126,7 @@ func BuildPercentileDistributions(players []Player, divisionFilter DivisionFilte
 	}
 
 	// Detailed positional groups
-	playersByDetailedGroup := make(map[string][]int)
-	for i := range players {
-		for detailedGroupName, shortPositions := range DetailedPositionGroupsForPercentiles {
-			for _, playerShortPos := range players[i].ShortPositions {
-				for _, requiredShortPos := range shortPositions {
-					if playerShortPos == requiredShortPos {
-						playersByDetailedGroup[detailedGroupName] = append(playersByDetailedGroup[detailedGroupName], i)
-						goto nextDetailedGroupBuild
-					}
-				}
-			}
-		}
-	nextDetailedGroupBuild:
-	}
+	playersByDetailedGroup := detailedGroupMembers(players)
 
 	for detailedGroupName, groupIndicesAll := range playersByDetailedGroup {
 		if len(groupIndicesAll) == 0 {
@@ -225,20 +212,7 @@ func ApplyPercentilesFromDistributions(players []Player, distributions Percentil
 		}
 	}
 
-	playersByDetailedGroup := make(map[string][]int)
-	for i := range players {
-		for detailedGroupName, shortPositions := range DetailedPositionGroupsForPercentiles {
-			for _, playerShortPos := range players[i].ShortPositions {
-				for _, requiredShortPos := range shortPositions {
-					if playerShortPos == requiredShortPos {
-						playersByDetailedGroup[detailedGroupName] = append(playersByDetailedGroup[detailedGroupName], i)
-						goto nextDetailedGroupApply
-					}
-				}
-			}
-		}
-	nextDetailedGroupApply:
-	}
+	playersByDetailedGroup := detailedGroupMembers(players)
 
 	// Broad groups
 	for _, groupName := range PositionGroupsForPercentiles {
