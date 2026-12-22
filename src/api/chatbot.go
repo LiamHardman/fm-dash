@@ -173,6 +173,7 @@ type chatSquadBucketStat struct {
 func computeSquadBuckets(datasetID, club string) (map[string]chatSquadBucketStat, int, bool) {
 	players, _, err := GetPlayerData(datasetID)
 	if err != nil {
+		LogWarn("chat: could not read the dataset to compare squads: %v", err)
 		return nil, 0, false
 	}
 	sums := make(map[string]int)

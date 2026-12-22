@@ -138,7 +138,7 @@ func TestColourSetsStorageFailuresAndInvalidRequests(t *testing.T) {
 	configStorage = failingColourStorage{}
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
 		response := colourSetRequest(t, method, "fm", testColourDocument("fm", 2))
-		if response.Code != http.StatusInternalServerError {
+		if response.Code != http.StatusServiceUnavailable {
 			t.Fatalf("storage failure returned %d", response.Code)
 		}
 	}

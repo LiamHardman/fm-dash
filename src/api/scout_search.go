@@ -37,6 +37,7 @@ type PlayerSearchCriteria struct {
 func searchPlayers(datasetID string, criteria PlayerSearchCriteria, cap int) []Player {
 	players, _, err := GetPlayerData(datasetID)
 	if err != nil {
+		LogWarn("player search: could not read the dataset: %v", err)
 		return nil
 	}
 

@@ -87,7 +87,7 @@ func colourSetsHandler(w http.ResponseWriter, r *http.Request) {
 		data, err := configStorage.RetrieveConfig(key)
 		if err != nil {
 			if !os.IsNotExist(err) && minio.ToErrorResponse(err).Code != "NoSuchKey" {
-				WriteErrorResponse(w, r, "storage_error", "Could not load colour sets", nil, http.StatusInternalServerError)
+				WriteErrorResponse(w, r, "storage_error", "Could not load colour sets", nil, http.StatusServiceUnavailable)
 				return
 			}
 		} else if json.Unmarshal(data, &document) != nil || validateColourSetDocument(&document, scale) != nil {
@@ -117,7 +117,7 @@ func colourSetsHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := configStorage.StoreConfig(key, data); err != nil {
-			WriteErrorResponse(w, r, "storage_error", "Could not save colour sets", nil, http.StatusInternalServerError)
+			WriteErrorResponse(w, r, "storage_error", "Could not save colour sets", nil, http.StatusServiceUnavailable)
 			return
 		}
 	}
