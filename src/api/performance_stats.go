@@ -5,7 +5,6 @@ import (
 	"math"
 	"slices"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 )
@@ -36,7 +35,7 @@ func detailedGroupMembers(players []Player) map[string][]int {
 
 // BuildPercentileDistributions constructs sorted value arrays for all percentile groups
 // according to the provided division filter. This avoids re-sorting on each request.
-func BuildPercentileDistributions(players []Player, divisionFilter DivisionFilter, targetDivision string) PercentileDistributions {
+func BuildPercentileDistributions(players []Player, scope divisionScope) PercentileDistributions {
 	distributions := make(PercentileDistributions)
 
 	if len(players) == 0 {
@@ -45,14 +44,14 @@ func BuildPercentileDistributions(players []Player, divisionFilter DivisionFilte
 
 	// Filter indices once if needed
 	var eligibleIndices []int
-	if divisionFilter == DivisionFilterAll {
+	if scope.filter == DivisionFilterAll {
 		eligibleIndices = make([]int, len(players))
 		for i := range players {
 			eligibleIndices[i] = i
 		}
 	} else {
 		for i := range players {
-			if isPlayerInTargetDivision(&players[i], divisionFilter, targetDivision) {
+			if scope.includes(&players[i]) {
 				eligibleIndices = append(eligibleIndices, i)
 			}
 		}
@@ -63,7 +62,7 @@ func BuildPercentileDistributions(players []Player, divisionFilter DivisionFilte
 	for _, statKey := range PerformanceStatKeys {
 		values := make([]float64, 0, len(eligibleIndices))
 		for _, idx := range eligibleIndices {
-			if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
+			if val, ok := playedStat(&players[idx], statKey); ok {
 				values = append(values, val)
 			}
 		}
@@ -90,7 +89,7 @@ func BuildPercentileDistributions(players []Player, divisionFilter DivisionFilte
 
 		// Respect division filter by intersecting
 		groupIndices := make([]int, 0, len(groupIndicesAll))
-		if divisionFilter == DivisionFilterAll {
+		if scope.filter == DivisionFilterAll {
 			groupIndices = groupIndicesAll
 		} else {
 			// Fast mark eligible
@@ -113,7 +112,7 @@ func BuildPercentileDistributions(players []Player, divisionFilter DivisionFilte
 		for _, statKey := range PerformanceStatKeys {
 			values := make([]float64, 0, len(groupIndices))
 			for _, idx := range groupIndices {
-				if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
+				if val, ok := playedStat(&players[idx], statKey); ok {
 					values = append(values, val)
 				}
 			}
@@ -133,7 +132,7 @@ func BuildPercentileDistributions(players []Player, divisionFilter DivisionFilte
 			continue
 		}
 		groupIndices := make([]int, 0, len(groupIndicesAll))
-		if divisionFilter == DivisionFilterAll {
+		if scope.filter == DivisionFilterAll {
 			groupIndices = groupIndicesAll
 		} else {
 			eligible := make(map[int]struct{}, len(eligibleIndices))
@@ -154,7 +153,7 @@ func BuildPercentileDistributions(players []Player, divisionFilter DivisionFilte
 		for _, statKey := range PerformanceStatKeys {
 			values := make([]float64, 0, len(groupIndices))
 			for _, idx := range groupIndices {
-				if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
+				if val, ok := playedStat(&players[idx], statKey); ok {
 					values = append(values, val)
 				}
 			}
@@ -195,8 +194,8 @@ func ApplyPercentilesFromDistributions(players []Player, distributions Percentil
 					players[i].SetPercentile("Global", statKey, -1)
 					continue
 				}
-				if val, ok := players[i].Stat(statKey); ok && !math.IsNaN(val) {
-					players[i].SetPercentile("Global", statKey, calculatePercentileValue(val, sortedValues))
+				if val, ok := playedStat(&players[i], statKey); ok {
+					players[i].SetPercentile("Global", statKey, bestFirstPercentile(statKey, calculatePercentileValue(val, sortedValues)))
 				} else {
 					players[i].SetPercentile("Global", statKey, -1)
 				}
@@ -231,8 +230,8 @@ func ApplyPercentilesFromDistributions(players []Player, distributions Percentil
 						players[idx].SetPercentile(groupName, statKey, -1)
 						continue
 					}
-					if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
-						players[idx].SetPercentile(groupName, statKey, calculatePercentileValue(val, sortedValues))
+					if val, ok := playedStat(&players[idx], statKey); ok {
+						players[idx].SetPercentile(groupName, statKey, bestFirstPercentile(statKey, calculatePercentileValue(val, sortedValues)))
 					} else {
 						players[idx].SetPercentile(groupName, statKey, -1)
 					}
@@ -256,8 +255,8 @@ func ApplyPercentilesFromDistributions(players []Player, distributions Percentil
 						players[idx].SetPercentile(detailedGroupName, statKey, -1)
 						continue
 					}
-					if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
-						players[idx].SetPercentile(detailedGroupName, statKey, calculatePercentileValue(val, sortedValues))
+					if val, ok := playedStat(&players[idx], statKey); ok {
+						players[idx].SetPercentile(detailedGroupName, statKey, bestFirstPercentile(statKey, calculatePercentileValue(val, sortedValues)))
 					} else {
 						players[idx].SetPercentile(detailedGroupName, statKey, -1)
 					}
@@ -265,6 +264,30 @@ func ApplyPercentilesFromDistributions(players []Player, distributions Percentil
 			}
 		}
 	}
+}
+
+// lowerIsBetter lists the statistics that a player wants little of.
+var lowerIsBetter = map[string]bool{"Con/90": true, "Poss Lost/90": true, "Fls": true, "Mins/Gl": true}
+
+// bestFirstPercentile turns the percentile of a statistic round when lower is better, so that 100
+// is always best. A negative percentile (no value) stays as it is.
+func bestFirstPercentile(statKey string, percentile float64) float64 {
+	if percentile >= 0 && lowerIsBetter[statKey] {
+		return 100 - percentile
+	}
+	return percentile
+}
+
+// hasPlayed is false for a player known to have no minutes, whose statistics are all zero.
+func hasPlayed(p *Player) bool {
+	minutes, ok := p.Stat("Mins")
+	return !ok || minutes > 0
+}
+
+// playedStat is a statistic of a player who has played.
+func playedStat(p *Player, statKey string) (float64, bool) {
+	val, ok := p.Stat(statKey)
+	return val, ok && !math.IsNaN(val) && hasPlayed(p)
 }
 
 // calculatePercentileValue computes the percentile rank of a specific value within a sorted list of values.
@@ -311,46 +334,6 @@ const (
 	DivisionFilterSame
 	DivisionFilterTop5
 )
-
-// IsTop5League reports whether the given division is one of the top 5 European leagues
-// (Premier League, La Liga, Bundesliga, Ligue 1, Serie A).
-// basedIn (the FM "Based in" country field) disambiguates leagues that share a name
-// across countries. When basedIn is empty, matching falls back to division name only.
-func IsTop5League(division, basedIn string) bool {
-	switch basedIn {
-	case "England":
-		return division == "Premier League"
-	case "Spain":
-		return division == "La Liga" || division == "LaLiga" || division == "Primera División" || division == "Primera Division"
-	case "Germany":
-		return division == "Bundesliga" || division == "1. Bundesliga"
-	case "France":
-		return strings.HasPrefix(division, "Ligue 1")
-	case "Italy":
-		return division == "Serie A"
-	default:
-		// basedIn absent or unrecognised: match by name only
-		return division == "Premier League" ||
-			division == "La Liga" || division == "LaLiga" || division == "Primera División" || division == "Primera Division" ||
-			division == "Bundesliga" || division == "1. Bundesliga" ||
-			strings.HasPrefix(division, "Ligue 1") ||
-			division == "Serie A"
-	}
-}
-
-// isPlayerInTargetDivision checks if a player should be included based on division filter
-func isPlayerInTargetDivision(player *Player, divisionFilter DivisionFilter, targetDivision string) bool {
-	switch divisionFilter {
-	case DivisionFilterAll:
-		return true
-	case DivisionFilterSame:
-		return player.Division == targetDivision
-	case DivisionFilterTop5:
-		return IsTop5League(player.Division, player.BasedIn)
-	default:
-		return true
-	}
-}
 
 // CalculatePlayerPerformancePercentiles computes and populates percentile ranks for all performance stats
 // This is a 3-tier system: Global, Broad Positional (e.g., "Defenders"), and Detailed (e.g., "Centre-backs")
@@ -439,7 +422,7 @@ func CalculatePlayerPerformancePercentilesContext(ctx context.Context, players [
 		source, known := columnKeys.lookup(PerformanceStatKeys[k])
 		for i := range players {
 			b.column[i] = math.NaN() // absent
-			if known {
+			if known && hasPlayed(&players[i]) {
 				if val, ok := players[i].statAt(source); ok {
 					b.column[i] = val
 				}
@@ -467,7 +450,7 @@ func CalculatePlayerPerformancePercentilesContext(ctx context.Context, players [
 				i := member(m)
 				percentile := -1.0
 				if val := b.column[i]; !math.IsNaN(val) {
-					percentile = calculatePercentileValue(val, sorted)
+					percentile = bestFirstPercentile(PerformanceStatKeys[k], calculatePercentileValue(val, sorted))
 				}
 				players[i].setSizedPercentile(group.index, stats[k], percentile)
 			}
@@ -488,200 +471,4 @@ func CalculatePlayerPerformancePercentilesContext(ctx context.Context, players [
 	duration := time.Since(startTime)
 	LogDebug("⚡ Optimized global percentile calculation completed in %v for %d players", duration, len(players))
 	return ctx.Err()
-}
-
-// CalculatePlayerPerformancePercentilesWithDivisionFilter computes and populates percentile ranks with division filtering
-// Optimized version with reduced redundant work and efficient algorithms
-func CalculatePlayerPerformancePercentilesWithDivisionFilter(players []Player, divisionFilter DivisionFilter, targetDivision string) {
-	if len(players) == 0 {
-		return
-	}
-
-	// Acquire write lock for protecting the entire players slice during percentile calculations
-	playersPercentileMutex.Lock()
-	defer playersPercentileMutex.Unlock()
-
-	startTime := time.Now()
-	LogInfo("🔄 Calculating percentiles with division filter: %d, target: %s, player count: %d", divisionFilter, sanitizeForLogging(targetDivision), len(players))
-
-	// Pre-filter players once to avoid repeated checks
-	var filteredPlayerIndices []int
-	for i := range players {
-		if isPlayerInTargetDivision(&players[i], divisionFilter, targetDivision) {
-			filteredPlayerIndices = append(filteredPlayerIndices, i)
-		}
-	}
-	LogInfo("📊 Division filter will include %d out of %d players", len(filteredPlayerIndices), len(players))
-
-	// Initialize PerformancePercentiles maps for all players if not already done
-	for i := range players {
-		if !players[i].HasPercentiles() {
-			players[i].InitPercentiles()
-		}
-		// Ensure "Global" map is initialized
-		if !players[i].HasPercentileGroup("Global") {
-			players[i].EnsurePercentileGroup("Global")
-		}
-	}
-
-	// Pre-allocate and collect all stat values once to avoid repeated iterations
-	statValues := make(map[string][]float64, len(PerformanceStatKeys))
-
-	// Collect all global stat values in one pass
-	for _, statKey := range PerformanceStatKeys {
-		values := make([]float64, 0, len(filteredPlayerIndices))
-		for _, idx := range filteredPlayerIndices {
-			if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
-				values = append(values, val)
-			}
-		}
-		if len(values) > 0 {
-			sort.Float64s(values)
-			statValues[statKey] = values
-		}
-	}
-
-	// --- Global Percentiles ---
-	for _, statKey := range PerformanceStatKeys {
-		sortedValues, hasData := statValues[statKey]
-
-		for i := range players {
-			if !hasData {
-				players[i].SetPercentile("Global", statKey, -1)
-				continue
-			}
-
-			if val, ok := players[i].Stat(statKey); ok && !math.IsNaN(val) {
-				players[i].SetPercentile("Global", statKey, calculatePercentileValue(val, sortedValues))
-			} else {
-				players[i].SetPercentile("Global", statKey, -1)
-			}
-		}
-	}
-
-	// --- Broad Positional Group Percentiles ---
-	// Pre-group filtered players by position groups to avoid repeated checks
-	playersByGroup := make(map[string][]int)
-	for _, idx := range filteredPlayerIndices {
-		for _, groupName := range players[idx].PositionGroups {
-			playersByGroup[groupName] = append(playersByGroup[groupName], idx)
-		}
-	}
-
-	for _, groupName := range PositionGroupsForPercentiles {
-		groupPlayerIndices := playersByGroup[groupName]
-
-		// Initialize percentile maps for this group
-		for i := range players {
-			if !players[i].HasPercentileGroup(groupName) {
-				players[i].EnsurePercentileGroup(groupName)
-			}
-		}
-
-		// Collect stat values for this group
-		groupStatValues := make(map[string][]float64, len(PerformanceStatKeys))
-		for _, statKey := range PerformanceStatKeys {
-			values := make([]float64, 0, len(groupPlayerIndices))
-			for _, idx := range groupPlayerIndices {
-				if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
-					values = append(values, val)
-				}
-			}
-			if len(values) > 0 {
-				sort.Float64s(values)
-				groupStatValues[statKey] = values
-			}
-		}
-
-		// Calculate percentiles for this group
-		for _, statKey := range PerformanceStatKeys {
-			sortedValues, hasData := groupStatValues[statKey]
-
-			// Only process players in this group
-			for _, idx := range groupPlayerIndices {
-				if !hasData {
-					players[idx].SetPercentile(groupName, statKey, -1)
-					continue
-				}
-
-				if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
-					players[idx].SetPercentile(groupName, statKey, calculatePercentileValue(val, sortedValues))
-				} else {
-					players[idx].SetPercentile(groupName, statKey, -1)
-				}
-			}
-		}
-	}
-
-	// --- Detailed Positional Group Percentiles ---
-	// Pre-group filtered players by detailed position groups
-	playersByDetailedGroup := make(map[string][]int)
-	for _, idx := range filteredPlayerIndices {
-		for detailedGroupName, shortPositions := range DetailedPositionGroupsForPercentiles {
-			for _, playerShortPos := range players[idx].ShortPositions {
-				for _, requiredShortPos := range shortPositions {
-					if playerShortPos == requiredShortPos {
-						playersByDetailedGroup[detailedGroupName] = append(playersByDetailedGroup[detailedGroupName], idx)
-						goto nextDetailedGroup // Break out of nested loops
-					}
-				}
-			}
-		nextDetailedGroup:
-		}
-	}
-
-	for detailedGroupName, groupPlayerIndices := range playersByDetailedGroup {
-		if len(groupPlayerIndices) == 0 {
-			continue
-		}
-
-		// Initialize percentile maps for this detailed group
-		for _, idx := range groupPlayerIndices {
-			if !players[idx].HasPercentileGroup(detailedGroupName) {
-				players[idx].EnsurePercentileGroup(detailedGroupName)
-			}
-		}
-
-		// Collect stat values for this detailed group
-		detailedGroupStatValues := make(map[string][]float64, len(PerformanceStatKeys))
-		for _, statKey := range PerformanceStatKeys {
-			values := make([]float64, 0, len(groupPlayerIndices))
-			for _, idx := range groupPlayerIndices {
-				if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
-					values = append(values, val)
-				}
-			}
-			if len(values) > 0 {
-				sort.Float64s(values)
-				detailedGroupStatValues[statKey] = values
-			}
-		}
-
-		// Calculate percentiles for this detailed group
-		for _, statKey := range PerformanceStatKeys {
-			sortedValues, hasData := detailedGroupStatValues[statKey]
-
-			for _, idx := range groupPlayerIndices {
-				if !hasData {
-					players[idx].SetPercentile(detailedGroupName, statKey, -1)
-					continue
-				}
-
-				if val, ok := players[idx].Stat(statKey); ok && !math.IsNaN(val) {
-					players[idx].SetPercentile(detailedGroupName, statKey, calculatePercentileValue(val, sortedValues))
-				} else {
-					players[idx].SetPercentile(detailedGroupName, statKey, -1)
-				}
-			}
-		}
-	}
-
-	// Final cleanup: remove empty percentile groups
-	for i := range players {
-		players[i].DropEmptyPercentileGroups()
-	}
-
-	duration := time.Since(startTime)
-	LogInfo("⚡ Optimized percentile calculation completed in %v for %d players (%d included by filter)",
-		duration, len(players), len(filteredPlayerIndices))
 }

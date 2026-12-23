@@ -8,9 +8,10 @@
 // competition id appearing in all three season windows of the club record. Other clubs
 // keep no league rather than a guessed one.
 
-import { byteSearcher, MISSING_U32, readU32 } from './bytes.js'
+import { byteSearcher, MISSING_U32, readU16, readU32 } from './bytes.js'
 import { COMPETITION_NAMES } from './competition-names.js'
 import { COMPETITION_SHORT_NAMES } from './competition-short-names.js'
+import { FEMALE } from './layout.js'
 
 const ROW_BYTES = 33
 const PREVIOUS_STAGE_ID_OFFSET = 0
@@ -46,16 +47,28 @@ const CONSTANT_BYTES = [
   [60, 7],
 ]
 
+// FM-Dash's own decode. The ids above close a competition's record, so the bytes after them open
+// the record of the next competition, whose id is one higher. It holds the current reputation
+// (0-200, the scale the game ranks leagues by; it moves as seasons are played) and the rank by it
+// within the continent. Checked on saves from 2039 to 2054: sorting the leagues of a continent by
+// this value gives the stored ranks.
+const NEXT_REPUTATION_OFFSET = 83
+const NEXT_RANK_OFFSET = 90
+const NO_RANK = 0xffff
+const REPUTATION_MAX = 200
+// How far before its own ids a competition's record may start (94 KB is the longest seen).
+const MAX_RECORD_BYTES = 256 * 1024
+
 const LEAGUE_WINDOWS = [
   [350, 500],
   [600, 750],
   [1100, 1250],
 ]
 
-/** @returns {Array<{id:number, databaseId?:number, name?:string}>} */
+/** @returns {Array<{id:number, databaseId?:number, name?:string, idsOffset?:number}>} */
 export function readCompetitions(gameDb) {
   const competitionIds = readStageTable(gameDb)
-  const databaseIds = locateDatabaseIds(gameDb)
+  const { databaseIds, offsets } = locateDatabaseIds(gameDb)
   const competitionsByDatabaseId = new Map()
   for (const id of competitionIds) {
     const databaseId = databaseIds.get(id)
@@ -73,6 +86,7 @@ export function readCompetitions(gameDb) {
       return {
         id,
         databaseId,
+        idsOffset: databaseId === undefined ? undefined : offsets.get(id),
         name: databaseId === undefined ? undefined : COMPETITION_NAMES[databaseId],
       }
     })
@@ -192,6 +206,7 @@ function walkRows(gameDb, tableStart) {
 
 function locateDatabaseIds(gameDb) {
   const values = new Map()
+  const offsets = new Map()
   const conflicts = new Set()
   for (
     let markerAt = findPairMarker(gameDb, 0);
@@ -211,11 +226,46 @@ function locateDatabaseIds(gameDb) {
     })
     if (!constantsHold) continue
     const existing = values.get(entityId)
-    if (existing === undefined) values.set(entityId, databaseId)
-    else if (existing !== databaseId) conflicts.add(entityId)
+    if (existing === undefined) {
+      values.set(entityId, databaseId)
+      offsets.set(entityId, recordStart)
+    } else if (existing !== databaseId) conflicts.add(entityId)
   }
   for (const entityId of conflicts) values.delete(entityId)
-  return values
+  return { databaseIds: values, offsets }
+}
+
+/**
+ * A competition's current reputation and its rank by it in its continent (undefined when it has
+ * none), or undefined when its record can't be read.
+ * @returns {{reputation: number, rank?: number} | undefined}
+ */
+export function readReputation(gameDb, { id, idsOffset }) {
+  if (!id || idsOffset === undefined) return undefined
+  const previous = previousIdsOffset(gameDb, id - 1, idsOffset)
+  if (previous === undefined) return undefined
+  const reputation = readU16(gameDb, previous + NEXT_REPUTATION_OFFSET)
+  if (!(reputation > 0 && reputation <= REPUTATION_MAX)) return undefined
+  const rank = readU16(gameDb, previous + NEXT_RANK_OFFSET)
+  return { reputation, rank: rank === NO_RANK ? undefined : rank }
+}
+
+/** Where the ids of competition `id` are, the nearest before `end`: `id, database id, database id`. */
+function previousIdsOffset(gameDb, id, end) {
+  const start = Math.max(0, end - MAX_RECORD_BYTES)
+  for (let at = end - 12; at >= start; at--) {
+    if (gameDb[at] !== (id & 0xff) || readU32(gameDb, at) !== id) continue
+    const databaseId = readU32(gameDb, at + 4)
+    if (
+      databaseId > 0 &&
+      databaseId <= DATABASE_ID_MAX &&
+      readU32(gameDb, at + 8) === databaseId &&
+      gameDb[at + 12] === 0 &&
+      gameDb[at + 15] === 1
+    )
+      return at
+  }
+  return undefined
 }
 
 function isTopLeague(nationDatabaseId, name) {
@@ -355,7 +405,7 @@ export function divisionName(competition) {
 }
 
 /**
- * Set `leagueName` (and `leagueCompetition`) on every club whose league can be derived:
+ * Set `leagueName` (and `leagueCompetition`, with its `reputation`) on every club whose league can be derived:
  * the match-log scan first, else the three-window top-division rule, else nothing.
  * @param {import('./clubs.js').ClubIndex} clubs
  * @param {import('./nations.js').NationIndex} nations
@@ -371,6 +421,7 @@ export function resolveClubLeagues(gameDb, clubs, nations, clock, competitions) 
   const fromLog = scanMatchLogLeagues(gameDb, clubs, competitionsById, gameYear)
 
   const topLeagueByNation = new Map()
+  const reputations = new Map() // competition id -> readReputation
   let divisionClubs = 0
   for (const club of clubs.clubs) {
     let league = fromLog.get(club.uid)
@@ -389,10 +440,39 @@ export function resolveClubLeagues(gameDb, clubs, nations, clock, competitions) 
     }
     const name = divisionName(league)
     if (name) {
+      if (!reputations.has(league.id)) reputations.set(league.id, readReputation(gameDb, league))
       club.leagueName = name
-      club.leagueCompetition = league
+      club.leagueCompetition = { ...league, ...reputations.get(league.id) }
       divisionClubs++
     }
   }
   return { competitions, divisionClubs, divisionMs: Math.round(performance.now() - started) }
+}
+
+/**
+ * The leagues that the players' clubs are in, highest reputation first (then best rank in its
+ * continent): `[{name, reputation}]`. Leagues whose reputation can't be read are left out, and
+ * so are women's leagues beside men's: the two are ranked apart.
+ * @param {Array<{clubUid?: number, name?: string}>} players
+ * @param {import('./clubs.js').ClubIndex|undefined} clubs
+ */
+export function leaguesByReputation(players, clubs) {
+  const inLeague = [...new Set(players.map((player) => player.clubUid))]
+    .map((clubUid) => clubs?.clubByUid.get(clubUid))
+    .filter((club) => club?.leagueName && club.leagueCompetition?.reputation)
+  const mens = inLeague.filter((club) => club.gender !== FEMALE)
+  const leagues = new Map() // Division name -> competition
+  for (const { leagueName, leagueCompetition } of mens.length ? mens : inLeague) {
+    const same = leagues.get(leagueName)
+    if (!same || leagueCompetition.reputation > same.reputation)
+      leagues.set(leagueName, leagueCompetition)
+  }
+  return [...leagues]
+    .sort(
+      ([nameA, a], [nameB, b]) =>
+        b.reputation - a.reputation ||
+        (a.rank ?? NO_RANK) - (b.rank ?? NO_RANK) ||
+        nameA.localeCompare(nameB)
+    )
+    .map(([name, { reputation }]) => ({ name, reputation }))
 }

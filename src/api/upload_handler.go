@@ -138,6 +138,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		attribute.Int("dataset.player_count", len(playersList)),
 		attribute.String("dataset.currency", finalDatasetCurrencySymbol),
 	)
+	keepSaveContext(ctx, datasetID, options) // first, so that nothing derived misses it
 	// The parsed array becomes the published Dataset's (no copy): from here on it is read-only.
 	NormalizeMBRScoresRelativeToMax(playersList)
 	published := publishOwnedPlayers(datasetID, playersList, finalDatasetCurrencySymbol)
@@ -163,11 +164,6 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		PlayerCount:      len(playersList),
 		ParseCounts:      &parsed.Counts,
 		ParseDiagnostics: parsed.Diagnostics,
-	}
-	if options.saveContext != nil {
-		if err := storeSaveContext(datasetID, options.saveContext); err != nil {
-			logWarn(ctx, "Could not store the save context", "dataset_id", datasetID, "error", err.Error())
-		}
 	}
 	if options.squadPhase {
 		token, err := registerPartialDataset(datasetID)
@@ -369,6 +365,16 @@ func readUploadOptions(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	return o, true
 }
 
+// keepSaveContext stores the upload's Save context, if it has one, for a Dataset.
+func keepSaveContext(ctx context.Context, datasetID string, options *uploadOptions) {
+	if options.saveContext == nil {
+		return
+	}
+	if err := storeSaveContext(datasetID, options.saveContext); err != nil {
+		logWarn(ctx, "Could not store the save context", "dataset_id", datasetID, "error", err.Error())
+	}
+}
+
 func writePartialDatasetUnavailable(w http.ResponseWriter, r *http.Request) {
 	WriteErrorResponse(w, r, "partial_dataset_unavailable", "The dataset to replace is not a pending save import on this server", nil, http.StatusConflict)
 }
@@ -408,6 +414,11 @@ func answerDuplicateUpload(ctx context.Context, w http.ResponseWriter, r *http.R
 		attribute.String("duplicate.existing_dataset_id", datasetID),
 		attribute.String("duplicate.action", "redirect_to_existing"),
 	)
+	// An earlier importer did not read the leagues' reputations: importing the save again adds them.
+	if options.saveContext != nil && len(options.saveContext.Leagues) > 0 && !options.squadPhase {
+		keepSaveContext(ctx, datasetID, options)
+		invalidateDatasetCache(datasetID)
+	}
 	// Answer with the existing Dataset's echo, in the normal upload shape, so the client needs
 	// no load afterwards. A duplicate mapping exists only once the Dataset has been persisted,
 	// which is after its percentiles.

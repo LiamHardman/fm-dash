@@ -84,6 +84,7 @@ An upload answers before the dataset has been stored. Poll `/api/dataset-status/
 |---|---|---|
 | POST | `/api/percentiles/{datasetId}` | Percentiles by name: `playerName`, `divisionFilter`, `targetDivision` |
 | POST | `/api/player-percentiles/{datasetId}` | Percentiles by UID: `playerUID`, `compareDivision`, `comparePosition` |
+| GET | `/api/player-standing/{datasetId}/{uid}?divisions=` | How a player compares with others in their positions (see below) |
 | GET | `/api/percentiles-status/{datasetId}` | Whether percentiles have been calculated |
 | POST | `/api/bargain-hunter/{datasetId}` | Best value: `maxBudget`, `maxSalary`, `minAge`, `maxAge`, `minOverall` |
 | POST | `/api/upgrade-finder` | Better players for a team: `datasetId`, `team`, `position`, `role` and limits |
@@ -144,11 +145,19 @@ Returns a Dataset's players as **JSON**, streamed one player at a time. An `Acce
 - **Compression:** zstd (8 MB window) when `Accept-Encoding` lists it, otherwise gzip. zstd keeps a large save's list under a browser's HTTP-cache entry limit (Chrome's default is 40 MB), which the revalidation depends on: the 112,613-player test save is 28 MB as zstd and 51 MB as gzip. Other endpoints use gzip.
 - **Build:** the API is built with `GOEXPERIMENT=jsonv2` (Dockerfiles and CI). Without the experiment the list is identical but allocates far more per request.
 
+## Percentiles and the top five leagues
+
+- **100 is always best.** Statistics a player wants little of (`Con/90`, `Poss Lost/90`, `Fls`, `Mins/Gl`) are turned round.
+- **Minutes:** a player with no minutes has no percentiles and counts in nobody else's. For one player's percentiles, both sides also need 400 minutes, or the median of those who have played when that is lower (early in a season).
+- **`top5`** (`divisionFilter`, `compareDivision` and `divisions`) is the five leagues of highest reputation in the user's save, out of those with players in the Dataset. A Dataset without a save's reputations (an HTML or CSV export, or a save imported before they were read) uses its five strongest leagues, as rated on the Leagues page.
+
+`GET /api/player-standing/{datasetId}/{uid}` takes `divisions`: `top5` (the default), `all` or a division's name. It returns, for `Global` and each group of positions the player belongs to, `performance` (percentiles, `-1` for none) and `attributes` (`low` and `high`, the range of the middle half of the group, and `percentile`). It also returns the `divisions` used (`all` when the Dataset has no leagues), `topLeagues`, `minMinutes` and `roleWeights`, how much each attribute counts in each of the player's roles.
+
 ## Save imports and the AI features
 
 A browser FM27 save import (and `fmdash datasets upload --save-context`) adds form fields to `POST /api/upload`:
 
-- `saveContext` (optional): JSON describing the save — `saveName`, `build`, `gameDate` (ISO in-game date), `players` and the coverage counts `withClub`, `withDivision`, `withWage`, `withValue`, `withStats`, plus parser `warnings`. It is kept beside the Dataset (like the Managed club) and deleted with it. An invalid value is logged and ignored; it never fails the import.
+- `saveContext` (optional): JSON describing the save — `saveName`, `build`, `gameDate` (ISO in-game date), `players` and the coverage counts `withClub`, `withDivision`, `withWage`, `withValue`, `withStats`, plus parser `warnings` and `leagues` (up to 20, `{name, reputation}`, highest reputation first). It is kept beside the Dataset (like the Managed club) and deleted with it. An invalid value is logged and ignored; it never fails the import.
 - `importPhase=squad`, then `replaceDatasetId` + `replaceToken`: the two-phase squad-first import (see `src/api/save_import.go`).
 
 The Scout Assistant (`/api/chatbot/{datasetId}`) and Scout Report (`/api/scout-report/{datasetId}`) accept `X-FMDash-LLM-Reveal`, a comma list of `ca`, `pa` and `hidden`. The frontend sends it from Settings › Display (Show CA / Show PA / Show hidden attributes). Without it, the model is never shown true CA/PA or hidden and personality attributes and is told not to mention them. With a save Dataset, the Scout Assistant's prompt carries the save's in-game date, coverage gaps and importer warnings, and it gains the `squad_status`, `contract_watch` and `get_player` tools plus save-field filters on `search_players`.

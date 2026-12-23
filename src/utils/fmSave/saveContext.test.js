@@ -34,6 +34,11 @@ describe('saveContextFromSummary', () => {
     })
   })
 
+  it('carries the 20 leagues of highest reputation', () => {
+    const leagues = Array.from({ length: 30 }, (_, i) => ({ name: `L${i}`, reputation: 190 - i }))
+    expect(saveContextFromSummary({ leagues }).leagues).toEqual(leagues.slice(0, 20))
+  })
+
   it('leaves out what the summary lacks', () => {
     expect(saveContextFromSummary({ players: 3, withClub: -1, warnings: [] })).toEqual({
       players: 3,

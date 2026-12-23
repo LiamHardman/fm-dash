@@ -185,25 +185,15 @@ func performanceDataHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Parse division filter
-	var divisionFilter = DivisionFilterAll
-	switch divisionFilterStr {
-	case "same":
-		divisionFilter = DivisionFilterSame
-	case "top5":
-		divisionFilter = DivisionFilterTop5
-	case "all", "":
-		divisionFilter = DivisionFilterAll
-	}
-
 	// Calculate percentiles with appropriate filtering
 	ctx, percentileSpan := StartSpan(ctx, "percentiles.calculate")
 	// Percentiles over the whole shared Dataset: stored for divisionFilter=all, otherwise built
 	// from it and applied as an overlay to the returned rows only.
 	var percentileDists PercentileDistributions
+	scope := divisionScopeFor(ctx, datasetID, players, divisionFilterStr, targetDivision)
 	hasGlobal := len(players) > 0 && players[0].HasPercentiles() && players[0].HasPercentileGroup("Global")
-	if divisionFilter != DivisionFilterAll || !hasGlobal {
-		percentileDists = BuildPercentileDistributions(players, divisionFilter, targetDivision)
+	if scope.filter != DivisionFilterAll || !hasGlobal {
+		percentileDists = BuildPercentileDistributions(players, scope)
 	}
 	percentileSpan.End()
 

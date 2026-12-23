@@ -1,8 +1,11 @@
 // The Save context a save import sends with its upload (the saveContext form field, kept by
-// src/api/save_context.go): the save's name, build and in-game date, and how many players have
-// each optional column. The browser import and scripts/fm-save-export.mjs both build it here.
+// src/api/save_context.go): the save's name, build and in-game date, how many players have
+// each optional column, and the leagues of highest reputation. The browser import and
+// scripts/fm-save-export.mjs both build it here.
 
 const COVERAGE_KEYS = ['players', 'withClub', 'withDivision', 'withWage', 'withValue', 'withStats']
+// The server picks the top five of these.
+const MAX_LEAGUES = 20
 
 /** The Save context of a whole-save export, from exportSave's summary. */
 export function saveContextFromSummary(summary) {
@@ -14,6 +17,7 @@ export function saveContextFromSummary(summary) {
     if (Number.isInteger(summary?.[key]) && summary[key] >= 0) context[key] = summary[key]
   }
   if (summary?.warnings?.length) context.warnings = summary.warnings.map(String)
+  if (summary?.leagues?.length) context.leagues = summary.leagues.slice(0, MAX_LEAGUES)
   return context
 }
 

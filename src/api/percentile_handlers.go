@@ -71,115 +71,20 @@ func percentilesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Parse division filter
-	var divisionFilter = DivisionFilterAll
-	switch req.DivisionFilter {
-	case "same":
-		divisionFilter = DivisionFilterSame
-	case "top5":
-		divisionFilter = DivisionFilterTop5
-	case "all", "":
-		divisionFilter = DivisionFilterAll
-	}
+	scope := divisionScopeFor(ctx, datasetID, players, req.DivisionFilter, req.TargetDivision)
+	writePercentiles(w, r, datasetID, standingAmong(players, &players[targetPlayerIndex], scope))
+}
 
-	// NEW: Generate cache key and try to load from cache first
-	cacheKey := generatePercentilesCacheKey(ctx, datasetID, req.PlayerName, req.DivisionFilter, req.TargetDivision, players)
+// standingAmong is a player's performance percentiles within a scope of divisions.
+func standingAmong(players []Player, subject *Player, scope divisionScope) map[string]map[string]float64 {
+	return performanceStanding(comparisonGroupsOf(players, subject, scope), subject, minutesToCompare(players, scope))
+}
 
-	logDebug(ctx, "Generated cache key for percentiles request",
-		"dataset_id", datasetID,
-		"player_name", req.PlayerName,
-		"division_filter", req.DivisionFilter,
-		"target_division", req.TargetDivision,
-		"cache_key", cacheKey,
-		"player_count", len(players))
-
-	// Try to load from cache
-	if cachedPercentiles, found := loadPercentilesFromCache(ctx, cacheKey, datasetID, req.PlayerName, req.DivisionFilter, req.TargetDivision, players); found {
-		logDebug(ctx, "ðŸŽ¯ CACHE HIT - Returning cached percentiles",
-			"dataset_id", datasetID,
-			"player_name", req.PlayerName,
-			"division_filter", req.DivisionFilter,
-			"target_division", req.TargetDivision,
-			"cache_key", cacheKey)
-
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("X-Cache-Status", "HIT")
-		setCORSHeaders(w, r)
-		if err := json.NewEncoder(w).Encode(cachedPercentiles); err != nil {
-			logError(ctx, "Error encoding JSON response for cached percentiles", "dataset_id", sanitizeForLogging(datasetID), "error", err)
-			WriteErrorResponse(w, r, "response_encoding_failed", "Error encoding response", nil, http.StatusInternalServerError)
-		}
-		return
-	}
-
-	// Cache miss - perform optimized calculation
-	logDebug(ctx, "ðŸ’« CACHE MISS - calculating percentiles",
-		"dataset_id", datasetID,
-		"player_name", req.PlayerName,
-		"division_filter", req.DivisionFilter,
-		"target_division", req.TargetDivision,
-		"cache_key", cacheKey)
-
-	// OPTIMIZATION: Filter players first, then only copy the filtered subset
-	var filteredPlayers []Player
-	var targetPlayerInFiltered bool
-
-	// Filter players based on division criteria
-	for i := range players {
-		if isPlayerInTargetDivision(&players[i], divisionFilter, req.TargetDivision) {
-			filteredPlayers = append(filteredPlayers, players[i])
-			if i == targetPlayerIndex {
-				targetPlayerInFiltered = true
-			}
-		}
-	}
-
-	// If target player is not in filtered set, add them
-	if !targetPlayerInFiltered {
-		filteredPlayers = append(filteredPlayers, players[targetPlayerIndex])
-	}
-
-	logDebug(ctx, "Filtered players for percentile calculation",
-		"total_players", len(players),
-		"filtered_players", len(filteredPlayers),
-		"target_player_included", targetPlayerInFiltered)
-
-	// Create a copy of only the filtered players (much smaller dataset)
-	playersCopy := make([]Player, len(filteredPlayers))
-	copy(playersCopy, filteredPlayers)
-
-	// Calculate percentiles only for the filtered subset
-	resetPercentileOverlay(playersCopy)
-	CalculatePlayerPerformancePercentilesWithDivisionFilter(playersCopy, DivisionFilterAll, "")
-
-	// Find the target player in the filtered copy
-	var updatedPlayer *Player
-	for i := range playersCopy {
-		if playersCopy[i].Name == req.PlayerName {
-			updatedPlayer = &playersCopy[i]
-			break
-		}
-	}
-
-	if updatedPlayer == nil {
-		WriteErrorResponse(w, r, "player_not_found", "Player not found after calculation", nil, http.StatusInternalServerError)
-		return
-	}
-
-	// Get the updated percentiles for the target player
-	updatedPercentiles := updatedPlayer.PercentilesCopy()
-
-	// NEW: Save to cache for future requests
-	go func() {
-		savePercentilesToCache(ctx, cacheKey, datasetID, req.PlayerName, req.DivisionFilter, req.TargetDivision, players, updatedPercentiles)
-	}()
-
+func writePercentiles(w http.ResponseWriter, r *http.Request, datasetID string, percentiles map[string]map[string]float64) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("X-Cache-Status", "MISS")
 	setCORSHeaders(w, r)
-	if err := json.NewEncoder(w).Encode(updatedPercentiles); err != nil {
-		logError(ctx, "Error encoding JSON response for percentiles", "dataset_id", sanitizeForLogging(datasetID), "error", err)
-		WriteErrorResponse(w, r, "response_encoding_failed", "Error encoding response", nil, http.StatusInternalServerError)
+	if err := json.NewEncoder(w).Encode(percentiles); err != nil {
+		logError(r.Context(), "Error encoding percentiles", "dataset_id", sanitizeForLogging(datasetID), "error", err)
 	}
 }
 
@@ -238,143 +143,22 @@ func playerPercentilesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Parse division filter
-	var divisionFilter DivisionFilter
-	var targetDivision = ""
-
-	switch req.CompareDivision {
-	case "same":
-		divisionFilter = DivisionFilterSame
-		// For 'same', we need to get the target player's division
-		targetDivision = targetPlayer.Division
-	case "top5":
-		divisionFilter = DivisionFilterTop5
-	case "all", "":
-		divisionFilter = DivisionFilterAll
-	default:
-		// If it's not a special filter type, treat it as a specific division
-		divisionFilter = DivisionFilterSame
-		targetDivision = req.CompareDivision
+	filter, division := req.CompareDivision, targetPlayer.Division
+	switch filter {
+	case "all", "", "same", "top5":
+	default: // a specific division
+		filter, division = "same", req.CompareDivision
 	}
-
-	// Generate cache key for this specific request
-	cacheKey := generatePlayerPercentilesCacheKey(ctx, datasetID, req.PlayerUID, req.CompareDivision, req.ComparePosition, players)
-
-	logDebug(ctx, "Generated cache key for player percentiles request",
-		"dataset_id", datasetID,
-		"player_uid", req.PlayerUID,
-		"compare_division", req.CompareDivision,
-		"compare_position", req.ComparePosition,
-		"cache_key", cacheKey,
-		"player_count", len(players))
-
-	// Try to load from cache
-	if cachedPercentiles, found := loadPlayerPercentilesFromCache(ctx, cacheKey, datasetID, req.PlayerUID, req.CompareDivision, req.ComparePosition, players); found {
-		logDebug(ctx, "ðŸŽ¯ CACHE HIT - Returning cached player percentiles",
-			"dataset_id", datasetID,
-			"player_uid", req.PlayerUID,
-			"compare_division", req.CompareDivision,
-			"compare_position", req.ComparePosition,
-			"cache_key", cacheKey)
-
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("X-Cache-Status", "HIT")
-		setCORSHeaders(w, r)
-		if err := json.NewEncoder(w).Encode(cachedPercentiles); err != nil {
-			logError(ctx, "Error encoding JSON response for cached player percentiles", "dataset_id", sanitizeForLogging(datasetID), "error", err)
-			WriteErrorResponse(w, r, "response_encoding_failed", "Error encoding response", nil, http.StatusInternalServerError)
+	percentiles := standingAmong(players, targetPlayer, divisionScopeFor(ctx, datasetID, players, filter, division))
+	if group := req.ComparePosition; group != "Global" && group != "" {
+		// Only this group, empty when the player has no position in it.
+		of := percentiles[group]
+		if of == nil {
+			of = map[string]float64{}
 		}
-		return
+		percentiles = map[string]map[string]float64{group: of}
 	}
-
-	// Cache miss - perform optimized calculation
-	logDebug(ctx, "ðŸ’« CACHE MISS - calculating player percentiles",
-		"dataset_id", datasetID,
-		"player_uid", req.PlayerUID,
-		"compare_division", req.CompareDivision,
-		"compare_position", req.ComparePosition,
-		"cache_key", cacheKey)
-
-	// OPTIMIZATION: Filter players first, then only copy the filtered subset
-	var filteredPlayers []Player
-	var targetPlayerInFiltered bool
-
-	// Filter players based on division criteria
-	for i := range players {
-		if isPlayerInTargetDivision(&players[i], divisionFilter, targetDivision) {
-			filteredPlayers = append(filteredPlayers, players[i])
-			if players[i].UID == playerUID {
-				targetPlayerInFiltered = true
-			}
-		}
-	}
-
-	// If target player is not in filtered set, add them
-	if !targetPlayerInFiltered {
-		filteredPlayers = append(filteredPlayers, *targetPlayer)
-	}
-
-	logDebug(ctx, "Filtered players for percentile calculation",
-		"total_players", len(players),
-		"filtered_players", len(filteredPlayers),
-		"target_player_included", targetPlayerInFiltered)
-
-	// Create a copy of only the filtered players (much smaller dataset)
-	playersCopy := make([]Player, len(filteredPlayers))
-	copy(playersCopy, filteredPlayers)
-
-	// Calculate percentiles only for the filtered subset
-	resetPercentileOverlay(playersCopy)
-	CalculatePlayerPerformancePercentilesWithDivisionFilter(playersCopy, DivisionFilterAll, "")
-
-	// Find the target player in the filtered copy
-	var updatedPlayer *Player
-	for i := range playersCopy {
-		if playersCopy[i].UID == playerUID {
-			updatedPlayer = &playersCopy[i]
-			break
-		}
-	}
-
-	if updatedPlayer == nil {
-		WriteErrorResponse(w, r, "player_not_found", "Player not found after calculation", nil, http.StatusInternalServerError)
-		return
-	}
-
-	// Get the percentiles for the specific position group
-	var resultPercentiles map[string]interface{}
-	if req.ComparePosition == "Global" || req.ComparePosition == "" {
-		// Return all percentiles
-		resultPercentiles = make(map[string]interface{})
-		for group := range updatedPlayer.PercentileGroupNames() {
-			resultPercentiles[group] = updatedPlayer.PercentileGroupCopy(group)
-		}
-	} else {
-		// Return only the specific position group
-		if updatedPlayer.HasPercentileGroup(req.ComparePosition) {
-			resultPercentiles = map[string]interface{}{
-				req.ComparePosition: updatedPlayer.PercentileGroupCopy(req.ComparePosition),
-			}
-		} else {
-			// Position group not found, return empty result
-			resultPercentiles = map[string]interface{}{
-				req.ComparePosition: map[string]int{},
-			}
-		}
-	}
-
-	// Save to cache for future requests
-	go func() {
-		savePlayerPercentilesToCache(ctx, cacheKey, datasetID, req.PlayerUID, req.CompareDivision, req.ComparePosition, players, resultPercentiles)
-	}()
-
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("X-Cache-Status", "MISS")
-	setCORSHeaders(w, r)
-	if err := json.NewEncoder(w).Encode(resultPercentiles); err != nil {
-		logError(ctx, "Error encoding JSON response for player percentiles", "dataset_id", sanitizeForLogging(datasetID), "error", err)
-		WriteErrorResponse(w, r, "response_encoding_failed", "Error encoding response", nil, http.StatusInternalServerError)
-	}
+	writePercentiles(w, r, datasetID, percentiles)
 }
 
 // percentilesStatusHandler handles GET requests to check if percentiles are ready for a dataset

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +23,7 @@ const (
 	maxSaveContextBytes    = 16 * 1024
 	maxSaveContextText     = 200
 	maxSaveContextWarnings = 20
+	maxSaveContextLeagues  = 20
 )
 
 // SaveContext is the persisted Save context of one Dataset.
@@ -36,6 +39,8 @@ type SaveContext struct {
 	WithValue    int      `json:"withValue,omitempty"`
 	WithStats    int      `json:"withStats,omitempty"`
 	Warnings     []string `json:"warnings,omitempty"`
+	// Leagues are the save's leagues of highest reputation, best first (top_leagues.go).
+	Leagues []SaveLeague `json:"leagues,omitempty"`
 }
 
 func saveContextStorageKey(datasetID string) string {
@@ -93,6 +98,19 @@ func parseSaveContext(raw string) (*SaveContext, error) {
 	c.Warnings = warnings
 	if len(c.Warnings) == 0 {
 		c.Warnings = nil
+	}
+	leagues := c.Leagues[:0]
+	for _, l := range c.Leagues {
+		l.Name = cleanSaveText(l.Name)
+		if l.Name != "" && l.Reputation > 0 && len(leagues) < maxSaveContextLeagues {
+			leagues = append(leagues, l)
+		}
+	}
+	// Stable: the importer puts leagues of equal reputation in the game's own order.
+	slices.SortStableFunc(leagues, func(a, b SaveLeague) int { return cmp.Compare(b.Reputation, a.Reputation) })
+	c.Leagues = leagues
+	if len(c.Leagues) == 0 {
+		c.Leagues = nil
 	}
 	return &c, nil
 }

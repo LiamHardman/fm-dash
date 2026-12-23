@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { divisionName, isLeagueName, resolveClubLeagues, scanMatchLogLeagues } from './leagues.js'
+import { FEMALE, MALE } from './layout.js'
+import {
+  divisionName,
+  isLeagueName,
+  leaguesByReputation,
+  readReputation,
+  resolveClubLeagues,
+  scanMatchLogLeagues,
+} from './leagues.js'
 
 const le16 = (v) => [v & 0xff, (v >> 8) & 0xff]
 const le32 = (v) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, v >>> 24]
@@ -169,5 +177,71 @@ describe('resolveClubLeagues', () => {
     expect(two.leagueName).toBe('Premier League')
     expect(three.leagueName).toBeUndefined()
     expect(report.divisionClubs).toBe(2)
+  })
+})
+
+// The ids that close competition `id`'s record at `at`, then the opening of the next one's.
+function writeRecordEnd(gameDb, at, { id, databaseId, next }) {
+  gameDb.set([...le32(id), ...le32(databaseId), ...le32(databaseId), 0, 0, 0, 1], at)
+  if (next) {
+    gameDb.set(le16(next.reputation), at + 83)
+    gameDb.set(le16(next.rank ?? 0xffff), at + 90)
+  }
+}
+
+describe('readReputation', () => {
+  it('reads the opening of the record, right after the ids of the competition before', () => {
+    const gameDb = new Uint8Array(4000)
+    writeRecordEnd(gameDb, 100, { id: 106, databaseId: 9, next: { reputation: 190, rank: 1 } })
+    writeRecordEnd(gameDb, 1500, { id: 107, databaseId: 11, next: { reputation: 80 } })
+    writeRecordEnd(gameDb, 3000, { id: 108, databaseId: 12 })
+    expect(readReputation(gameDb, { id: 107, idsOffset: 1500 })).toEqual({
+      reputation: 190,
+      rank: 1,
+    })
+    expect(readReputation(gameDb, { id: 108, idsOffset: 3000 })).toEqual({
+      reputation: 80,
+      rank: undefined,
+    })
+  })
+
+  it('gives nothing rather than a guess', () => {
+    const gameDb = new Uint8Array(4000)
+    writeRecordEnd(gameDb, 100, { id: 106, databaseId: 9, next: { reputation: 7322 } })
+    expect(readReputation(gameDb, { id: 107, idsOffset: 1500 })).toBeUndefined() // out of range
+    expect(readReputation(gameDb, { id: 109, idsOffset: 1500 })).toBeUndefined() // 108 not found
+    expect(readReputation(gameDb, { id: 107 })).toBeUndefined()
+  })
+})
+
+describe('leaguesByReputation', () => {
+  const club = (uid, leagueName, reputation, rank, gender = MALE) => [
+    uid,
+    { uid, gender, leagueName, leagueCompetition: { reputation, rank } },
+  ]
+  const index = (...clubs) => ({ clubByUid: new Map(clubs) })
+  const playersOf = (...uids) => uids.map((clubUid) => ({ clubUid }))
+
+  it("sorts the players' leagues by reputation, then by rank", () => {
+    const clubs = index(
+      club(1, 'Bundesliga', 177, 5),
+      club(2, 'Premier League', 190, 1),
+      club(3, "Ligue 1 McDonald's", 177, 4),
+      club(4, 'No players here', 200, 1),
+      club(5, 'Unread', undefined),
+      club(6, undefined, 150)
+    )
+    expect(leaguesByReputation(playersOf(1, 1, 2, 3, 5, 6, undefined), clubs)).toEqual([
+      { name: 'Premier League', reputation: 190 },
+      { name: "Ligue 1 McDonald's", reputation: 177 },
+      { name: 'Bundesliga', reputation: 177 },
+    ])
+  })
+
+  it("leaves women's leagues out beside men's, and ranks them on their own", () => {
+    const clubs = index(club(1, 'Serie A', 183, 3), club(2, 'Liga F', 199, 1, FEMALE))
+    expect(leaguesByReputation(playersOf(1, 2), clubs).map((l) => l.name)).toEqual(['Serie A'])
+    expect(leaguesByReputation(playersOf(2), clubs).map((l) => l.name)).toEqual(['Liga F'])
+    expect(leaguesByReputation(playersOf(1), undefined)).toEqual([])
   })
 })

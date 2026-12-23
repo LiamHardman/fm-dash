@@ -11,7 +11,7 @@ func TestFilteredPercentilesCoverEveryDetailedGroup(t *testing.T) {
 		players[i].SetStat(PerformanceStatKeys[0], float64(i))
 	}
 	for range 10 { // map order differs from call to call
-		dists := BuildPercentileDistributions(players, DivisionFilterSame, "D")
+		dists := BuildPercentileDistributions(players, divisionScope{filter: DivisionFilterSame, division: "D"})
 		rows := append([]Player(nil), players...)
 		applyPercentileOverlay(rows, dists)
 		for _, group := range []string{"Centre-backs", "Defensive Midfielders", "Central Midfielders"} {

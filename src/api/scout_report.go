@@ -291,31 +291,8 @@ func renderPercentileTable(percentiles map[string]map[string]float64) string {
 // getSubjectDivisionPercentiles computes the subject player's percentile standing within
 // their own division (DivisionFilterSame — the same comparison pool the division-scope
 // star rating uses, per this map's decision that both should tell one consistent story).
-// Mirrors playerPercentilesHandler's filter-then-recalculate pattern (percentile_handlers.go).
-func getSubjectDivisionPercentiles(players []Player, subject Player) map[string]map[string]float64 {
-	filtered := make([]Player, 0, len(players))
-	found := false
-	for _, p := range players {
-		if isPlayerInTargetDivision(&p, DivisionFilterSame, subject.Division) {
-			filtered = append(filtered, p)
-			if p.UID == subject.UID {
-				found = true
-			}
-		}
-	}
-	if !found {
-		filtered = append(filtered, subject)
-	}
-
-	resetPercentileOverlay(filtered)
-	CalculatePlayerPerformancePercentilesWithDivisionFilter(filtered, DivisionFilterAll, "")
-
-	for _, p := range filtered {
-		if p.UID == subject.UID {
-			return p.PercentilesCopy()
-		}
-	}
-	return nil
+func getSubjectDivisionPercentiles(players []Player, subject *Player) map[string]map[string]float64 {
+	return standingAmong(players, subject, divisionScope{filter: DivisionFilterSame, division: subject.Division})
 }
 
 // --- Error taxonomy (reused from Who to Sign as-is, per this map's Decisions) ---
@@ -463,7 +440,7 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 	}
 
 	subjectSummary := buildScoutPlayerSummary(*subject, nil)
-	percentiles := getSubjectDivisionPercentiles(players, *subject)
+	percentiles := getSubjectDivisionPercentiles(players, subject)
 	pc := loadLLMPromptContext(datasetID, players, reveal)
 	systemPrompt := buildScoutReportSystemPrompt(managedTeam.Club, managedTeam.Division, subjectSummary, position, percentiles, pc, subject)
 

@@ -84,5 +84,5 @@ func PerformanceAnalysis(players []Player) any {
 	if len(minutes) > 0 {
 		minuteThreshold = math.Floor(minutes[min(99, len(minutes)-1)]/50+.5) * 50
 	}
-	return map[string]any{"players": players, "topPlayersByStat": top, "recommendedThresholds": map[string]any{"overall": threshold, "minutes": minuteThreshold}, "distributions": BuildPercentileDistributions(players, DivisionFilterAll, "")}
+	return map[string]any{"players": players, "topPlayersByStat": top, "recommendedThresholds": map[string]any{"overall": threshold, "minutes": minuteThreshold}, "distributions": BuildPercentileDistributions(players, divisionScope{})}
 }

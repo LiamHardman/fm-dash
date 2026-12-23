@@ -3,6 +3,7 @@
 
 import { careerHistoryJson } from './careerExport.js'
 import { playersToCsv } from './exportCsv.js'
+import { leaguesByReputation } from './leagues.js'
 import { resolveManagedClub } from './managedClub.js'
 import { parseSave } from './parse.js'
 
@@ -62,6 +63,10 @@ export async function exportSave(source, onProgress = () => {}, { onSquad } = {}
       withCareer: career?.players ?? 0,
       elapsedMs: parsed.report.elapsedMs,
       warnings: parsed.report.warnings,
+      leagues: leaguesByReputation(
+        players.filter((player) => player.name),
+        parsed.clubs
+      ),
       ...(managedClub ? { managedClub } : {}),
     },
   }

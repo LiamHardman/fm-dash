@@ -92,17 +92,6 @@ func playerDataHandler(w http.ResponseWriter, r *http.Request) {
 		"target_division", targetDivision,
 		"position_compare", positionCompare)
 
-	// Parse division filter early
-	var divisionFilter DivisionFilter
-	switch divisionFilterStr {
-	case "same":
-		divisionFilter = DivisionFilterSame
-	case "top5":
-		divisionFilter = DivisionFilterTop5
-	case "all", "":
-		divisionFilter = DivisionFilterAll
-	}
-
 	// The Dataset is shared and read-only: its ratings already follow the current settings
 	// (GetDataset rebuilds them once per settings change), so nothing is copied or recalculated
 	// here. The role overall and division-filtered percentiles are a per-row overlay.
@@ -141,10 +130,11 @@ func playerDataHandler(w http.ResponseWriter, r *http.Request) {
 	// distributions built from the shared Dataset, applied to the returned rows below.
 	var percentileDists PercentileDistributions
 	if includePercentiles {
+		scope := divisionScopeFor(ctx, datasetID, players, divisionFilterStr, targetDivision)
 		hasGlobal := len(players) > 0 && players[0].HasPercentiles() && players[0].HasPercentileGroup("Global")
-		if divisionFilter != DivisionFilterAll || !hasGlobal {
+		if scope.filter != DivisionFilterAll || !hasGlobal {
 			_, percentileSpan := StartSpan(ctx, "percentiles.calculate")
-			percentileDists = BuildPercentileDistributions(players, divisionFilter, targetDivision)
+			percentileDists = BuildPercentileDistributions(players, scope)
 			percentileSpan.End()
 		}
 	}

@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import protobufClient from '../utils/protobufClient.js'
 import playerService, {
   fetchFullPlayerStats,
-  fetchPlayerPercentiles,
+  fetchManagedSquad,
+  fetchPlayerStanding,
   fetchTeamData,
   findPlayerUpgrades,
 } from './playerService'
@@ -137,24 +138,40 @@ describe('playerService', () => {
     expect(requests()[0][1]).toBe('/api/team-data/ds/team/Bod%C3%B8%2FGlimt?division=Div%201')
   })
 
-  describe('fetchPlayerPercentiles', () => {
-    it('asks for all groups, and again when the server fails', async () => {
+  describe('fetchPlayerStanding', () => {
+    it('asks for the divisions, and again when the server fails', async () => {
       fetch
         .mockResolvedValueOnce(status(502))
-        .mockResolvedValueOnce(Response.json({ Global: { 'Gls/90': 5 } }))
-      const { value } = await settle(fetchPlayerPercentiles('ds', 7, 'top5'))
-      expect(value).toEqual({ Global: { 'Gls/90': 5 } })
-      expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
-        playerUID: '7',
-        compareDivision: 'top5',
-        comparePosition: 'Global',
-      })
+        .mockResolvedValueOnce(Response.json({ divisions: 'Série A' }))
+      const { value } = await settle(fetchPlayerStanding('ds', 7, 'Série A'))
+      expect(value).toEqual({ divisions: 'Série A' })
+      const url = '/api/player-standing/ds/7?divisions=S%C3%A9rie+A'
+      expect(requests()).toEqual([
+        ['GET', url],
+        ['GET', url],
+      ])
     })
 
     it('does not ask again for a player who does not exist', async () => {
       fetch.mockImplementation(async () => status(404))
-      expect((await settle(fetchPlayerPercentiles('ds', 7, 'all'))).status).toBe(404)
+      expect((await settle(fetchPlayerStanding('ds', 7, 'all'))).status).toBe(404)
       expect(fetch).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('fetchManagedSquad', () => {
+    it('loads the players of the managed club', async () => {
+      fetch
+        .mockResolvedValueOnce(Response.json({ club: 'Roma', division: 'Serie A' }))
+        .mockResolvedValueOnce(Response.json({ players: [{ uid: 1 }], division: 'Serie A' }))
+      const { value } = await settle(fetchManagedSquad('ds'))
+      expect(value).toEqual({ club: 'Roma', division: 'Serie A', players: [{ uid: 1 }] })
+      expect(requests()[1][1]).toBe('/api/team-data/ds/team/Roma?division=Serie%20A')
+    })
+
+    it('gives null when no club has been chosen', async () => {
+      fetch.mockResolvedValueOnce(status(404))
+      expect((await settle(fetchManagedSquad('ds'))).value).toBeNull()
     })
   })
 })

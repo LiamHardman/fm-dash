@@ -30,6 +30,7 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.Handle("/api/nations-summary/", wrapHandler(http.HandlerFunc(nationsSummaryHandler), "nations-summary"))
 	mux.Handle("/api/percentiles/", wrapHandler(http.HandlerFunc(percentilesHandler), "percentiles"))
 	mux.Handle("/api/player-percentiles/", wrapHandler(http.HandlerFunc(playerPercentilesHandler), "player-percentiles"))
+	mux.Handle("/api/player-standing/", wrapHandler(http.HandlerFunc(playerStandingHandler), "player-standing"))
 	mux.Handle("/api/percentiles-status/", wrapHandler(http.HandlerFunc(percentilesStatusHandler), "percentiles-status"))
 	mux.Handle("/api/search/", wrapHandler(http.HandlerFunc(searchHandler), "search"))
 	mux.Handle("/api/config", wrapHandler(http.HandlerFunc(cachedConfigHandler), "config"))
