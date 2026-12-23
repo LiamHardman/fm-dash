@@ -4,6 +4,7 @@ export const SQUAD_VIEW_LABELS = {
   all: 'All',
   firstTeam: 'First Team',
   others: 'Youth & Reserves',
+  loanedOut: 'Out on Loan',
 }
 
 /**

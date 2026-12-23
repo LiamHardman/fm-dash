@@ -285,6 +285,21 @@ const descriptor = {
               id: 55,
               protoName: 'second_nationalities',
             },
+            parentClub: {
+              type: 'string',
+              id: 56,
+              protoName: 'parent_club',
+            },
+            parentDivision: {
+              type: 'string',
+              id: 57,
+              protoName: 'parent_division',
+            },
+            loanEnd: {
+              type: 'string',
+              id: 58,
+              protoName: 'loan_end',
+            },
           },
         },
         PerformancePercentileMap: {

@@ -86,8 +86,8 @@ const IDENTITY_HEADERS = [
 ]
 
 // Save-only columns: true CA/PA, the 5 hidden and 8 personality attributes (1-20), the Inf
-// flags, contract term, condition, sharpness, the club team, the club join date and the
-// player's other nations. Go parses them into fields of
+// flags, contract term, condition, sharpness, the club team, the club join date, the
+// player's other nations and, for a player on loan, the parent club and the loan's end. Go parses them into fields of
 // their own, never into the attributes that feed ratings. [header, read(player)]
 const SAVE_ONLY_COLUMNS = [
   ['CA', (p) => (p.ca > 0 ? p.ca : undefined)],
@@ -113,6 +113,9 @@ const SAVE_ONLY_COLUMNS = [
   ['Team Slot', (p) => p.teamSlot],
   ['Club Join Date', (p) => p.clubJoinDate],
   ['Second Nations', (p) => secondNationsCell(p.secondNations)],
+  ['Parent Club', (p) => p.parentClubName],
+  ['Parent Division', (p) => p.parentLeagueName],
+  ['Loan End', (p) => p.loanEnd],
 ]
 /**
  * The Second Nations cell: each other nation's FIFA code, or its name when it has none,

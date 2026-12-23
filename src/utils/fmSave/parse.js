@@ -219,6 +219,8 @@ export function parseGameDb(
       club?.uid
     )
 
+    const parentClub = clubs?.clubByUid.get(contract?.loan?.parentClubUid)
+
     const attributeStart = offset + L.ATTRIBUTES_OFFSET
     const attributes = {}
     ATTRIBUTE_KEYS.forEach((key, i) => {
@@ -286,6 +288,10 @@ export function parseGameDb(
       sharpness: scalePercent(readU16(gameDb, offset + L.MATCH_SHARPNESS_OFFSET)),
       // The player's team in the club's own list: 1 is the first team.
       teamSlot: club ? club.slot + 1 : undefined,
+      // On loan: the club that holds the contract. clubName is where the player plays.
+      parentClubName: clubDisplayName(parentClub),
+      parentLeagueName: parentClub?.leagueName,
+      loanEnd: parentClub && contract.loan.end,
       listingFlags: contract?.listingFlags,
       listingCode: contract?.listingCode,
       // internal: the player's career-history slot (careerHistory.js); not exported

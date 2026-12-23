@@ -247,6 +247,9 @@ describe('save-only columns', () => {
       'Team Slot',
       'Club Join Date',
       'Second Nations',
+      'Parent Club',
+      'Parent Division',
+      'Loan End',
     ])
     expect(CSV_HEADERS.slice(-SAVE_ONLY_HEADERS.length)).toEqual(SAVE_ONLY_HEADERS)
   })
@@ -283,6 +286,23 @@ describe('save-only columns', () => {
     ]) {
       expect(cells[header], header).toBe('')
     }
+  })
+
+  it('exports the parent club of a player on loan', () => {
+    const cells = cellsOf(
+      samplePlayer({
+        parentClubName: 'Everton',
+        parentLeagueName: 'Premier League',
+        loanEnd: '2037-05-31',
+      })
+    )
+    expect(cells).toMatchObject({
+      Club: 'Arsenal',
+      'Parent Club': 'Everton',
+      'Parent Division': 'Premier League',
+      'Loan End': '2037-05-31',
+    })
+    expect(cellsOf(samplePlayer({}))).toMatchObject({ 'Parent Club': '', 'Loan End': '' })
   })
 
   it('exports the club join date and other nations, FIFA codes first', () => {

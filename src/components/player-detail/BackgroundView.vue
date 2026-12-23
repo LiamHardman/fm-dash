@@ -72,6 +72,8 @@ const FACTS = [
   },
   { name: 'Also a national of', read: (p) => p.secondNationalities?.join(', ') },
   { name: 'Left / right foot', read: feetText },
+  { name: 'On loan from', read: (p) => p.parentClub },
+  { name: 'Loan ends', read: (p) => monthText(p.loanEnd) },
   { name: 'Contract ends', read: (p) => monthText(p.contractEnd) },
   { name: 'Joined', read: (p) => monthText(p.clubJoinDate) },
   { name: 'Current ability', read: (p) => uiStore.showCA && p.saveCa > 0 && p.saveCa },

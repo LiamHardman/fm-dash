@@ -144,8 +144,12 @@ type Player struct {
 	TeamSlot            int32            `protobuf:"varint,53,opt,name=team_slot,json=teamSlot,proto3" json:"team_slot,omitempty"`
 	ClubJoinDate        string           `protobuf:"bytes,54,opt,name=club_join_date,json=clubJoinDate,proto3" json:"club_join_date,omitempty"`
 	SecondNationalities []string         `protobuf:"bytes,55,rep,name=second_nationalities,json=secondNationalities,proto3" json:"second_nationalities,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Set only for a player on loan: club is where they play, parent_club holds their contract.
+	ParentClub     string `protobuf:"bytes,56,opt,name=parent_club,json=parentClub,proto3" json:"parent_club,omitempty"`
+	ParentDivision string `protobuf:"bytes,57,opt,name=parent_division,json=parentDivision,proto3" json:"parent_division,omitempty"`
+	LoanEnd        string `protobuf:"bytes,58,opt,name=loan_end,json=loanEnd,proto3" json:"loan_end,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Player) Reset() {
@@ -563,6 +567,27 @@ func (x *Player) GetSecondNationalities() []string {
 	return nil
 }
 
+func (x *Player) GetParentClub() string {
+	if x != nil {
+		return x.ParentClub
+	}
+	return ""
+}
+
+func (x *Player) GetParentDivision() string {
+	if x != nil {
+		return x.ParentDivision
+	}
+	return ""
+}
+
+func (x *Player) GetLoanEnd() string {
+	if x != nil {
+		return x.LoanEnd
+	}
+	return ""
+}
+
 type PerformancePercentileMap struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Percentiles   map[string]float64     `protobuf:"bytes,1,rep,name=percentiles,proto3" json:"percentiles,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"fixed64,2,opt,name=value"`
@@ -675,7 +700,7 @@ const file_proto_player_proto_rawDesc = "" +
 	"\x12proto/player.proto\x12\x06player\"E\n" +
 	"\x10RoleOverallScore\x12\x1b\n" +
 	"\trole_name\x18\x01 \x01(\tR\broleName\x12\x14\n" +
-	"\x05score\x18\x02 \x01(\x05R\x05score\"\xf8\x12\n" +
+	"\x05score\x18\x02 \x01(\x05R\x05score\"\xdd\x13\n" +
 	"\x06Player\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\x03R\x03uid\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
@@ -736,7 +761,11 @@ const file_proto_player_proto_rawDesc = "" +
 	"\tsharpness\x184 \x01(\x05R\tsharpness\x12\x1b\n" +
 	"\tteam_slot\x185 \x01(\x05R\bteamSlot\x12$\n" +
 	"\x0eclub_join_date\x186 \x01(\tR\fclubJoinDate\x121\n" +
-	"\x14second_nationalities\x187 \x03(\tR\x13secondNationalities\x1aF\n" +
+	"\x14second_nationalities\x187 \x03(\tR\x13secondNationalities\x12\x1f\n" +
+	"\vparent_club\x188 \x01(\tR\n" +
+	"parentClub\x12'\n" +
+	"\x0fparent_division\x189 \x01(\tR\x0eparentDivision\x12\x19\n" +
+	"\bloan_end\x18: \x01(\tR\aloanEnd\x1aF\n" +
 	"\x18EssentialAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a=\n" +

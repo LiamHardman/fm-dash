@@ -196,6 +196,10 @@ func (p *Player) ToProto(ctx context.Context) (*proto.Player, error) {
 
 		ClubJoinDate:        p.ClubJoinDate,
 		SecondNationalities: p.SecondNationalities,
+
+		ParentClub:     p.ParentClub,
+		ParentDivision: p.ParentDivision,
+		LoanEnd:        p.LoanEnd,
 	}
 
 	return protoPlayer, nil
@@ -310,6 +314,10 @@ func fillPlayerFromProto(player *Player, protoPlayer *proto.Player, formats *raw
 
 		ClubJoinDate:        protoPlayer.GetClubJoinDate(),
 		SecondNationalities: protoPlayer.GetSecondNationalities(),
+
+		ParentClub:     protoPlayer.GetParentClub(),
+		ParentDivision: protoPlayer.GetParentDivision(),
+		LoanEnd:        protoPlayer.GetLoanEnd(),
 	}.WithRoles(func() []RoleOverallScore {
 		roleSpecificOveralls := make([]RoleOverallScore, 0, len(protoPlayer.GetRoleSpecificOveralls()))
 		for _, protoRoleOverall := range protoPlayer.GetRoleSpecificOveralls() {

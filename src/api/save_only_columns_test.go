@@ -63,8 +63,10 @@ func TestSaveOnlyColumnsFillNewFields(t *testing.T) {
 }
 
 func TestSaveSquadColumns(t *testing.T) {
-	headers := []string{"Contract End", "Contract Days", "Condition %", "Sharpness %", "Team Slot", "Club Join Date", "Second Nations"}
-	player := saveOnlyRow(t, headers, []string{"2049-06-30", "378", "92", "74", "3", "2041-07-01", "ESP, Atlantis"})
+	headers := []string{"Contract End", "Contract Days", "Condition %", "Sharpness %", "Team Slot", "Club Join Date", "Second Nations",
+		"Parent Club", "Parent Division", "Loan End"}
+	player := saveOnlyRow(t, headers, []string{"2049-06-30", "378", "92", "74", "3", "2041-07-01", "ESP, Atlantis",
+		"Everton", "Premier League", "2049-05-31"})
 	check := func(p Player) {
 		t.Helper()
 		if p.ContractEnd != "2049-06-30" || p.ContractDays != 378 || p.Condition != 92 || p.Sharpness != 74 || p.TeamSlot != 3 {
@@ -72,6 +74,9 @@ func TestSaveSquadColumns(t *testing.T) {
 		}
 		if p.ClubJoinDate != "2041-07-01" || strings.Join(p.SecondNationalities, "|") != "Spain|Atlantis" {
 			t.Errorf("club join date %q, second nationalities %v", p.ClubJoinDate, p.SecondNationalities)
+		}
+		if p.ParentClub != "Everton" || p.ParentDivision != "Premier League" || p.LoanEnd != "2049-05-31" {
+			t.Errorf("loan: got %q %q %q", p.ParentClub, p.ParentDivision, p.LoanEnd)
 		}
 	}
 	check(player)
@@ -90,9 +95,9 @@ func TestSaveSquadColumns(t *testing.T) {
 	if player.Overall != without.Overall || player.RawAttrCount() != without.RawAttrCount() {
 		t.Errorf("squad columns reached the ratings or the raw attributes")
 	}
-	bad := saveOnlyRow(t, headers, []string{"30/6/2049", "-1", "101", "x", "0", "1/7/2041", " , "})
+	bad := saveOnlyRow(t, headers, []string{"30/6/2049", "-1", "101", "x", "0", "1/7/2041", " , ", "", "", "31/5/2049"})
 	if bad.ContractEnd != "" || bad.ContractDays != 0 || bad.Condition != 0 || bad.Sharpness != 0 || bad.TeamSlot != 0 ||
-		bad.ClubJoinDate != "" || bad.SecondNationalities != nil {
+		bad.ClubJoinDate != "" || bad.SecondNationalities != nil || bad.LoanEnd != "" {
 		t.Errorf("invalid cells were kept: %+v", bad)
 	}
 }

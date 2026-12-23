@@ -35,6 +35,12 @@ describe('PlayerTableCell', () => {
     expect(mountCell({ transfer_value: '£0', transferValueAmount: 0 }, value).text()).toBe('£0')
   })
 
+  it('shows the month a loan ends', () => {
+    const column = { name: 'loanEnd', field: 'loanEnd' }
+    expect(mountCell({ loanEnd: '2049-05-31' }, column).text()).toBe('May 2049')
+    expect(mountCell({}, column).text()).toBe('–')
+  })
+
   it('dims the rings of stats but not of Overall', () => {
     const quiet = (column) => mountCell({}, column, 60).findComponent(StatGauge).props('quiet')
     expect(quiet({ name: 'PAC', isFifaStat: true })).toBe(true)

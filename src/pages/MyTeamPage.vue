@@ -37,8 +37,8 @@
                 <template #avatar>
                     <q-spinner color="primary" size="1.5em" />
                 </template>
-                Showing your squad while the rest of your save imports. Season statistics fill in,
-                and the rest of the database opens up, when it finishes.
+                Showing your squad while the rest of your save imports. Season statistics and
+                players out on loan fill in, and the rest of the database opens up, when it finishes.
             </q-banner>
 
             <div v-if="loading" class="loading-state" role="status">
@@ -234,7 +234,7 @@
                         </section>
                     </div>
 
-                    <SectionCard :title="`Squad (${squadShown.length})`" icon="groups" class="squad-card">
+                    <SectionCard :title="`${loansShown ? 'Out on loan' : 'Squad'} (${squadShown.length})`" icon="groups" class="squad-card">
                         <template #actions>
                             <q-btn
                                 outline
@@ -248,22 +248,23 @@
                                 <q-tooltip>{{ cardExport.active ? 'A card export is already running' : 'Save every player shown in the table as a PNG card, in one ZIP' }}</q-tooltip>
                             </q-btn>
                             <q-btn-toggle
-                                v-if="teams"
+                                v-if="squadViews.length > 1"
                                 v-model="squadFilter"
                                 no-caps
                                 unelevated
                                 toggle-color="primary"
                                 aria-label="Team"
-                                :options="[
-                                    { label: `All (${players.length})`, value: 'all' },
-                                    { label: `First team (${teams.firstTeam.length})`, value: 'firstTeam' },
-                                    { label: `Youth & reserves (${teams.others.length})`, value: 'others' },
-                                ]"
+                                :options="squadViews"
                             />
                         </template>
+                        <p v-if="loansShown" class="squad-note">
+                            Under contract with {{ team.club }}, playing for another club. They are not
+                            counted under All or in the squad figures above.
+                        </p>
                         <PlayerDataTable
                             :players="squadShown"
-                            :exclude-columns="['club']"
+                            :exclude-columns="loansShown ? [] : ['club']"
+                            :show-loan-end="loansShown"
                             :currency-symbol="currencySymbol"
                             :dataset-id="datasetId"
                             @player-selected="openPlayer"
@@ -369,8 +370,9 @@ export default {
     const managedClub = ref(null) // the stored { club, division }, or null
     const team = ref(null) // { club, division, ratings } once its squad has loaded
     const players = shallowRef([])
+    const loanedOut = shallowRef([]) // contracted to the club, on loan elsewhere (save imports)
     const view = ref('overview') // or 'matchday'
-    const squadFilter = ref('all') // or a key of squadByTeam's split
+    const squadFilter = ref('all') // the value of one of squadViews
     let latestLoad = 0
 
     // Only the squad is requested: a save import's full player list is over 100,000 players.
@@ -385,6 +387,7 @@ export default {
         managedClub.value = null
         team.value = null
         players.value = []
+        loanedOut.value = []
         squadFilter.value = 'all'
       }
       playerStore.setCurrentDatasetId(datasetId)
@@ -401,6 +404,7 @@ export default {
         if (!isCurrent()) return
         if (data.currency_symbol) playerStore.setCurrencySymbol(data.currency_symbol)
         players.value = playerStore.processPlayersFromAPI(data.players)
+        loanedOut.value = playerStore.processPlayersFromAPI(data.loaned_out)
         team.value = {
           club: stored.club,
           division: stored.division || data.division,
@@ -475,8 +479,27 @@ export default {
       expanded[panel] = !expanded[panel]
     }
     const shown = (panel, rows) => (expanded[panel] ? rows : rows.slice(0, LIST_LIMIT))
-    const teams = computed(() => squadByTeam(players.value))
-    const squadShown = computed(() => teams.value?.[squadFilter.value] ?? players.value)
+    // What the squad table can show: only the views this import has players for.
+    const squadViews = computed(() => {
+      const teams = squadByTeam(players.value)
+      return [
+        { name: 'All', value: 'all', players: players.value },
+        teams && { name: 'First team', value: 'firstTeam', players: teams.firstTeam },
+        teams && { name: 'Youth & reserves', value: 'others', players: teams.others },
+        loanedOut.value.length > 0 && {
+          name: 'Out on loan',
+          value: 'loanedOut',
+          players: loanedOut.value,
+        },
+      ]
+        .filter(Boolean)
+        .map((view) => ({ ...view, label: `${view.name} (${view.players.length})` }))
+    })
+    const squadView = computed(
+      () => squadViews.value.find(({ value }) => value === squadFilter.value) ?? squadViews.value[0]
+    )
+    const squadShown = computed(() => squadView.value.players)
+    const loansShown = computed(() => squadView.value.value === 'loanedOut')
     // True PA is a spoiler: it follows the same Settings toggle as the PA column.
     const showProspects = computed(() => fromSave.value && uiStore.showPA)
     const prospects = computed(() => topProspects(players.value))
@@ -505,11 +528,7 @@ export default {
         players: squadShown.value,
         datasetId: props.datasetId,
         currencySymbol: currencySymbol.value,
-        zipName: squadZipName(
-          team.value.club,
-          inferGameYear(players.value),
-          teams.value ? squadFilter.value : 'all'
-        ),
+        zipName: squadZipName(team.value.club, inferGameYear(players.value), squadView.value.value),
       })
     }
 
@@ -558,6 +577,7 @@ export default {
       leaders,
       loadTeam,
       loading,
+      loansShown,
       managedClub,
       money,
       onClubSaved,
@@ -576,8 +596,8 @@ export default {
       shown,
       squadFilter,
       squadShown,
+      squadViews,
       team,
-      teams,
       teamViewLink,
       timeLeft,
       toggle,
@@ -979,5 +999,10 @@ export default {
 
 .squad-card {
     margin-top: var(--section-gap);
+}
+
+.squad-note {
+    margin: 0 0 0.75rem;
+    color: var(--text-secondary);
 }
 </style>

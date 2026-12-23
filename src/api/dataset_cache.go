@@ -196,7 +196,8 @@ func (p *Player) sizeBytes() int64 {
 	var b int64
 	for _, s := range [...]string{p.Name, p.Position, p.Age, p.Club, p.Division, p.BasedIn, p.TransferValue,
 		p.Wage, p.Personality, p.MediaHandling, p.Nationality, p.NationalityISO, p.NationalityFIFACode,
-		p.BestRoleOverall, p.Inf, p.ContractEnd, p.ClubJoinDate} {
+		p.BestRoleOverall, p.Inf, p.ContractEnd, p.ClubJoinDate,
+		p.ParentClub, p.ParentDivision, p.LoanEnd} {
 		b += allocBytes(len(s))
 	}
 	b += p.dataSizeBytes()

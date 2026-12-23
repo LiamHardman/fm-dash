@@ -111,6 +111,8 @@
     </div>
   </div>
 
+  <span v-else-if="column.name === 'loanEnd'">{{ monthText(player.loanEnd) || '–' }}</span>
+
   <span v-else>
     {{ player[column.field] !== undefined && player[column.field] !== null
         ? player[column.field]
@@ -122,6 +124,7 @@
 import { useQuasar } from 'quasar'
 import { computed } from 'vue'
 import { describeInfCode, splitInfCodes, UNCONFIRMED_INF_CODES } from '../../utils/infFlags.js'
+import { monthText } from '../../utils/playerFacts'
 import TeamLogo from '../TeamLogo.vue'
 import StatGauge from './StatGauge.vue'
 
@@ -178,6 +181,7 @@ export default {
       isDark,
       splitInfCodes,
       describeInfCode,
+      monthText,
       unconfirmedInfCodes: UNCONFIRMED_INF_CODES,
     }
   },

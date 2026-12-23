@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { selectInEffect } from './contracts.js'
+import { ContractDecoder, selectInEffect } from './contracts.js'
 
 const record = (fields) => ({ hasTerms: true, wage: 1000, ...fields })
 
@@ -22,5 +22,44 @@ describe('selectInEffect', () => {
     const future = record({ clubUid: 1, start: '2037-01-01', end: '2040-06-30' })
     const noTerms = record({ clubUid: 1, start: '2035-01-01', hasTerms: false })
     expect(selectInEffect([future, noTerms], 1, clock)).toBeUndefined()
+  })
+})
+
+describe('currentLoan', () => {
+  const clock = '2036-07-01'
+  const TAG_AT = 100
+  // A loan block ending on day `day` (1-based) of `year`, before a record at TAG_AT.
+  function loanBlock(day, year, marker = 0xffffffff) {
+    const bytes = new Uint8Array(200)
+    const view = new DataView(bytes.buffer)
+    const block = TAG_AT - 66
+    view.setUint32(block + 24, marker, true)
+    view.setUint16(block + 28, day, true)
+    view.setUint16(block + 30, year, true)
+    return bytes
+  }
+  const loanRecord = record({
+    clubUid: 1,
+    start: '2036-01-10',
+    hasTerms: false,
+    tagOffset: TAG_AT,
+  })
+  const decoder = new ContractDecoder(undefined, clock)
+
+  it('gives the parent club and the end of a running loan', () => {
+    const loan = decoder.currentLoan(loanBlock(150, 2037), [loanRecord], 2, 1)
+    expect(loan).toEqual({ parentClubUid: 2, end: expect.stringMatching(/^2037-05-/) })
+  })
+
+  it('is undefined without a running loan', () => {
+    const bytes = loanBlock(150, 2037)
+    // Contracted to the club they play for.
+    expect(decoder.currentLoan(bytes, [loanRecord], 1, 1)).toBeUndefined()
+    // The loan is over, or the block isn't a loan's.
+    expect(decoder.currentLoan(loanBlock(150, 2036), [loanRecord], 2, 1)).toBeUndefined()
+    expect(decoder.currentLoan(loanBlock(150, 2037, 7), [loanRecord], 2, 1)).toBeUndefined()
+    // The latest record at the club has terms: a move, not a loan.
+    const signed = record({ clubUid: 1, start: '2036-06-01', tagOffset: TAG_AT })
+    expect(decoder.currentLoan(bytes, [loanRecord, signed], 2, 1)).toBeUndefined()
   })
 })

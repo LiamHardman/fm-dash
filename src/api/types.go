@@ -69,6 +69,10 @@ type Player struct {
 	// clubTrainedStatus. SecondNationalities are the player's other nations, as full names.
 	ClubJoinDate        string   `json:"clubJoinDate,omitempty"`
 	SecondNationalities []string `json:"secondNationalities,omitempty"`
+	// Set only for a player on loan: Club is where they play, ParentClub holds their contract.
+	ParentClub     string `json:"parentClub,omitempty"`
+	ParentDivision string `json:"parentDivision,omitempty"` // tells parent clubs that share a name apart
+	LoanEnd        string `json:"loanEnd,omitempty"`        // ISO date the loan ends
 }
 
 // UploadResponse is the JSON response sent after a successful file upload and parse.

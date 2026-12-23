@@ -11,6 +11,8 @@ import { HIDDEN_FIELD_PREFIX } from '../utils/playerSorting.js'
  * @param infAvailable getter/ref: some player carries Inf flags; adds the Inf chip column.
  * @param showPA getter/ref: the Settings PA toggle; adds the PA column, after CA, for save
  *   Datasets.
+ * @param showLoanEnd getter/ref: adds the Loan ends column after the club, for a list of
+ *   loaned-out players.
  */
 export function usePlayerTableColumns(
   isGoalkeeperView,
@@ -19,7 +21,8 @@ export function usePlayerTableColumns(
   caSource,
   hiddenAttributesAvailable,
   infAvailable,
-  showPA
+  showPA,
+  showLoanEnd
 ) {
   // Base widths in px; fillColumnWidths turns them into CSS for the columns on show.
   const nameColumn = { width: 200, style: 'overflow: hidden;' }
@@ -74,6 +77,15 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'left',
       ...clubColumn,
+    },
+    loanEnd: {
+      name: 'loanEnd',
+      label: 'Loan ends',
+      field: 'loanEnd', // an ISO date, so it sorts as text
+      sortable: true,
+      align: 'left',
+      width: 96,
+      style: 'white-space: nowrap;',
     },
     transfer_value: {
       name: 'transfer_value',
@@ -302,6 +314,7 @@ export function usePlayerTableColumns(
       baseColumnDefinitions.age,
       baseColumnDefinitions.position,
       baseColumnDefinitions.club,
+      ...(toValue(showLoanEnd) ? [baseColumnDefinitions.loanEnd] : []),
       baseColumnDefinitions.transfer_value,
       baseColumnDefinitions.wage,
       baseColumnDefinitions.Overall,

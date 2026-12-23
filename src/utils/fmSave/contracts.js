@@ -1,12 +1,15 @@
-// Decoding the wage and end date of a player's in-effect contract.
+// Decoding a player's in-effect contract (wage, end date) and current loan.
 // Translated from fm27-scout-code (MIT, Copyright (c) 2026 FM27 Scout contributors),
-// crates/fm27-core/src/contracts.rs. Only the chain records, tails and in-effect
-// selection are ported; clauses, loan blocks and fallback dates are not (FM-Dash's
-// export has no columns for them). See ./THIRD_PARTY.md.
+// crates/fm27-core/src/contracts.rs. Only the chain records, tails, in-effect selection
+// and loan blocks are ported; clauses and fallback dates are not (FM-Dash's export has no
+// columns for them). See ./THIRD_PARTY.md.
+//
+// A player out on loan has two running records: the parent club's contract, with terms, and
+// the loan club's, without them. The loan's own end date is in a block before its record.
 //
 // Dates are ISO strings, which compare correctly as strings.
 
-import { findBytes, readU32 } from './bytes.js'
+import { findBytes, MISSING_U32, readU32 } from './bytes.js'
 import { decodeDate } from './layout.js'
 
 const TAG = [0x01, 0x00, 0x6c, 0x07]
@@ -26,6 +29,9 @@ const TAIL_SENTINEL_WORD_VALUE = 4
 const TAIL_END_OFFSET = 28
 const TAIL_EVENT_COUNT_OFFSET = 42
 const TAIL_STRUCT_END = 46
+// The loan block has the tail's shape without its sentinels; +24 is empty on a loan.
+const LOAN_BLOCK_MAX_EVENT_COUNT = 60
+const LOAN_MARKER_OFFSET = 24
 // Listing state in the tail (FM-Dash's own decode): +39 bit flags, +40 a listing code.
 const TAIL_LISTING_FLAGS_OFFSET = 39
 const TAIL_LISTING_CODE_OFFSET = 40
@@ -42,7 +48,8 @@ export class ContractDecoder {
 
   /**
    * @returns {{clubUid?: number, wage?: number, start?: string, end?: string,
-   *   listingFlags?: number, listingCode?: number} | undefined}
+   *   listingFlags?: number, listingCode?: number,
+   *   loan?: {parentClubUid: number, end: string}} | undefined}
    */
   decode(gameDb, recordOffset, recordWindowEnd, isLastRecord, pindex, playerClubUid) {
     const records = this.findChainRecords(
@@ -62,7 +69,24 @@ export class ContractDecoder {
       end: selected.end,
       listingFlags: selected.listingFlags,
       listingCode: selected.listingCode,
+      loan: this.currentLoan(gameDb, records, selected.clubUid, playerClubUid),
     }
+  }
+
+  /** The loan the player is on: contracted to one club while playing for another. */
+  currentLoan(gameDb, records, contractClubUid, playerClubUid) {
+    if (contractClubUid === undefined || playerClubUid === undefined) return undefined
+    if (contractClubUid === playerClubUid) return undefined
+    let current
+    for (const record of records) {
+      if (record.clubUid !== playerClubUid || record.start > this.clock) continue
+      // Records are in file order, so the later of two that start together wins.
+      if (!current || (record.start ?? this.clock) >= (current.start ?? this.clock))
+        current = record
+    }
+    if (!current || current.hasTerms) return undefined
+    const end = loanEnd(gameDb, current.tagOffset)
+    return end && end >= this.clock ? { parentClubUid: contractClubUid, end } : undefined
   }
 
   findChainRecords(gameDb, recordOffset, recordWindowEnd, isLastRecord, pindex) {
@@ -100,6 +124,7 @@ export class ContractDecoder {
     const start = startAt >= 0 ? decodeDate(gameDb, startAt) : undefined
     const tail = locateTail(gameDb, tagOffset)
     return {
+      tagOffset,
       clubUid: this.clubForTeam(teamId),
       teamId,
       wage,
@@ -133,6 +158,19 @@ function locateTail(gameDb, tagOffset) {
     const candidate = first - TAIL_STEP_BYTES * eventCount
     if (candidate < 0) return undefined
     if (tailMatches(gameDb, candidate, eventCount)) return candidate
+  }
+  return undefined
+}
+
+/** The end date in the loan block before a record without terms, or undefined. */
+function loanEnd(gameDb, tagOffset) {
+  for (let eventCount = 0; eventCount <= LOAN_BLOCK_MAX_EVENT_COUNT; eventCount++) {
+    const block = tagOffset - TAIL_BASE_OFFSET - TAIL_STEP_BYTES * eventCount
+    if (block < 0) return undefined
+    if (readU32(gameDb, block + TAIL_EVENT_COUNT_OFFSET) !== eventCount) continue
+    const end = decodeDate(gameDb, block + TAIL_END_OFFSET)
+    if (end === undefined && readU32(gameDb, block + TAIL_END_OFFSET) !== MISSING_U32) continue
+    return readU32(gameDb, block + LOAN_MARKER_OFFSET) === MISSING_U32 ? end : undefined
   }
   return undefined
 }

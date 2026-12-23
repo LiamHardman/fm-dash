@@ -116,4 +116,9 @@ message StoredPlayer {
   // Save-only: ISO date the player joined their club, and their other nations (full names).
   string club_join_date = 42;
   repeated string second_nationalities = 43;
+  // Save-only, for a player on loan: the club holding the contract, its division, and the ISO
+  // date the loan ends.
+  string parent_club = 44;
+  string parent_division = 45;
+  string loan_end = 46;
 }

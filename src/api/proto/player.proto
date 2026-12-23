@@ -90,6 +90,10 @@ message Player {
   int32 team_slot = 53;
   string club_join_date = 54;
   repeated string second_nationalities = 55;
+  // Set only for a player on loan: club is where they play, parent_club holds their contract.
+  string parent_club = 56;
+  string parent_division = 57;
+  string loan_end = 58;
 }
 
 message PerformancePercentileMap {

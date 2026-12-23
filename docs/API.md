@@ -71,7 +71,7 @@ An upload answers before the dataset has been stored. Poll `/api/dataset-status/
 | GET | `/api/divisions/{datasetId}` | Division names |
 | GET | `/api/teams/{datasetId}/{division}?country=` | Teams of a division |
 | GET | `/api/top-teams/{datasetId}?limit=` | Best teams |
-| GET | `/api/team-data/{datasetId}/{type}/{name}?division=` | Squad of a team or nation |
+| GET | `/api/team-data/{datasetId}/{type}/{name}?division=` | Squad of a team or nation; for a team in a save import, `loaned_out` lists its players on loan elsewhere |
 | GET | `/api/nations-summary/{datasetId}` | Nations with ratings |
 | GET | `/api/nation-top-players/{datasetId}/{nation}?limit=` | Best players of a nation |
 | GET | `/api/performance/{datasetId}` | Data for the performance page |

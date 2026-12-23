@@ -476,6 +476,20 @@ func teamSquad(players []Player, club, division string) []Player {
 	return squad
 }
 
+// loanedOutPlayers returns copies of the players contracted to club who are on loan elsewhere,
+// so teamSquad doesn't have them. Only save imports know the parent club; division narrows it
+// as in teamSquad.
+func loanedOutPlayers(players []Player, club, division string) []Player {
+	loaned := make([]Player, 0)
+	for i := range players {
+		p := &players[i]
+		if p.ParentClub == club && (division == "" || p.ParentDivision == division) {
+			loaned = append(loaned, *p)
+		}
+	}
+	return loaned
+}
+
 // teamDataHandler returns detailed stats for all players in a team or nation
 func teamDataHandler(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -545,6 +559,8 @@ func teamDataHandler(w http.ResponseWriter, r *http.Request) {
 		"player_count":    len(playersWithPercentiles),
 	}
 	if dataType == "team" {
+		// Listed apart from the squad: they count towards none of its figures.
+		response["loaned_out"] = loanedOutPlayers(players, teamOrNationName, r.URL.Query().Get("division"))
 		// The ratings the Teams and Leagues pages show for this club.
 		ratings := calculateTeamRatings(filteredPlayers)
 		response["division"] = playersWithClubMetadata(filteredPlayers)[0].Division

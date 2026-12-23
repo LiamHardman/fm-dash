@@ -148,6 +148,52 @@ func TestTeamDataRatingsAndDivision(t *testing.T) {
 	}
 }
 
+// A club's loaned-out players come beside its squad, and not into its count or ratings.
+func TestTeamDataLoanedOut(t *testing.T) {
+	InitInMemoryCache()
+	const id = "team-data-loans"
+	everton := squadFor("Everton", "Premier League", 70)
+	other := squadFor("Leeds", "Championship", 90)
+	for i := range everton {
+		everton[i].SaveCA, other[i].SaveCA = 120, 150
+		other[i].UID += 10_000
+	}
+	other[0].ParentClub, other[0].ParentDivision, other[0].LoanEnd = "Everton", "Premier League", "2049-05-31"
+	other[1].ParentClub, other[1].ParentDivision = "Everton", "Primera" // the Chilean club
+	SetPlayerData(id, append(everton, other...), "£")
+
+	req := httptest.NewRequest(http.MethodGet, "/api/team-data/"+id+"/team/Everton?division=Premier%20League", nil)
+	req.Header.Set("Accept", "application/json")
+	rec := httptest.NewRecorder()
+	teamDataHandler(rec, req)
+	var envelope struct {
+		Data string `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("status %d: %v", rec.Code, err)
+	}
+	var got struct {
+		PlayerCount int            `json:"player_count"`
+		Ratings     map[string]int `json:"ratings"`
+		LoanedOut   []struct {
+			UID     int64  `json:"uid"`
+			Club    string `json:"club"`
+			LoanEnd string `json:"loanEnd"`
+		} `json:"loaned_out"`
+	}
+	if err := json.Unmarshal([]byte(envelope.Data), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.LoanedOut) != 1 || got.LoanedOut[0].UID != other[0].UID ||
+		got.LoanedOut[0].Club != "Leeds" || got.LoanedOut[0].LoanEnd != "2049-05-31" {
+		t.Errorf("loaned out: got %+v", got.LoanedOut)
+	}
+	stored, _, _ := GetPlayerDataContext(context.Background(), id)
+	if want := calculateTeamRatings(stored[:11]).BestOverall; got.PlayerCount != 11 || got.Ratings["bestOverall"] != want {
+		t.Errorf("squad: got %d players rated %d, want 11 rated %d", got.PlayerCount, got.Ratings["bestOverall"], want)
+	}
+}
+
 func TestSharedAggregateSharesWorkAndSurvivesTimeout(t *testing.T) {
 	InitInMemoryCache()
 	const id, key = "shared-aggregate", "shared_aggregate_test"

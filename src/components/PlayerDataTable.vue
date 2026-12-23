@@ -194,6 +194,8 @@ export default {
     // Column names to leave out entirely, e.g. ['club'] for a single club's squad. They are
     // left out of the column picker too.
     excludeColumns: { type: Array, default: () => [] },
+    // Adds the Loan ends column, for a list of loaned-out players.
+    showLoanEnd: { type: Boolean, default: false },
   },
   emits: [
     'update:sort',
@@ -246,7 +248,8 @@ export default {
       caSource,
       hiddenAttributesAvailable,
       infAvailable,
-      showPA
+      showPA,
+      () => props.showLoanEnd
     )
     const currentColumns = computed(() => {
       if (!props.excludeColumns.length) return allColumns.value

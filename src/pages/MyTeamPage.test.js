@@ -194,6 +194,50 @@ describe('MyTeamPage', () => {
     expect(wrapper.findComponent({ name: 'PlayerDataTable' }).exists()).toBe(false)
   })
 
+  it('lists loaned-out players apart from the squad', async () => {
+    const loans = squad('Everton')
+    loans.data.loaned_out = [
+      {
+        uid: 3,
+        name: 'Loanee',
+        age: '19',
+        overall: 60,
+        club: 'Leeds',
+        parentClub: 'Everton',
+        loanEnd: '2049-05-31',
+        transferValueAmount: 9_000_000,
+      },
+    ]
+    api.fetchTeamData.mockResolvedValue(loans)
+    const wrapper = await mountPage()
+    const table = () => wrapper.findComponent({ name: 'PlayerDataTable' })
+    const names = () =>
+      table()
+        .props('players')
+        .map((p) => p.name)
+    expect(wrapper.vm.squadViews.map((view) => view.label)).toEqual([
+      'All (2)',
+      'First team (1)',
+      'Youth & reserves (1)',
+      'Out on loan (1)',
+    ])
+    expect(names()).toEqual(['Everton One', 'Everton Two'])
+    expect(table().props('showLoanEnd')).toBe(false)
+
+    wrapper.vm.squadFilter = 'loanedOut'
+    await flushPromises()
+    expect(names()).toEqual(['Loanee'])
+    // The loan club is the point of this view, so it gets the Club column.
+    expect(table().props('excludeColumns')).toEqual([])
+    expect(table().props('showLoanEnd')).toBe(true)
+    expect(wrapper.find('.team-value__amount').text()).toBe('£2.5M')
+  })
+
+  it('offers no loan view without loaned-out players', async () => {
+    const wrapper = await mountPage()
+    expect(wrapper.vm.squadViews.map((view) => view.value)).toEqual(['all', 'firstTeam', 'others'])
+  })
+
   it('ignores a slow response for the dataset that was left', async () => {
     let finishFirst
     api.fetchTeamData.mockImplementation((id) =>

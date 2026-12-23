@@ -255,6 +255,17 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 		case "Second Nations":
 			player.SecondNationalities = parseSecondNations(cellValue)
 			isAnAttributeField = false
+		case "Parent Club":
+			player.ParentClub = cellValue
+			isAnAttributeField = false
+		case "Parent Division":
+			player.ParentDivision = cellValue
+			isAnAttributeField = false
+		case "Loan End":
+			if _, err := time.Parse(time.DateOnly, cellValue); err == nil {
+				player.LoanEnd = cellValue
+			}
+			isAnAttributeField = false
 		case "Consistency", "Dirtiness", "Important Matches", "Injury Proneness", "Versatility",
 			"Adaptability", "Ambition", "Controversy", "Loyalty", "Pressure", "Professionalism",
 			"Sportsmanship", "Temperament":
