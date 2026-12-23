@@ -1,6 +1,10 @@
 import { debounce } from 'quasar'
 import { computed, ref, watch } from 'vue'
-import { getNumericValue, getPlayerDivision } from '../../../utils/playerUtils'
+import { getMinutesPlayed, getPlayerDivision } from '../../../utils/playerUtils'
+
+// A loop, not Math.max(...values): a full save has more players than a call can take arguments.
+const highest = (players, read, floor) =>
+  players.reduce((max, player) => Math.max(max, read(player)), floor)
 
 export function usePerformanceFilters(allPlayersData) {
   const sliderValue = ref(0)
@@ -12,12 +16,8 @@ export function usePerformanceFilters(allPlayersData) {
   const selectedPositions = ref([])
   const positionOptions = ref([])
 
-  const maxMinutes = computed(() =>
-    Math.max(2000, ...allPlayersData.value.map((p) => getNumericValue(p.attributes?.Mins) || 0))
-  )
-  const maxOverall = computed(() =>
-    Math.max(100, ...allPlayersData.value.map((p) => p.Overall || 0))
-  )
+  const maxMinutes = computed(() => highest(allPlayersData.value, getMinutesPlayed, 2000))
+  const maxOverall = computed(() => highest(allPlayersData.value, (p) => p.Overall || 0, 100))
 
   const availableDivisions = computed(() => {
     return [

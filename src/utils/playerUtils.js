@@ -24,6 +24,16 @@ export const getNumericValue = (val) => {
 }
 
 /**
+ * Get the minutes a player has played this season. Minutes are a performance stat, so the API
+ * lists them in performanceStatsNumeric, never in numericAttributes.
+ * @param {Object} player - The player object
+ * @returns {number} Minutes played, 0 when unknown
+ */
+export const getMinutesPlayed = (player) => {
+  return getNumericValue(player.performanceStatsNumeric?.Mins ?? player.attributes?.Mins) || 0
+}
+
+/**
  * Get a player's positions as an array
  * @param {Object} player - The player object
  * @returns {Array<string>} Array of player positions

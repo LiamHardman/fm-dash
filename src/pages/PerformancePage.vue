@@ -186,7 +186,7 @@ import { useUiStore } from '../stores/uiStore'
 import { exportPlayersToCSV } from '../utils/csvExport.js'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import { formatNumber } from '../utils/currencyUtils.js'
-import { getNumericValue, getPlayerDivision } from '../utils/playerUtils'
+import { getMinutesPlayed, getNumericValue, getPlayerDivision } from '../utils/playerUtils'
 import { useFiltering } from './performance/composables/useFiltering'
 import { usePerformanceFilters } from './performance/composables/usePerformanceFilters'
 import { useThresholds } from './performance/composables/useThresholds'
@@ -353,9 +353,7 @@ const calculateThresholds = () => {
   )
 
   // Step 3: Calculate minutes threshold from the overall-filtered players
-  const sortedMinutes = [...playersAfterOverallFilter]
-    .map((p) => getNumericValue(p.attributes?.Mins) || 0)
-    .sort((a, b) => b - a)
+  const sortedMinutes = [...playersAfterOverallFilter].map(getMinutesPlayed).sort((a, b) => b - a)
 
   const minutesTargetIndex = Math.min(99, sortedMinutes.length - 1) // Target 100 players
   const rawMinutesThreshold = sortedMinutes[minutesTargetIndex] || 0
@@ -371,7 +369,6 @@ const { filteredPlayers } = useFiltering(allPlayersData, {
   selectedOverall,
   selectedDivisions,
   selectedPositions,
-  getNumericValue,
   getPlayerDivision,
 })
 
@@ -565,7 +562,6 @@ const fetchPlayersAndCurrency = async (datasetId) => {
     const { calculateThresholds } = useThresholds(
       allPlayersData,
       { selectedDivisions, selectedPositions },
-      getNumericValue,
       getPlayerDivision
     )
     const thresholds = calculateThresholds()

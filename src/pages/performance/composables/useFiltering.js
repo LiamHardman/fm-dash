@@ -1,4 +1,5 @@
 import { computed } from 'vue'
+import { getMinutesPlayed } from '../../../utils/playerUtils'
 
 export function useFiltering(allPlayersData, filters) {
   const filteredPlayers = computed(() => {
@@ -7,7 +8,7 @@ export function useFiltering(allPlayersData, filters) {
     ]
 
     return allPlayersData.value.filter((player) => {
-      const minutesPlayed = filters.getNumericValue(player.numericAttributes?.Mins) || 0
+      const minutesPlayed = getMinutesPlayed(player)
       const overall = player.Overall || 0
       const division = filters.getPlayerDivision(player)
 

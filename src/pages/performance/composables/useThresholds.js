@@ -1,4 +1,6 @@
-export function useThresholds(allPlayersData, filters, getNumericValue, getPlayerDivision) {
+import { getMinutesPlayed } from '../../../utils/playerUtils'
+
+export function useThresholds(allPlayersData, filters, getPlayerDivision) {
   const calculateThresholds = () => {
     if (!allPlayersData.value.length) return { minutes: 0, overall: 0 }
 
@@ -64,9 +66,7 @@ export function useThresholds(allPlayersData, filters, getNumericValue, getPlaye
       (player) => (player.Overall || 0) >= overallThreshold
     )
 
-    const sortedMinutes = [...playersAfterOverallFilter]
-      .map((p) => getNumericValue(p.attributes?.Mins) || 0)
-      .sort((a, b) => b - a)
+    const sortedMinutes = [...playersAfterOverallFilter].map(getMinutesPlayed).sort((a, b) => b - a)
 
     const minutesTargetIndex = Math.min(99, sortedMinutes.length - 1)
     const rawMinutesThreshold = sortedMinutes[minutesTargetIndex] || 0
