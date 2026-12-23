@@ -30,22 +30,9 @@
                         unelevated
                         dense
                         icon="person_search"
-                        label="Find a signing"
+                        label="Scouting"
                         color="primary"
-                        @click="showWhoToSign = true"
-                        :disable="allPlayersData.length === 0"
-                        class="action-btn"
-                        size="sm"
-                    />
-                    <q-btn
-                        unelevated
-                        dense
-                        :icon="managedTeam ? 'find_replace' : 'lock_open'"
-                        :label="managedTeam ? 'Improve my squad' : 'Set up squad tools'"
-                        color="secondary"
-                        outline
-                        @click="openUpgradeFinder"
-                        :disable="allPlayersData.length === 0"
+                        :to="`/scouting/${currentDatasetId}`"
                         class="action-btn"
                         size="sm"
                     />
@@ -74,14 +61,18 @@
                     >
                         <q-tooltip>Set a managed club to unlock squad-aware Scout Assistant</q-tooltip>
                     </q-btn>
-                    <q-btn-dropdown unelevated dense icon="more_horiz" label="Actions" outline color="grey-6" class="action-btn" size="sm">
-                        <q-list dense>
-                            <q-item v-close-popup clickable @click="openWonderkids"><q-item-section avatar><q-icon name="stars" /></q-item-section><q-item-section>Wonderkids</q-item-section></q-item>
-                            <q-item v-close-popup clickable @click="openBargainHunter"><q-item-section avatar><q-icon name="local_offer" /></q-item-section><q-item-section>Bargains</q-item-section></q-item>
-                            <q-item v-close-popup clickable @click="openFreeAgents"><q-item-section avatar><q-icon name="person_off" /></q-item-section><q-item-section>Free Agents</q-item-section></q-item>
-                            <q-item v-close-popup clickable :disable="loading || !filteredPlayers?.length" @click="openExportOptions"><q-item-section avatar><q-icon name="download" /></q-item-section><q-item-section>Export results</q-item-section></q-item>
-                        </q-list>
-                    </q-btn-dropdown>
+                    <q-btn
+                        unelevated
+                        dense
+                        icon="download"
+                        label="Export results"
+                        color="grey-6"
+                        outline
+                        @click="openExportOptions"
+                        :disable="loading || !filteredPlayers?.length"
+                        class="action-btn"
+                        size="sm"
+                    />
                 </div>
 
                 <!-- Right section: Share and filters toggle -->
@@ -224,35 +215,6 @@
             :currency-symbol="detectedCurrencySymbol"
             :dataset-id="currentDatasetId"
         />
-        <UpgradeFinderDialog
-            :show="showUpgradeFinder"
-            :players="allPlayersData"
-            @close="showUpgradeFinder = false"
-            :currency-symbol="detectedCurrencySymbol"
-            :dataset-id="currentDatasetId"
-        />
-        <WonderkidsDialog
-            :show="showWonderkids"
-            :players="allPlayersData"
-            @close="showWonderkids = false"
-            :currency-symbol="detectedCurrencySymbol"
-            :dataset-id="currentDatasetId"
-        />
-        <BargainHunterDialog
-            :show="showBargainHunter"
-            :players="allPlayersData"
-            @close="showBargainHunter = false"
-            :currency-symbol="detectedCurrencySymbol"
-            :dataset-id="currentDatasetId"
-        />
-        <WhoToSignDialog
-            :show="showWhoToSign"
-            :teams="uniqueClubs"
-            :players="allPlayersData"
-            @close="showWhoToSign = false"
-            :currency-symbol="detectedCurrencySymbol"
-            :dataset-id="currentDatasetId"
-        />
         <ManagedTeamDialog
             :show="showManagedTeamDialog"
             :dataset-id="currentDatasetId"
@@ -263,13 +225,6 @@
             @close="showManagedTeamDialog = false"
             @skip="skipManagedTeamDialog"
             @saved="onManagedTeamSaved"
-        />
-        <FreeAgentsDialog
-            :show="showFreeAgents"
-            :players="allPlayersData"
-            @close="showFreeAgents = false"
-            :currency-symbol="detectedCurrencySymbol"
-            :dataset-id="currentDatasetId"
         />
         <ExportOptionsDialog
             :show="showExportOptions"
@@ -310,18 +265,13 @@
 import { useQuasar } from 'quasar'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import BargainHunterDialog from '../components/BargainHunterDialog.vue'
 import ExportOptionsDialog from '../components/ExportOptionsDialog.vue'
-import FreeAgentsDialog from '../components/FreeAgentsDialog.vue'
 import PlayerFilters from '../components/filters/PlayerFilters.vue'
 import EmptyState from '../components/layout/EmptyState.vue'
 import ManagedTeamDialog from '../components/ManagedTeamDialog.vue'
 import PlayerComparisonDialog from '../components/PlayerComparisonDialog.vue'
 import PlayerComparisonTray from '../components/PlayerComparisonTray.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
-import UpgradeFinderDialog from '../components/UpgradeFinderDialog.vue'
-import WhoToSignDialog from '../components/WhoToSignDialog.vue'
-import WonderkidsDialog from '../components/WonderkidsDialog.vue'
 import { useAnalytics } from '../composables/useAnalytics'
 import { useComparisonStore } from '../stores/comparisonStore'
 import { usePlayerStore } from '../stores/playerStore'
@@ -347,12 +297,7 @@ export default {
     PlayerDataTable,
     PlayerDetailDialog,
     PlayerFilters,
-    UpgradeFinderDialog,
-    WonderkidsDialog,
-    BargainHunterDialog,
-    WhoToSignDialog,
     ManagedTeamDialog,
-    FreeAgentsDialog,
     ExportOptionsDialog,
     PlayerComparisonTray,
     PlayerComparisonDialog,
@@ -372,10 +317,6 @@ export default {
     const pageLoadingError = ref('')
     const playerForDetailView = ref(null)
     const showPlayerDetailDialog = ref(false)
-    const showUpgradeFinder = ref(false)
-    const showWonderkids = ref(false)
-    const showBargainHunter = ref(false)
-    const showWhoToSign = ref(false)
     const showManagedTeamDialog = ref(false)
     const managedTeam = ref(null) // { club, division } | null
     const managedTeamDismissed = ref(false)
@@ -435,7 +376,6 @@ export default {
       }
     }
 
-    const showFreeAgents = ref(false)
     const showExportOptions = ref(false)
     const showComparisonDialog = ref(false)
     const playerFilters = ref(null)
@@ -873,30 +813,6 @@ export default {
       }
     }
 
-    const openUpgradeFinder = () => {
-      if (!managedTeam.value) {
-        openManagedTeamDialog()
-        return
-      }
-      showUpgradeFinder.value = true
-      analytics.trackButtonClick('Upgrade Finder', { feature_type: 'quick_action' })
-    }
-
-    const openWonderkids = () => {
-      showWonderkids.value = true
-      analytics.trackButtonClick('Find Wonderkids', { feature_type: 'quick_action' })
-    }
-
-    const openBargainHunter = () => {
-      showBargainHunter.value = true
-      analytics.trackButtonClick('Bargain Hunter', { feature_type: 'quick_action' })
-    }
-
-    const openFreeAgents = () => {
-      showFreeAgents.value = true
-      analytics.trackButtonClick('Free Agents', { feature_type: 'quick_action' })
-    }
-
     const openExportOptions = () => {
       showExportOptions.value = true
       analytics.trackButtonClick('Export Options', { feature_type: 'export' })
@@ -1075,10 +991,6 @@ export default {
       playerFilters,
       playerForDetailView,
       showPlayerDetailDialog,
-      showUpgradeFinder,
-      showWonderkids,
-      showBargainHunter,
-      showWhoToSign,
       showManagedTeamDialog,
       managedTeam,
       managedTeamDismissed,
@@ -1086,7 +998,6 @@ export default {
       openManagedTeamDialog,
       skipManagedTeamDialog,
       onManagedTeamSaved,
-      showFreeAgents,
       showExportOptions,
       showComparisonDialog,
       showSaveSearchDialog,
@@ -1103,10 +1014,6 @@ export default {
       router,
       currentFilters,
       formatNumber,
-      openUpgradeFinder,
-      openWonderkids,
-      openBargainHunter,
-      openFreeAgents,
       openExportOptions,
       explorePlayers,
       applyStarterPreset,

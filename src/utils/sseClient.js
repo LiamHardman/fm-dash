@@ -1,6 +1,6 @@
 // Consumes a fetch Response's body as an SSE stream, dispatching each event to the
 // matching handler by event name (e.g. { status, done, error }). Shared by chatStore.js,
-// WhoToSignDialog.vue, and ScoutReportTab.vue — all three backend routes emit the same
+// AskScout.vue, and ScoutReportTab.vue — all three backend routes emit the same
 // event shape. Who to Sign and Scout Report were converted from a single blocking
 // fetch+json() call to this streaming shape to fix a Safari-specific bug: WebKit's
 // default ~60s idle-fetch timeout was tripping on calls that legitimately run up to

@@ -45,7 +45,6 @@ async function mountPage(page, path) {
         PlayerDataTable: true,
         PlayerCards: true,
         PlayerDetailDialog: true,
-        RecommendSigningDialog: true,
         TeamLogo: true,
         EmptyState: { props: ['title'], template: '<p class="empty">{{ title }}</p>' },
       },
@@ -194,6 +193,17 @@ describe('TeamViewPage', () => {
     await router.push('/team-view?datasetId=other&team=Milan')
     await settle()
     expect(pitchPlayers(wrapper).every((name) => name.startsWith('Milan-other '))).toBe(true)
+  })
+
+  it('looks for a signing in a thin position on the Scouting page', async () => {
+    const { wrapper, router } = await mountPage(TeamViewPage, '/team-view?datasetId=ds&team=Roma')
+    await settle()
+    wrapper.vm.openRecommendSigning({ role: 'D (L)' })
+    await flushPromises()
+    expect(router.currentRoute.value).toMatchObject({
+      path: '/scouting/ds',
+      query: { position: 'DL', team: 'Roma' },
+    })
   })
 })
 

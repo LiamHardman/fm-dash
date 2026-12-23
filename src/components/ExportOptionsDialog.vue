@@ -11,7 +11,7 @@
             style="min-width: 500px; max-width: 600px; width: 90vw;"
         >
             <!-- Dialog chrome: header (icon/title/close), the same convention used by
-                 PlayerDetailDialog/UpgradeFinderDialog — an icon, a title, then a close
+                 PlayerDetailDialog — an icon, a title, then a close
                  button, all in normal flow. -->
             <div class="dialog-chrome">
                 <div class="dialog-chrome__header">
@@ -429,8 +429,7 @@ export default defineComponent({
 </script>
 
 <style lang="scss" scoped>
-// Dialog chrome: unified header convention shared with PlayerDetailDialog /
-// UpgradeFinderDialog — icon, title, actions, close, all in normal flow.
+// Dialog chrome: unified header convention shared with PlayerDetailDialog — icon, title, actions, close, all in normal flow.
 .dialog-chrome {
     display: flex;
     flex-direction: column;

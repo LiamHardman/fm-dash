@@ -27,10 +27,7 @@ FM-Dash transforms your Football Manager HTML exports into a powerful scouting t
 ## ✨ What You Can Do
 
 ### 🔍 **Find Hidden Gems**
-- **Bargain Hunter**: Discover undervalued players who punch above their weight
-- **Wonderkids Discovery**: Unearth the next generation of superstars
-- **Free Agents**: Find quality players available on free transfers
-- **Upgrade Finder**: Get recommendations to improve your current squad
+- **Scouting**: Pick a position and a budget, then look for upgrades on your own players, bargains, wonderkids and free agents, or ask the AI scout
 
 ### 📊 **Analyze Like a Pro**
 - **Smart Filtering**: Search by position, nationality, age, league, and more
@@ -83,14 +80,14 @@ Then visit http://localhost:8080
 
 ## 🎮 Key Features Explained
 
-### Bargain Hunter
-Find players who offer exceptional value for money. Perfect for clubs with limited budgets who need to maximize their transfer spending.
+### Scouting
+Shows where your squad is weakest, and who on the market would improve it. Set a position, role, fee, wage and age once, then switch between:
 
-### Wonderkids Discovery
-Identify the next generation of superstars. Filter by age and potential to find young players who could become world-class.
-
-### Upgrade Finder
-Get specific recommendations for improving your current squad. Compare players side-by-side and find the perfect replacements.
+- **Upgrades**: players better than one of yours, compared side by side
+- **Bargains**: the best ratings for the fee, with a value score from 0 to 100
+- **Wonderkids**: the best players of each age from 15 to 21
+- **Free agents**: players without a club, or whose contracts end soon
+- **Ask the scout**: a written recommendation from an AI scout (needs an OpenAI API key; the others do not)
 
 ### Interactive Pitch Display
 Visualize your team formation and see how players fit together tactically. Great for understanding team chemistry and tactical fit.

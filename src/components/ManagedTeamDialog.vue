@@ -2,7 +2,7 @@
     <q-dialog :model-value="show" persistent @hide="$emit('close')">
         <q-card class="managed-team-dialog">
             <!-- Dialog chrome: header (icon/title/close), the same convention used by
-                 PlayerDetailDialog/UpgradeFinderDialog — an icon, a title, then a close
+                 PlayerDetailDialog — an icon, a title, then a close
                  button, all in normal flow. -->
             <div class="dialog-chrome">
                 <div class="dialog-chrome__header">
@@ -18,7 +18,7 @@
             <q-card-section class="q-pt-md">
                 <div class="text-caption text-grey-6 q-mb-md">
                     Used to compare players against your own squad (AI Scout Report) and to
-                    pre-fill Who to Sign. You can change this any time, or skip it entirely.
+                    start the Scouting page with your club. You can change this any time, or skip it entirely.
                 </div>
 
                 <q-select
@@ -150,8 +150,7 @@ export default defineComponent({
     background: var(--surface-card);
 }
 
-/* Dialog chrome: unified header convention shared with PlayerDetailDialog /
-   UpgradeFinderDialog — icon, title, actions, close, all in normal flow. */
+/* Dialog chrome: unified header convention shared with PlayerDetailDialog — icon, title, actions, close, all in normal flow. */
 .dialog-chrome {
     display: flex;
     flex-direction: column;

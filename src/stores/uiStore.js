@@ -53,7 +53,7 @@ export const useUiStore = defineStore('ui', () => {
   const playerTableShownOptionalColumns = ref([])
   const playerTableColumnOrder = ref([])
 
-  // User's own OpenAI API key for the "Who to Sign" scouting feature (bring-your-own-key)
+  // User's own OpenAI API key for the "Ask the scout" view of the Scouting page (bring-your-own-key)
   const openaiApiKey = ref('')
 
   // Configurable LLM endpoint/model (map decision, see .scratch/llm-refinements/issues/

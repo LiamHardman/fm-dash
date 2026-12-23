@@ -10,7 +10,7 @@
     >
         <q-card class="settings-card">
             <!-- Dialog chrome: header (icon/title/close), the same convention used by
-                 PlayerDetailDialog/BargainHunterDialog — an icon, a title, then a close
+                 PlayerDetailDialog — an icon, a title, then a close
                  button, all in normal flow. -->
             <div class="dialog-chrome">
                 <div class="dialog-chrome__header">
@@ -539,7 +539,7 @@
                         expand-separator
                         icon="person_search"
                         label="AI Features"
-                        caption="Bring your own OpenAI API key for the Chatbot, Who to Sign, and AI Scout Report"
+                        caption="Bring your own OpenAI API key for the Chatbot, Ask the scout, and AI Scout Report"
                         header-class="settings-expansion-header"
                         class="settings-expansion"
                         :default-opened="false"
@@ -547,7 +547,7 @@
                         <q-card flat class="expansion-content">
                             <q-card-section>
                                 <div class="section-description">
-                                    The Chatbot, "Who to Sign", and AI Scout Report features call OpenAI's API
+                                    The Chatbot, "Ask the scout", and AI Scout Report features call OpenAI's API
                                     directly using your own key — it is never sent anywhere except OpenAI (or a
                                     custom endpoint you configure below), and this app does not provide a shared
                                     key. Your key is stored only in this browser.
@@ -1015,8 +1015,7 @@ export default defineComponent({
     border: 1px solid var(--surface-border);
 }
 
-// Dialog chrome: unified header convention shared with PlayerDetailDialog /
-// BargainHunterDialog — icon, title, actions, close, all in normal flow.
+// Dialog chrome: unified header convention shared with PlayerDetailDialog — icon, title, actions, close, all in normal flow.
 .dialog-chrome {
     display: flex;
     flex-direction: column;

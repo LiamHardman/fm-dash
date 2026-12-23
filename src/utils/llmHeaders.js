@@ -1,4 +1,4 @@
-// Builds the request headers shared by all three LLM features (Chatbot, Who to Sign,
+// Builds the request headers shared by all three LLM features (Chatbot, Ask the scout,
 // Scout Report): the existing BYOK API key header, plus the optional configurable
 // endpoint/model headers (map decision, see .scratch/llm-refinements/issues/
 // 01-configurable-llm-endpoint-and-model.md). Omits the base-url/model headers

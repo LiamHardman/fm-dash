@@ -11,6 +11,7 @@
     >
       <q-icon v-if="option.icon" :name="option.icon" size="18px" />
       {{ option.label }}
+      <small v-if="option.note" class="segmented__note">{{ option.note }}</small>
     </button>
   </div>
 </template>
@@ -22,7 +23,7 @@ export default defineComponent({
   name: 'SegmentedControl',
   props: {
     modelValue: { type: String, default: null },
-    options: { type: Array, required: true }, // { value, label, icon? }
+    options: { type: Array, required: true }, // { value, label, icon?, note? }
     label: { type: String, required: true },
   },
   emits: ['update:modelValue'],
@@ -67,6 +68,12 @@ export default defineComponent({
       font-weight: 600;
       box-shadow: var(--shadow-1);
     }
+  }
+
+  &__note {
+    font-size: 0.75rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
   }
 }
 

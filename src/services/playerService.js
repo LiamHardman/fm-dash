@@ -447,23 +447,3 @@ export async function fetchTopTeams(datasetID, limit = 100) {
     throw error
   }
 }
-
-export async function findPlayerUpgrades(request) {
-  try {
-    // Use protobuf-aware API for upgrade finder
-    const { post } = useProtobufApi('')
-
-    const response = await post('/api/upgrade-finder', request, {}, 'api.GenericResponse')
-
-    // Handle protobuf response structure where data is in the data field
-    if (response.data !== undefined && response.data !== null) {
-      return { data: parseResponseDataField(response, 'upgrade finder'), format: 'json' }
-    }
-
-    // Fallback for JSON responses or direct data objects
-    return { data: response, format: 'json' }
-  } catch (error) {
-    logger.error('Error finding player upgrades:', error)
-    throw error
-  }
-}

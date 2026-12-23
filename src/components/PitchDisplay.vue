@@ -440,7 +440,7 @@ export default {
 // Its green/white palette and rating-tier colors are deliberately fixed regardless of app
 // light/dark mode (only the existing `.dark-mode`/`body--dark` turf-shade tweaks below apply),
 // matching the same "genuinely semantic/decorative, not app-theme" precedent already
-// documented on WhoToSignDialog's dossier panel and CardGeneratorDialog's studio palette.
+// documented on CardGeneratorDialog's studio palette.
 .pitch-container {
     width: 100%;
     max-width: 600px;

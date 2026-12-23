@@ -43,6 +43,9 @@ const STAT_MINIMUMS = {
 
 const NO_CLUB = new Set(['-', 'Free Agent', 'Unattached'])
 
+/** Whether a player is a free agent. Whole names only: some clubs are called "Free Agents FC". */
+export const hasNoClub = ({ club }) => !club || NO_CLUB.has(club)
+
 /** Remembers results per distinct argument; many players share the same position or value text. */
 function memoizeByText(fn) {
   const results = new Map()
@@ -97,7 +100,7 @@ export function createPlayerFilter(
   }
 
   if (filters.freeAgentsOnly) {
-    checks.push(({ club }) => !club || NO_CLUB.has(club))
+    checks.push(hasNoClub)
   }
 
   if (filters.club) {

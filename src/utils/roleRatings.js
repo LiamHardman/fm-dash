@@ -21,12 +21,20 @@ export function getBestRole(player, position) {
  * upgrade finder on the server compares players by the same rule (upgradeRating).
  */
 export function getRoleRating(player, role, position) {
-  const ratings = new Map(roleEntries(player))
-  return (
-    ratings.get(role) ||
-    ratings.get(getBestRole(player, position)) ||
-    player?.Overall ||
-    player?.overall ||
-    0
-  )
+  // The Scouting page rates thousands of players at once, so this builds nothing per player.
+  const ratings = player?.roleSpecificOveralls
+  const prefix = `${position} - `
+  let best = 0
+  if (Array.isArray(ratings)) {
+    for (const { roleName, score } of ratings) {
+      if (roleName === role && score) return score
+      if (score > best && roleName.startsWith(prefix)) best = score
+    }
+  } else if (ratings) {
+    if (ratings[role]) return ratings[role]
+    for (const roleName in ratings) {
+      if (ratings[roleName] > best && roleName.startsWith(prefix)) best = ratings[roleName]
+    }
+  }
+  return best || player?.Overall || player?.overall || 0
 }

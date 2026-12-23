@@ -25,10 +25,9 @@
   <div v-if="show" class="cardgen-backdrop" @click.self="$emit('close')">
     <div class="cardgen-panel">
       <!-- Dialog chrome: same header convention (icon/title/close) as
-           PlayerDetailDialog/UpgradeFinderDialog, in normal flow above the content.
+           PlayerDetailDialog, in normal flow above the content.
            Colors here are intentionally fixed-dark (not app-theme tokens) — this
-           panel is a "card studio" surface, matching the always-dark treatment of
-           WhoToSignDialog's results dossier. -->
+           panel is a "card studio" surface, whatever the app's theme is. -->
       <div class="dialog-chrome">
         <div class="dialog-chrome__header">
           <q-icon name="badge" class="dialog-chrome__icon" />

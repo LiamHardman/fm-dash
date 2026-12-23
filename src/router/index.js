@@ -12,6 +12,7 @@ const DocsPage = () => import('../pages/DocsPage.vue')
 const ShortlistsPage = () => import('../pages/ShortlistsPage.vue')
 const SavedSearchesPage = () => import('../pages/SavedSearchesPage.vue')
 const PerformancePage = () => import('../pages/PerformancePage.vue')
+const ScoutingPage = () => import('../pages/ScoutingPage.vue')
 const CardDesignsPage = () => import('../pages/CardDesignsPage.vue')
 const ProgressionPage = () => import('../pages/ProgressionPage.vue')
 const SaveImportPage = () => import('../pages/SaveImportPage.vue')
@@ -110,6 +111,18 @@ const routes = [
     name: 'shared-performance',
     component: PerformancePage,
     props: true,
+  },
+  {
+    path: '/scouting',
+    redirect: () =>
+      sessionStorage.getItem('currentDatasetId')
+        ? `/scouting/${sessionStorage.getItem('currentDatasetId')}`
+        : '/save-import',
+  },
+  {
+    path: '/scouting/:datasetId',
+    name: 'shared-scouting',
+    component: ScoutingPage,
   },
   {
     path: '/shortlists',

@@ -195,7 +195,7 @@
 
 <script>
 import { useQuasar } from 'quasar'
-import { computed, defineAsyncComponent, defineComponent, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, defineComponent, onMounted, provide, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import DatasetSaveWarning from './components/DatasetSaveWarning.vue'
 import DatasetSwitcher from './components/DatasetSwitcher.vue'
@@ -262,6 +262,9 @@ export default defineComponent({
 
     // Settings modal state
     const showSettingsModal = ref(false)
+    provide('openSettings', () => {
+      showSettingsModal.value = true
+    })
 
     // Sidebar customization dialog state
     const showCustomizeDialog = ref(false)
@@ -380,6 +383,14 @@ export default defineComponent({
         label: 'Players',
         icon: 'groups',
         to: currentDatasetId.value ? `/dataset/${currentDatasetId.value}` : '/save-import',
+        requiresDataset: true,
+      },
+      {
+        id: 'scouting',
+        section: 'save',
+        label: 'Scouting',
+        icon: 'person_search',
+        to: currentDatasetId.value ? `/scouting/${currentDatasetId.value}` : '/save-import',
         requiresDataset: true,
       },
       {

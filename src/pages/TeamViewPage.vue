@@ -356,17 +356,6 @@
             @close="showPlayerDetailDialog = false"
             :currency-symbol="detectedCurrencySymbol"
         />
-
-        <!-- Recommend Signing Dialog -->
-        <RecommendSigningDialog
-            :show="showRecommendSigningDialog"
-            :slot-role="recommendSigningSlotRole"
-            :slot-positions="recommendSigningSlotPositions"
-            :team-players="teamPlayers"
-            :dataset-id="currentDatasetId"
-            :currency-symbol="detectedCurrencySymbol"
-            @close="showRecommendSigningDialog = false"
-        />
     </q-page>
 </template>
 
@@ -381,7 +370,6 @@ import SectionCard from '../components/layout/SectionCard.vue'
 import PitchDisplay from '../components/PitchDisplay.vue'
 import PlayerCards from '../components/PlayerCards.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
-import RecommendSigningDialog from '../components/RecommendSigningDialog.vue'
 import TeamLogo from '../components/TeamLogo.vue'
 import { getSlotDisplayName, getSlotExactPositions } from '../composables/useBestXI'
 import { useLineup } from '../composables/useLineup'
@@ -402,7 +390,6 @@ export default {
   components: {
     PlayerDataTable,
     PlayerDetailDialog,
-    RecommendSigningDialog,
     PitchDisplay,
     PlayerCards,
     TeamLogo,
@@ -436,10 +423,6 @@ export default {
 
     const playerForDetailView = ref(null)
     const showPlayerDetailDialog = ref(false)
-
-    const showRecommendSigningDialog = ref(false)
-    const recommendSigningSlotRole = ref('')
-    const recommendSigningSlotPositions = ref([])
 
     onMounted(() => {
       const datasetIdFromQuery = route.query.datasetId
@@ -527,10 +510,12 @@ export default {
       return ''
     }
 
+    // The Scouting page compares the market with this team in the thin position.
     const openRecommendSigning = (slot) => {
-      recommendSigningSlotRole.value = slot.role
-      recommendSigningSlotPositions.value = getSlotExactPositions(slot.role)
-      showRecommendSigningDialog.value = true
+      router.push({
+        path: `/scouting/${currentDatasetId.value}`,
+        query: { position: getSlotExactPositions(slot.role)[0], team: selectedTeamName.value },
+      })
     }
 
     const handleTeamSelected = (teamName) => {
@@ -695,9 +680,6 @@ export default {
       handleTeamSelected,
       getDepthAlertClass,
       openRecommendSigning,
-      showRecommendSigningDialog,
-      recommendSigningSlotRole,
-      recommendSigningSlotPositions,
       teamIsGoalkeeperView: lineup.isGoalkeeperView,
       teamDivision,
       getStarClass,

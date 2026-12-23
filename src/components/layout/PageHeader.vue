@@ -13,7 +13,8 @@
         <q-icon v-if="icon" :name="icon" class="page-header__icon" />
         <div class="page-header__text">
             <h1 class="page-header__title">{{ title }}</h1>
-            <p v-if="subtitle" class="page-header__subtitle">{{ subtitle }}</p>
+            <div v-if="$slots.subtitle" class="page-header__subtitle"><slot name="subtitle" /></div>
+            <p v-else-if="subtitle" class="page-header__subtitle">{{ subtitle }}</p>
         </div>
         <div class="page-header__spacer" />
         <div v-if="$slots.actions" class="page-header__actions">

@@ -165,28 +165,6 @@ export const analytics = {
     })
   },
 
-  useUpgradeFinder: (position, filters) => {
-    trackEvent('use_upgrade_finder', {
-      position: position,
-      filtersApplied: Object.keys(filters).length,
-      eventCategory: 'feature_usage',
-    })
-  },
-
-  useWonderkids: (filters) => {
-    trackEvent('use_wonderkids', {
-      filtersApplied: Object.keys(filters).length,
-      eventCategory: 'feature_usage',
-    })
-  },
-
-  useBargainHunter: (filters) => {
-    trackEvent('use_bargain_hunter', {
-      filtersApplied: Object.keys(filters).length,
-      eventCategory: 'feature_usage',
-    })
-  },
-
   // Page visits
   visitPage: (pageName, additionalData = {}) => {
     trackEvent('page_visit', {

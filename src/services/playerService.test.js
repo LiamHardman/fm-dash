@@ -5,7 +5,6 @@ import playerService, {
   fetchManagedSquad,
   fetchPlayerStanding,
   fetchTeamData,
-  findPlayerUpgrades,
 } from './playerService'
 
 const status = (code, body = '') => new Response(body, { status: code, statusText: 'Nope' })
@@ -126,8 +125,6 @@ describe('playerService', () => {
     const packed = () => Response.json({ data: '{"player":{"uid":7}}' })
     fetch.mockImplementation(async () => packed())
     expect((await fetchFullPlayerStats('ds', 7)).data).toEqual({ player: { uid: 7 } })
-    expect((await findPlayerUpgrades({ team: 'Roma' })).data).toEqual({ player: { uid: 7 } })
-    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({ team: 'Roma' })
     fetch.mockResolvedValue(Response.json({ data: '{broken' }))
     expect((await settle(fetchFullPlayerStats('ds', 7))).message).toContain('Invalid')
   })

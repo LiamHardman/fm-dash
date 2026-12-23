@@ -5,7 +5,7 @@ Welcome to the FM-Dash community! We're excited to have you contribute to this s
 ## 🌟 Project Overview
 
 FM-Dash is a comprehensive platform featuring:
-- **Advanced Player Analysis Tools** (Bargain Hunter, Wonderkids Discovery, Upgrade Finder)
+- **Advanced Player Analysis Tools** (Scouting: upgrades, bargains, wonderkids, free agents)
 - **Sophisticated Data Processing** with Go-based HTML parsing and web workers
 - **Modern Vue.js Architecture** with Pinia stores and Quasar UI components
 - **Enterprise-Grade Infrastructure** with OpenTelemetry observability and S3 storage
@@ -73,23 +73,10 @@ FM-Dash is a comprehensive platform featuring:
 
 #### Player Analysis Tools Development
 
-**Bargain Hunter Dialog** (`src/components/BargainHunterDialog.vue`):
-- Value-for-money calculation algorithms
-- Budget-based filtering with configurable ranges
-- Statistical modeling for transfer recommendations
-- Export functionality for scouting reports
-
-**Wonderkids Discovery** (`src/components/WonderkidsDialog.vue`):
-- Age-based talent identification
-- Potential vs. current ability analysis
-- Growth trajectory predictions
-- Scout rating integration
-
-**Upgrade Finder** (`src/components/UpgradeFinderDialog.vue`):
-- Position-specific improvement suggestions
-- Squad analysis and gap identification
-- Comparative statistics against current players
-- Transfer budget optimization strategies
+**Scouting page** (`src/pages/ScoutingPage.vue`, `src/pages/scouting/`):
+- `need.js` decides who fits and how they rank, as plain functions with tests
+- `composables/useScouting.js` holds the squad, the need and the results
+- The components only show what those two work out
 
 **Contributing Guidelines**:
 ```javascript
@@ -311,43 +298,15 @@ npm run format                   # Auto-fix formatting issues
 
 **Component Testing**:
 ```javascript
-// Example: Player analysis component test
-import { mount } from '@vue/test-utils'
-import { createTestingPinia } from '@pinia/testing'
-import WonderkidsDialog from '@/components/WonderkidsDialog.vue'
+// Example: from src/pages/scouting/need.test.js
+import { describe, expect, it } from 'vitest'
+import { feeOf } from './need'
 
-describe('WonderkidsDialog', () => {
-  let wrapper
-  
-  beforeEach(() => {
-    wrapper = mount(WonderkidsDialog, {
-      global: {
-        plugins: [createTestingPinia({
-          initialState: {
-            players: {
-              players: mockPlayersData
-            }
-          }
-        })]
-      }
-    })
-  })
-  
-  test('identifies wonderkids correctly', async () => {
-    await wrapper.vm.analyzeWonderkids()
-    
-    const wonderkids = wrapper.vm.identifiedWonderkids
-    expect(wonderkids).toHaveLength(3)
-    expect(wonderkids[0].age).toBeLessThanOrEqual(21)
-    expect(wonderkids[0].potential).toBeGreaterThanOrEqual(80)
-  })
-  
-  test('filters by position correctly', async () => {
-    await wrapper.setData({ selectedPosition: 'ST' })
-    await wrapper.vm.analyzeWonderkids()
-    
-    const strikers = wrapper.vm.identifiedWonderkids
-    expect(strikers.every(p => p.positions.includes('ST'))).toBe(true)
+describe('facts', () => {
+  it('tells a free agent, a set fee and an unknown fee apart', () => {
+    expect(feeOf({ club: '' })).toBe(0)
+    expect(feeOf({ club: 'Roma', transferValueAmount: 5 })).toBe(5)
+    expect(feeOf({ club: 'Roma', transferValueAmount: 0, transfer_value: '' })).toBeNull()
   })
 })
 ```

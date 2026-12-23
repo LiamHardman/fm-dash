@@ -29,7 +29,7 @@ This document contains the technical architecture, deployment information, and d
 ## Core Technical Features
 
 ### 🔍 **Advanced Player Analysis**
-- **Specialized Search Tools**: Bargain Hunter, Wonderkids Discovery, Free Agents and Upgrade Finder dialogs
+- **Scouting page**: Upgrades, bargains, wonderkids, free agents and an AI scout, all for one position and budget
 - **Multi-dimensional Filtering**: Position, nationality, league, club, age, and attribute-based filters
 - **Performance Metrics**: FIFA-style ratings, percentile rankings, and custom calculation algorithms
 - **Detailed Player Profiles**: Comprehensive attribute analysis with visual representations
@@ -69,20 +69,10 @@ This document contains the technical architecture, deployment information, and d
 
 ### Player Analysis Suite
 
-**Bargain Hunter**: Identifies undervalued players based on market value vs. attributes ratio
-- Configurable budget ranges and position filters
-- Value-for-money calculations with statistical modeling
-- Export capabilities for transfer planning
-
-**Wonderkids Discovery**: Advanced young talent identification system
-- Age-based filtering with potential analysis
-- Growth trajectory predictions
-- Scouting report generation
-
-**Upgrade Finder**: Team improvement recommendations
-- Position-specific upgrade suggestions  
-- Comparative analysis against current squad
-- Transfer budget optimization
+**Scouting** (`src/pages/ScoutingPage.vue`): one need, five ways to look at the market
+- The squad's starters and cover per position, weakest first
+- Filters run in the browser (`src/pages/scouting/need.js`), so every view agrees and answers at once
+- Upgrades, bargains, wonderkids and free agents work without an API key; Ask the scout calls `/api/who-to-sign`
 
 ### Data Visualization
 
