@@ -30,7 +30,7 @@
       <q-icon v-if="sortField === col.name"
               :name="sortDirection === 'asc' ? 'arrow_upward' : 'arrow_downward'"
               size="xs"
-              class="q-ml-xs sort-icon" />
+              class="sort-icon" />
     </q-th>
   </q-tr>
 </template>
@@ -62,6 +62,7 @@ export default {
 
 <style lang="scss" scoped>
 .modern-table-header {
+  height: 36px;
   background: linear-gradient(180deg, rgba(46, 116, 181, 0.08) 0%, rgba(46, 116, 181, 0.12) 100%);
   
   .body--dark & {
@@ -73,9 +74,13 @@ export default {
   color: var(--text-primary) !important;
   font-weight: 700 !important;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  font-size: 0.8rem !important;
-  padding: var(--density-cell-padding) !important;
+  letter-spacing: 0.3px;
+  font-size: 0.75rem !important;
+  padding: 6px !important;
+  white-space: nowrap;
+
+  // Quasar adds its own sort arrow next to ours.
+  :deep(.q-table__sort-icon) { display: none; }
 
   &:hover {
     background: rgba(46, 116, 181, 0.15) !important;

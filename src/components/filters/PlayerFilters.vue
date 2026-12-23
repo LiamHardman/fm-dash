@@ -1,27 +1,8 @@
 <template>
     <q-card class="filter-card">
-        <q-card-section>
-            <div class="card-header">
-                <h3 class="card-title">
-                    <q-icon name="filter_list" class="card-icon" />
-                    Search Players
-                </h3>
-                <p class="card-subtitle">Using {{ currencySymbol }} for values</p>
-            </div>
-            <q-chip
-                v-if="activeStarterPreset"
-                removable
-                color="primary"
-                text-color="white"
-                icon="auto_awesome"
-                class="q-mb-md"
-                @remove="clearAllFilters"
-            >
-                {{ starterPresetLabels[activeStarterPreset] }}
-            </q-chip>
-
+        <q-card-section class="q-pa-sm">
             <!-- First Row: Basic Filters -->
-            <div class="row q-col-gutter-md q-mb-md">
+            <div class="row q-col-gutter-sm q-mb-sm">
                 <div class="col-12 col-sm-6 col-md-3">
                     <q-input
                         v-model="filters.name"
@@ -115,11 +96,6 @@
                         </template>
                     </q-select>
                 </div>
-
-            </div>
-
-            <!-- Second Row: Position and role are the rest of the basic search. -->
-            <div class="row q-col-gutter-md q-mb-md">
                 <div class="col-12 col-sm-6 col-md-3">
                     <q-select
                         v-model="filters.position"
@@ -206,9 +182,17 @@
                         :disable="isLoading"
                     />
                 </div>
-                <!-- FM info flags (save imports, FM27 CSV-mod exports with an Inf column) -->
-                <div v-if="infAvailable" class="col-12 col-sm-6 col-md-3 inf-filters">
+                <div class="col-12 col-sm-6 col-md-3 toggle-filters">
                     <q-toggle
+                        v-model="filters.freeAgentsOnly"
+                        label="Free agents"
+                        dense
+                        :disable="isLoading"
+                        @update:model-value="applyFilters"
+                    />
+                    <!-- FM info flags (save imports, FM27 CSV-mod exports with an Inf column) -->
+                    <q-toggle
+                        v-if="infAvailable"
                         v-model="filters.hideInjured"
                         label="Hide injured"
                         dense
@@ -216,8 +200,9 @@
                         @update:model-value="applyFilters"
                     />
                     <q-toggle
+                        v-if="infAvailable"
                         v-model="filters.loanListedOnly"
-                        label="Listed for loan only"
+                        label="Listed for loan"
                         dense
                         :disable="isLoading"
                         @update:model-value="applyFilters"
@@ -225,20 +210,10 @@
                 </div>
             </div>
 
-            <q-btn
-                flat
-                dense
-                color="primary"
-                :icon="showAdvancedFilters ? 'expand_less' : 'tune'"
-                :label="showAdvancedFilters ? 'Hide advanced filters' : 'Advanced filters'"
-                class="q-mb-md"
-                @click="showAdvancedFilters = !showAdvancedFilters"
-            />
-
             <!-- Third Row: Range Sliders -->
-            <div class="row q-col-gutter-md">
+            <div class="row q-col-gutter-sm items-center">
                 <div class="col-12 col-md-3">
-                    <div class="text-caption q-mb-xs slider-label">
+                    <div class="text-caption slider-label">
                         Age Range: {{ filters.ageRange.min }} -
                         {{
                             filters.ageRange.max === ageSliderMax
@@ -251,7 +226,7 @@
                         :min="ageSliderMin"
                         :max="ageSliderMax"
                         :step="1"
-                        label-always
+                        label
                         :left-label-value="filters.ageRange.min + ' yrs'"
                         :right-label-value="
                             filters.ageRange.max +
@@ -266,8 +241,7 @@
                 </div>
 
                 <div class="col-12 col-md-3">
-                    <div class="text-subtitle2 q-mb-sm">Transfer Value Range (Millions)</div>
-                    <div class="row q-gutter-sm">
+                    <div class="row no-wrap q-gutter-x-sm">
                         <q-input
                             v-model="transferValueMinMillions"
                             label="Min Value (M)"
@@ -278,7 +252,7 @@
                             @update:model-value="onTransferValueMinChange"
                         >
                             <template v-slot:prepend>
-                                <q-icon name="attach_money" />
+                                <span class="text-body2">{{ currencySymbol }}</span>
                             </template>
                         </q-input>
                         <q-input
@@ -291,15 +265,14 @@
                             @update:model-value="onTransferValueMaxChange"
                         >
                             <template v-slot:prepend>
-                                <q-icon name="attach_money" />
+                                <span class="text-body2">{{ currencySymbol }}</span>
                             </template>
                         </q-input>
                     </div>
                 </div>
 
                 <div class="col-12 col-md-3">
-                    <div class="text-subtitle2 q-mb-sm">Salary Range (Thousands)</div>
-                    <div class="row q-gutter-sm">
+                    <div class="row no-wrap q-gutter-x-sm">
                         <q-input
                             v-model="salaryMinThousands"
                             label="Min Salary (K)"
@@ -330,20 +303,32 @@
                 </div>
 
                 <div class="col-12 col-md-3">
-                    <q-btn
-                        color="grey"
-                        label="Clear All"
-                        class="full-width"
-                        @click="clearAllFilters"
-                        :disable="isLoading || !hasActiveFilters"
-                        outline
-                        style="height: 40px;"
-                    />
+                    <div class="row no-wrap q-gutter-sm">
+                        <q-btn
+                            flat
+                            dense
+                            no-caps
+                            color="primary"
+                            class="col"
+                            :icon="showAdvancedFilters ? 'expand_less' : 'tune'"
+                            :label="showAdvancedFilters ? 'Fewer filters' : 'Advanced filters'"
+                            @click="showAdvancedFilters = !showAdvancedFilters"
+                        />
+                        <q-btn
+                            outline
+                            no-caps
+                            color="grey"
+                            label="Clear all"
+                            :disable="isLoading || !hasActiveFilters"
+                            style="height: 40px"
+                            @click="clearAllFilters"
+                        />
+                    </div>
                 </div>
             </div>
 
             <!-- Fourth Row: Set Minimum Stats Button and Preset Filters -->
-            <div v-show="showAdvancedFilters" class="row q-col-gutter-md q-mt-sm">
+            <div v-show="showAdvancedFilters" class="row q-col-gutter-sm q-mt-xs">
                 <div class="col-12 col-sm-6 col-md-3">
                     <q-btn
                         color="primary"
@@ -940,6 +925,7 @@ import {
   getAllSouthAmericanCountries,
 } from '../../utils/countryMapping'
 import {
+  activeHiddenFilters,
   defaultHiddenFilters,
   HIDDEN_ATTRIBUTES,
   hiddenAttributeColorValue,
@@ -1137,6 +1123,7 @@ export default defineComponent({
       minGK: 0,
       minMBR: 0,
       ...defaultHiddenFilters(),
+      freeAgentsOnly: false,
       hideInjured: false,
       loanListedOnly: false,
     })
@@ -1196,7 +1183,7 @@ export default defineComponent({
         label: 'Free Transfers',
         description: 'Players available on free transfers',
         filters: {
-          transferValueRangeLocal: { min: 0, max: 0 },
+          freeAgentsOnly: true,
         },
       },
       wonderkids: {
@@ -1258,12 +1245,6 @@ export default defineComponent({
     }
 
     const activeStarterPreset = ref(null)
-    const starterPresetLabels = {
-      'first-team-ready': 'First-team ready',
-      'high-potential-wonderkid': 'High-potential wonderkid',
-      'affordable-target': 'Affordable target',
-      'free-agent-depth': 'Free-agent depth',
-    }
 
     const applyStarterPreset = (presetKey) => {
       clearAllFilters()
@@ -1287,7 +1268,7 @@ export default defineComponent({
           }
           break
         case 'free-agent-depth':
-          filters.value.transferValueRangeLocal = { min: 0, max: 0, userSet: true }
+          filters.value.freeAgentsOnly = true
           break
         default:
           return
@@ -1303,10 +1284,11 @@ export default defineComponent({
       clearAllFilters()
       if (!savedFilters || typeof savedFilters !== 'object') return
       for (const [key, value] of Object.entries(savedFilters)) {
-        if (key in filters.value) {
-          filters.value[key] =
-            typeof value === 'object' && value !== null ? structuredClone(value) : value
-        }
+        if (!(key in filters.value)) continue
+        // An unset multiple choice was saved as '' by older searches.
+        if (Array.isArray(filters.value[key]) && !Array.isArray(value)) continue
+        // Not structuredClone: a search from the store is a reactive proxy, which it rejects.
+        filters.value[key] = JSON.parse(JSON.stringify(value))
       }
       activeStarterPreset.value = null
       selectedPreset.value = null
@@ -1346,19 +1328,7 @@ export default defineComponent({
 
       // Apply preset filters
       for (const filterKey of Object.keys(preset.filters)) {
-        if (filterKey === 'transferValueRangeLocal') {
-          // Handle transfer value range conversion
-          const range = preset.filters[filterKey]
-          if (range && range.min !== undefined && range.max !== undefined) {
-            filters.value.transferValueRangeLocal = {
-              min: range.min,
-              max: range.max,
-            }
-          }
-        } else {
-          // Apply other filters directly
-          filters.value[filterKey] = preset.filters[filterKey]
-        }
+        filters.value[filterKey] = preset.filters[filterKey]
       }
 
       // Apply the filters
@@ -1434,6 +1404,11 @@ export default defineComponent({
         filters.value.transferValueRangeLocal.min !== defValMin ||
         filters.value.transferValueRangeLocal.max !== defValMax ||
         filters.value.maxSalary !== salarySliderMax.value ||
+        filters.value.minSalary > 0 ||
+        filters.value.freeAgentsOnly ||
+        filters.value.hideInjured ||
+        filters.value.loanListedOnly ||
+        activeHiddenFilters(filters.value).length > 0 ||
         hasActiveStatFilters.value
       )
     })
@@ -1733,6 +1708,7 @@ export default defineComponent({
         filters.value[`min${formatAttrKey(attr)}`] = 0
       }
       Object.assign(filters.value, defaultHiddenFilters())
+      filters.value.freeAgentsOnly = false
       filters.value.hideInjured = false
       filters.value.loanListedOnly = false
       selectedPreset.value = null
@@ -2034,7 +2010,6 @@ export default defineComponent({
       formatCurrency,
       selectedPreset,
       activeStarterPreset,
-      starterPresetLabels,
       presetFilters,
       presetOptions,
       applyPresetFilter,
@@ -2064,7 +2039,7 @@ export default defineComponent({
     border-radius: 12px;
     box-shadow: 0 4px 6px rgba(0, 0, 0, 0.07), 0 1px 3px rgba(0, 0, 0, 0.06);
     border: 1px solid rgba(0, 0, 0, 0.06);
-    margin-bottom: 1.5rem;
+    margin-bottom: 0;
     transition: box-shadow 0.3s ease, transform 0.2s ease;
     
     .body--dark & {
@@ -2075,7 +2050,6 @@ export default defineComponent({
     
     &:hover {
         box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1), 0 4px 6px rgba(0, 0, 0, 0.05);
-        transform: translateY(-1px);
     }
     
     // Ensure card sections have proper backgrounds
@@ -2164,7 +2138,7 @@ export default defineComponent({
     color: var(--text-primary);
     font-weight: 600;
     font-size: 0.9rem;
-    margin-bottom: 0.5rem;
+    line-height: 1.2;
     
     .body--dark & {
         color: rgba(255, 255, 255, 0.9);
@@ -2414,5 +2388,16 @@ export default defineComponent({
 .body--dark .q-select .q-field__append,
 .body--dark .q-input .q-field__append {
     color: rgba(255, 255, 255, 0.7) !important;
+}
+
+.toggle-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+}
+
+.filter-card :deep(.q-btn.text-primary) {
+    color: var(--accent) !important;
 }
 </style>

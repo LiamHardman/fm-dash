@@ -21,25 +21,26 @@ export function usePlayerTableColumns(
   infAvailable,
   showPA
 ) {
-  // Column styles
-  const nameColumnStyle = 'width: 220px; min-width: 220px; max-width: 220px; overflow: hidden;'
-  const ageColumnStyle =
-    'width: 60px; min-width: 60px; max-width: 60px; text-align: center; white-space: nowrap;'
-  const positionColumnStyle = 'width: 150px; min-width: 150px; max-width: 150px; overflow: hidden;'
-  const clubColumnStyle =
-    'width: 180px; min-width: 180px; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;'
-  const moneyColumnStyle =
-    'width: 110px; min-width: 110px; max-width: 110px; text-align: right; white-space: nowrap;'
-  const overallColumnStyle =
-    'width: 70px; min-width: 70px; max-width: 70px; text-align: center; white-space: nowrap;'
-  const fifaStatColumnStyle =
-    'width: 60px; min-width: 60px; max-width: 60px; text-align: center; white-space: nowrap;'
-  const widerFifaStatColumnStyle =
-    'width: 80px; min-width: 80px; max-width: 80px; text-align: center; white-space: nowrap;'
-  const textColumnStyle =
-    'width: 120px; min-width: 120px; max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;'
-  const nationalityColumnStyle =
-    'width: 150px; min-width: 150px; max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;'
+  // Base widths in px; fillColumnWidths turns them into CSS for the columns on show.
+  const nameColumn = { width: 200, style: 'overflow: hidden;' }
+  const ageColumn = { width: 48, style: 'text-align: center; white-space: nowrap;' }
+  const positionColumn = { width: 128, style: 'overflow: hidden;' }
+  const clubColumn = {
+    width: 158,
+    style: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;',
+  }
+  const moneyColumn = { width: 94, style: 'text-align: right; white-space: nowrap;' }
+  const overallColumn = { width: 84, style: 'text-align: center; white-space: nowrap;' }
+  const fifaStatColumn = { width: 48, style: 'text-align: center; white-space: nowrap;' }
+  const widerFifaStatColumn = { width: 60, style: 'text-align: center; white-space: nowrap;' }
+  const textColumn = {
+    width: 120,
+    style: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;',
+  }
+  const nationalityColumn = {
+    width: 128,
+    style: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;',
+  }
 
   const baseColumnDefinitions = {
     name: {
@@ -48,8 +49,7 @@ export function usePlayerTableColumns(
       field: 'name',
       sortable: true,
       align: 'left',
-      style: nameColumnStyle,
-      headerStyle: nameColumnStyle,
+      ...nameColumn,
     },
     age: {
       name: 'age',
@@ -57,8 +57,7 @@ export function usePlayerTableColumns(
       field: 'age',
       sortable: true,
       align: 'center',
-      style: ageColumnStyle,
-      headerStyle: ageColumnStyle,
+      ...ageColumn,
     },
     position: {
       name: 'position',
@@ -66,8 +65,7 @@ export function usePlayerTableColumns(
       field: 'position',
       sortable: true,
       align: 'left',
-      style: positionColumnStyle,
-      headerStyle: positionColumnStyle,
+      ...positionColumn,
     },
     club: {
       name: 'club',
@@ -75,8 +73,7 @@ export function usePlayerTableColumns(
       field: 'club',
       sortable: true,
       align: 'left',
-      style: clubColumnStyle,
-      headerStyle: clubColumnStyle,
+      ...clubColumn,
     },
     transfer_value: {
       name: 'transfer_value',
@@ -85,8 +82,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'right',
       sortField: 'transferValueAmount',
-      style: moneyColumnStyle,
-      headerStyle: moneyColumnStyle,
+      ...moneyColumn,
     },
     wage: {
       name: 'wage',
@@ -95,8 +91,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'right',
       sortField: 'wageAmount',
-      style: moneyColumnStyle,
-      headerStyle: moneyColumnStyle,
+      ...moneyColumn,
     },
     Overall: {
       name: 'Overall',
@@ -105,8 +100,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isOverallStat: true,
-      style: overallColumnStyle,
-      headerStyle: overallColumnStyle,
+      ...overallColumn,
     },
     CA: {
       name: 'CA',
@@ -116,8 +110,7 @@ export function usePlayerTableColumns(
       align: 'center',
       isOverallStat: true,
       gaugeMax: 200,
-      style: overallColumnStyle,
-      headerStyle: overallColumnStyle,
+      ...overallColumn,
     },
     PA: {
       name: 'PA',
@@ -127,8 +120,7 @@ export function usePlayerTableColumns(
       align: 'center',
       isOverallStat: true,
       gaugeMax: 200,
-      style: overallColumnStyle,
-      headerStyle: overallColumnStyle,
+      ...overallColumn,
     },
     valueScore: {
       name: 'valueScore',
@@ -137,8 +129,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isValueScore: true,
-      style: overallColumnStyle,
-      headerStyle: overallColumnStyle,
+      ...overallColumn,
     },
     personality: {
       name: 'personality',
@@ -146,8 +137,7 @@ export function usePlayerTableColumns(
       field: 'personality',
       sortable: true,
       align: 'left',
-      style: textColumnStyle,
-      headerStyle: textColumnStyle,
+      ...textColumn,
     },
     media_handling: {
       name: 'media_handling',
@@ -155,8 +145,7 @@ export function usePlayerTableColumns(
       field: 'media_handling',
       sortable: true,
       align: 'left',
-      style: textColumnStyle,
-      headerStyle: textColumnStyle,
+      ...textColumn,
     },
     nationality_display: {
       name: 'nationality_display',
@@ -164,8 +153,7 @@ export function usePlayerTableColumns(
       field: 'nationality',
       sortable: true,
       align: 'left',
-      style: nationalityColumnStyle,
-      headerStyle: nationalityColumnStyle,
+      ...nationalityColumn,
     },
   }
 
@@ -177,8 +165,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: fifaStatColumnStyle,
-      headerStyle: fifaStatColumnStyle,
+      ...fifaStatColumn,
     },
     DIV: {
       name: 'DIV',
@@ -187,8 +174,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: fifaStatColumnStyle,
-      headerStyle: fifaStatColumnStyle,
+      ...fifaStatColumn,
     },
     HAN: {
       name: 'HAN',
@@ -197,8 +183,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: fifaStatColumnStyle,
-      headerStyle: fifaStatColumnStyle,
+      ...fifaStatColumn,
     },
     REF: {
       name: 'REF',
@@ -207,8 +192,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: fifaStatColumnStyle,
-      headerStyle: fifaStatColumnStyle,
+      ...fifaStatColumn,
     },
     KIC: {
       name: 'KIC',
@@ -217,8 +201,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: fifaStatColumnStyle,
-      headerStyle: fifaStatColumnStyle,
+      ...fifaStatColumn,
     },
     SPD: {
       name: 'SPD',
@@ -227,8 +210,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: fifaStatColumnStyle,
-      headerStyle: fifaStatColumnStyle,
+      ...fifaStatColumn,
     },
     POS: {
       name: 'POS',
@@ -237,8 +219,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: fifaStatColumnStyle,
-      headerStyle: fifaStatColumnStyle,
+      ...fifaStatColumn,
     },
     PAC: {
       name: 'PAC',
@@ -247,8 +228,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: fifaStatColumnStyle,
-      headerStyle: fifaStatColumnStyle,
+      ...fifaStatColumn,
     },
     SHO: {
       name: 'SHO',
@@ -257,8 +237,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: fifaStatColumnStyle,
-      headerStyle: fifaStatColumnStyle,
+      ...fifaStatColumn,
     },
     PAS: {
       name: 'PAS',
@@ -267,8 +246,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: fifaStatColumnStyle,
-      headerStyle: fifaStatColumnStyle,
+      ...fifaStatColumn,
     },
     DRI: {
       name: 'DRI',
@@ -277,8 +255,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: fifaStatColumnStyle,
-      headerStyle: fifaStatColumnStyle,
+      ...fifaStatColumn,
     },
     DEF: {
       name: 'DEF',
@@ -287,8 +264,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: fifaStatColumnStyle,
-      headerStyle: fifaStatColumnStyle,
+      ...fifaStatColumn,
     },
     PHY: {
       name: 'PHY',
@@ -297,8 +273,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: fifaStatColumnStyle,
-      headerStyle: fifaStatColumnStyle,
+      ...fifaStatColumn,
     },
     TotalStats: {
       name: 'TotalStats',
@@ -307,8 +282,7 @@ export function usePlayerTableColumns(
       sortable: true,
       align: 'center',
       isFifaStat: true,
-      style: widerFifaStatColumnStyle,
-      headerStyle: widerFifaStatColumnStyle,
+      ...widerFifaStatColumn,
     },
     MBR: {
       name: 'MBR',
@@ -318,8 +292,7 @@ export function usePlayerTableColumns(
       align: 'center',
       isFifaStat: true,
       gaugeMax: 100,
-      style: widerFifaStatColumnStyle,
-      headerStyle: widerFifaStatColumnStyle,
+      ...widerFifaStatColumn,
     },
   }
 
@@ -379,8 +352,8 @@ export function usePlayerTableColumns(
     sortable: true, // by code string
     align: 'left',
     isInfFlags: true,
-    style: 'width: 90px; min-width: 70px;',
-    headerStyle: 'width: 90px; min-width: 70px;',
+    width: 62,
+    style: '',
   }
 
   // Hidden-attribute columns: opt-in (`optional`), shown as "Hidden: <name>" in the picker.
@@ -395,8 +368,7 @@ export function usePlayerTableColumns(
     isOverallStat: true,
     gaugeMax: 20,
     optional: true,
-    style: overallColumnStyle,
-    headerStyle: overallColumnStyle,
+    ...overallColumn,
   }))
 
   const getColumnLabel = (fieldName) => {

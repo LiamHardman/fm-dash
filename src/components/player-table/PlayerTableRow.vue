@@ -125,13 +125,14 @@ export default {
 }
 
 @media (max-width: 600px) {
-  .modern-table-row :deep(.q-td) { padding: 8px 6px !important; font-size: 0.78rem; }
+  .modern-table-row :deep(.q-td) { font-size: 0.78rem; }
 }
 
 .table-cell-enhanced {
   color: var(--text-primary) !important;
   font-weight: 500;
-  padding: var(--density-cell-padding) !important;
+  height: calc(var(--density-row-height) + 4px) !important;
+  padding: 1px 6px !important;
   font-size: var(--density-font-size);
 
   .body--dark & {

@@ -16,9 +16,9 @@
                         <span class="stat-separator">•</span>
                         <span class="stat-item">{{ formatNumber(uniqueNationalities.length) }} Nations</span>
                     </div>
-                    <div class="managed-team-affordance" @click="openManagedTeamDialog">
+                    <div class="managed-team-affordance" :title="managedTeam?.division" @click="openManagedTeamDialog">
                         <q-icon name="shield" size="0.9rem" class="q-mr-xs" />
-                        <span v-if="managedTeam">Managed: {{ managedTeam.club }} ({{ managedTeam.division }})</span>
+                        <span v-if="managedTeam">Managed: {{ managedTeam.club }}</span>
                         <span v-else>Set managed team</span>
                         <span class="change-link">change</span>
                     </div>
@@ -43,6 +43,7 @@
                         :icon="managedTeam ? 'find_replace' : 'lock_open'"
                         :label="managedTeam ? 'Improve my squad' : 'Set up squad tools'"
                         color="secondary"
+                        outline
                         @click="openUpgradeFinder"
                         :disable="allPlayersData.length === 0"
                         class="action-btn"
@@ -54,6 +55,7 @@
                         icon="travel_explore"
                         label="Explore players"
                         color="positive"
+                        outline
                         @click="explorePlayers"
                         :disable="allPlayersData.length === 0"
                         class="action-btn"
@@ -72,7 +74,7 @@
                     >
                         <q-tooltip>Set a managed club to unlock squad-aware Scout Assistant</q-tooltip>
                     </q-btn>
-                    <q-btn-dropdown unelevated dense icon="more_horiz" label="Actions" color="grey-8" class="action-btn" size="sm">
+                    <q-btn-dropdown unelevated dense icon="more_horiz" label="Actions" outline color="grey-6" class="action-btn" size="sm">
                         <q-list dense>
                             <q-item v-close-popup clickable @click="openWonderkids"><q-item-section avatar><q-icon name="stars" /></q-item-section><q-item-section>Wonderkids</q-item-section></q-item>
                             <q-item v-close-popup clickable @click="openBargainHunter"><q-item-section avatar><q-icon name="local_offer" /></q-item-section><q-item-section>Bargains</q-item-section></q-item>
@@ -84,33 +86,13 @@
 
                 <!-- Right section: Share and filters toggle -->
                 <div class="top-bar-controls">
-                    <q-btn
-                        flat
-                        dense
-                        icon="bookmark_add"
-                        label="Save search"
-                        @click="openSaveSearch"
-                        class="save-search-btn"
-                        size="sm"
-                    />
-                    <q-btn
-                        flat
-                        dense
-                        icon="bookmarks"
-                        label="Saved searches"
-                        to="/saved-searches"
-                        class="save-search-btn"
-                        size="sm"
-                    />
-                    <q-btn
-                        flat
-                        dense
-                        icon="link"
-                        label="Share search"
-                        @click="shareCurrentSearch"
-                        class="save-search-btn"
-                        size="sm"
-                    />
+                    <q-btn-dropdown flat dense icon="bookmarks" label="Searches" class="save-search-btn" size="sm">
+                        <q-list dense>
+                            <q-item v-close-popup clickable @click="openSaveSearch"><q-item-section avatar><q-icon name="bookmark_add" /></q-item-section><q-item-section>Save search</q-item-section></q-item>
+                            <q-item v-close-popup clickable to="/saved-searches"><q-item-section avatar><q-icon name="bookmarks" /></q-item-section><q-item-section>Saved searches</q-item-section></q-item>
+                            <q-item v-close-popup clickable @click="shareCurrentSearch"><q-item-section avatar><q-icon name="link" /></q-item-section><q-item-section>Share search</q-item-section></q-item>
+                        </q-list>
+                    </q-btn-dropdown>
                     <q-btn
                         v-if="currentDatasetId"
                         flat
@@ -126,13 +108,12 @@
                         flat
                         dense
                         :icon="showFilters ? 'filter_list_off' : 'filter_list'"
+                        label="Filters"
                         @click="showFilters = !showFilters"
                         class="filter-toggle-btn"
                         size="sm"
-                        :color="showFilters ? 'primary' : 'grey-6'"
                     >
-                        <q-tooltip>{{ showFilters ? 'Hide' : 'Show' }} Filters</q-tooltip>
-                        <q-badge v-if="activeFilterCount" color="primary" floating :label="activeFilterCount" />
+                        <q-badge v-if="activeFilterCount" color="primary" class="q-ml-xs" :label="activeFilterCount" />
                     </q-btn>
                 </div>
             </div>
@@ -142,10 +123,10 @@
                 <div v-show="showFilters" class="filters-section">
                     <div class="starter-presets" aria-label="Starter presets">
                         <span class="starter-presets__label">Start with:</span>
-                        <q-btn flat dense color="primary" label="First-team ready" @click="applyStarterPreset('first-team-ready')" />
-                        <q-btn flat dense color="primary" label="High-potential wonderkid" @click="applyStarterPreset('high-potential-wonderkid')" />
-                        <q-btn flat dense color="primary" label="Affordable target" @click="applyStarterPreset('affordable-target')" />
-                        <q-btn flat dense color="primary" label="Free-agent depth" @click="applyStarterPreset('free-agent-depth')" />
+                        <q-btn flat dense class="preset-btn" :class="{ 'preset-btn--on': playerFilters?.activeStarterPreset === 'first-team-ready' }" label="First-team ready" @click="applyStarterPreset('first-team-ready')" />
+                        <q-btn flat dense class="preset-btn" :class="{ 'preset-btn--on': playerFilters?.activeStarterPreset === 'high-potential-wonderkid' }" label="High-potential wonderkid" @click="applyStarterPreset('high-potential-wonderkid')" />
+                        <q-btn flat dense class="preset-btn" :class="{ 'preset-btn--on': playerFilters?.activeStarterPreset === 'affordable-target' }" label="Affordable target" @click="applyStarterPreset('affordable-target')" />
+                        <q-btn flat dense class="preset-btn" :class="{ 'preset-btn--on': playerFilters?.activeStarterPreset === 'free-agent-depth' }" label="Free-agent depth" @click="applyStarterPreset('free-agent-depth')" />
                     </div>
                     <PlayerFilters
                         ref="playerFilters"
@@ -168,10 +149,6 @@
                     />
                 </div>
             </q-slide-transition>
-            <div v-if="showFilters && activeFilterCount" class="filter-summary row items-center q-px-md q-pb-sm">
-                <span class="text-caption">{{ activeFilterCount }} active filters</span>
-                <q-btn flat dense size="sm" color="negative" label="Reset filters" class="q-ml-sm" @click="resetFilters" />
-            </div>
         </div>
 
         <q-banner
@@ -222,9 +199,6 @@
             v-if="!pageLoading && !pageLoadingError && allPlayersData.length > 0"
             class="table-container"
         >
-            <div class="table-header">
-                <span class="table-title">Players ({{ filteredPlayers.length }})</span>
-            </div>
             <div class="table-wrapper">
                 <PlayerDataTable
                     :players="filteredPlayers"
@@ -236,7 +210,9 @@
                     :dataset-id="currentDatasetId"
                     :match-filters="currentFilters"
                     class="full-screen-table"
-                />
+                >
+                    <template #title><span class="table-title">Players ({{ filteredPlayers.length.toLocaleString() }})</span></template>
+                </PlayerDataTable>
             </div>
         </div>
 
@@ -822,13 +798,13 @@ export default {
 
     const saveCurrentSearch = async () => {
       if (!saveSearchName.value.trim()) return
-      await savedSearchStore.create(saveSearchName.value, currentFilters.value)
+      await savedSearchStore.create(saveSearchName.value, activeFilters.value)
       showSaveSearchDialog.value = false
       quasarInstance.notify({ type: 'positive', message: 'Search saved', position: 'top' })
     }
 
     const shareCurrentSearch = async () => {
-      const url = `${window.location.origin}/saved-searches?recipe=${encodeSearchRecipe(currentFilters.value)}`
+      const url = `${window.location.origin}/saved-searches?recipe=${encodeSearchRecipe(activeFilters.value)}`
       await navigator.clipboard.writeText(url)
       quasarInstance.notify({ type: 'positive', message: 'Search recipe copied', position: 'top' })
     }
@@ -893,7 +869,7 @@ export default {
         (newTransferRange.min !== oldTransferRange.min ||
           newTransferRange.max !== oldTransferRange.max)
       ) {
-        currentFilters.value.transferValueRangeLocal.userSet = true
+        currentFilters.value.transferValueRangeLocal.userSet = Boolean(newTransferRange.userSet)
       }
     }
 
@@ -987,11 +963,17 @@ export default {
     }
 
     const showFilters = ref(false)
-    const activeFilterCount = computed(
-      () =>
+    // What the user has set, without the defaults that mirror this Dataset: the largest salary
+    // of one save would filter players out of another that opens the same search.
+    const activeFilters = computed(() =>
+      Object.fromEntries(
         Object.entries(currentFilters.value || {}).filter(([key, value]) => {
-          if (key === 'ageRange' || key === 'transferValueRangeLocal')
-            return value?.min > 0 || value?.max > 0
+          if (key === 'ageRange')
+            return (
+              value?.min > AGE_SLIDER_MIN_DEFAULT.value || value?.max < AGE_SLIDER_MAX_DEFAULT.value
+            )
+          if (key === 'transferValueRangeLocal') return Boolean(value?.userSet)
+          if (key === 'maxSalary') return value > 0 && value < salaryRangeForFilters.value.max
           if (Array.isArray(value)) return value.length > 0
           // Hidden-attribute maximums are off at 20; Inf toggles are off when false.
           if (key.startsWith('maxHidden')) return value < 20
@@ -999,9 +981,10 @@ export default {
           return (
             value !== null && value !== undefined && value !== '' && value !== 0 && value !== 'all'
           )
-        }).length
+        })
+      )
     )
-    const resetFilters = () => playerFilters.value?.clearAllFilters()
+    const activeFilterCount = computed(() => Object.keys(activeFilters.value).length)
 
     let datasetFetchController = null
     onUnmounted(() => datasetFetchController?.abort())
@@ -1089,6 +1072,7 @@ export default {
       AGE_SLIDER_MAX_DEFAULT,
       isGoalkeeperView,
       filteredPlayers,
+      playerFilters,
       playerForDetailView,
       showPlayerDetailDialog,
       showUpgradeFinder,
@@ -1127,7 +1111,6 @@ export default {
       explorePlayers,
       applyStarterPreset,
       activeFilterCount,
-      resetFilters,
       handleExportWithOptions,
       showFilters,
     }
@@ -1137,7 +1120,8 @@ export default {
 
 <style lang="scss" scoped>
 .dataset-page {
-    height: 100vh;
+    height: calc(100vh - 60px) !important;
+    min-height: 0 !important;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1155,9 +1139,9 @@ export default {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.75rem 1.5rem;
-    gap: 1rem;
-    min-height: 60px;
+    flex-wrap: wrap;
+    padding: 0.5rem 1rem;
+    gap: 0.5rem 1rem;
 }
 
 .managed-team-banner {
@@ -1167,8 +1151,8 @@ export default {
 }
 
 .dataset-info {
-    flex: 1;
-    min-width: 0;
+    flex: 1 0 auto;
+    white-space: nowrap;
     
     .dataset-title {
         font-size: 1.1rem;
@@ -1176,7 +1160,7 @@ export default {
         color: var(--accent);
         display: flex;
         align-items: center;
-        margin-bottom: 0.25rem;
+        line-height: 1.3;
     }
 
     .dataset-stats {
@@ -1201,7 +1185,7 @@ export default {
         display: flex;
         align-items: center;
         gap: 0.35rem;
-        margin-top: 0.2rem;
+        margin-top: 0;
         cursor: pointer;
         width: fit-content;
 
@@ -1256,14 +1240,22 @@ export default {
     .share-btn,
     .filter-toggle-btn {
         border-radius: 8px;
-        width: 36px;
+        min-width: 36px;
         height: 36px;
+    }
+}
+
+// Quasar's small buttons use 10px text, which is hard to read on a large monitor.
+@media (min-width: 1920px) {
+    .quick-actions .action-btn,
+    .top-bar-controls .q-btn {
+        font-size: 12px !important;
     }
 }
 
 .filters-section {
     border-top: 1px solid var(--surface-border);
-    padding: var(--density-card-padding) 1.5rem;
+    padding: 0.5rem 1rem;
     background: var(--surface-raised);
 }
 
@@ -1272,7 +1264,7 @@ export default {
     flex-wrap: wrap;
     align-items: center;
     gap: 0.3rem 0.5rem;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.25rem;
 }
 
 .starter-presets__label {
@@ -1305,31 +1297,23 @@ export default {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    margin: 0 1rem 1rem 1rem;
+    margin: 0.5rem 1rem 0.75rem;
 }
 
-.table-header {
-    padding: var(--density-gap) 0;
-    border-bottom: 1px solid var(--surface-border);
-
-    .table-title {
-        font-size: 1.1rem;
-        font-weight: 600;
-        color: var(--accent);
-    }
+.table-title {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--accent);
 }
 
 .table-wrapper {
     flex: 1;
     overflow: hidden;
-    background: var(--surface-card);
-    border-radius: var(--radius-md);
-    border: 1px solid var(--surface-border);
 }
 
 // Global utility classes
 .full-height {
-    height: 100vh !important;
+    height: calc(100vh - 60px) !important;
 }
 
 // Media queries for responsiveness
@@ -1373,6 +1357,65 @@ export default {
             padding: 0 6px;
             height: 28px;
             font-size: 0.7rem;
+        }
+    }
+}
+
+.starter-presets .preset-btn {
+    color: var(--accent);
+
+    &--on {
+        background: var(--accent-soft-strong);
+        font-weight: 700;
+    }
+}
+
+.quick-actions {
+    flex-wrap: wrap;
+
+    :deep(.q-btn__content) {
+        flex-wrap: nowrap;
+        white-space: nowrap;
+    }
+}
+
+.table-wrapper {
+    // The table fills what the page leaves it, however little.
+    :deep(.player-q-table) {
+        min-height: 0 !important;
+    }
+
+    // Room for the floating chat button beside the page count.
+    :deep(.q-table__bottom) {
+        min-height: 48px;
+        padding-right: 84px;
+    }
+
+    :deep(.q-pagination__content),
+    :deep(.q-pagination__middle) {
+        flex-wrap: nowrap;
+    }
+
+    @media (max-width: 1024px) {
+        :deep(.pagination-info .text-italic),
+        :deep(.q-table__bottom-item:not(.pagination-container)),
+        :deep(.q-table__select) {
+            display: none;
+        }
+    }
+
+    @media (max-width: 600px) {
+        :deep(.pagination-info) {
+            display: none;
+        }
+
+        :deep(.q-table__bottom) {
+            padding: 0 70px 0 0;
+        }
+
+        :deep(.q-pagination .q-btn) {
+            min-width: 26px !important;
+            padding: 2px !important;
         }
     }
 }

@@ -41,6 +41,8 @@ const STAT_MINIMUMS = {
   minMBR: (player) => player.mbr,
 }
 
+const NO_CLUB = new Set(['-', 'Free Agent', 'Unattached'])
+
 /** Remembers results per distinct argument; many players share the same position or value text. */
 function memoizeByText(fn) {
   const results = new Map()
@@ -92,6 +94,10 @@ export function createPlayerFilter(
   if (filters.name) {
     const needle = filters.name.toLowerCase()
     checks.push((player) => player.name.toLowerCase().includes(needle))
+  }
+
+  if (filters.freeAgentsOnly) {
+    checks.push(({ club }) => !club || NO_CLUB.has(club))
   }
 
   if (filters.club) {

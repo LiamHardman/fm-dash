@@ -3,6 +3,9 @@
   <StatGauge
     v-if="column.isFifaStat || column.isOverallStat"
     :value="typeof displayValue === 'number' ? displayValue : (displayValue !== undefined && displayValue !== null ? Number(displayValue) : null)"
+    :size="column.isOverallStat ? 40 : 32"
+    :stroke-width="column.isOverallStat ? 3 : 2.5"
+    :quiet="!column.isOverallStat"
     :max="column.gaugeMax || columnMaxValues[column.name] || 100"
   />
 
@@ -15,7 +18,7 @@
 
   <span v-else-if="column.name === 'transfer_value' || column.name === 'wage'"
         :class="[getMoneyClass(player[column.sortField || column.field]), 'money-value']">
-    {{ formatDisplayCurrency(
+    {{ !player[column.field] ? '–' : formatDisplayCurrency(
         player[column.sortField || column.field],
         player[column.field]
       ) }}
@@ -88,7 +91,7 @@
     <TeamLogo
       v-if="player[column.field] && player[column.field] !== '-'"
       :team-name="player[column.field]"
-      :size="28"
+      :size="26"
       class="club-logo"
     />
     <div class="club-text">

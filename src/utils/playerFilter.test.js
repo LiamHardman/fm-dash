@@ -50,6 +50,15 @@ describe('createPlayerFilter', () => {
     expect(passes(filters)).toBe(expected)
   })
 
+  it.each([
+    ['', true],
+    [undefined, true],
+    ['Free Agent', true],
+    ['Freedom FC', false],
+  ])('treats a club of %j as a free agent: %s', (club, expected) => {
+    expect(passes({ freeAgentsOnly: true }, { ...striker, club })).toBe(expected)
+  })
+
   it('excludes players that are not for sale once a transfer range is set', () => {
     const filters = { transferValueRangeLocal: { min: 0, max: 20000000, userSet: true } }
     expect(passes(filters, { ...striker, transfer_value: 'Not for Sale' })).toBe(false)

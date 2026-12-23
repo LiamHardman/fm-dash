@@ -1,16 +1,7 @@
 <template>
     <div class="player-data-table-container">
-        <div class="row items-center q-mb-sm table-controls-header">
-            <div class="col">
-                <div
-                    v-if="sortField"
-                    class="text-caption q-pa-xs rounded-borders sort-info-chip"
-                >
-                    Current Sort: {{ getColumnLabel(sortField) }} ({{
-                        sortDirection === "asc" ? "Ascending" : "Descending"
-                    }})
-                </div>
-            </div>
+        <div class="row items-center table-controls-header">
+            <div class="col"><slot name="title" /></div>
             <q-btn
                 flat
                 dense
@@ -167,6 +158,7 @@ import { usePlayerStore } from '../stores/playerStore'
 import { useShortlistStore } from '../stores/shortlistStore'
 import { useUiStore } from '../stores/uiStore'
 import { caSourceOf } from '../utils/caSource.js'
+import { fillColumnWidths } from '../utils/columnWidths'
 import { hasHiddenAttributes } from '../utils/hiddenAttributes.js'
 import { infFlagsAvailable } from '../utils/infFlags.js'
 import { explainPlayerMatch } from '../utils/savedSearch'
@@ -230,7 +222,7 @@ export default {
     // be kept in sync with density here or the virtual scroller's row-position
     // math drifts from the actual (density-aware) rendered row height once rows
     // shrink in compact mode.
-    const virtualScrollItemSize = computed(() => (uiStore.density === 'compact' ? 50 : 68))
+    const virtualScrollItemSize = computed(() => (uiStore.density === 'compact' ? 37 : 48))
 
     // Initialize composables
     // 'save' when the Dataset carries true CA (save import), else 'estimated'.
@@ -318,9 +310,12 @@ export default {
             (bi === -1 ? Number.POSITIVE_INFINITY : bi)
           )
         })
+      } else if ($q.screen.lt.sm) {
+        // On a phone only the first columns are in view, so lead with the rating.
+        visible = [...visible].sort((a, b) => (b.name === 'Overall') - (a.name === 'Overall'))
       }
 
-      return nameCol ? [nameCol, ...visible] : visible
+      return fillColumnWidths(nameCol ? [nameCol, ...visible] : visible)
     })
 
     const resetColumnCustomization = () => {
@@ -633,6 +628,7 @@ export default {
     return {
       qInstance: $q,
       tableRef,
+      currentDatasetId,
       sortField,
       sortDirection,
       pagination,
@@ -707,8 +703,13 @@ export default {
     }
 }
 
+// Column widths are worked out from this container's width (utils/columnWidths.js).
+:deep(.q-table__middle) {
+    container-type: inline-size;
+}
+
 .table-controls-header {
-    margin-bottom: 1rem;
+    margin-bottom: 0.25rem;
     
     .sort-info-chip {
         background: var(--accent-soft);

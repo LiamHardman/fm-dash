@@ -17,6 +17,7 @@ export function describeSavedSearch(filters) {
   if (filters.name) result.push(`Name contains “${filters.name}”`)
   if (filters.club) result.push(`Club is ${filters.club}`)
   if (filters.position?.length) result.push(`Position: ${filters.position.join(', ')}`)
+  if (filters.freeAgentsOnly) result.push('Free agents only')
   if (filters.role) result.push(`Role: ${filters.role}`)
   if (filters.nationality?.length) result.push(`Nationality: ${filters.nationality.join(', ')}`)
   if (filters.continentNationalities?.length) result.push('Nationality is in the selected region')

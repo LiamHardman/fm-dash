@@ -18,6 +18,7 @@
         :r="radius"
         fill="none"
         :stroke="gaugeColor"
+        :stroke-opacity="quiet && fraction < 0.8 ? 0.45 : 1"
         :stroke-width="strokeWidth"
         stroke-linecap="round"
         :stroke-dasharray="circumference"
@@ -51,6 +52,8 @@ export default {
     max: { type: Number, default: 100 },
     size: { type: Number, default: 46 },
     strokeWidth: { type: Number, default: 3 },
+    // Dims all but the high values, so that those stand out.
+    quiet: { type: Boolean, default: false },
   },
   setup(props) {
     const $q = useQuasar()
@@ -105,5 +108,9 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+:global(body.density-compact .stat-gauge-wrap svg) {
+  max-height: 32px;
 }
 </style>

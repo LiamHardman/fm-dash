@@ -150,7 +150,7 @@
       </div>
     </transition>
 
-    <q-btn round color="primary" size="lg" icon="smart_toy" class="chat-fab" @click="open = !open">
+    <q-btn round color="primary" size="lg" icon="smart_toy" class="chat-fab" :class="{ 'chat-fab--small': $route.name === 'dataset' }" @click="open = !open">
       <q-tooltip v-if="!open">Scout Assistant</q-tooltip>
     </q-btn>
 
@@ -408,6 +408,15 @@ watch(
   right: 24px;
   pointer-events: auto;
   box-shadow: var(--shadow-3);
+}
+// Fits inside the Players table's footer, so it never covers a row.
+.chat-fab--small {
+  bottom: 16px;
+  min-width: 40px;
+  min-height: 40px;
+  width: 40px;
+  height: 40px;
+  font-size: 14px !important;
 }
 .chat-drawer {
   position: fixed;
