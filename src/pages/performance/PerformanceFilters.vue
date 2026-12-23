@@ -1,247 +1,168 @@
 <template>
-  <div class="filter-bar">
-    <div class="division-filter-container">
-      <div class="division-filter-header">
-        <q-btn
-          @click="selectAllDivisions()"
-          size="sm"
-          color="primary"
-          icon="select_all"
-          label="Select All"
-          dense
-          outline
-          class="filter-action-btn"
-        />
-        <q-btn
-          @click="clearAllDivisions()"
-          size="sm"
-          color="negative"
-          icon="clear_all"
-          label="Clear All"
-          dense
-          outline
-          class="filter-action-btn"
-        />
-      </div>
+  <div class="performance-filters">
+    <template v-if="showPositions">
+      <SegmentedControl
+        :model-value="activeGroup"
+        :options="groupOptions"
+        label="Position group"
+        @update:model-value="selectGroup"
+      />
       <q-select
-        v-model="selectedDivisionsModel"
-        :options="divisionOptions"
-        label="Filter by Division"
-        dense
-        outlined
-        multiple
-        :use-chips="selectedDivisionsModel.length <= 5"
-        use-input
-        @filter="filterDivisionsFn"
-        class="division-filter"
-        :display-value="selectedDivisionsDisplayText"
-      >
-        <template v-slot:no-option>
-          <q-item>
-            <q-item-section class="text-grey">No divisions found</q-item-section>
-          </q-item>
-        </template>
-      </q-select>
-    </div>
-
-    <div class="position-filter-container">
-      <div class="position-filter-header">
-        <q-btn
-          @click="selectAllPositions()"
-          size="sm"
-          color="primary"
-          icon="select_all"
-          label="Select All"
-          dense
-          outline
-          class="filter-action-btn"
-        />
-        <q-btn
-          @click="clearAllPositions()"
-          size="sm"
-          color="negative"
-          icon="clear_all"
-          label="Clear All"
-          dense
-          outline
-          class="filter-action-btn"
-        />
-      </div>
-      <q-select
-        v-model="selectedPositionsModel"
+        :model-value="specificPositions"
         :options="positionOptions"
-        label="Filter by Position"
+        :display-value="specificPositions.join(', ') || 'Any'"
+        label="Position"
         dense
         outlined
         multiple
-        :use-chips="selectedPositionsModel.length <= 5"
-        use-input
-        @filter="filterPositionsFn"
-        class="position-filter"
-        :display-value="selectedPositionsDisplayText"
         emit-value
         map-options
-      >
-        <template v-slot:no-option>
-          <q-item>
-            <q-item-section class="text-grey">No positions found</q-item-section>
-          </q-item>
-        </template>
-      </q-select>
-    </div>
-
-    <div class="minutes-filter">
-      <div class="slider-label">Minimum Minutes Played</div>
+        options-dense
+        class="performance-filters__position"
+        @update:model-value="selectPositions"
+      />
+    </template>
+    <q-select
+      :model-value="divisions"
+      :options="divisionOptions"
+      :display-value="divisionText"
+      label="Leagues"
+      dense
+      outlined
+      multiple
+      clearable
+      use-input
+      input-debounce="150"
+      options-dense
+      class="performance-filters__division"
+      @filter="filterDivisions"
+      @update:model-value="$emit('update:divisions', $event || [])"
+    >
+      <template #no-option>
+        <q-item><q-item-section class="text-grey">No leagues found</q-item-section></q-item>
+      </template>
+    </q-select>
+    <label class="performance-filters__slider">
+      <span>Minutes <b>{{ minutes.toLocaleString() }}+</b></span>
       <q-slider
-        v-model="sliderValueModel"
+        :model-value="minutes"
         :min="0"
         :max="maxMinutes"
         :step="50"
-        label
-        :label-value="`${sliderValueModel}+ mins`"
-        label-always
-        class="q-mt-sm"
-        color="primary"
+        aria-label="Minimum minutes played"
+        @update:model-value="$emit('update:minutes', $event)"
       />
-    </div>
-
-    <div class="overall-filter">
-      <div class="slider-label">Minimum Overall Rating</div>
+    </label>
+    <label class="performance-filters__slider">
+      <span>Overall <b>{{ overall }}+</b></span>
       <q-slider
-        v-model="overallSliderValueModel"
+        :model-value="overall"
         :min="0"
         :max="maxOverall"
-        :step="1"
-        label
-        :label-value="`${overallSliderValueModel}+ OVR`"
-        label-always
-        class="q-mt-sm"
-        color="secondary"
+        aria-label="Minimum overall rating"
+        @update:model-value="$emit('update:overall', $event)"
       />
-    </div>
+    </label>
   </div>
 </template>
 
-<script setup>
-import { computed } from 'vue'
+<script>
+import { computed, defineComponent, ref, watch } from 'vue'
+import SegmentedControl from './components/SegmentedControl.vue'
+import { OUTFIELD_GROUPS, OUTFIELD_POSITIONS, POSITION_GROUPS } from './positions'
 
-const emit = defineEmits([
-  'update:selectedDivisions',
-  'update:selectedPositions',
-  'update:sliderValue',
-  'update:overallSliderValue',
-])
+const ALL_OUTFIELD = 'Outfield'
 
-const props = defineProps({
-  // models
-  selectedDivisions: { type: Array, required: true },
-  selectedPositions: { type: Array, required: true },
-  sliderValue: { type: Number, required: true },
-  overallSliderValue: { type: Number, required: true },
-  // options and labels
-  divisionOptions: { type: Array, required: true },
-  positionOptions: { type: Array, required: true },
-  selectedDivisionsDisplayText: { type: String, required: true },
-  selectedPositionsDisplayText: { type: String, required: true },
-  // bounds
-  maxMinutes: { type: Number, required: true },
-  maxOverall: { type: Number, required: true },
-  // callbacks
-  filterDivisionsFn: { type: Function, required: true },
-  filterPositionsFn: { type: Function, required: true },
-  selectAllDivisions: { type: Function, required: true },
-  clearAllDivisions: { type: Function, required: true },
-  selectAllPositions: { type: Function, required: true },
-  clearAllPositions: { type: Function, required: true },
+export default defineComponent({
+  name: 'PerformanceFilters',
+  components: { SegmentedControl },
+  props: {
+    showPositions: { type: Boolean, default: true },
+    positions: { type: Array, required: true },
+    divisions: { type: Array, required: true },
+    availableDivisions: { type: Array, required: true },
+    minutes: { type: Number, required: true },
+    maxMinutes: { type: Number, required: true },
+    overall: { type: Number, required: true },
+    maxOverall: { type: Number, required: true },
+  },
+  emits: ['update:positions', 'update:divisions', 'update:minutes', 'update:overall'],
+  setup(props, { emit }) {
+    // The selection is either position groups, picked with the buttons, or single positions.
+    const specificPositions = computed(() => props.positions.filter((p) => !POSITION_GROUPS[p]))
+    const activeGroup = computed(() => {
+      if (specificPositions.value.length > 0) return null
+      return props.positions.length === 1 ? props.positions[0] : ALL_OUTFIELD
+    })
+    const selectGroup = (group) =>
+      emit('update:positions', group === ALL_OUTFIELD ? [...OUTFIELD_GROUPS] : [group])
+    const selectPositions = (positions) =>
+      emit('update:positions', positions?.length ? positions : [...OUTFIELD_GROUPS])
+
+    const divisionOptions = ref(props.availableDivisions)
+    watch(
+      () => props.availableDivisions,
+      (divisions) => {
+        divisionOptions.value = divisions
+      }
+    )
+    const filterDivisions = (text, update) =>
+      update(() => {
+        const needle = text.toLowerCase()
+        divisionOptions.value = props.availableDivisions.filter((d) =>
+          d.toLowerCase().includes(needle)
+        )
+      })
+    const divisionText = computed(() => {
+      const [first, ...others] = props.divisions
+      if (!first) return 'All leagues'
+      return others.length ? `${props.divisions.length} leagues` : first
+    })
+
+    return {
+      specificPositions,
+      activeGroup,
+      selectGroup,
+      selectPositions,
+      divisionOptions,
+      filterDivisions,
+      divisionText,
+      positionOptions: OUTFIELD_POSITIONS,
+      groupOptions: [
+        { value: ALL_OUTFIELD, label: 'All outfield' },
+        { value: 'Attacker', label: 'Attackers' },
+        { value: 'Midfielder', label: 'Midfielders' },
+        { value: 'Defender', label: 'Defenders' },
+      ],
+    }
+  },
 })
-
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const selectedDivisionsModel = computed({
-  get: () => props.selectedDivisions,
-  set: (val) => emit('update:selectedDivisions', val),
-})
-
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const selectedPositionsModel = computed({
-  get: () => props.selectedPositions,
-  set: (val) => emit('update:selectedPositions', val),
-})
-
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const sliderValueModel = computed({
-  get: () => props.sliderValue,
-  set: (val) => emit('update:sliderValue', val),
-})
-
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const overallSliderValueModel = computed({
-  get: () => props.overallSliderValue,
-  set: (val) => emit('update:overallSliderValue', val),
-})
-
-const {
-  // biome-ignore lint/correctness/noUnusedVariables: used in template
-  filterDivisionsFn,
-  // biome-ignore lint/correctness/noUnusedVariables: used in template
-  filterPositionsFn,
-  // biome-ignore lint/correctness/noUnusedVariables: used in template
-  selectAllDivisions,
-  // biome-ignore lint/correctness/noUnusedVariables: used in template
-  clearAllDivisions,
-  // biome-ignore lint/correctness/noUnusedVariables: used in template
-  selectAllPositions,
-  // biome-ignore lint/correctness/noUnusedVariables: used in template
-  clearAllPositions,
-} = props
 </script>
 
 <style lang="scss" scoped>
-.filter-bar {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr 1fr;
-  gap: var(--section-gap);
-  align-items: start;
-
-  @media (max-width: 1200px) {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  @media (max-width: 768px) {
-    grid-template-columns: 1fr;
-  }
-}
-
-.division-filter-container,
-.position-filter-container {
-  width: 100%;
-}
-
-.division-filter-header,
-.position-filter-header {
+.performance-filters {
   display: flex;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
 
-.filter-action-btn {
-  font-size: 0.8rem;
-}
-
-.minutes-filter,
-.overall-filter {
-  .slider-label {
-    font-size: 0.9rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    margin-bottom: 0.5rem;
+  &__position {
+    width: 140px;
   }
-}
 
-:deep(.q-item--disabled) {
-  font-weight: 600;
-  color: var(--text-secondary) !important;
-  text-align: center;
-  font-size: 0.8rem;
-  pointer-events: none;
+  &__division {
+    width: 230px;
+  }
+
+  &__slider {
+    width: 150px;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+
+    b {
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+  }
 }
 </style>

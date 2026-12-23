@@ -33,17 +33,6 @@ export function useDynamicComponents() {
     }
   )
 
-  const DynamicScatterPlotCard = createAsyncComponent(
-    () => import('@/components/ScatterPlotCard.vue'),
-    {
-      loadingComponent: LoadingSpinner,
-      errorComponent: ErrorBoundary,
-      delay: 100, // Charts should load faster
-      timeout: 30000,
-      retryAttempts: 3,
-    }
-  )
-
   const DynamicPlayerDataTable = createAsyncComponent(
     () =>
       import('@/components/PlayerDataTable.vue').catch((error) => {
@@ -122,10 +111,6 @@ export function useDynamicComponents() {
         priority: 7,
       },
       {
-        loader: () => import('@/components/ScatterPlotCard.vue'),
-        priority: 6,
-      },
-      {
         loader: () => import('@/components/PitchDisplay.vue'),
         priority: 6,
       },
@@ -164,10 +149,8 @@ export function useDynamicComponents() {
         case 'dataset':
           routeSpecificComponents = [
             ...preloadStrategy.critical,
-            ...preloadStrategy.common.filter(
-              (c) =>
-                c.loader.toString().includes('PlayerDetailDialog') ||
-                c.loader.toString().includes('ScatterPlotCard')
+            ...preloadStrategy.common.filter((c) =>
+              c.loader.toString().includes('PlayerDetailDialog')
             ),
           ]
           break
@@ -181,9 +164,6 @@ export function useDynamicComponents() {
           break
         case 'performance':
           routeSpecificComponents = [
-            ...preloadStrategy.common.filter((c) =>
-              c.loader.toString().includes('ScatterPlotCard')
-            ),
             ...preloadStrategy.optional.filter((c) =>
               c.loader.toString().includes('PerformanceMonitor')
             ),
@@ -211,7 +191,6 @@ export function useDynamicComponents() {
     // Dynamic components
     DynamicPlayerDetailDialog,
     DynamicExportOptionsDialog,
-    DynamicScatterPlotCard,
     DynamicPlayerDataTable,
     DynamicPitchDisplay,
     DynamicPerformanceMonitor,

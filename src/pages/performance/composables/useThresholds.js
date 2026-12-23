@@ -1,78 +1,37 @@
 import { getMinutesPlayed } from '../../../utils/playerUtils'
+import { createPlayerMatcher } from '../positions'
 
-export function useThresholds(allPlayersData, filters, getPlayerDivision) {
+/**
+ * Default minimum overall and minutes for the selected divisions and positions: the best
+ * `overall` players by rating, then the `minutes` of those who played the most.
+ */
+export function useThresholds(
+  allPlayersData,
+  filters,
+  getPlayerDivision,
+  targets = { overall: 250, minutes: 100 }
+) {
   const calculateThresholds = () => {
-    if (!allPlayersData.value.length) return { minutes: 0, overall: 0 }
-
-    const allAvailableDivisions = [
-      ...new Set(allPlayersData.value.map((p) => getPlayerDivision(p)).filter(Boolean)),
-    ]
-
-    const filteredByDivisionAndPosition = allPlayersData.value.filter((player) => {
-      const division = getPlayerDivision(player)
-      const divisionMatch =
-        filters.selectedDivisions.value.length === 0 ||
-        filters.selectedDivisions.value.length === allAvailableDivisions.length ||
-        filters.selectedDivisions.value.includes(division)
-
-      const positionMatch =
-        filters.selectedPositions.value.length === 0 ||
-        filters.selectedPositions.value.some((selectedPos) => {
-          const playerPositions = player.shortPositions || []
-          if (selectedPos === 'Goalkeeper') return playerPositions.includes('GK')
-          if (selectedPos === 'Defender')
-            return playerPositions.some((pos) => ['DC', 'DR', 'DL', 'WBR', 'WBL'].includes(pos))
-          if (selectedPos === 'Midfielder')
-            return playerPositions.some((pos) =>
-              ['DM', 'MC', 'MR', 'ML', 'AMR', 'AMC', 'AML'].includes(pos)
-            )
-          if (selectedPos === 'Forward') return playerPositions.includes('ST')
-
-          if (
-            [
-              'GK',
-              'DC',
-              'DR',
-              'DL',
-              'WBR',
-              'WBL',
-              'DM',
-              'MC',
-              'MR',
-              'ML',
-              'AMC',
-              'AMR',
-              'AML',
-              'ST',
-            ].includes(selectedPos)
-          ) {
-            return playerPositions.includes(selectedPos)
-          }
-
-          return false
-        })
-
-      return divisionMatch && positionMatch
-    })
-
-    const sortedOverall = [...filteredByDivisionAndPosition]
-      .map((p) => p.Overall || 0)
-      .sort((a, b) => b - a)
-
-    const overallTargetIndex = Math.min(249, sortedOverall.length - 1)
-    const overallThreshold = sortedOverall[overallTargetIndex] || 0
-
-    const playersAfterOverallFilter = filteredByDivisionAndPosition.filter(
-      (player) => (player.Overall || 0) >= overallThreshold
+    const players = allPlayersData.value.filter(
+      createPlayerMatcher(
+        filters.selectedDivisions.value,
+        filters.selectedPositions.value,
+        getPlayerDivision
+      )
     )
+    if (players.length === 0) return { minutes: 0, overall: 0 }
 
-    const sortedMinutes = [...playersAfterOverallFilter].map(getMinutesPlayed).sort((a, b) => b - a)
+    const nth = (values, n) => values.sort((a, b) => b - a)[Math.min(n, values.length) - 1] || 0
 
-    const minutesTargetIndex = Math.min(99, sortedMinutes.length - 1)
-    const rawMinutesThreshold = sortedMinutes[minutesTargetIndex] || 0
-    const minutesThreshold = Math.round(rawMinutesThreshold / 50) * 50
-
-    return { minutes: minutesThreshold, overall: overallThreshold }
+    const overall = nth(
+      players.map((p) => p.Overall || 0),
+      targets.overall
+    )
+    const minutes = nth(
+      players.filter((p) => (p.Overall || 0) >= overall).map(getMinutesPlayed),
+      targets.minutes
+    )
+    return { minutes: Math.round(minutes / 50) * 50, overall }
   }
 
   return { calculateThresholds }
