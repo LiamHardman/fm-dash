@@ -124,7 +124,7 @@ const inProgress = computed(() => slots.filter(Boolean).map((player) => player.n
 const remaining = computed(() => {
   if (done.value < 2 || !startedAt.value) return ''
   const seconds = Math.round(
-    ((now.value - startedAt.value) / done.value) * (total.value - done.value)
+    ((now.value - startedAt.value) / 1000 / done.value) * (total.value - done.value)
   )
   if (seconds < 5) return ''
   return seconds < 60 ? `${seconds}s` : `${Math.ceil(seconds / 60)} min`
