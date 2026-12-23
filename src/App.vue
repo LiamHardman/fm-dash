@@ -209,6 +209,7 @@ import { useSavedSearchStore } from './stores/savedSearchStore'
 import { useShortlistStore } from './stores/shortlistStore'
 import { useUiStore } from './stores/uiStore'
 import { useWeightsStore } from './stores/weightsStore'
+import { lazyCardExportBar } from './utils/lazyCardExportBar'
 import { lazyDialog } from './utils/lazyDialog'
 
 const NAV_SECTIONS = [
@@ -244,7 +245,7 @@ export default defineComponent({
     SaveImportStatus,
     DatasetSaveWarning,
     // Loaded with the card renderer only when a squad card export starts.
-    CardExportBar: defineAsyncComponent(() => import('./components/CardExportBar.vue')),
+    CardExportBar: lazyCardExportBar(),
   },
   setup() {
     const $q = useQuasar()
