@@ -323,7 +323,7 @@ type StoredPlayer struct {
 	PositionGroups      []string               `protobuf:"bytes,18,rep,name=position_groups,json=positionGroups,proto3" json:"position_groups,omitempty"`
 	// The rating fields and the other integers, in Player field order: PAC, SHO, PAS, DRI, DEF,
 	// PHY, GK, DIV, HAN, REF, KIC, SPD, POS, Overall, TotalStats, MBR, CA, SaveCA, PA,
-	// ContractDays, Condition, Sharpness, TeamSlot. Append only: older records hold fewer.
+	// ContractDays, Condition, Sharpness, TeamSlot, Appearance. Append only: older records hold fewer.
 	Ints                []int64 `protobuf:"zigzag64,19,rep,packed,name=ints,proto3" json:"ints,omitempty"`
 	BestRoleOverall     string  `protobuf:"bytes,20,opt,name=best_role_overall,json=bestRoleOverall,proto3" json:"best_role_overall,omitempty"`
 	TransferValueAmount int64   `protobuf:"varint,21,opt,name=transfer_value_amount,json=transferValueAmount,proto3" json:"transfer_value_amount,omitempty"`

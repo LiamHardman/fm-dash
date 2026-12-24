@@ -266,6 +266,9 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 				player.LoanEnd = cellValue
 			}
 			isAnAttributeField = false
+		case "Gender", "Ethnicity", "Skin Tone", "Hair Colour", "Hair Length":
+			player.setAppearanceCell(headerNameClean, cellValue)
+			isAnAttributeField = false
 		case "Consistency", "Dirtiness", "Important Matches", "Injury Proneness", "Versatility",
 			"Adaptability", "Ambition", "Controversy", "Loyalty", "Pressure", "Professionalism",
 			"Sportsmanship", "Temperament":

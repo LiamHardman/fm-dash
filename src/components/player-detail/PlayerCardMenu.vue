@@ -6,6 +6,7 @@
                 v-bind="panelProps"
                 class="card-menu__content"
                 @open-card-generator="openCardGenerator"
+                @generate-image="generateImage"
                 @logo-change="$emit('logo-change')"
             />
         </q-menu>
@@ -21,13 +22,18 @@ defineProps({
   // The props of PlayerCardPanel, which opens in a menu.
   panelProps: { type: Object, required: true },
 })
-const emit = defineEmits(['open-card-generator', 'logo-change'])
+const emit = defineEmits(['open-card-generator', 'generate-image', 'logo-change'])
 
 const isOpen = ref(false)
 
 function openCardGenerator() {
   isOpen.value = false
   emit('open-card-generator')
+}
+
+function generateImage() {
+  isOpen.value = false
+  emit('generate-image')
 }
 </script>
 

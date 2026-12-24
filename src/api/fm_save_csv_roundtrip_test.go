@@ -72,6 +72,13 @@ func TestFMSaveExportCSVRoundTrip(t *testing.T) {
 	if len(outfield.SecondNationalities) != 1 || outfield.SecondNationalities[0] != "Spain" || keeper.SecondNationalities != nil {
 		t.Errorf("second nationalities: got %v / %v", outfield.SecondNationalities, keeper.SecondNationalities)
 	}
+	looks := AppearanceLabels{Gender: "Male", Ethnicity: "Mixed Race", SkinTone: "Medium brown", HairColour: "Black", HairLength: "Short"}
+	if got := outfield.Appearance.labels(); got != looks {
+		t.Errorf("appearance: got %+v, want %+v", got, looks)
+	}
+	if got := keeper.Appearance.labels(); got != (AppearanceLabels{Gender: "Male"}) {
+		t.Errorf("appearance without the columns filled: got %+v", got)
+	}
 	if outfield.UID != 2002330039 {
 		t.Errorf("UID: got %d", outfield.UID)
 	}

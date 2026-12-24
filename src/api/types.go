@@ -73,6 +73,8 @@ type Player struct {
 	ParentClub     string `json:"parentClub,omitempty"`
 	ParentDivision string `json:"parentDivision,omitempty"` // tells parent clubs that share a name apart
 	LoanEnd        string `json:"loanEnd,omitempty"`        // ISO date the loan ends
+	// Appearance is served by /api/player-images only, as labels.
+	Appearance Appearance `json:"-"`
 }
 
 // UploadResponse is the JSON response sent after a successful file upload and parse.

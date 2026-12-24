@@ -4,6 +4,7 @@
 // crates/fm27-core/src/persons.rs. Traits and home-grown club names are not ported
 // (FM-Dash's export has no column for them). See ./THIRD_PARTY.md.
 
+import { readAppearance } from './appearance.js'
 import { decodeUtf8, MISSING_U32, readU8, readU16, readU32 } from './bytes.js'
 import { ageAt, decodeDate, EARLIEST_YEAR, PersonLayout as P } from './layout.js'
 
@@ -142,6 +143,7 @@ export class PersonDecoder {
       nationId,
       secondNationIds,
       personality,
+      appearance: readAppearance(gameDb, birthOffset),
     }
   }
 }

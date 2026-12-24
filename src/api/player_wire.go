@@ -27,10 +27,11 @@ const (
 
 // wireInts are the Player integers StoredPlayer.ints carries, in order. Only ever append:
 // Datasets stored with fewer still read, leaving the rest 0.
-func wireInts(p *Player) [23]*int {
-	return [23]*int{&p.PAC, &p.SHO, &p.PAS, &p.DRI, &p.DEF, &p.PHY, &p.GK, &p.DIV, &p.HAN, &p.REF,
+func wireInts(p *Player) [24]*int {
+	return [24]*int{&p.PAC, &p.SHO, &p.PAS, &p.DRI, &p.DEF, &p.PHY, &p.GK, &p.DIV, &p.HAN, &p.REF,
 		&p.KIC, &p.SPD, &p.POS, &p.Overall, &p.TotalStats, &p.MBR, &p.CA, &p.SaveCA, &p.PA,
-		&p.ContractDays, &p.Condition, &p.Sharpness, &p.TeamSlot}
+		&p.ContractDays, &p.Condition, &p.Sharpness, &p.TeamSlot,
+		(*int)(&p.Appearance)}
 }
 
 // ---- encoding ----

@@ -49,7 +49,7 @@
             :base-edition="state.baseEdition.value"
             :playstyle-plus="state.playstylePlus.value"
             :portrait-mode="state.portraitMode.value"
-            :player-face-url="state.faceObjectUrl.value"
+            :player-face-url="state.faceObjectUrl.value || (useDynamicImage && dynamicImageUrl) || null"
             :club-image-url="state.logoObjectUrl.value"
           />
           <div class="preview-caption">Live preview updates as you edit</div>
@@ -118,6 +118,11 @@
               @update:model-value="v => state.portraitMode.value = v" emit-value map-options
               :options="[{label: 'Transparent cutout', value: 'cutout'}, {label: 'Rectangular photo', value: 'photo'}]" />
             <div class="upload-row">
+              <q-btn outline dense icon="auto_awesome" label="Generate Dynamic Image" :disable="!datasetId" @click="$emit('generate-image')" />
+              <span v-if="!datasetId" class="upload-status">Open the generator from a player in a dataset to use this.</span>
+              <q-toggle v-else-if="dynamicImageUrl" v-model="useDynamicImage" :disable="!!state.faceObjectUrl.value" label="Use dynamic image" />
+            </div>
+            <div class="upload-row">
               <q-btn outline dense icon="face" label="Upload player photo" @click="$refs.faceInput.click()" />
               <input ref="faceInput" type="file" accept="image/*" style="display: none" @change="onFace" />
               <span v-if="state.faceObjectUrl.value" class="upload-status">Custom photo set</span>
@@ -165,12 +170,16 @@ export default defineComponent({
   props: {
     show: { type: Boolean, default: false },
     player: { type: Object, required: true },
+    // Without a Dataset (the Card Design Studio's sample player) no image can be generated.
+    datasetId: { type: String, default: null },
+    dynamicImageUrl: { type: String, default: '' },
   },
-  emits: ['close'],
+  emits: ['close', 'generate-image'],
   setup(props, { emit }) {
     const playerRef = computed(() => props.player)
     const state = useCardGenerator(playerRef)
     const cardRef = ref(null)
+    const useDynamicImage = ref(true)
 
     const tierOptions = state.tiers.map((t) => ({ label: t.label, value: t.key }))
 
@@ -194,6 +203,7 @@ export default defineComponent({
       props,
       state,
       cardRef,
+      useDynamicImage,
       tierOptions,
       playstyleOptions: [
         { label: 'None', value: '' },

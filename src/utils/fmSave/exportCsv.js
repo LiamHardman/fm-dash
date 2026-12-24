@@ -8,6 +8,7 @@
 // hidden personality bytes (personality.js). Media Description is absent (FM generates it at
 // runtime, it is not in the save). Division is blank wherever the league can't be derived.
 
+import { genderLabel } from './appearance.js'
 import { infCell } from './inf.js'
 import { NATION_FIFA_CODES } from './nation-codes.js'
 import { personalityLabels } from './personality.js'
@@ -87,7 +88,8 @@ const IDENTITY_HEADERS = [
 
 // Save-only columns: true CA/PA, the 5 hidden and 8 personality attributes (1-20), the Inf
 // flags, contract term, condition, sharpness, the club team, the club join date, the
-// player's other nations and, for a player on loan, the parent club and the loan's end. Go parses them into fields of
+// player's other nations, for a player on loan the parent club and the loan's end, and what the
+// player looks like (for generated card images). Go parses them into fields of
 // their own, never into the attributes that feed ratings. [header, read(player)]
 const SAVE_ONLY_COLUMNS = [
   ['CA', (p) => (p.ca > 0 ? p.ca : undefined)],
@@ -116,6 +118,11 @@ const SAVE_ONLY_COLUMNS = [
   ['Parent Club', (p) => p.parentClubName],
   ['Parent Division', (p) => p.parentLeagueName],
   ['Loan End', (p) => p.loanEnd],
+  ['Gender', (p) => genderLabel(p.gender)],
+  ['Ethnicity', (p) => p.appearance?.ethnicity],
+  ['Skin Tone', (p) => p.appearance?.skinTone],
+  ['Hair Colour', (p) => p.appearance?.hairColour],
+  ['Hair Length', (p) => p.appearance?.hairLength],
 ]
 /**
  * The Second Nations cell: each other nation's FIFA code, or its name when it has none,

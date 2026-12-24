@@ -196,6 +196,10 @@ func main() {
 		if strings.HasPrefix(r.URL.Path, "/api/chatbot/") {
 			return 120 * time.Second
 		}
+		// Generating a card image is one call that may take up to two minutes.
+		if strings.HasPrefix(r.URL.Path, "/api/player-images/") {
+			return 120 * time.Second
+		}
 		return 30 * time.Second
 	})(handler) // request timeout, per-route
 	handler = LoggingMiddleware(handler)

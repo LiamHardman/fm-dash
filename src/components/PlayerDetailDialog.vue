@@ -21,6 +21,7 @@
                         <PlayerCardMenu
                             :panel-props="cardPanelProps"
                             @open-card-generator="showCardGenerator = true"
+                            @generate-image="showDynamicImage = true"
                             @logo-change="logoVersion++"
                         />
                     </template>
@@ -101,6 +102,7 @@
                                     v-bind="cardPanelProps"
                                     class="overview__card"
                                     @open-card-generator="showCardGenerator = true"
+                                    @generate-image="showDynamicImage = true"
                                     @logo-change="logoVersion++"
                                 />
                             </template>
@@ -171,7 +173,19 @@
         v-if="player && showCardGenerator"
         :show="showCardGenerator"
         :player="props.player"
-        @close="showCardGenerator = false"
+        :dataset-id="datasetId"
+        :dynamic-image-url="dynamicImage.imageUrl"
+        @generate-image="showDynamicImage = true"
+        @close="closeCardGenerator"
+    />
+    <!-- After the card generator, which it can open from, so that it shows on top. -->
+    <DynamicImageDialog
+        v-if="player && showDynamicImage"
+        :show="showDynamicImage"
+        :player="player"
+        :card-props="cardPanelProps.cardProps"
+        :state="dynamicImage"
+        @close="showDynamicImage = false"
     />
     <!-- Another player opens on top, so that closing them leads back here. -->
     <PlayerDetailDialog
@@ -188,6 +202,7 @@
 import { useQuasar } from 'quasar'
 import { computed, defineAsyncComponent, reactive, ref, shallowRef, watch } from 'vue'
 import { usePlayerDetails } from '../composables/usePlayerDetails'
+import { usePlayerImage } from '../composables/usePlayerImage'
 import SegmentedControl from '../pages/performance/components/SegmentedControl.vue'
 import { useComparisonStore } from '../stores/comparisonStore'
 import { usePlayerStore } from '../stores/playerStore'
@@ -211,6 +226,7 @@ import SimilarPlayers from './player-detail/SimilarPlayers.vue'
 
 const ScoutReportTab = defineAsyncComponent(() => import('./ScoutReportTab.vue'))
 const CardGeneratorDialog = defineAsyncComponent(() => import('./CardGeneratorDialog.vue'))
+const DynamicImageDialog = defineAsyncComponent(() => import('./DynamicImageDialog.vue'))
 
 const props = defineProps({
   player: { type: Object, default: null },
@@ -249,6 +265,17 @@ const isCardShown = computed(() => isWide.value && !bars.value && activeTab.valu
 
 const activeTab = ref(props.initialTab)
 const showCardGenerator = ref(false)
+const showDynamicImage = ref(false)
+// Escape reaches both when the image dialog is open over the card generator: close only the top one.
+function closeCardGenerator() {
+  if (!showDynamicImage.value) showCardGenerator.value = false
+}
+const dynamicImage = reactive(
+  usePlayerImage(
+    () => (props.show ? props.datasetId : null),
+    () => uidOf(props.player)
+  )
+)
 // Changes when the user corrects the club's logo, to load it again.
 const logoVersion = ref(0)
 
@@ -286,7 +313,9 @@ const cardPanelProps = computed(() => ({
     edition: cardPlayer.value.cardEdition,
     positionOverride: cardPlayer.value.totsDisplayPosition,
     showSupportingInfo: false,
+    playerFaceUrl: dynamicImage.imageUrl || undefined,
   },
+  canGenerateImage: !!props.datasetId,
   club: details.club,
   logoVersion: logoVersion.value,
 }))

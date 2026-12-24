@@ -102,6 +102,8 @@ These use the key in the `X-OpenAI-Api-Key` header, or the server's own key when
 | GET, POST, DELETE | `/api/scout-report/{datasetId}` | Read, write or delete a player's scout report |
 | GET | `/api/scout-reports/{datasetId}` | All reports of a dataset |
 | GET | `/api/scout-report-stars/{datasetId}?playerUid=&position=` | Star ratings |
+| GET, POST | `/api/player-images/{datasetId}/{playerUid}` | A player's dynamic card image: its metadata, or generate one (`{"pose", "mode": "new"\|"edit", "replace"}`). `409` when there is one already and `replace` is not `true`. `carriedOver` marks an image from an earlier version of the save |
+| GET | `/api/player-images/{datasetId}/{playerUid}/image` | The image, a transparent 680 × 725 PNG |
 | POST | `/api/llm/models` | Models that the configured provider offers |
 
 ### Saved documents
@@ -158,6 +160,7 @@ Returns a Dataset's players as **JSON**, streamed one player at a time. An `Acce
 A browser FM27 save import (and `fmdash datasets upload --save-context`) adds form fields to `POST /api/upload`:
 
 - `saveContext` (optional): JSON describing the save — `saveName`, `build`, `gameDate` (ISO in-game date), `players` and the coverage counts `withClub`, `withDivision`, `withWage`, `withValue`, `withStats`, plus parser `warnings` and `leagues` (up to 20, `{name, reputation}`, highest reputation first). It is kept beside the Dataset (like the Managed club) and deleted with it. An invalid value is logged and ignored; it never fails the import.
+- `previousDatasets` (optional): comma-separated IDs of up to 20 datasets the client already has, newest first. When one is an earlier version of the same save (same `saveName`, ignoring a `(v02)` suffix, and a `gameDate` no later than this one's), its players' dynamic images carry over. Only the IDs sent are considered, because a save has no ID of its own.
 - `importPhase=squad`, then `replaceDatasetId` + `replaceToken`: the two-phase squad-first import (see `src/api/save_import.go`).
 
 The Scout Assistant (`/api/chatbot/{datasetId}`) and Scout Report (`/api/scout-report/{datasetId}`) accept `X-FMDash-LLM-Reveal`, a comma list of `ca`, `pa` and `hidden`. The frontend sends it from Settings › Display (Show CA / Show PA / Show hidden attributes). Without it, the model is never shown true CA/PA or hidden and personality attributes and is told not to mention them. With a save Dataset, the Scout Assistant's prompt carries the save's in-game date, coverage gaps and importer warnings, and it gains the `squad_status`, `contract_watch` and `get_player` tools plus save-field filters on `search_players`.

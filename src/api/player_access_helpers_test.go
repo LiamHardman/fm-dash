@@ -82,6 +82,7 @@ func fastDeepCopyPlayer(original *Player) Player {
 		ParentClub:          original.ParentClub,
 		ParentDivision:      original.ParentDivision,
 		LoanEnd:             original.LoanEnd,
+		Appearance:          original.Appearance,
 	}
 	if original.SecondNationalities != nil {
 		player.SecondNationalities = append([]string(nil), original.SecondNationalities...)

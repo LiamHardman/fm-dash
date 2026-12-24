@@ -84,6 +84,14 @@ async function upload(formData) {
   return body
 }
 
+// The datasets this browser already has. When one is an earlier version of the same save, the
+// server carries its players' dynamic images over (src/api/player_image_carry.go).
+function previousDatasets() {
+  const recent = useRecentDatasetsStore()
+  recent.load()
+  return recent.entries.map(({ datasetId }) => datasetId).join(',')
+}
+
 const onBeforeUnload = (event) => {
   event.preventDefault()
   event.returnValue = ''
@@ -186,6 +194,7 @@ export const useSaveImportStore = defineStore('saveImport', () => {
       formData.append('importPhase', 'squad')
       formData.append('echo', 'none')
       formData.append('saveContext', JSON.stringify(squadSaveContext(squad)))
+      formData.append('previousDatasets', previousDatasets())
       formData.append(
         'playerFile',
         new File([squad.csv], `${run.baseName}-squad.csv`, { type: 'text/csv' })
@@ -235,6 +244,7 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     formData.append('echo', 'none')
     // The save's name, in-game date and decode coverage, for the AI features.
     formData.append('saveContext', JSON.stringify(saveContextFromSummary(data.summary)))
+    formData.append('previousDatasets', previousDatasets())
     formData.append(
       'playerFile',
       new File([data.csv], `${run.baseName}.csv.gz`, { type: 'application/gzip' })

@@ -7,6 +7,9 @@
                 {{ isSaving ? 'Saving…' : 'Save as PNG' }}
             </button>
         </div>
+        <button v-if="canGenerateImage" type="button" class="detail-button card-panel__generate" @click="$emit('generate-image')">
+            Generate Dynamic Image
+        </button>
         <ClubLogoCheck
             v-if="uiStore.showLogoCorrections && club"
             :club="club"
@@ -29,8 +32,10 @@ const props = defineProps({
   club: { type: String, default: '' },
   // Changes when the club has another logo.
   logoVersion: { type: Number, required: true },
+  // Dynamic images belong to a player of a Dataset.
+  canGenerateImage: { type: Boolean, default: false },
 })
-defineEmits(['open-card-generator', 'logo-change'])
+defineEmits(['open-card-generator', 'generate-image', 'logo-change'])
 
 const $q = useQuasar()
 const uiStore = useUiStore()
@@ -63,6 +68,11 @@ async function saveCard() {
 
     &__card {
         width: var(--card-width, 190px);
+    }
+
+    &__generate.detail-button {
+        padding: 4px 8px;
+        font-size: 0.75rem;
     }
 
     &__tools {

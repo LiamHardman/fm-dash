@@ -264,6 +264,7 @@ export function parseGameDb(
       personality: person
         ? Object.fromEntries(PERSONALITY_KEYS.map((key, i) => [key, person.personality[i]]))
         : undefined,
+      appearance: person?.appearance,
       heightCm: readU8(gameDb, offset + L.HEIGHT_OFFSET) ?? 0,
       ca: readU16(gameDb, offset + L.CA_OFFSET) ?? 0,
       pa: rawPa < 0 ? undefined : rawPa,

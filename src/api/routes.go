@@ -40,6 +40,7 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.Handle("/api/scout-report-stars/", wrapHandler(http.HandlerFunc(scoutReportStarsHandler), "scout-report-stars"))
 	mux.Handle("/api/scout-report/", wrapHandler(llm.limit(http.HandlerFunc(scoutReportHandler)), "scout-report"))
 	mux.Handle("/api/scout-reports/", wrapHandler(http.HandlerFunc(scoutReportsBookHandler), "scout-reports-book"))
+	mux.Handle("/api/player-images/", wrapHandler(llm.limit(http.HandlerFunc(playerImagesHandler)), "player-images"))
 	mux.Handle("/api/chatbot/", wrapHandler(llm.limit(http.HandlerFunc(chatbotHandler)), "chatbot"))
 	mux.Handle("/api/llm/models", wrapHandler(llm.limit(http.HandlerFunc(llmModelsHandler)), "llm-models"))
 

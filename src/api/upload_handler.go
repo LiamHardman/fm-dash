@@ -139,6 +139,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		attribute.String("dataset.currency", finalDatasetCurrencySymbol),
 	)
 	keepSaveContext(ctx, datasetID, options) // first, so that nothing derived misses it
+	linkPlayerImages(ctx, datasetID, options)
 	// The parsed array becomes the published Dataset's (no copy): from here on it is read-only.
 	NormalizeMBRScoresRelativeToMax(playersList)
 	published := publishOwnedPlayers(datasetID, playersList, finalDatasetCurrencySymbol)
@@ -325,6 +326,7 @@ type uploadOptions struct {
 	echoPlayers      bool // false (echo=none) answers without the player rows
 	careerHistory    bool // a Career history follows, and needs an upload token
 	saveContext      *SaveContext
+	previousDatasets []string // the browser's earlier imports (player_image_carry.go)
 }
 
 func (o *uploadOptions) isReplace() bool { return o.replaceDatasetID != "" }
@@ -337,6 +339,7 @@ func readUploadOptions(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		replaceDatasetID: r.FormValue("replaceDatasetId"),
 		replaceToken:     r.FormValue("replaceToken"),
 		echoPlayers:      r.FormValue("echo") != "none",
+		previousDatasets: parsePreviousDatasets(r.FormValue("previousDatasets")),
 	}
 	o.careerHistory = r.FormValue("careerHistory") == "pending" && !o.squadPhase
 	if o.squadPhase && o.isReplace() {
@@ -419,6 +422,7 @@ func answerDuplicateUpload(ctx context.Context, w http.ResponseWriter, r *http.R
 		keepSaveContext(ctx, datasetID, options)
 		invalidateDatasetCache(datasetID)
 	}
+	linkPlayerImages(ctx, datasetID, options)
 	// Answer with the existing Dataset's echo, in the normal upload shape, so the client needs
 	// no load afterwards. A duplicate mapping exists only once the Dataset has been persisted,
 	// which is after its percentiles.

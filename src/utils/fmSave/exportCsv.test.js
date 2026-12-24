@@ -150,6 +150,12 @@ describe('playersToCsv', () => {
       samplePlayer({
         clubJoinDate: '2026-07-01',
         secondNations: [{ name: 'Spain', databaseId: 796 }],
+        appearance: {
+          ethnicity: 'Mixed Race',
+          skinTone: 13,
+          hairColour: 'Black',
+          hairLength: 'Short',
+        },
       }),
       samplePlayer({
         name: 'Ana Silva',
@@ -250,6 +256,11 @@ describe('save-only columns', () => {
       'Parent Club',
       'Parent Division',
       'Loan End',
+      'Gender',
+      'Ethnicity',
+      'Skin Tone',
+      'Hair Colour',
+      'Hair Length',
     ])
     expect(CSV_HEADERS.slice(-SAVE_ONLY_HEADERS.length)).toEqual(SAVE_ONLY_HEADERS)
   })
@@ -286,6 +297,29 @@ describe('save-only columns', () => {
     ]) {
       expect(cells[header], header).toBe('')
     }
+  })
+
+  it('exports what the player looks like, and blanks it when unknown', () => {
+    const appearance = {
+      ethnicity: 'Mixed Race',
+      skinTone: 0,
+      hairColour: 'Black',
+      hairLength: 'Short',
+    }
+    expect(cellsOf(samplePlayer({ gender: 1, appearance }))).toMatchObject({
+      Gender: 'Female',
+      Ethnicity: 'Mixed Race',
+      'Skin Tone': '0',
+      'Hair Colour': 'Black',
+      'Hair Length': 'Short',
+    })
+    expect(cellsOf(samplePlayer({ gender: undefined, appearance: undefined }))).toMatchObject({
+      Gender: '',
+      Ethnicity: '',
+      'Skin Tone': '',
+      'Hair Colour': '',
+      'Hair Length': '',
+    })
   })
 
   it('exports the parent club of a player on loan', () => {
