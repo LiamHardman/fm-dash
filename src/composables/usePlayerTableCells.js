@@ -1,7 +1,7 @@
 import { toValue } from 'vue'
 import { getUnifiedRatingClass } from '../utils/colourSets'
 import { formatCurrency } from '../utils/currencyUtils'
-import { HIDDEN_FIELD_PREFIX } from '../utils/playerSorting.js'
+import { keyedFieldReader } from '../utils/playerSorting.js'
 
 export function usePlayerTableCells(isGoalkeeperView, currencySymbol) {
   // GK stat mapping for both display and sorting consistency
@@ -60,9 +60,8 @@ export function usePlayerTableCells(isGoalkeeperView, currencySymbol) {
 
   // Main player value getter for both display and sorting
   const getPlayerValue = (player, fieldKey, _columnName = null) => {
-    if (typeof fieldKey === 'string' && fieldKey.startsWith(HIDDEN_FIELD_PREFIX)) {
-      return player.hiddenAttributes?.[fieldKey.slice(HIDDEN_FIELD_PREFIX.length)]
-    }
+    const read = typeof fieldKey === 'string' ? keyedFieldReader(fieldKey) : undefined
+    if (read) return read(player)
     // For regular view, map GK stats to standard FIFA stats if the player is a goalkeeper
     if (!toValue(isGoalkeeperView) && player.position && player.position.includes('GK')) {
       const mappedStat = gkStatMapping[fieldKey]

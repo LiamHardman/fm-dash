@@ -6,6 +6,7 @@ import { defineComponent, h, onMounted, onUnmounted, onUpdated } from 'vue'
 
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
+import { statColumn, statForKey } from '../utils/statCatalogue'
 import PlayerDataTable from './PlayerDataTable.vue'
 
 // jsdom does not implement it.
@@ -89,5 +90,22 @@ describe('filtering the player table', () => {
     await flushPromises()
     expect(names()).toEqual(['2', '1'])
     expect(rows()[1].text()).toContain('50')
+  })
+
+  it('puts the stats being filtered by after the name', async () => {
+    await mountTable(all)
+    const headers = () =>
+      wrapper.findAll('th').map((th) =>
+        th
+          .text()
+          .replace(/arrow_\w+/, '')
+          .trim()
+      )
+    const before = headers()
+    await wrapper.setProps({
+      statColumns: ['minFin', 'minPAC'].map((key) => statColumn(statForKey(key))),
+    })
+    expect(headers().slice(0, 3)).toEqual(['Name', 'Finishing', 'PAC'])
+    expect(headers()).toHaveLength(before.length + 1)
   })
 })

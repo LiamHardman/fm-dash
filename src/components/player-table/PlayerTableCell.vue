@@ -9,6 +9,8 @@
     :max="column.gaugeMax || columnMaxValues[column.name] || 100"
   />
 
+  <span v-else-if="column.performanceKey">{{ formatStat(column.performanceKey, displayValue ?? null) }}</span>
+
   <span v-else-if="column.isValueScore"
         :class="[getValueScoreClass(player.valueScore), 'attribute-value value-score-value modern-stat-badge']">
     {{ player.valueScore !== undefined && player.valueScore !== null
@@ -124,6 +126,7 @@
 import { useQuasar } from 'quasar'
 import { computed } from 'vue'
 import { describeInfCode, splitInfCodes, UNCONFIRMED_INF_CODES } from '../../utils/infFlags.js'
+import { formatStat } from '../../utils/performanceStats'
 import { monthText } from '../../utils/playerFacts'
 import TeamLogo from '../TeamLogo.vue'
 import StatGauge from './StatGauge.vue'
@@ -182,6 +185,7 @@ export default {
       splitInfCodes,
       describeInfCode,
       monthText,
+      formatStat,
       unconfirmedInfCodes: UNCONFIRMED_INF_CODES,
     }
   },

@@ -1,9 +1,14 @@
 import { activeHiddenFilters, passesHiddenFilters } from './hiddenAttributes.js'
 import { passesInfFilters } from './infFlags.js'
+import { ATTRIBUTE_FIELD_PREFIX, keyedFieldReader, STAT_FIELD_PREFIX } from './playerSorting.js'
 import {
   deriveShortPositionsFromPositionString,
   getFifaWeightedOverallByPosition,
 } from './playerUtils.js'
+
+// The ends of the age filter stand for "any age".
+export const MIN_AGE = 15
+export const MAX_AGE = 50
 
 export const FM_ATTRIBUTE_KEYS = [
   // Technical
@@ -39,6 +44,9 @@ const STAT_MINIMUMS = {
   minSPD: (player) => player.spd,
   minPOS: (player) => player.pos,
   minMBR: (player) => player.mbr,
+  minTotalStats: (player) => player.totalStats,
+  minCondition: (player) => player.condition,
+  minSharpness: (player) => player.sharpness,
 }
 
 const NO_CLUB = new Set(['-', 'Free Agent', 'Unattached'])
@@ -103,9 +111,9 @@ export function createPlayerFilter(
     checks.push(hasNoClub)
   }
 
-  if (filters.club) {
-    const { club } = filters
-    checks.push((player) => player.club === club)
+  if (filters.club?.length) {
+    const clubs = new Set([filters.club].flat())
+    checks.push((player) => clubs.has(player.club))
   }
 
   if (filters.position?.length) {
@@ -159,8 +167,9 @@ export function createPlayerFilter(
   }
 
   // A maximum age of 0 means no age filter.
-  const minAge = filters.ageRange?.min || 0
-  const maxAge = filters.ageRange?.max || 0
+  const { min: youngest = 0, max: oldest = 0 } = filters.ageRange || {}
+  const minAge = youngest > MIN_AGE ? youngest : 0
+  const maxAge = oldest >= MAX_AGE ? Number.POSITIVE_INFINITY : oldest
   if (maxAge > 0) {
     checks.push(({ age }) => age == null || !(age < minAge || age > maxAge))
   }
@@ -208,6 +217,21 @@ export function createPlayerFilter(
       // Raw attributes are the export's text.
       checks.push((player) => (Number.parseInt(player.attributes?.[attribute], 10) || 0) >= minimum)
     }
+  }
+
+  // Match stats and attributes outside FM's own list, e.g. 'minStat:xG/90'. A player without
+  // the stat fails.
+  for (const key of Object.keys(filters)) {
+    const [, bound, kind, name] = key.match(/^(min|max)(Stat|Attribute):(.+)$/) || []
+    const limit = filters[key]
+    if (!bound || !Number.isFinite(limit)) continue
+    const read = keyedFieldReader(
+      (kind === 'Stat' ? STAT_FIELD_PREFIX : ATTRIBUTE_FIELD_PREFIX) + name
+    )
+    checks.push((player) => {
+      const value = read(player)
+      return value !== undefined && (bound === 'min' ? value >= limit : value <= limit)
+    })
   }
 
   return (player) => {

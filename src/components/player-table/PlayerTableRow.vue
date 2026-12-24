@@ -128,6 +128,10 @@ export default {
   .modern-table-row :deep(.q-td) { font-size: 0.78rem; }
 }
 
+.table-cell-enhanced.filtered-stat {
+  background: var(--accent-soft);
+}
+
 .table-cell-enhanced {
   color: var(--text-primary) !important;
   font-weight: 500;

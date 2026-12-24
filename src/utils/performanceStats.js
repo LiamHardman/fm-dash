@@ -42,6 +42,11 @@ const STATS = {
   'Clean Sheets': 'Clean sheets',
   'xGP/90': 'xG prevented',
   'Sv %': 'Saves',
+  'Saves/90': 'Saves',
+  'Pres A/90': 'Pressures attempted',
+  'K Tck/90': 'Key tackles',
+  'Mins/Gl': 'Minutes per goal',
+  'Average Rating Club': 'Average rating at club',
 }
 
 const PASSING = ['Ps C/90', 'Ps A/90', 'Pas %', 'Pr passes/90', 'Poss Lost/90']
@@ -82,7 +87,25 @@ const GOALKEEPER_COLUMNS = [
 const PERCENTAGES = new Set(['Conv %', 'Pas %', 'Cr C/A', 'Tck R', 'Sv %'])
 const COUNTS = new Set(['Apps', 'Mins', 'Fls', 'FA', 'Clean Sheets'])
 // The server turns the percentiles of these round.
-const LOWER_IS_BETTER = new Set(['Con/90', 'Poss Lost/90', 'Fls'])
+const LOWER_IS_BETTER = new Set(['Con/90', 'Poss Lost/90', 'Fls', 'Mins/Gl'])
+
+export const isPercentageStat = (key) => PERCENTAGES.has(key)
+export const isCountStat = (key) => COUNTS.has(key)
+export const isLowerBetterStat = (key) => LOWER_IS_BETTER.has(key)
+
+/** The name of a stat on its own, away from a page that says "per 90 minutes" once. */
+export function performanceStatName(key) {
+  const name = STATS[key] || key
+  if (!STATS[key]) return name
+  if (PERCENTAGES.has(key)) return `${name} %`
+  return key.endsWith('/90') && !name.includes('per 90') ? `${name} per 90` : name
+}
+
+/** The category a stat is listed under. */
+export function performanceStatGroup(key) {
+  const categories = [...OUTFIELD_COLUMNS, ...GOALKEEPER_COLUMNS].flat()
+  return categories.find(([, keys]) => keys.includes(key))?.[0] || 'Other'
+}
 
 /** The value of a stat, or null when the player has none. */
 export function getStat(player, key) {

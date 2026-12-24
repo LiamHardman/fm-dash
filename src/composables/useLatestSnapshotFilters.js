@@ -1,7 +1,7 @@
 // Client-side filter predicate for Progression's latest-snapshot player view.
 // Mirrors DatasetPage.vue's filteredPlayers predicate (name/club/position/nationality/
 // division/age/value/salary/min-stat fields) since that page's filtering is itself entirely
-// client-side. Deliberately narrower than PlayerFilters.vue's full field set: the Role filter
+// client-side. Deliberately narrower than that page's full field set (usePlayerFilters.js): the Role filter
 // and the per-raw-FM-attribute minimum grid are dropped — Role depends on the single-dataset
 // playerStore's global role list (not meaningful across N progression snapshots), and the raw
 // attribute grid reads Player.Attributes, which the backend never serializes (`json:"-"`) so

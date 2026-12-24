@@ -83,7 +83,8 @@
         "src/components/PlayerDetailDialog.vue",
         "src/components/DynamicImageDialog.vue",
         "src/components/player-detail/**/*.vue",
-        "src/components/layout/DialogHeader.vue"
+        "src/components/layout/DialogHeader.vue",
+        "src/components/filters/**/*.vue"
       ],
       "linter": {
         "rules": {

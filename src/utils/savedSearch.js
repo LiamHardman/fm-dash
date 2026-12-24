@@ -1,28 +1,19 @@
-const labels = {
-  name: 'name',
-  club: 'club',
-  role: 'role',
-  nationality: 'nationality',
-  division: 'division',
-  mediaHandling: 'media handling',
-  personality: 'personality',
-  minOverall: 'overall',
-  minSalary: 'minimum wage',
-}
+import { MAX_AGE, MIN_AGE } from './playerFilter.js'
+import { describeBound, isBoundSet, statForKey } from './statCatalogue.js'
 
 const display = (value) => (Array.isArray(value) ? value.join(', ') : String(value))
 
 export function describeSavedSearch(filters) {
   const result = []
   if (filters.name) result.push(`Name contains “${filters.name}”`)
-  if (filters.club) result.push(`Club is ${filters.club}`)
+  if (filters.club?.length) result.push(`Club: ${display(filters.club)}`)
   if (filters.position?.length) result.push(`Position: ${filters.position.join(', ')}`)
   if (filters.freeAgentsOnly) result.push('Free agents only')
   if (filters.role) result.push(`Role: ${filters.role}`)
   if (filters.nationality?.length) result.push(`Nationality: ${filters.nationality.join(', ')}`)
   if (filters.continentNationalities?.length) result.push('Nationality is in the selected region')
   if (filters.division?.length) result.push(`Division: ${filters.division.join(', ')}`)
-  if (filters.ageRange && (filters.ageRange.min > 15 || filters.ageRange.max < 100))
+  if (filters.ageRange && (filters.ageRange.min > MIN_AGE || filters.ageRange.max < MAX_AGE))
     result.push(`Age ${filters.ageRange.min}–${filters.ageRange.max}`)
   if (
     filters.transferValueRangeLocal &&
@@ -32,10 +23,9 @@ export function describeSavedSearch(filters) {
   if (filters.minSalary > 0 || (filters.maxSalary > 0 && filters.maxSalary < 100000000))
     result.push('Wage is within the selected range')
   for (const [key, value] of Object.entries(filters)) {
-    if (key.startsWith('min') && Number(value) > 0 && !['minSalary', 'minOverall'].includes(key))
-      result.push(`${labels[key] || key.slice(3)} ≥ ${value}`)
+    const stat = statForKey(key)
+    if (stat && isBoundSet(stat, value)) result.push(describeBound(stat, value))
   }
-  if (Number(filters.minOverall) > 0) result.push(`Overall ≥ ${filters.minOverall}`)
   if (filters.mediaHandling?.length)
     result.push(`Media handling: ${display(filters.mediaHandling)}`)
   if (filters.personality?.length) result.push(`Personality: ${display(filters.personality)}`)

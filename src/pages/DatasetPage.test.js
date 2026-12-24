@@ -2,16 +2,18 @@ import { flushPromises, shallowMount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import PlayerFilters from '../components/filters/PlayerFilters.vue'
+import PlayerFilterBar from '../components/filters/PlayerFilterBar.vue'
+import StatFilterPanel from '../components/filters/StatFilterPanel.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
 import { usePlayerStore } from '../stores/playerStore'
 import { useSavedSearchStore } from '../stores/savedSearchStore'
+import { useUiStore } from '../stores/uiStore'
 import { decodeSearchRecipe, encodeSearchRecipe } from '../utils/savedSearch'
 import DatasetPage from './DatasetPage.vue'
 
 vi.mock('quasar', async (importOriginal) => ({
   ...(await importOriginal()),
-  useQuasar: () => ({ dark: { isActive: false }, notify: vi.fn() }),
+  useQuasar: () => ({ dark: { isActive: false }, screen: { width: 1440 }, notify: vi.fn() }),
 }))
 // Vite defines it in the app.
 vi.hoisted(() => {
@@ -63,13 +65,21 @@ const mountPage = async (query = {}) => {
       stubs: {
         'q-page': { template: '<div><slot /></div>' },
         'q-slide-transition': { template: '<div><slot /></div>' },
-        PlayerFilters: false,
+        PlayerFilterBar: false,
+        FilterPill: {
+          props: ['label', 'summary'],
+          template: '<div><slot :close="() => {}" /></div>',
+        },
       },
     },
   })
   await flushPromises()
 }
-const filters = () => wrapper.findComponent(PlayerFilters).vm
+const bar = () => wrapper.findComponent(PlayerFilterBar)
+const panel = () => wrapper.findComponent(StatFilterPanel)
+const clear = () => bar().vm.$emit('clear')
+const active = () => Object.keys(wrapper.vm.activeFilters)
+const chips = () => wrapper.findAll('.filter-chip > span').map((chip) => chip.text())
 
 describe('DatasetPage filters', () => {
   beforeEach(() => {
@@ -89,49 +99,38 @@ describe('DatasetPage filters', () => {
   it('counts no filters on a page that has just opened', async () => {
     await mountPage()
     expect(shown()).toEqual(ALL)
-    expect(wrapper.vm.activeFilterCount).toBe(0)
-    expect(filters().hasActiveFilters).toBe(false)
+    expect(active()).toEqual([])
+    expect(panel().exists()).toBe(false)
   })
 
   it.each([
     ['first-team-ready', ['Star']],
-    ['high-potential-wonderkid', ['Wonderkid']],
+    ['wonderkids', ['Wonderkid']],
     ['affordable-target', ['Regular', 'Wonderkid']],
-    ['free-agent-depth', ['Clubless']],
+    ['free-agents', ['Clubless']],
   ])('applies the %s preset, and clears it again', async (preset, expected) => {
     await mountPage()
-    await wrapper.vm.applyStarterPreset(preset)
+    bar().vm.$emit('preset', preset)
     await flushPromises()
     expect(shown()).toEqual(expected)
-    expect(wrapper.vm.activeFilterCount).toBeGreaterThan(0)
-    expect(filters().hasActiveFilters).toBe(true)
+    expect(active()).not.toEqual([])
 
-    filters().clearAllFilters()
+    clear()
     await flushPromises()
     expect(shown()).toEqual(ALL)
-    expect(wrapper.vm.activeFilterCount).toBe(0)
+    expect(active()).toEqual([])
   })
 
-  it.each([
-    ['starter', (vm) => vm.applyStarterPreset('high-potential-wonderkid')],
-    ['picker', () => filters().applyPresetFilter('wonderkids')],
-  ])('goes by PA for the %s wonderkid preset where the Dataset has it', async (_name, apply) => {
+  it('goes by PA for the wonderkid preset where the Dataset has it', async () => {
     usePlayerStore().allPlayers = [
       player('Raw', { age: 17, Overall: 55, ca: 90, pa: 170 }),
       player('Capped', { age: 19, Overall: 80, ca: 140, pa: 145 }),
       player('Older', { age: 24, Overall: 80, ca: 140, pa: 170 }),
     ]
     await mountPage()
-    await apply(wrapper.vm)
+    bar().vm.$emit('preset', 'wonderkids')
     await flushPromises()
     expect(shown()).toEqual(['Raw'])
-  })
-
-  it('lists free agents for the Free Transfers preset', async () => {
-    await mountPage()
-    filters().applyPresetFilter('free-transfers')
-    await flushPromises()
-    expect(shown()).toEqual(['Clubless'])
   })
 
   it('opens a shared search', async () => {
@@ -147,15 +146,16 @@ describe('DatasetPage filters', () => {
     ]
     await mountPage({ recipe: encodeSearchRecipe({ minCA: 120, minPA: 160 }) })
     expect(shown()).toEqual(['Both'])
-    expect(wrapper.vm.activeFilterCount).toBe(2)
-    expect(filters().hasActiveStatFilters).toBe(true)
-    expect(filters().$props).toMatchObject({ paAvailable: true, caLabel: 'CA' })
+    expect(chips()).toEqual(['Current ability ≥ 120', 'Potential ability ≥ 160'])
+    expect(wrapper.findComponent(PlayerDataTable).props('statColumns')).toMatchObject([
+      { name: 'CA', label: 'CA' },
+      { name: 'PA', label: 'PA' },
+    ])
 
-    filters().resetMinimumStats()
-    filters().applyMinimumStats()
+    panel().vm.$emit('reset')
     await flushPromises()
     expect(shown()).toHaveLength(3)
-    expect(wrapper.vm.activeFilterCount).toBe(0)
+    expect(active()).toEqual([])
   })
 
   it('opens a saved search, also one from before unset filters were left out', async () => {
@@ -177,11 +177,94 @@ describe('DatasetPage filters', () => {
     const writeText = vi.fn()
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     await mountPage()
-    await wrapper.vm.applyStarterPreset('high-potential-wonderkid')
+    bar().vm.$emit('preset', 'wonderkids')
     await flushPromises()
     await wrapper.vm.shareCurrentSearch()
     const recipe = new URL(writeText.mock.calls[0][0]).searchParams.get('recipe')
     expect(decodeSearchRecipe(recipe)).toEqual({ ageRange: { min: 15, max: 21 }, minOverall: 75 })
     vi.unstubAllGlobals()
+  })
+
+  it('clears every stat, the pace rating included', async () => {
+    usePlayerStore().allPlayers = [player('Quick', { pac: 90 }), player('Slow', { pac: 40 })]
+    await mountPage()
+    bar().vm.$emit('toggle-stats')
+    await flushPromises()
+    panel().vm.$emit('set', 'minPAC', 80)
+    await flushPromises()
+    expect(shown()).toEqual(['Quick'])
+    expect(chips()).toEqual(['Pace rating ≥ 80'])
+
+    clear()
+    await flushPromises()
+    expect(shown()).toEqual(['Quick', 'Slow'])
+    expect(panel().exists()).toBe(false)
+  })
+
+  it('shows the stats panel while stats are filtered by, and closes it with the last', async () => {
+    await mountPage()
+    bar().vm.$emit('preset', 'free-agents')
+    await flushPromises()
+    expect(panel().exists()).toBe(false)
+
+    bar().vm.$emit('preset', 'first-team-ready')
+    await flushPromises()
+    expect(panel().exists()).toBe(true)
+    await wrapper.find('.filter-chip button').trigger('click')
+    expect(active()).toEqual(['ageRange'])
+    expect(panel().exists()).toBe(false)
+  })
+
+  it('filters by match stats, and ignores those the Dataset does not have', async () => {
+    usePlayerStore().allPlayers = [
+      player('Scorer', { performanceStatsNumeric: { 'Gls/90': 0.8 } }),
+      player('Unused', { performanceStatsNumeric: {} }),
+    ]
+    await mountPage({ recipe: encodeSearchRecipe({ 'minStat:Gls/90': 0.5, 'minStat:Sv %': 70 }) })
+    expect(shown()).toEqual(['Scorer'])
+    expect(chips()).toEqual(['Goals per 90 ≥ 0.5', 'Saves % ≥ 70 (not in this Dataset)'])
+    expect(
+      wrapper
+        .findComponent(PlayerDataTable)
+        .props('statColumns')
+        .map(({ name }) => name)
+    ).toEqual(['stat:Gls/90'])
+  })
+
+  it('filters by hidden attributes only while Settings shows them', async () => {
+    usePlayerStore().allPlayers = [
+      player('Steady', { hiddenAttributes: { Consistency: 18 } }),
+      player('Erratic', { hiddenAttributes: { Consistency: 5 } }),
+    ]
+    const uiStore = useUiStore()
+    uiStore.showHiddenAttributes = false
+    await mountPage({ recipe: encodeSearchRecipe({ minHiddenConsistency: 15 }) })
+    const columns = () => wrapper.findComponent(PlayerDataTable).props('statColumns')
+    const groups = () => wrapper.vm.statGroups.map(({ name }) => name)
+    expect(shown()).toEqual(['Steady', 'Erratic'])
+    expect(chips()).toEqual(['Consistency ≥ 15 (off in Settings)'])
+    expect(columns()).toEqual([])
+    expect(groups()).not.toContain('Hidden')
+
+    uiStore.showHiddenAttributes = true
+    await flushPromises()
+    expect(shown()).toEqual(['Steady'])
+    expect(chips()).toEqual(['Consistency ≥ 15'])
+    expect(columns()).toMatchObject([{ name: 'hidden:Consistency' }])
+    expect(groups()).toContain('Hidden')
+  })
+
+  it('survives a shared search with values of the wrong kind', async () => {
+    await mountPage({
+      recipe: encodeSearchRecipe({
+        name: 5,
+        position: [7],
+        ageRange: 'x',
+        minOverall: '80',
+        junk: 1,
+      }),
+    })
+    expect(shown()).toEqual(ALL)
+    expect(active()).toEqual([])
   })
 })

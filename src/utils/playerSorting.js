@@ -1,3 +1,5 @@
+import { getStat } from './performanceStats.js'
+
 const gkFields = { pac: 'div', sho: 'han', pas: 'kic', dri: 'ref', def: 'spd', phy: 'pos' }
 const positions = [
   'GK',
@@ -18,11 +20,36 @@ const positions = [
 
 // Hidden-attribute columns use the field 'hidden:<FM name>' (save imports only).
 export const HIDDEN_FIELD_PREFIX = 'hidden:'
+// Columns of the stats being filtered by: an FM attribute, or a match stat, by its key.
+export const ATTRIBUTE_FIELD_PREFIX = 'attribute:'
+export const STAT_FIELD_PREFIX = 'stat:'
+
+// Stats that only some players of a save have.
+const OPTIONAL_FIELDS = new Set(['pa', 'condition', 'sharpness'])
+
+/** The value of a field that is looked up by key; undefined for the player's own fields. */
+export function keyedFieldReader(field) {
+  if (field.startsWith(HIDDEN_FIELD_PREFIX)) {
+    const key = field.slice(HIDDEN_FIELD_PREFIX.length)
+    return (player) => player.hiddenAttributes?.[key]
+  }
+  if (field.startsWith(ATTRIBUTE_FIELD_PREFIX)) {
+    const key = field.slice(ATTRIBUTE_FIELD_PREFIX.length)
+    return (player) => {
+      const value = Number.parseInt(player.attributes?.[key] ?? player.numericAttributes?.[key], 10)
+      return Number.isNaN(value) ? undefined : value
+    }
+  }
+  if (field.startsWith(STAT_FIELD_PREFIX)) {
+    const key = field.slice(STAT_FIELD_PREFIX.length)
+    return (player) => getStat(player, key) ?? undefined
+  }
+  return undefined
+}
 
 export function playerSortValue(player, field, goalkeeper = false) {
-  if (field.startsWith(HIDDEN_FIELD_PREFIX)) {
-    return player.hiddenAttributes?.[field.slice(HIDDEN_FIELD_PREFIX.length)]
-  }
+  const read = keyedFieldReader(field)
+  if (read) return read(player)
   const mapped = gkFields[field.toLowerCase()]
   if (mapped && (goalkeeper || String(player.position || '').includes('GK'))) {
     const value = player[mapped] ?? player[mapped.toUpperCase()]
@@ -61,11 +88,11 @@ function playerSortKey(player, spec) {
   return typeof value === 'number' ? value : String(value).toLowerCase()
 }
 
-function compareSortKeys(left, right, spec) {
+function compareSortKeys(left, right, spec, missingLast) {
   const sign = spec.direction === 'asc' ? 1 : -1
   if (left === null && right === null) return 0
-  // Hidden attributes: players without a value sort last in both directions.
-  if (spec.field.startsWith(HIDDEN_FIELD_PREFIX) && (left === null || right === null)) {
+  // Optional stats: players without a value sort last in both directions.
+  if (missingLast && (left === null || right === null)) {
     return left === null ? 1 : -1
   }
   if (left === null) return sign
@@ -79,8 +106,9 @@ function compareSortKeys(left, right, spec) {
 /** A new array of the players in sort order; ties keep their original order. */
 export function sortPlayers(players, spec) {
   const keys = players.map((player) => playerSortKey(player, spec))
+  const missingLast = OPTIONAL_FIELDS.has(spec.field) || Boolean(keyedFieldReader(spec.field))
   return players
     .map((_, index) => index)
-    .sort((a, b) => compareSortKeys(keys[a], keys[b], spec) || a - b)
+    .sort((a, b) => compareSortKeys(keys[a], keys[b], spec, missingLast) || a - b)
     .map((index) => players[index])
 }

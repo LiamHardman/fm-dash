@@ -78,18 +78,6 @@ export function useDynamicComponents() {
     }
   )
 
-  // Filter components
-  const DynamicPlayerFilters = createAsyncComponent(
-    () => import('@/components/filters/PlayerFilters.vue'),
-    {
-      loadingComponent: LoadingSpinner,
-      errorComponent: ErrorBoundary,
-      delay: 150,
-      timeout: 30000,
-      retryAttempts: 3,
-    }
-  )
-
   // Preload strategy for critical components
   const preloadStrategy = {
     // High priority - components likely to be used immediately
@@ -99,7 +87,7 @@ export function useDynamicComponents() {
         priority: 9,
       },
       {
-        loader: () => import('@/components/filters/PlayerFilters.vue'),
+        loader: () => import('@/components/filters/PlayerFilterBar.vue'),
         priority: 8,
       },
     ],
@@ -195,7 +183,6 @@ export function useDynamicComponents() {
     DynamicPitchDisplay,
     DynamicPerformanceMonitor,
     DynamicInteractiveUploadLoader,
-    DynamicPlayerFilters,
 
     // Preloading utilities
     initializePreloading,

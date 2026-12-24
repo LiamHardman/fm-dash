@@ -24,6 +24,7 @@
         {{ col.label }}
       </span>
       <span v-else>
+        <q-tooltip v-if="col.tooltip">{{ col.tooltip }}</q-tooltip>
         {{ col.label }}
       </span>
       
@@ -92,6 +93,10 @@ export default {
     }
   }
   
+  &.filtered-stat:not(.active-sort) {
+    color: var(--accent) !important;
+  }
+
   &.active-sort {
     background: rgba(46, 116, 181, 0.2) !important;
     color: var(--accent) !important;

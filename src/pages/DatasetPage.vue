@@ -1,6 +1,6 @@
 <template>
     <q-page class="dataset-page full-height">
-        <!-- Compact Top Bar with Filters and Actions -->
+        <!-- Top bar: dataset, actions and filters -->
         <div class="top-bar" v-if="!pageLoading && !pageLoadingError && allPlayersData.length > 0">
             <div class="top-bar-content">
                 <!-- Left section: Dataset info and stats -->
@@ -37,18 +37,6 @@
                         size="sm"
                     />
                     <q-btn
-                        unelevated
-                        dense
-                        icon="travel_explore"
-                        label="Explore players"
-                        color="positive"
-                        outline
-                        @click="explorePlayers"
-                        :disable="allPlayersData.length === 0"
-                        class="action-btn"
-                        size="sm"
-                    />
-                    <q-btn
                         v-if="!managedTeam"
                         unelevated
                         dense
@@ -75,7 +63,7 @@
                     />
                 </div>
 
-                <!-- Right section: Share and filters toggle -->
+                <!-- Right section: Searches and share -->
                 <div class="top-bar-controls">
                     <q-btn-dropdown flat dense icon="bookmarks" label="Searches" class="save-search-btn" size="sm">
                         <q-list dense>
@@ -95,53 +83,30 @@
                     >
                         <q-tooltip>Share Dataset</q-tooltip>
                     </q-btn>
-                    <q-btn
-                        flat
-                        dense
-                        :icon="showFilters ? 'filter_list_off' : 'filter_list'"
-                        label="Filters"
-                        @click="showFilters = !showFilters"
-                        class="filter-toggle-btn"
-                        size="sm"
-                    >
-                        <q-badge v-if="activeFilterCount" color="primary" class="q-ml-xs" :label="activeFilterCount" />
-                    </q-btn>
                 </div>
             </div>
 
-            <!-- Collapsible Filters Section -->
-            <q-slide-transition>
-                <div v-show="showFilters" class="filters-section">
-                    <div class="starter-presets" aria-label="Starter presets">
-                        <span class="starter-presets__label">Start with:</span>
-                        <q-btn flat dense class="preset-btn" :class="{ 'preset-btn--on': playerFilters?.activeStarterPreset === 'first-team-ready' }" label="First-team ready" @click="applyStarterPreset('first-team-ready')" />
-                        <q-btn flat dense class="preset-btn" :class="{ 'preset-btn--on': playerFilters?.activeStarterPreset === 'high-potential-wonderkid' }" label="High-potential wonderkid" @click="applyStarterPreset('high-potential-wonderkid')" />
-                        <q-btn flat dense class="preset-btn" :class="{ 'preset-btn--on': playerFilters?.activeStarterPreset === 'affordable-target' }" label="Affordable target" @click="applyStarterPreset('affordable-target')" />
-                        <q-btn flat dense class="preset-btn" :class="{ 'preset-btn--on': playerFilters?.activeStarterPreset === 'free-agent-depth' }" label="Free-agent depth" @click="applyStarterPreset('free-agent-depth')" />
-                    </div>
-                    <PlayerFilters
-                        ref="playerFilters"
-                        @filter-changed="handleFiltersChanged"
-                        :all-available-roles="allAvailableRoles"
-                        :unique-clubs="uniqueClubs"
-                        :unique-nationalities="uniqueNationalities"
-                        :unique-divisions="uniqueDivisions"
-                        :unique-media-handlings="uniqueMediaHandlings"
-                        :unique-personalities="uniquePersonalities"
-                        :hidden-attributes-available="hiddenAttributesAvailable"
-                        :inf-available="infAvailable"
-                        :pa-available="paAvailable"
-                        :ca-label="caLabelText"
-                        :transfer-value-range="transferValueRangeForFilters"
-                        :initial-dataset-range="initialDatasetTransferValueRangeForFilters"
-                        :salary-range="salaryRangeForFilters"
-                        :currency-symbol="detectedCurrencySymbol"
-                        :age-slider-min-default="AGE_SLIDER_MIN_DEFAULT"
-                        :age-slider-max-default="AGE_SLIDER_MAX_DEFAULT"
-                        :is-loading="loading"
-                    />
-                </div>
-            </q-slide-transition>
+            <PlayerFilterBar
+                :filters="filters"
+                :has-filters="hasFilters"
+                :stats="activeStats"
+                :idle-stats="idleStats"
+                :show-hidden="uiStore.showHiddenAttributes"
+                :stats-open="statsOpen"
+                :presets="presets"
+                :active-preset="activePreset"
+                :options="filterOptions"
+                :roles="allAvailableRoles"
+                :currency-symbol="detectedCurrencySymbol"
+                :inf-available="infAvailable"
+                :result-count="filteredPlayers.length"
+                :total-count="browsablePlayers.length"
+                @update="updateFilters"
+                @remove="removeFilter"
+                @clear="clearAllFilters"
+                @preset="choosePreset"
+                @toggle-stats="statsOpen = !statsOpen"
+            />
         </div>
 
         <q-banner
@@ -201,13 +166,33 @@
                     :is-goalkeeper-view="isGoalkeeperView"
                     :currency-symbol="detectedCurrencySymbol"
                     :dataset-id="currentDatasetId"
-                    :match-filters="currentFilters"
+                    :match-filters="activeFilters"
+                    :stat-columns="statColumns"
                     class="full-screen-table"
                 >
-                    <template #title><span class="table-title">Players ({{ filteredPlayers.length.toLocaleString() }})</span></template>
+                    <template #title><span class="table-title">Players</span></template>
                 </PlayerDataTable>
             </div>
+            <StatFilterPanel
+                v-if="statsOpen && statsFitBeside"
+                class="stats-beside"
+                :groups="statGroups"
+                :filters="filters"
+                @set="setStat"
+                @reset="clearStats"
+                @close="statsOpen = false"
+            />
         </div>
+        <q-dialog v-if="!statsFitBeside" v-model="statsOpen" position="bottom">
+            <StatFilterPanel
+                class="stats-sheet"
+                :groups="statGroups"
+                :filters="filters"
+                @set="setStat"
+                @reset="clearStats"
+                @close="statsOpen = false"
+            />
+        </q-dialog>
 
         <!-- Dialogs -->
         <PlayerDetailDialog
@@ -268,13 +253,15 @@ import { useQuasar } from 'quasar'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ExportOptionsDialog from '../components/ExportOptionsDialog.vue'
-import PlayerFilters from '../components/filters/PlayerFilters.vue'
+import PlayerFilterBar from '../components/filters/PlayerFilterBar.vue'
+import StatFilterPanel from '../components/filters/StatFilterPanel.vue'
 import EmptyState from '../components/layout/EmptyState.vue'
 import ManagedTeamDialog from '../components/ManagedTeamDialog.vue'
 import PlayerComparisonDialog from '../components/PlayerComparisonDialog.vue'
 import PlayerComparisonTray from '../components/PlayerComparisonTray.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
 import { useAnalytics } from '../composables/useAnalytics'
+import { usePlayerFilters } from '../composables/usePlayerFilters'
 import { useComparisonStore } from '../stores/comparisonStore'
 import { usePlayerStore } from '../stores/playerStore'
 import { useSavedSearchStore } from '../stores/savedSearchStore'
@@ -282,16 +269,12 @@ import { useUiStore } from '../stores/uiStore'
 import { useWishlistStore } from '../stores/wishlistStore'
 import { caLabel, caSourceOf, paAvailableIn } from '../utils/caSource.js'
 import { exportPlayersToCSV } from '../utils/csvExport'
-import { defaultHiddenFilters, hasHiddenAttributes } from '../utils/hiddenAttributes.js'
+import { hasHiddenAttributes } from '../utils/hiddenAttributes.js'
 import { infFlagsAvailable } from '../utils/infFlags.js'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
-import {
-  attributeFilterKey,
-  createOverallView,
-  createPlayerFilter,
-  FM_ATTRIBUTE_KEYS,
-} from '../utils/playerFilter.js'
+import { createOverallView, createPlayerFilter } from '../utils/playerFilter.js'
 import { decodeSearchRecipe, encodeSearchRecipe } from '../utils/savedSearch'
+import { isStatIn, statColumn, statGroupsOf } from '../utils/statCatalogue.js'
 
 export default {
   name: 'DatasetPage',
@@ -299,7 +282,8 @@ export default {
     EmptyState,
     PlayerDataTable,
     PlayerDetailDialog,
-    PlayerFilters,
+    PlayerFilterBar,
+    StatFilterPanel,
     ManagedTeamDialog,
     ExportOptionsDialog,
     PlayerComparisonTray,
@@ -381,49 +365,53 @@ export default {
 
     const showExportOptions = ref(false)
     const showComparisonDialog = ref(false)
-    const playerFilters = ref(null)
-
-    const currentFilters = ref({
-      name: '',
-      position: '',
-      role: '',
-      club: '',
-      nationality: [],
-      mediaHandling: [],
-      personality: [],
-      ageRange: {
-        min: playerStore.AGE_SLIDER_MIN_DEFAULT,
-        max: playerStore.AGE_SLIDER_MAX_DEFAULT,
-      },
-      transferValueRangeLocal: {
-        min: 0,
-        max: 100000000,
-      },
-      maxSalary: 1000000, // Default to 1M, will be updated by watch function
-      minOverall: 0,
-      minCA: 0,
-      minPA: 0,
-      minPAC: 0,
-      minSHO: 0,
-      minPAS: 0,
-      minDRI: 0,
-      minDEF: 0,
-      minPHY: 0,
-      minGK: 0,
-      minDIV: 0,
-      minHAN: 0,
-      minREF: 0,
-      minKIC: 0,
-      minSPD: 0,
-      minPOS: 0,
-      minMBR: 0,
-      continentNationalities: [],
+    // The Dataset has true potential abilities (save imports).
+    const paAvailable = computed(() => paAvailableIn(allPlayersData.value))
+    const {
+      filters,
+      activeFilters,
+      activeStats,
+      activePreset,
+      presets,
+      updateFilters,
+      setStat,
+      clearStats,
+      clearFilters,
+      setFilters,
+      applyPreset,
+    } = usePlayerFilters({
+      paAvailable,
+      highestValue: () => playerStore.initialDatasetTransferValueRange?.max,
     })
 
-    for (const attrKey of FM_ATTRIBUTE_KEYS) {
-      currentFilters.value[attributeFilterKey(attrKey)] = 0
+    // The stats panel sits beside the table while stats are being filtered by, or on request.
+    const statsOpen = ref(false)
+    const statsFitBeside = computed(() => quasarInstance.screen.width >= 1100)
+    const openStatsInUse = () => {
+      statsOpen.value = activeStats.value.length > 0 && statsFitBeside.value
     }
-    Object.assign(currentFilters.value, defaultHiddenFilters())
+    const choosePreset = (key) => {
+      applyPreset(key)
+      openStatsInUse()
+      analytics.trackButtonClick(`Starter preset: ${key}`, { feature_type: 'starter_preset' })
+    }
+    const openSearch = (saved) => {
+      setFilters(saved)
+      openStatsInUse()
+    }
+    const clearAllFilters = () => {
+      clearFilters()
+      statsOpen.value = false
+    }
+    const removeFilter = (key) => {
+      const value = filters.value[key]
+      if (Array.isArray(value)) updateFilters({ [key]: [] })
+      else if (typeof value === 'boolean') updateFilters({ [key]: false })
+      else {
+        setStat(key, null)
+        if (!activeStats.value.length) statsOpen.value = false
+      }
+    }
 
     // Seeds the free-text search from ?search= whenever it changes (ticket 04,
     // .scratch/llm-refinements/issues/04-chat-query-rewrite-and-navigation.md) — the
@@ -436,7 +424,7 @@ export default {
       () => route.query.search,
       (search) => {
         if (typeof search === 'string' && search) {
-          currentFilters.value.name = search
+          updateFilters({ name: search })
         }
       },
       { immediate: true }
@@ -456,50 +444,55 @@ export default {
     const uniqueMediaHandlings = computed(() => playerStore.uniqueMediaHandlings)
     const uniquePersonalities = computed(() => playerStore.uniquePersonalities)
 
-    const transferValueRangeForFilters = computed(() => {
-      const range = playerStore.currentDatasetTransferValueRange || {
-        min: 0,
-        max: 100000000,
-      }
-      return range
-    })
-    const initialDatasetTransferValueRangeForFilters = computed(() => {
-      const range = playerStore.initialDatasetTransferValueRange || {
-        min: 0,
-        max: 100000000,
-      }
-      return range
-    })
-    const salaryRangeForFilters = computed(() => {
-      const range = playerStore.salaryRange || { min: 0, max: 1000000 }
-      // Debug logging
-      if (range.max === 10000) {
-        console.log(
-          'Salary range debug:',
-          range,
-          'playerStore.salaryRange:',
-          playerStore.salaryRange
-        )
-      }
-      return range
-    })
+    const filterOptions = computed(() => ({
+      club: uniqueClubs.value,
+      nationality: uniqueNationalities.value,
+      division: uniqueDivisions.value,
+      personality: uniquePersonalities.value || [],
+      mediaHandling: uniqueMediaHandlings.value || [],
+    }))
 
     const allAvailableRoles = computed(() => playerStore.allAvailableRoles)
-    const AGE_SLIDER_MIN_DEFAULT = computed(() => playerStore.AGE_SLIDER_MIN_DEFAULT)
-    const AGE_SLIDER_MAX_DEFAULT = computed(() => playerStore.AGE_SLIDER_MAX_DEFAULT)
-
-    // Filter players based on current filters
-    // Hidden attributes (save imports): the UI exists only with the Settings toggle on and
-    // a Dataset that carries them; otherwise their filters are inactive.
+    // Hidden attributes can be filtered by only while the Settings toggle shows them.
     const hiddenAttributesAvailable = computed(
       () => uiStore.showHiddenAttributes && hasHiddenAttributes(allPlayersData.value)
     )
-
     const infAvailable = computed(() => infFlagsAvailable(allPlayersData.value))
 
-    // Unlike the columns, the CA and PA filters do not depend on the Settings toggles.
-    const paAvailable = computed(() => paAvailableIn(allPlayersData.value))
-    const caLabelText = computed(() => caLabel(caSourceOf(allPlayersData.value)))
+    // Read only while the panel is open: it goes through every player's stats.
+    const statGroups = computed(() =>
+      statGroupsOf(allPlayersData.value, {
+        caLabel: caLabel(caSourceOf(allPlayersData.value)),
+        showHidden: uiStore.showHiddenAttributes,
+      })
+    )
+    const statColumns = computed(() =>
+      activeStats.value
+        .filter(({ key }) => !idleStats.value.includes(key))
+        .map((stat) =>
+          stat.key === 'minCA'
+            ? { ...statColumn(stat), label: caLabel(caSourceOf(allPlayersData.value)) }
+            : statColumn(stat)
+        )
+    )
+    // A shared or saved search may ask for stats this Dataset does not have, where nobody would
+    // match, or for hidden attributes while Settings hides them: those are left out, and marked in
+    // the filter bar.
+    const idleStats = computed((previous) => {
+      const idle = activeStats.value
+        .filter(
+          (stat) =>
+            (stat.isHidden && !uiStore.showHiddenAttributes) ||
+            !isStatIn(stat, allPlayersData.value)
+        )
+        .map(({ key }) => key)
+      return previous?.join() === idle.join() ? previous : idle
+    })
+    const applicableFilters = computed(() =>
+      Object.fromEntries(
+        Object.entries(activeFilters.value).filter(([key]) => !idleStats.value.includes(key))
+      )
+    )
 
     // The managed club's own players live on the My Team page, so the players table leaves them out.
     const browsablePlayers = computed(() => {
@@ -513,7 +506,7 @@ export default {
     })
     const matchingPlayers = computed(() =>
       browsablePlayers.value.filter(
-        createPlayerFilter(currentFilters.value, {
+        createPlayerFilter(applicableFilters.value, {
           infAvailable: infAvailable.value,
           paAvailable: paAvailable.value,
           hiddenAttributesAvailable: hiddenAttributesAvailable.value,
@@ -523,17 +516,14 @@ export default {
     const applyOverallView = createOverallView()
     const filteredPlayers = computed(() =>
       applyOverallView(matchingPlayers.value, {
-        role: currentFilters.value.role,
+        role: filters.value.role,
         useStatSummary: uiStore.useStatSummaryForOverall,
       })
     )
 
     const isGoalkeeperView = computed(() => {
       // First check explicit position or role filters
-      if (
-        currentFilters.value.position?.includes('GK') ||
-        currentFilters.value.role?.includes('Goalkeeper')
-      ) {
+      if (filters.value.position.includes('GK') || filters.value.role?.includes('Goalkeeper')) {
         return true
       }
 
@@ -627,17 +617,6 @@ export default {
         if (signal?.aborted || route.params.datasetId !== datasetId) return
         await wishlistStore.initializeWishlistForDataset(datasetId)
         if (signal?.aborted) return
-
-        const initTvRange = playerStore.initialDatasetTransferValueRange
-        const initSalaryRange = playerStore.salaryRange
-
-        currentFilters.value.transferValueRangeLocal = {
-          min: initTvRange && initTvRange.min !== undefined ? initTvRange.min : 0,
-          max: initTvRange && initTvRange.max !== undefined ? initTvRange.max : 100000000,
-          userSet: false,
-        }
-        currentFilters.value.maxSalary =
-          initSalaryRange && initSalaryRange.max !== undefined ? initSalaryRange.max : 1000000
       } catch (err) {
         if (signal?.aborted || route.params.datasetId !== datasetId) return
         pageLoadingError.value = `Failed to load dataset: ${err.message || 'Unknown server error'}.`
@@ -698,10 +677,10 @@ export default {
         const savedSearchId = route.query.savedSearchId
         const savedSearch =
           typeof savedSearchId === 'string' ? savedSearchStore.getById(savedSearchId) : null
-        if (savedSearch) playerFilters.value?.setFilters(savedSearch.filters)
+        if (savedSearch) openSearch(savedSearch.filters)
         const recipe =
           typeof route.query.recipe === 'string' ? decodeSearchRecipe(route.query.recipe) : null
-        if (recipe) playerFilters.value?.setFilters(recipe)
+        if (recipe) openSearch(recipe)
       } else {
         pageLoadingError.value = 'No dataset ID provided in URL.'
         pageLoading.value = false
@@ -785,60 +764,23 @@ export default {
       }
     }
 
-    const handleFiltersChanged = (filtersFromChild) => {
-      const newTransferRange = filtersFromChild.transferValueRangeLocal
-      const oldTransferRange = currentFilters.value.transferValueRangeLocal
-
-      // Track filter usage for analytics
-      for (const filterKey of Object.keys(filtersFromChild)) {
-        const newValue = filtersFromChild[filterKey]
-        const oldValue = currentFilters.value[filterKey]
-
-        // Only track if the value actually changed
-        if (JSON.stringify(newValue) !== JSON.stringify(oldValue)) {
-          // Track filter changes for analytics
-          if (analytics && typeof analytics.trackEvent === 'function') {
-            analytics.trackEvent('filter_changed', {
-              filter_name: filterKey,
-              new_value: typeof newValue === 'object' ? JSON.stringify(newValue) : newValue,
-              old_value: typeof oldValue === 'object' ? JSON.stringify(oldValue) : oldValue,
-            })
-          }
-        }
+    watch(activeFilters, (current, previous) => {
+      for (const key of new Set([...Object.keys(current), ...Object.keys(previous)])) {
+        const [newValue, oldValue] = [current[key], previous[key]].map((value) =>
+          typeof value === 'object' ? JSON.stringify(value) : value
+        )
+        if (newValue === oldValue) continue
+        analytics.trackEvent?.('filter_changed', {
+          filter_name: key,
+          new_value: newValue,
+          old_value: oldValue,
+        })
       }
-
-      currentFilters.value = {
-        ...currentFilters.value,
-        ...filtersFromChild,
-      }
-
-      if (
-        newTransferRange &&
-        oldTransferRange &&
-        (newTransferRange.min !== oldTransferRange.min ||
-          newTransferRange.max !== oldTransferRange.max)
-      ) {
-        currentFilters.value.transferValueRangeLocal.userSet = Boolean(newTransferRange.userSet)
-      }
-    }
+    })
 
     const openExportOptions = () => {
       showExportOptions.value = true
       analytics.trackButtonClick('Export Options', { feature_type: 'export' })
-    }
-
-    const explorePlayers = async () => {
-      showFilters.value = true
-      await nextTick()
-      playerFilters.value?.clearAllFilters()
-      analytics.trackButtonClick('Explore Players', { feature_type: 'primary_action' })
-    }
-
-    const applyStarterPreset = async (presetKey) => {
-      showFilters.value = true
-      await nextTick()
-      playerFilters.value?.applyStarterPreset(presetKey)
-      analytics.trackButtonClick(`Starter preset: ${presetKey}`, { feature_type: 'starter_preset' })
     }
 
     const handleExportWithOptions = async (exportOptions) => {
@@ -887,29 +829,7 @@ export default {
       }
     }
 
-    const showFilters = ref(false)
-    // What the user has set, without the defaults that mirror this Dataset: the largest salary
-    // of one save would filter players out of another that opens the same search.
-    const activeFilters = computed(() =>
-      Object.fromEntries(
-        Object.entries(currentFilters.value || {}).filter(([key, value]) => {
-          if (key === 'ageRange')
-            return (
-              value?.min > AGE_SLIDER_MIN_DEFAULT.value || value?.max < AGE_SLIDER_MAX_DEFAULT.value
-            )
-          if (key === 'transferValueRangeLocal') return Boolean(value?.userSet)
-          if (key === 'maxSalary') return value > 0 && value < salaryRangeForFilters.value.max
-          if (Array.isArray(value)) return value.length > 0
-          // Hidden-attribute maximums are off at 20; Inf toggles are off when false.
-          if (key.startsWith('maxHidden')) return value < 20
-          if (value === false) return false
-          return (
-            value !== null && value !== undefined && value !== '' && value !== 0 && value !== 'all'
-          )
-        })
-      )
-    )
-    const activeFilterCount = computed(() => Object.keys(activeFilters.value).length)
+    const hasFilters = computed(() => Object.keys(activeFilters.value).length > 0)
 
     let datasetFetchController = null
     onUnmounted(() => datasetFetchController?.abort())
@@ -926,45 +846,6 @@ export default {
       }
     )
 
-    watch(
-      () => playerStore.initialDatasetTransferValueRange,
-      (newRange) => {
-        if (newRange && !currentFilters.value.transferValueRangeLocal.userSet) {
-          // Check userSet flag
-          currentFilters.value.transferValueRangeLocal = {
-            min: newRange.min !== undefined ? newRange.min : 0,
-            max: newRange.max !== undefined ? newRange.max : 100000000,
-            userSet: false, // Keep userSet as false when programmatically updating
-          }
-        }
-      },
-      { immediate: true, deep: true }
-    )
-
-    watch(
-      () => playerStore.salaryRange,
-      (newRange) => {
-        const currentMaxSalary = currentFilters.value.maxSalary
-        const storeMaxSalary = playerStore.salaryRange?.max
-
-        // Only update if maxSalary hasn't been manually set by user OR is still at its initial large default OR matches the current store max
-        if (
-          newRange &&
-          (currentMaxSalary === 1000000 ||
-            currentMaxSalary === null ||
-            currentMaxSalary === storeMaxSalary ||
-            currentMaxSalary === 0)
-        ) {
-          if (newRange.max !== undefined && newRange.max > 0) {
-            currentFilters.value.maxSalary = newRange.max
-          } else {
-            currentFilters.value.maxSalary = 1000000
-          }
-        }
-      },
-      { immediate: true, deep: true }
-    )
-
     const formatNumber = (num) => {
       if (num >= 1000000) {
         return `${(num / 1000000).toFixed(1).replace(/\.0$/, '')}M`
@@ -976,10 +857,27 @@ export default {
     }
 
     return {
-      hiddenAttributesAvailable,
       infAvailable,
-      paAvailable,
-      caLabelText,
+      filters,
+      activeFilters,
+      activeStats,
+      activePreset,
+      presets,
+      hasFilters,
+      filterOptions,
+      idleStats,
+      uiStore,
+      statColumns,
+      statGroups,
+      statsOpen,
+      statsFitBeside,
+      updateFilters,
+      setStat,
+      clearStats,
+      clearAllFilters,
+      choosePreset,
+      removeFilter,
+      browsablePlayers,
       pageLoading,
       pageLoadingError,
       allPlayersData,
@@ -988,18 +886,9 @@ export default {
       loading,
       uniqueClubs,
       uniqueNationalities,
-      uniqueDivisions,
-      uniqueMediaHandlings,
-      uniquePersonalities,
-      transferValueRangeForFilters,
-      initialDatasetTransferValueRangeForFilters,
-      salaryRangeForFilters,
       allAvailableRoles,
-      AGE_SLIDER_MIN_DEFAULT,
-      AGE_SLIDER_MAX_DEFAULT,
       isGoalkeeperView,
       filteredPlayers,
-      playerFilters,
       playerForDetailView,
       showPlayerDetailDialog,
       showManagedTeamDialog,
@@ -1020,17 +909,11 @@ export default {
       shareCurrentSearch,
       handlePlayerSelected,
       handleTeamSelected,
-      handleFiltersChanged,
       quasarInstance,
       router,
-      currentFilters,
       formatNumber,
       openExportOptions,
-      explorePlayers,
-      applyStarterPreset,
-      activeFilterCount,
       handleExportWithOptions,
-      showFilters,
     }
   },
 }
@@ -1155,8 +1038,7 @@ export default {
     align-items: center;
     gap: 0.5rem;
     
-    .share-btn,
-    .filter-toggle-btn {
+    .share-btn {
         border-radius: 8px;
         min-width: 36px;
         height: 36px;
@@ -1169,26 +1051,6 @@ export default {
     .top-bar-controls .q-btn {
         font-size: 12px !important;
     }
-}
-
-.filters-section {
-    border-top: 1px solid var(--surface-border);
-    padding: 0.5rem 1rem;
-    background: var(--surface-raised);
-}
-
-.starter-presets {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.3rem 0.5rem;
-    margin-bottom: 0.25rem;
-}
-
-.starter-presets__label {
-    color: var(--text-secondary);
-    font-size: 0.85rem;
-    font-weight: 600;
 }
 
 // Loading, Error, and No Data States
@@ -1213,9 +1075,23 @@ export default {
 .table-container {
     flex: 1;
     display: flex;
-    flex-direction: column;
+    gap: 0.75rem;
+    min-height: 0;
     overflow: hidden;
     margin: 0.5rem 1rem 0.75rem;
+}
+
+.stats-beside {
+    flex: 0 0 360px;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+
+.stats-sheet {
+    width: 100%;
+    height: 75vh;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 
 .table-title {
@@ -1226,6 +1102,7 @@ export default {
 
 .table-wrapper {
     flex: 1;
+    min-width: 0;
     overflow: hidden;
 }
 
@@ -1258,10 +1135,6 @@ export default {
         margin-left: auto;
     }
     
-    .filters-section {
-        padding: 0.75rem 1rem;
-    }
-    
     .table-container {
         margin: 0 0.5rem 0.5rem 0.5rem;
     }
@@ -1276,15 +1149,6 @@ export default {
             height: 28px;
             font-size: 0.7rem;
         }
-    }
-}
-
-.starter-presets .preset-btn {
-    color: var(--accent);
-
-    &--on {
-        background: var(--accent-soft-strong);
-        font-weight: 700;
     }
 }
 

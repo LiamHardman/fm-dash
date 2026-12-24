@@ -163,6 +163,7 @@ import { fillColumnWidths } from '../utils/columnWidths'
 import { hasHiddenAttributes } from '../utils/hiddenAttributes.js'
 import { infFlagsAvailable } from '../utils/infFlags.js'
 import { explainPlayerMatch } from '../utils/savedSearch'
+import { statForColumn } from '../utils/statCatalogue.js'
 import CustomizeListDialog from './layout/CustomizeListDialog.vue'
 import PlayerTableContextMenu from './player-table/PlayerTableContextMenu.vue'
 import PlayerTableHeader from './player-table/PlayerTableHeader.vue'
@@ -197,6 +198,9 @@ export default {
     excludeColumns: { type: Array, default: () => [] },
     // Adds the Loan ends column, for a list of loaned-out players.
     showLoanEnd: { type: Boolean, default: false },
+    // Columns of the stats being filtered by (see statColumn()). They follow the name, where
+    // they stay in view beside the stats panel.
+    statColumns: { type: Array, default: () => [] },
   },
   emits: [
     'update:sort',
@@ -248,7 +252,7 @@ export default {
     const {
       currentColumns: allColumns,
       getColumnLabel,
-      getSortFieldKey,
+      getSortFieldKey: getOwnSortFieldKey,
     } = usePlayerTableColumns(
       () => props.isGoalkeeperView,
       () => props.showValueScore,
@@ -259,6 +263,10 @@ export default {
       showPA,
       () => props.showLoanEnd
     )
+    const getSortFieldKey = (name) =>
+      allColumns.value.some((c) => c.name === name)
+        ? getOwnSortFieldKey(name)
+        : statForColumn(name)?.field || name
     const currentColumns = computed(() => {
       if (!props.excludeColumns.length) return allColumns.value
       const excluded = new Set(props.excludeColumns)
@@ -324,6 +332,16 @@ export default {
       } else if ($q.screen.lt.sm) {
         // On a phone only the first columns are in view, so lead with the rating.
         visible = [...visible].sort((a, b) => (b.name === 'Overall') - (a.name === 'Overall'))
+      }
+
+      if (props.statColumns.length) {
+        const filtered = new Set(props.statColumns.map((c) => c.name))
+        const leading = props.statColumns.map((c) => ({
+          ...(visible.find(({ name }) => name === c.name) || c),
+          classes: 'filtered-stat',
+          headerClasses: 'filtered-stat',
+        }))
+        visible = [...leading, ...visible.filter((c) => !filtered.has(c.name))]
       }
 
       return fillColumnWidths(nameCol ? [nameCol, ...visible] : visible)
