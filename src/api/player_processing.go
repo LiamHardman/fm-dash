@@ -517,61 +517,6 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 		}
 	}
 
-	// Calculate FIFA-style category stats based on player type
-	// Use the previously created safe copy of NumericAttributes
-	if isGoalkeeper {
-		// Goalkeepers get goalkeeper-specific stats
-		if GetUseScaledRatings() {
-			player.GK = CalculateFifaStatGo(numericAttrsCopy, "GK")
-			player.DIV = CalculateFifaStatGo(numericAttrsCopy, "DIV")
-			player.HAN = CalculateFifaStatGo(numericAttrsCopy, "HAN")
-			player.REF = CalculateFifaStatGo(numericAttrsCopy, "REF")
-			player.KIC = CalculateFifaStatGo(numericAttrsCopy, "KIC")
-			player.SPD = CalculateFifaStatGo(numericAttrsCopy, "SPD")
-			player.POS = CalculateFifaStatGo(numericAttrsCopy, "POS")
-		} else {
-			player.GK = CalculateFifaStatGoLinear(numericAttrsCopy, "GK")
-			player.DIV = CalculateFifaStatGoLinear(numericAttrsCopy, "DIV")
-			player.HAN = CalculateFifaStatGoLinear(numericAttrsCopy, "HAN")
-			player.REF = CalculateFifaStatGoLinear(numericAttrsCopy, "REF")
-			player.KIC = CalculateFifaStatGoLinear(numericAttrsCopy, "KIC")
-			player.SPD = CalculateFifaStatGoLinear(numericAttrsCopy, "SPD")
-			player.POS = CalculateFifaStatGoLinear(numericAttrsCopy, "POS")
-		}
-		// Set outfield stats to 0 for goalkeepers
-		player.PAC = 0
-		player.SHO = 0
-		player.PAS = 0
-		player.DRI = 0
-		player.DEF = 0
-		player.PHY = 0
-	} else {
-		// Outfield players get outfield stats
-		if GetUseScaledRatings() {
-			player.PAC = CalculateFifaStatGo(numericAttrsCopy, "PAC") // CalculateFifaStatGo from calculations.go
-			player.SHO = CalculateFifaStatGo(numericAttrsCopy, "SHO")
-			player.PAS = CalculateFifaStatGo(numericAttrsCopy, "PAS")
-			player.DRI = CalculateFifaStatGo(numericAttrsCopy, "DRI")
-			player.DEF = CalculateFifaStatGo(numericAttrsCopy, "DEF")
-			player.PHY = CalculateFifaStatGo(numericAttrsCopy, "PHY")
-		} else {
-			player.PAC = CalculateFifaStatGoLinear(numericAttrsCopy, "PAC")
-			player.SHO = CalculateFifaStatGoLinear(numericAttrsCopy, "SHO")
-			player.PAS = CalculateFifaStatGoLinear(numericAttrsCopy, "PAS")
-			player.DRI = CalculateFifaStatGoLinear(numericAttrsCopy, "DRI")
-			player.DEF = CalculateFifaStatGoLinear(numericAttrsCopy, "DEF")
-			player.PHY = CalculateFifaStatGoLinear(numericAttrsCopy, "PHY")
-		}
-		// Set goalkeeper stats to 0 for outfield players
-		player.GK = 0
-		player.DIV = 0
-		player.HAN = 0
-		player.REF = 0
-		player.KIC = 0
-		player.SPD = 0
-		player.POS = 0
-	}
-
 	// Calculate TotalStats (sum of all physical, mental, and technical attributes)
 	player.TotalStats = CalculateTotalStats(numericAttrsCopy)
 
@@ -739,6 +684,8 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 	if meanRoleBasedOverall > 0 || player.Overall == 0 {
 		player.Overall = meanRoleBasedOverall
 	}
+	setCardStats(player, numericAttrsCopy, isGoalkeeper)
+
 	// Current Ability: the save's true CA when the import carries one (the CA source is then
 	// "save"), otherwise the fm21-cas estimate - AFTER ShortPositions are derived.
 	player.CA = currentAbility(player)
@@ -795,60 +742,6 @@ func recalculateRatingFields(player *Player) {
 			isGoalkeeper = true
 			break
 		}
-	}
-
-	// Calculate FIFA-style category stats based on player type and current setting
-	if isGoalkeeper {
-		// Goalkeepers get goalkeeper-specific stats
-		if GetUseScaledRatings() {
-			player.GK = CalculateFifaStatGo(player, "GK")
-			player.DIV = CalculateFifaStatGo(player, "DIV")
-			player.HAN = CalculateFifaStatGo(player, "HAN")
-			player.REF = CalculateFifaStatGo(player, "REF")
-			player.KIC = CalculateFifaStatGo(player, "KIC")
-			player.SPD = CalculateFifaStatGo(player, "SPD")
-			player.POS = CalculateFifaStatGo(player, "POS")
-		} else {
-			player.GK = CalculateFifaStatGoLinear(player, "GK")
-			player.DIV = CalculateFifaStatGoLinear(player, "DIV")
-			player.HAN = CalculateFifaStatGoLinear(player, "HAN")
-			player.REF = CalculateFifaStatGoLinear(player, "REF")
-			player.KIC = CalculateFifaStatGoLinear(player, "KIC")
-			player.SPD = CalculateFifaStatGoLinear(player, "SPD")
-			player.POS = CalculateFifaStatGoLinear(player, "POS")
-		}
-		// Set outfield stats to 0 for goalkeepers
-		player.PAC = 0
-		player.SHO = 0
-		player.PAS = 0
-		player.DRI = 0
-		player.DEF = 0
-		player.PHY = 0
-	} else {
-		// Outfield players get outfield stats
-		if GetUseScaledRatings() {
-			player.PAC = CalculateFifaStatGo(player, "PAC")
-			player.SHO = CalculateFifaStatGo(player, "SHO")
-			player.PAS = CalculateFifaStatGo(player, "PAS")
-			player.DRI = CalculateFifaStatGo(player, "DRI")
-			player.DEF = CalculateFifaStatGo(player, "DEF")
-			player.PHY = CalculateFifaStatGo(player, "PHY")
-		} else {
-			player.PAC = CalculateFifaStatGoLinear(player, "PAC")
-			player.SHO = CalculateFifaStatGoLinear(player, "SHO")
-			player.PAS = CalculateFifaStatGoLinear(player, "PAS")
-			player.DRI = CalculateFifaStatGoLinear(player, "DRI")
-			player.DEF = CalculateFifaStatGoLinear(player, "DEF")
-			player.PHY = CalculateFifaStatGoLinear(player, "PHY")
-		}
-		// Set goalkeeper stats to 0 for outfield players
-		player.GK = 0
-		player.DIV = 0
-		player.HAN = 0
-		player.REF = 0
-		player.KIC = 0
-		player.SPD = 0
-		player.POS = 0
 	}
 
 	// Recalculate role-specific overalls
@@ -916,6 +809,8 @@ func recalculateRatingFields(player *Player) {
 	if meanRoleBasedOverall > 0 || player.Overall == 0 {
 		player.Overall = meanRoleBasedOverall
 	}
+	setCardStats(player, player, isGoalkeeper)
+
 	// Check ALL attributes for masking and set the AttributeMasked flag
 	// This ensures the flag is updated even during recalculations
 	player.AttributeMasked = false

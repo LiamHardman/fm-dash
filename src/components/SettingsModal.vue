@@ -198,6 +198,7 @@
                                                     <li>Progressively lowers average players (50-75)</li>
                                                     <li>Significantly reduces poor players (below 50)</li>
                                                     <li>Creates better differentiation between skill levels</li>
+                                                    <li>Matches card stats to the player's overall and position</li>
                                                 </ul>
                                             </div>
                                         </q-card-section>

@@ -74,6 +74,13 @@ This document contains the technical architecture, deployment information, and d
 - Filters run in the browser (`src/pages/scouting/need.js`), so every view agrees and answers at once
 - Upgrades, bargains, wonderkids and free agents work without an API key; Ask the scout calls `/api/who-to-sign`
 
+**Card stats** (`src/api/card_stats.go`): the FIFA-style numbers on a card, built to agree with Overall
+- A weighted average of the FM attributes behind each stat (`src/api/public/attribute_weights.json`, mirrored in `config.go` and `weightsStore.js`)
+- A curve per stat, fitted to FIFA 23 cards so that players of a given Overall and position get the stats real cards carry
+- A final alignment that moves the stats that matter for the position by at most 4 points towards Overall
+- Overall itself never depends on the card stats. Bump `cardStatsFormulaVersion` when changing any of this, so stored Datasets are re-rated
+- The legacy Linear Ratings mode skips the curves and the alignment
+
 ### Data Visualization
 
 **Interactive Pitch Display**: 

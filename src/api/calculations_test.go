@@ -182,11 +182,11 @@ func TestCalculateFifaStatGoLinear(t *testing.T) {
 			name: "normal PHY calculation with real weights",
 			attributes: map[string]int{
 				"Str": 15, // Strength
-				"Nat": 12, // Natural Fitness (valid PHY attribute)
+				"Nat": 12, // Natural Fitness (ignored)
 				"Sta": 10, // Stamina
 			},
 			category: "PHY",
-			expected: 66, // Based on actual calculation: (15*8 + 12*6 + 10*7) / (8+6+7) * 5.3 = 66
+			expected: 71, // (Str 15*50 + Sta 10*25) / (50+25) * 5.3; Natural Fitness is not a PHY attribute
 		},
 		{
 			name:       "unknown category",
@@ -294,8 +294,8 @@ func TestCalculateFifaStatGoLinearExtensive(t *testing.T) {
 
 		result := CalculateFifaStatGoLinear(attrMap(attributes), "PHY")
 		// Should only count Str and Jum
-		expected := int(math.Round(float64(15*8+10*5) / float64(8+5) * 5.3)) // Str weight=8, Jum weight=5
-		if absInt(result-expected) > 1 {                                     // Allow for rounding differences
+		expected := int(math.Round(float64(15*50+10*5) / float64(50+5) * 5.3)) // Str weight=50, Jum weight=5
+		if absInt(result-expected) > 1 {                                       // Allow for rounding differences
 			t.Errorf("CalculateFifaStatGoLinear with mixed valid/invalid = %d; want approximately %d", result, expected)
 		}
 	})

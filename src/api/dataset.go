@@ -45,11 +45,12 @@ type Dataset struct {
 func (ds *Dataset) Size() int64 { return ds.size }
 
 // currentRatingsVersion is a content hash of every setting the rating fields depend on:
-// useScaledRatings, the attribute weights and the role-specific overall weights. It is a hash,
+// useScaledRatings, the card stat formula, the attribute weights and the role-specific overall
+// weights. It is a hash,
 // not a counter, so a persisted stamp stays meaningful across restarts.
 func currentRatingsVersion() string {
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "scaled=%t;", GetUseScaledRatings())
+	_, _ = fmt.Fprintf(h, "scaled=%t;cards=%d;", GetUseScaledRatings(), cardStatsFormulaVersion)
 	muAttributeWeights.RLock()
 	hashWeights(h, "attr", attributeWeights)
 	muAttributeWeights.RUnlock()

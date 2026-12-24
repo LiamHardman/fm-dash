@@ -147,7 +147,7 @@ func calculateWeightedAverage(playerNumericAttributes attrSource, categoryAttrib
 
 // CalculateFifaStatGo calculates a FIFA-style category stat (e.g., PHY, SHO) from individual attributes.
 // The playerNumericAttributes map should contain attributes on a 1-20 scale.
-// The result is scaled using non-linear scaling and clamped at 99.
+// The result comes from the category's cardStatCurves curve (0-99), before alignment to Overall.
 func CalculateFifaStatGo(playerNumericAttributes attrSource, categoryName string) int {
 	muAttributeWeights.RLock()
 	// Prefer loaded attributeWeights, fallback to defaultAttributeWeightsGo if the first is nil or category is missing
@@ -167,7 +167,7 @@ func CalculateFifaStatGo(playerNumericAttributes attrSource, categoryName string
 		score1 := 0
 		if ok1 {
 			avg1 := calculateWeightedAverage(playerNumericAttributes, weights1)
-			score1 = applyNonLinearScaling(avg1 * 5.3)
+			score1 = cardStatFromAverage(categoryName, avg1)
 		}
 
 		// Method 2: No Set Pieces
@@ -175,7 +175,7 @@ func CalculateFifaStatGo(playerNumericAttributes attrSource, categoryName string
 		score2 := 0
 		if ok2 {
 			avg2 := calculateWeightedAverage(playerNumericAttributes, weights2)
-			score2 = applyNonLinearScaling(avg2 * 5.3)
+			score2 = cardStatFromAverage(categoryName, avg2)
 		}
 
 		// Method 3: No Off The Ball
@@ -183,7 +183,7 @@ func CalculateFifaStatGo(playerNumericAttributes attrSource, categoryName string
 		score3 := 0
 		if ok3 {
 			avg3 := calculateWeightedAverage(playerNumericAttributes, weights3)
-			score3 = applyNonLinearScaling(avg3 * 5.3)
+			score3 = cardStatFromAverage(categoryName, avg3)
 		}
 
 		// Determine the maximum score from the three methods.
@@ -214,13 +214,7 @@ func CalculateFifaStatGo(playerNumericAttributes attrSource, categoryName string
 		return 0
 	}
 
-	// Apply original linear scaling first to get to ~0-100 scale
-	linearScore := weightedAverage * 5.3
-
-	// Apply non-linear scaling to compress lower ratings
-	finalScore := applyNonLinearScaling(linearScore)
-
-	return Clamp(finalScore, 0, 99)
+	return cardStatFromAverage(categoryName, weightedAverage)
 }
 
 // CalculateFifaStatGoLinear calculates a FIFA-style category stat using linear scaling (legacy method)

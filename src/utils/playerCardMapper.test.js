@@ -113,6 +113,16 @@ describe('FMDash card mapping', () => {
     expect(selectPlayerCardEdition({}, mapPlayerCard({})).rare).toBe(false)
   })
 
+  it('makes a card rare only when its stats stand out above the overall', () => {
+    const rare = (stats) =>
+      selectPlayerCardEdition({}, { rating: 78, attributes: Object.fromEntries(stats.entries()) })
+        .rare
+    expect(rare([78, 79, 79, 70, 60, 60])).toBe(false)
+    expect(rare([80, 80, 60, 60, 60, 60])).toBe(true)
+    expect(rare([77, 77, 77, 77, 60, 60])).toBe(true)
+    expect(rare([77, 77, 77, 76, 60, 60])).toBe(false)
+  })
+
   it('renders every presentation with real mapped data and correct stat order', () => {
     for (const presentation of FAMILY_PRESENTATIONS) {
       const svg = renderPlayerCard({

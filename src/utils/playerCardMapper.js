@@ -190,11 +190,13 @@ export function selectPlayerCardEdition(player, card, options = {}) {
     .filter((value) => value != null && Number.isFinite(Number(value)))
     .map(Number)
   const rating = Number(card.rating)
+  // Card stats are aligned to the overall by the backend (src/api/card_stats.go), so a rare card
+  // has to stand out above it.
   const automaticRare =
     Number.isFinite(rating) &&
     (rating >= 85 ||
-      stats.filter((value) => value >= rating - 1).length >= 2 ||
-      stats.filter((value) => value >= rating - 4).length >= 4)
+      stats.filter((value) => value >= rating + 2).length >= 2 ||
+      stats.filter((value) => value >= rating - 1).length >= 4)
   const supportsRare = edition === 'squad-player' || ['bronze', 'silver', 'gold'].includes(edition)
   return {
     edition,

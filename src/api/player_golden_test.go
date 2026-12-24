@@ -27,13 +27,14 @@ import (
 // "json" is the list without what impl 09 added (rawAttributes, attributeFormats): unchanged
 // since impl 05, so every field the list sent before is sent unchanged (the hashes moved once
 // more, when the synthetic export gained the contract, condition, sharpness and team columns, and
-// when MBR gained the PA-based potential modifier). "list" is the whole
+// when MBR gained the PA-based potential modifier, and when the card stats were fitted to real
+// cards, see card_stats.go). "list" is the whole
 // list as sent. The protobuf list was retired in impl 09.
 var playerResponseGolden = map[string]string{
-	"synthetic/json": "d3f01284f2e8af563f078687e1cd3fd0e58aab9192351b623ea4a24fc725818d", // 4,568,145 bytes
-	"synthetic/list": "e215095535170d517e99ecf189d65aa9891a6653b26ee2ded85e04f25077b8d5", // 4,723,059 bytes
-	"masked/json":    "2bc2268604f83123204127c1428da5ceba89f008efaff153ad0bb388097be480", // 121,718 bytes
-	"masked/list":    "030fa8de1310a11e42d6a33dc6b2104f5db434e8ab9918a12c334dd9261a6f5b", // 127,479 bytes
+	"synthetic/json": "a1d3cc5fa027c35c5da5c451cd9c4351a9fa9eb7503374f076f1e79d363c4b19", // 4,568,439 bytes
+	"synthetic/list": "a19dbd74e674208c4e8e4d1984304baecd2bdc5aa56807ae426e00b474ee1889", // 4,723,353 bytes
+	"masked/json":    "24bc86e15938959f1498503543a131b148761d4b413146fca9a59e008d1edf29", // 121,724 bytes
+	"masked/list":    "57a7634cd586b104be9a7307e4f42799d933d808d7997f3ac365b951b2480bfe", // 127,485 bytes
 }
 
 // maskedFixtureCSVGz builds a small export in which attributes are masked the ways scouted
