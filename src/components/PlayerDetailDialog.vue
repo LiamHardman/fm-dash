@@ -5,27 +5,39 @@
         backdrop-filter="blur(3px)"
         transition-show="scale"
         transition-hide="scale"
+        :maximized="$q.screen.width <= 860"
         @hide="$emit('close')"
     >
-        <q-card class="player-dialog__card">
-            <DialogHeader icon="person" :title="player?.name || 'Player Details'">
-                <template #actions>
-                    <q-btn
-                        v-if="player"
-                        dense
-                        flat
-                        round
-                        :icon="isCompared ? 'compare_arrows' : 'add_to_queue'"
-                        :color="isCompared ? 'warning' : 'primary'"
-                        :aria-label="isCompared ? 'Remove from Comparison' : 'Add to Comparison'"
-                        @click="toggleComparison"
-                    >
-                        <InfoTooltip :text="isCompared ? 'Remove from Comparison' : 'Add to Comparison'" />
-                    </q-btn>
-                </template>
-            </DialogHeader>
+        <q-card class="player-detail" :aria-label="player?.name || 'Player details'">
+            <template v-if="player?.name">
+                <PlayerBar
+                    :player="player"
+                    :club="details.club"
+                    :managed-club="details.managedClub?.club"
+                    :currency="currencySymbol"
+                    :logo-version="logoVersion"
+                >
+                    <template v-if="!isCardShown" #card>
+                        <PlayerCardMenu
+                            :panel-props="cardPanelProps"
+                            @open-card-generator="showCardGenerator = true"
+                            @logo-change="logoVersion++"
+                        />
+                    </template>
+                    <template #actions>
+                        <button type="button" class="detail-button" :aria-pressed="isCompared" @click="toggleComparison">
+                            {{ isCompared ? 'In comparison' : 'Add to comparison' }}
+                        </button>
+                        <q-btn v-close-popup flat round dense icon="close" aria-label="Close" class="player-detail__close" />
+                        <LabelledSelect
+                            :model-value="details.opponentUid"
+                            :options="opponentOptions"
+                            label="Compare with"
+                            @update:model-value="details.selectOpponent"
+                        />
+                    </template>
+                </PlayerBar>
 
-            <div class="player-dialog__tabs">
                 <q-tabs
                     v-if="snapshotTabs.length > 1"
                     :model-value="activeSnapshotIndex"
@@ -34,117 +46,123 @@
                     active-color="primary"
                     indicator-color="primary"
                     align="left"
-                    class="q-mb-xs"
+                    class="player-detail__snapshots"
                     @update:model-value="$emit('update:activeSnapshotIndex', $event)"
                 >
                     <q-tab v-for="({ label }, index) in snapshotTabs" :key="index" :name="index" :label="label" />
                 </q-tabs>
-                <q-tabs v-model="activeTab" dense inline-label indicator-color="transparent" class="view-tabs">
-                    <q-tab name="simple" label="Simple" icon="style" />
-                    <q-tab name="advanced" label="Advanced" icon="analytics" />
-                    <q-tab name="scoutReport" label="AI Scout Report" icon="travel_explore" />
-                </q-tabs>
-            </div>
 
-            <q-card-section v-if="player?.name" class="scroll player-dialog__content">
-                <q-banner v-if="details.error" rounded class="bg-red-1 text-red-8 q-mb-md">
-                    <template #avatar>
-                        <q-icon name="error" color="red" />
-                    </template>
-                    Failed to load detailed attributes: {{ details.error }}
-                    <template #action>
-                        <q-btn flat color="red" label="Retry" @click="details.loadDetails()" />
-                    </template>
-                </q-banner>
+                <RatingsBar
+                    :stars="details.stars"
+                    :position="details.position"
+                    :managed-team-missing="details.managedTeamMissing"
+                >
+                    <button v-if="isWide" type="button" class="detail-button" @click="toggleScoutReport">
+                        {{ activeTab === 'scoutReport' ? 'Back to overview' : 'AI scout report' }}
+                    </button>
+                    <SegmentedControl v-else v-model="activeTab" :options="TABS" label="View" class="view-tabs" />
+                </RatingsBar>
 
-                <ScoutReportTab
-                    v-if="activeTab === 'scoutReport'"
-                    :player="player"
-                    :dataset-id="datasetId"
-                    :currency-symbol="currencySymbol"
-                    :initial-position="initialScoutPosition"
-                />
-                <div v-else class="row q-col-gutter-lg">
-                    <div class="col-12 col-md-4">
-                        <PlayerSummary
-                            v-if="activeTab === 'simple'"
+                <div ref="scroller" class="player-detail__body">
+                    <div v-if="details.error" role="alert" class="detail-empty player-detail__error">
+                        <b>Some details could not be loaded</b>
+                        {{ details.error }}
+                        <button type="button" class="detail-link" @click="details.loadDetails()">Try again</button>
+                    </div>
+
+                    <div v-if="activeTab === 'scoutReport'" class="scout-columns">
+                        <ScoutReportTab
+                            v-model:position="details.position"
+                            :positions="details.positions"
+                            :managed-team-missing="details.managedTeamMissing"
                             :player="player"
-                            :card-player="cardPlayer"
-                            :club="club"
-                            :currency-symbol="currencySymbol"
                             :dataset-id="datasetId"
-                            :comparison-group="details.comparisonGroup"
-                            :logo-version="logoVersion"
-                            @open-card-generator="showCardGenerator = true"
-                            @logo-change="logoVersion++"
+                            :currency-symbol="currencySymbol"
+                            @open="openOther"
                         />
-                        <PerformancePanel
-                            v-else
-                            v-model:comparison-group="details.comparisonGroup"
-                            :division-filter="details.divisionFilter"
-                            :player="player"
-                            :is-goalkeeper="isGoalkeeper"
-                            :comparison-options="details.comparisonOptions"
-                            :percentiles="details.percentiles"
-                            :failed="details.percentilesFailed"
-                            @update:division-filter="details.selectDivisionFilter"
-                            @retry="details.loadPercentiles()"
+                        <SimilarPlayers
+                            :details="details"
+                            :dataset-id="datasetId"
+                            :currency="currencySymbol"
+                            @open="openOther"
                         />
                     </div>
 
-                    <div class="col-12 col-md-8">
-                        <PlayerProfile
-                            v-if="activeTab === 'advanced'"
-                            :key="uid"
-                            :player="player"
-                            :club="club"
-                            :is-goalkeeper="isGoalkeeper"
-                            :currency-symbol="currencySymbol"
-                            :logo-version="logoVersion"
-                            class="q-mb-lg"
-                        />
-                        <div class="row q-col-gutter-lg">
-                            <div class="col-12 col-md-8">
-                                <div class="row q-col-gutter-lg">
-                                    <div v-for="panel in mainPanels" :key="panel.title" class="col-12 col-md-6">
-                                        <AttributePanel v-bind="panel" :player="player" :loading="details.isLoading" />
-                                    </div>
-                                    <CareerSummaryCard
-                                        v-if="activeTab === 'simple'"
-                                        :dataset-id="datasetId"
-                                        :player-uid="uid"
-                                        :player-name="player.name"
-                                    />
-                                </div>
+                    <!-- Everything at once. The bars take the place of the card, the career and
+                         the column of hidden attributes, which moves to that of the career. -->
+                    <div
+                        v-else-if="isWide"
+                        class="overview"
+                        :class="{ 'overview--hidden-column': hasHidden && !bars, 'overview--versus': details.opponent }"
+                    >
+                        <PerformanceView :details="details" compact>
+                            <template v-if="isCardShown" #card>
+                                <PlayerCardPanel
+                                    v-bind="cardPanelProps"
+                                    class="overview__card"
+                                    @open-card-generator="showCardGenerator = true"
+                                    @logo-change="logoVersion++"
+                                />
+                            </template>
+                        </PerformanceView>
+                        <AttributesView :details="details" :bars="bars" wide>
+                            <CareerTable v-if="!bars" :dataset-id="datasetId" :uid="details.uid" class="overview__career" />
+                            <div v-else-if="hasHidden" class="overview__hidden">
+                                <HiddenAttributes name="Personality" :player="player" :opponent="details.opponent" />
+                                <HiddenAttributes name="Hidden" :player="player" :opponent="details.opponent" />
                             </div>
-                            <div class="col-12 col-md-4">
-                                <div class="row q-col-gutter-md">
-                                    <div class="col-12">
-                                        <AttributePanel
-                                            icon="fitness_center"
-                                            title="Physical"
-                                            :attributes="PHYSICAL_ATTRIBUTES"
-                                            :player="player"
-                                            :loading="details.isLoading"
-                                        />
-                                    </div>
-                                    <HiddenAttributesCard :player="player" />
-                                    <div v-if="player.roleSpecificOveralls?.length > 0" class="col-12">
-                                        <RolesPanel :roles="player.roleSpecificOveralls" />
-                                    </div>
-                                </div>
-                            </div>
+                        </AttributesView>
+                        <div v-if="hasHidden && !bars">
+                            <HiddenAttributes name="Personality" :player="player" :opponent="details.opponent" />
+                            <HiddenAttributes name="Hidden" :player="player" :opponent="details.opponent" class="overview__next" />
                         </div>
                     </div>
+
+                    <AttributesView v-else-if="activeTab === 'attributes'" :details="details" :bars="bars" :wide="$q.screen.width >= 1000" />
+                    <PerformanceView v-else-if="activeTab === 'performance'" :details="details" />
+                    <BackgroundView v-else :details="details" :dataset-id="datasetId" />
                 </div>
-            </q-card-section>
-            <q-card-section v-else>
+
+                <footer v-if="activeTab !== 'scoutReport'" class="detail-footer">
+                    <span v-if="details.opponent" class="detail-footer__versus">
+                        <i /><b>{{ details.opponent.name }}</b> {{ opponentFacts }}
+                    </span>
+                    <template v-if="isWide || activeTab !== 'background'">
+                        <LabelledSelect v-model="details.group" :options="details.groupOptions" label="Bars compare with" />
+                        <LabelledSelect
+                            :model-value="details.divisions"
+                            :options="details.divisionOptions"
+                            label="in"
+                            :hint="topLeaguesHint"
+                            @update:model-value="details.selectDivisions"
+                        />
+                        <span v-if="details.standingError" role="alert">
+                            Could not load how players compare.
+                            <button type="button" class="detail-link" @click="details.loadStanding()">Try again</button>
+                        </span>
+                        <span v-else-if="bars && (isWide || activeTab === 'attributes')" class="detail-footer__key">
+                            <i />Typical range
+                        </span>
+                    </template>
+                    <q-toggle
+                        v-if="isWide || activeTab === 'attributes'"
+                        :model-value="bars"
+                        dense
+                        left-label
+                        label="Comparison bars"
+                        class="detail-footer__toggle"
+                        @update:model-value="uiStore.setComparisonBars"
+                    />
+                </footer>
+            </template>
+            <template v-else>
+                <q-btn v-close-popup flat round dense icon="close" aria-label="Close" class="player-detail__lone-close" />
                 <EmptyState
                     icon="person_off"
                     title="Player data not available"
                     description="Unable to load player information."
                 />
-            </q-card-section>
+            </template>
         </q-card>
     </q-dialog>
 
@@ -154,31 +172,41 @@
         :player="props.player"
         @close="showCardGenerator = false"
     />
+    <!-- Another player opens on top, so that closing them leads back here. -->
+    <PlayerDetailDialog
+        v-if="otherPlayer"
+        :player="otherPlayer"
+        :show="showOther"
+        :currency-symbol="currencySymbol"
+        :dataset-id="datasetId"
+        @close="showOther = false"
+    />
 </template>
 
 <script setup>
 import { useQuasar } from 'quasar'
-import { computed, defineAsyncComponent, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, reactive, ref, shallowRef, watch } from 'vue'
 import { usePlayerDetails } from '../composables/usePlayerDetails'
+import SegmentedControl from '../pages/performance/components/SegmentedControl.vue'
 import { useComparisonStore } from '../stores/comparisonStore'
 import { usePlayerStore } from '../stores/playerStore'
-import {
-  GOALKEEPING_ATTRIBUTES,
-  MENTAL_ATTRIBUTES,
-  PHYSICAL_ATTRIBUTES,
-  TECHNICAL_ATTRIBUTES,
-} from '../utils/attributeInfo'
-import { getPlayablePositions } from '../utils/comparisonGroups'
-import CareerSummaryCard from './CareerSummaryCard.vue'
-import HiddenAttributesCard from './HiddenAttributesCard.vue'
-import DialogHeader from './layout/DialogHeader.vue'
+import { useUiStore } from '../stores/uiStore'
+import { hasHiddenAttributes } from '../utils/hiddenAttributes'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
+import { uidOf, valueText, wageText } from '../utils/playerFacts'
+import { roleScore } from '../utils/playerRoles'
 import EmptyState from './layout/EmptyState.vue'
-import AttributePanel from './player-detail/AttributePanel.vue'
-import InfoTooltip from './player-detail/InfoTooltip.vue'
-import PerformancePanel from './player-detail/PerformancePanel.vue'
-import PlayerProfile from './player-detail/PlayerProfile.vue'
-import PlayerSummary from './player-detail/PlayerSummary.vue'
-import RolesPanel from './player-detail/RolesPanel.vue'
+import AttributesView from './player-detail/AttributesView.vue'
+import BackgroundView from './player-detail/BackgroundView.vue'
+import CareerTable from './player-detail/CareerTable.vue'
+import HiddenAttributes from './player-detail/HiddenAttributes.vue'
+import LabelledSelect from './player-detail/LabelledSelect.vue'
+import PerformanceView from './player-detail/PerformanceView.vue'
+import PlayerBar from './player-detail/PlayerBar.vue'
+import PlayerCardMenu from './player-detail/PlayerCardMenu.vue'
+import PlayerCardPanel from './player-detail/PlayerCardPanel.vue'
+import RatingsBar from './player-detail/RatingsBar.vue'
+import SimilarPlayers from './player-detail/SimilarPlayers.vue'
 
 const ScoutReportTab = defineAsyncComponent(() => import('./ScoutReportTab.vue'))
 const CardGeneratorDialog = defineAsyncComponent(() => import('./CardGeneratorDialog.vue'))
@@ -193,16 +221,30 @@ const props = defineProps({
   // `update:activeSnapshotIndex`.
   snapshotTabs: { type: Array, default: () => [] },
   activeSnapshotIndex: { type: Number, default: 0 },
-  // The tab to open on: 'simple', 'advanced' or 'scoutReport'.
-  initialTab: { type: String, default: 'simple' },
-  // The position to select on the AI Scout Report tab, instead of the player's best.
+  // What to open on: 'attributes', 'performance', 'background' or 'scoutReport'. A wide screen
+  // shows the first three together.
+  initialTab: { type: String, default: 'attributes' },
+  // The position to scout the player in, instead of that of their best role.
   initialScoutPosition: { type: String, default: '' },
 })
 defineEmits(['close', 'update:activeSnapshotIndex'])
 
+const TABS = [
+  { value: 'attributes', label: 'Attributes' },
+  { value: 'performance', label: 'Performance' },
+  { value: 'background', label: 'Background' },
+  { value: 'scoutReport', label: 'Scout report' },
+]
+
 const $q = useQuasar()
 const playerStore = usePlayerStore()
 const comparisonStore = useComparisonStore()
+const uiStore = useUiStore()
+
+// Room for everything at once. Smaller screens have tabs.
+const isWide = computed(() => $q.screen.width >= 1280 && $q.screen.height >= 740)
+const bars = computed(() => uiStore.showComparisonBars)
+const isCardShown = computed(() => isWide.value && !bars.value && activeTab.value !== 'scoutReport')
 
 const activeTab = ref(props.initialTab)
 const showCardGenerator = ref(false)
@@ -211,9 +253,22 @@ const logoVersion = ref(0)
 
 const details = reactive(usePlayerDetails(props))
 const player = computed(() => details.player)
-const uid = computed(() => player.value?.uid ?? player.value?.UID)
-const club = computed(() => (player.value?.club === '-' ? '' : player.value?.club || ''))
-const isGoalkeeper = computed(() => getPlayablePositions(player.value).includes('GK'))
+
+// Another player opens on the first tab. Another snapshot of the same one stays where it was.
+watch(
+  () => uidOf(props.player),
+  () => {
+    activeTab.value = props.initialTab
+  }
+)
+const scroller = ref(null)
+watch(
+  [activeTab, () => props.player],
+  () => {
+    if (scroller.value) scroller.value.scrollTop = 0
+  },
+  { flush: 'post' }
+)
 
 // A team of the season has the player on a special card, with a rating and position of its own.
 const cardPlayer = computed(() => {
@@ -222,12 +277,51 @@ const cardPlayer = computed(() => {
   return { ...player.value, ...props.player, attributes, numericAttributes }
 })
 
-const mainPanels = computed(() => [
-  isGoalkeeper.value
-    ? { icon: 'sports_soccer', title: 'Goalkeeping', attributes: GOALKEEPING_ATTRIBUTES }
-    : { icon: 'build', title: 'Technical', attributes: TECHNICAL_ATTRIBUTES },
-  { icon: 'psychology', title: 'Mental', attributes: MENTAL_ATTRIBUTES },
+const cardPanelProps = computed(() => ({
+  cardProps: {
+    player: cardPlayer.value,
+    currencySymbol: props.currencySymbol,
+    datasetId: props.datasetId,
+    edition: cardPlayer.value.cardEdition,
+    positionOverride: cardPlayer.value.totsDisplayPosition,
+    showSupportingInfo: false,
+  },
+  club: details.club,
+  logoVersion: logoVersion.value,
+}))
+
+const hasHidden = computed(
+  () => uiStore.showHiddenAttributes && hasHiddenAttributes([player.value])
+)
+
+function toggleScoutReport() {
+  activeTab.value = activeTab.value === 'scoutReport' ? 'attributes' : 'scoutReport'
+}
+
+const opponentFacts = computed(() => {
+  const { opponent } = details
+  const wage = wageText(opponent, props.currencySymbol)
+  return [opponent.age, valueText(opponent, props.currencySymbol), wage !== '–' && `${wage} a week`]
+    .filter((text) => text && text !== '–')
+    .join(', ')
+})
+const opponentOptions = computed(() => [
+  { value: '', label: 'Nobody' },
+  ...[...details.opponents].map(([value, other]) => ({
+    value,
+    label: `${other.name} (${roleScore(other, details.role) ?? '–'})`,
+  })),
 ])
+const topLeaguesHint = computed(() =>
+  details.topLeagues.length ? `Top five leagues: ${details.topLeagues.join(', ')}` : ''
+)
+
+const otherPlayer = shallowRef(null)
+const showOther = ref(false)
+function openOther(other) {
+  otherPlayer.value = other
+  showOther.value = true
+}
 
 const isCompared = computed(
   () =>
@@ -251,78 +345,411 @@ function toggleComparison() {
 }
 </script>
 
-<style lang="scss" scoped>
-.player-dialog__card {
-    display: flex;
-    flex-direction: column;
-    width: 95vw;
-    max-width: 1400px;
-    max-height: 90vh;
-    overflow: hidden;
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-3);
-    background: var(--surface-card);
-    color: var(--text-primary);
-
-    .body--dark & {
-        background: var(--surface-page);
-    }
-}
-
-.player-dialog__tabs {
-    flex-shrink: 0;
-    padding: 6px 12px 8px;
-    background: var(--surface-raised);
-    border-bottom: 1px solid var(--surface-border);
-}
-
-.player-dialog__content {
-    flex-grow: 1;
-    padding: 20px;
-
-    @media (max-width: 480px) {
-        padding: 12px;
-    }
-}
-
-.view-tabs {
-    .q-tab {
-        flex: 1;
-        min-height: 36px;
-        margin-right: 4px;
-        padding: 0 12px;
-        border: 1px solid var(--surface-border);
-        border-radius: 18px;
-        background: var(--surface-card);
-        color: var(--text-secondary);
-
-        &:hover {
-            color: var(--text-primary);
-        }
-
-        &.q-tab--active {
-            border-color: var(--accent);
-            background: var(--accent);
-            color: var(--text-on-brand);
-        }
-    }
-
-    @media (max-width: 480px) {
-        .q-tab {
-            min-height: 28px;
-            padding: 0 6px;
-        }
-    }
-}
-</style>
-
 <style lang="scss">
-/* The backdrop is part of q-dialog, out of reach of the scoped styles. */
+/* The backdrop is part of q-dialog, out of reach of scoped styles. */
 .player-dialog .q-dialog__backdrop {
     background: rgba(0, 0, 0, 0.5);
 
     .body--dark & {
         background: rgba(0, 0, 0, 0.8);
+    }
+}
+
+/* Shared by the views of the dialog, and by its card menu, which is outside the dialog. */
+.player-detail,
+.card-menu {
+    // The player compared with, and the user's own club.
+    --versus: #c2500f;
+    --track: rgba(0, 0, 0, 0.16);
+    --on-accent: #ffffff;
+    --row: 28px;
+    --stat-row: 23px;
+
+    .body--dark & {
+        --versus: #f08a45;
+        --track: rgba(255, 255, 255, 0.2);
+        --on-accent: #0b1a33;
+    }
+
+    // A laptop's browser window.
+    @media (max-height: 960px) {
+        --row: 26px;
+        --stat-row: 21px;
+        --card-width: 155px;
+    }
+
+    @media (max-height: 940px) {
+        --card-width: 132px;
+    }
+
+    .detail-heading {
+        margin: 0 0 4px;
+        padding-bottom: 5px;
+        border-bottom: 1px solid var(--surface-border-strong);
+        font-size: 1rem;
+        font-weight: 650;
+        line-height: 1.4;
+        letter-spacing: normal;
+    }
+
+    .detail-note {
+        margin: 6px 0;
+        color: var(--text-secondary);
+        font-size: 0.8125rem;
+    }
+
+    .detail-empty {
+        max-width: 66ch;
+        padding: 22px;
+        border: 1px dashed var(--surface-border-strong);
+        border-radius: var(--radius-md);
+        color: var(--text-secondary);
+
+        b {
+            display: block;
+            margin-bottom: 3px;
+            color: var(--text-primary);
+        }
+    }
+
+    .detail-button {
+        padding: 7px 12px;
+        border: 1px solid var(--surface-border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface-card);
+        color: var(--text-primary);
+        font: inherit;
+        font-weight: 550;
+        white-space: nowrap;
+        cursor: pointer;
+
+        &:hover {
+            background: var(--accent-soft);
+        }
+
+        &:disabled {
+            opacity: 0.6;
+            cursor: default;
+        }
+
+        &[aria-pressed='true'] {
+            border-color: var(--accent);
+            background: var(--accent-soft-strong);
+        }
+
+        &--primary,
+        &--primary:hover {
+            border-color: var(--accent);
+            background: var(--accent);
+            color: var(--on-accent);
+        }
+    }
+
+    .detail-link {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--accent);
+        font: inherit;
+        font-weight: 600;
+        text-align: left;
+        cursor: pointer;
+
+        &:hover {
+            text-decoration: underline;
+        }
+    }
+
+    .detail-button:focus-visible,
+    .detail-link:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }
+
+    .detail-table {
+        overflow-x: auto;
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th,
+        td {
+            padding: 6px 10px;
+            border-bottom: 1px solid var(--surface-border);
+            text-align: right;
+            white-space: nowrap;
+
+            &:first-child {
+                padding-left: 0;
+            }
+        }
+
+        th {
+            color: var(--text-secondary);
+            font-size: 0.7813rem;
+            font-weight: 500;
+        }
+
+        .text-left {
+            text-align: left;
+        }
+
+        small {
+            display: block;
+            color: var(--text-secondary);
+        }
+
+        tfoot td {
+            border: 0;
+            font-weight: 700;
+        }
+
+        &__quiet td {
+            color: var(--text-secondary);
+        }
+
+        @media (max-width: 600px) {
+            th,
+            td {
+                padding: 6px 7px;
+            }
+        }
+    }
+}
+</style>
+
+<style lang="scss" scoped>
+.q-card.player-detail {
+    display: flex;
+    flex-direction: column;
+    width: min(1600px, 97vw);
+    max-width: none;
+    height: min(980px, 96vh);
+    max-height: none;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    background: var(--surface-card);
+    box-shadow: var(--shadow-3);
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+
+    @media (max-width: 860px) {
+        width: 100%;
+        height: 100%;
+        border-radius: 0;
+    }
+
+    // A phone has no room for bars that stay: everything scrolls but the close button.
+    @media (max-width: 600px) {
+        display: block;
+        overflow: auto;
+    }
+}
+
+.player-detail {
+    &__snapshots {
+        flex-shrink: 0;
+        border-bottom: 1px solid var(--surface-border);
+    }
+
+    &__body {
+        flex: 1;
+        padding: 12px 20px;
+        overflow: auto;
+        overscroll-behavior: contain;
+    }
+
+    &__error {
+        margin-bottom: 14px;
+    }
+
+    &__lone-close {
+        align-self: flex-end;
+        margin: 8px;
+    }
+
+    @media (max-width: 600px) {
+        &__body {
+            padding: 12px 14px;
+            overflow: visible;
+        }
+
+        &__close {
+            position: fixed;
+            top: 8px;
+            right: 8px;
+            z-index: 4;
+            background: var(--surface-raised);
+        }
+    }
+}
+
+.view-tabs {
+    @media (max-width: 600px) {
+        width: 100%;
+        flex-wrap: nowrap;
+
+        :deep(button) {
+            flex: 1;
+            justify-content: center;
+            padding: 7px 3px;
+            font-size: 0.8rem;
+            white-space: nowrap;
+        }
+    }
+}
+
+.overview {
+    display: grid;
+    --stats: 440px;
+
+    grid-template-columns: var(--stats) minmax(0, 1fr);
+    gap: 28px;
+    min-height: 100%;
+
+    &--hidden-column {
+        grid-template-columns: var(--stats) minmax(0, 1fr) 184px;
+    }
+
+    // Room for the values of both players.
+    &--versus {
+        --stats: 478px;
+    }
+
+    &__card {
+        margin-bottom: 10px;
+
+        // The tools go beside the card to leave more height for the stats.
+        @media (max-height: 940px) {
+            grid-template-columns: auto minmax(0, 1fr);
+            grid-template-rows: auto 1fr;
+            justify-items: start;
+
+            :deep(.card-panel__card) {
+                grid-row: 1 / 3;
+            }
+
+            :deep(.card-panel__tools) {
+                flex-direction: column;
+                padding-top: 14px;
+            }
+
+            :deep(.detail-button) {
+                padding: 4px 6px;
+                font-size: 0.6875rem;
+                line-height: 1.25;
+                white-space: normal;
+            }
+
+            :deep(.logo-check__row) {
+                flex-wrap: wrap;
+                gap: 0;
+            }
+        }
+    }
+
+    &__next {
+        margin-top: 14px;
+    }
+
+    &__career {
+        max-height: 270px;
+        overflow: auto;
+        container-type: inline-size;
+        font-size: 0.8125rem;
+
+        :deep(th),
+        :deep(td) {
+            padding: 4px 7px;
+        }
+
+        :deep(.gt-xs) {
+            @container (max-width: 460px) {
+                display: none;
+            }
+        }
+
+        @media (max-height: 960px) {
+            max-height: 240px;
+        }
+
+        @media (max-height: 940px) {
+            max-height: 158px;
+        }
+    }
+
+    // The eight of the personality in two columns, the five hidden ones in a third.
+    &__hidden {
+        display: grid;
+        grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+        gap: 18px;
+        font-size: 0.8125rem;
+
+        > :first-child :deep(.hidden-attributes) {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0 18px;
+        }
+    }
+}
+
+.detail-footer {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 6px 20px;
+    border-top: 1px solid var(--surface-border);
+    background: var(--surface-raised);
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+
+    i {
+        display: inline-block;
+        margin-right: 6px;
+    }
+
+    &__versus {
+        b {
+            color: var(--versus);
+        }
+
+        i {
+            width: 11px;
+            height: 11px;
+            border: 3px solid var(--versus);
+            border-radius: 50%;
+            vertical-align: -1.5px;
+        }
+    }
+
+    &__key i {
+        width: 24px;
+        height: 8px;
+        border-radius: 3px;
+        background: var(--track);
+    }
+
+    &__toggle {
+        margin-left: auto;
+        color: var(--text-primary);
+    }
+
+    @media (max-width: 600px) {
+        padding: 8px 14px;
+    }
+}
+
+.scout-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 24px 40px;
+
+    @media (max-width: 860px) {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 </style>

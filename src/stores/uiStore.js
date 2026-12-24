@@ -22,6 +22,8 @@ export const useUiStore = defineStore('ui', () => {
   const showPA = ref(false)
   // Hidden and personality attributes (save imports only); off by default
   const showHiddenAttributes = ref(false)
+  // The player dialog's bars that place attributes in their typical range; off by default
+  const showComparisonBars = ref(false)
 
   // Tutorial state
   const showFirstTimeTutorial = ref(false) // Control tutorial modal visibility
@@ -228,6 +230,19 @@ export const useUiStore = defineStore('ui', () => {
     showHiddenAttributes.value = enabled
     try {
       localStorage.setItem('showHiddenAttributes', enabled ? 'true' : 'false')
+    } catch (_e) {}
+  }
+
+  function setComparisonBars(enabled) {
+    showComparisonBars.value = enabled
+    try {
+      localStorage.setItem('showComparisonBars', enabled ? 'true' : 'false')
+    } catch (_e) {}
+  }
+
+  function initComparisonBars() {
+    try {
+      showComparisonBars.value = localStorage.getItem('showComparisonBars') === 'true'
     } catch (_e) {}
   }
 
@@ -531,6 +546,7 @@ export const useUiStore = defineStore('ui', () => {
     initCADisplay()
     initPADisplay()
     initHiddenAttributesDisplay()
+    initComparisonBars()
     initOpenaiApiKey()
     initOpenaiBaseUrl()
     initOpenaiModel()
@@ -589,6 +605,9 @@ export const useUiStore = defineStore('ui', () => {
     toggleHiddenAttributes,
     setHiddenAttributesDisplay,
     initHiddenAttributesDisplay,
+    showComparisonBars,
+    setComparisonBars,
+    initComparisonBars,
     openaiApiKey,
     setOpenaiApiKey,
     initOpenaiApiKey,

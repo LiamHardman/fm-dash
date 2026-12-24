@@ -1,77 +1,112 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useComparisonStore } from '../stores/comparisonStore'
 import { usePlayerStore } from '../stores/playerStore'
+import { useUiStore } from '../stores/uiStore'
+import { getRatingColour } from '../utils/colourSets'
 import PlayerDetailDialog from './PlayerDetailDialog.vue'
 
-const $q = vi.hoisted(() => ({ dark: { isActive: false }, notify: vi.fn() }))
+const $q = vi.hoisted(() => ({
+  dark: { isActive: false },
+  screen: { width: 1440, height: 900 },
+  notify: vi.fn(),
+}))
 vi.mock('quasar', async (importOriginal) => ({
   ...(await importOriginal()),
   useQuasar: () => $q,
 }))
 
-const api = vi.hoisted(() => ({ fetchFullPlayerStats: vi.fn(), fetchPlayerPercentiles: vi.fn() }))
+const api = vi.hoisted(() => ({
+  fetchFullPlayerStats: vi.fn(),
+  fetchPlayerStanding: vi.fn(),
+  fetchManagedSquad: vi.fn(),
+  fetchScoutStars: vi.fn(),
+}))
 vi.mock('../services/playerService', async (importOriginal) => ({
   ...(await importOriginal()),
   ...api,
 }))
+const career = vi.hoisted(() => ({ fetchCareerHistory: vi.fn() }))
+vi.mock('../services/careerHistoryService', () => career)
 
 const slot = { template: '<div><slot /></div>' }
-const button = { props: ['label'], template: '<button>{{ label }}<slot /></button>' }
 const stubs = {
-  ...Object.fromEntries(
-    ['QDialog', 'QCard', 'QCardSection', 'QTabs', 'QList', 'QItem', 'QItemSection'].map((name) => [
-      name,
-      slot,
-    ])
-  ),
-  QItemLabel: slot,
-  QBanner: { template: '<div class="banner"><slot /><slot name="action" /></div>' },
-  QBtn: button,
-  QBadge: { props: ['label'], template: '<i>{{ label }}</i>' },
-  QSelect: { name: 'QSelect', props: ['modelValue', 'options', 'label'], template: '<select />' },
+  QDialog: slot,
+  QCard: slot,
+  QMenu: slot,
+  QTabs: slot,
+  QTab: { props: ['label'], template: '<i class="snapshot">{{ label }}</i>' },
+  QBtn: { template: '<button><slot /></button>' },
   QSkeleton: { template: '<span class="skeleton" />' },
-  QTooltip: true,
-  QTab: true,
+  // A tooltip shows on hover; here its text is an attribute.
+  QTooltip: { template: '<span hidden class="tip"><slot /></span>' },
+  QToggle: {
+    props: ['modelValue', 'label'],
+    template:
+      '<button class="toggle" @click="$emit(`update:modelValue`, !modelValue)">{{ label }}</button>',
+  },
+  StarRating: { props: ['stars'], template: '<i class="stars">{{ stars }}</i>' },
   QIcon: true,
-  QSpace: true,
-  QAvatar: true,
-  QSeparator: true,
-  QSpinnerDots: true,
   TeamLogo: true,
   PlayerCards: true,
-  ProsCons: true,
   ClubLogoCheck: true,
-  CareerSummaryCard: true,
-  HiddenAttributesCard: true,
+  ScoutReportTab: true,
 }
 
+const POACHER = 'ST - Poacher - Attack'
+const MEZZALA = 'MC - Mezzala - Support'
+const ANCHOR = 'DM - Anchor - Defend'
 const listed = (uid, extra = {}) => ({
   uid,
   name: `Player ${uid}`,
-  age: 21,
+  age: '21',
   club: 'Roma',
+  nationality: 'Italy',
+  nationalityIso: 'it',
+  personality: 'Driven',
+  media_handling: 'Reserved',
   position: 'M (C)',
   division: 'Serie A',
-  basedIn: 'Italy',
-  pac: 71,
-  sho: 72,
-  pas: 73,
-  dri: 74,
-  def: 75,
-  phy: 76,
-  attributes: { Pas: '10-14', Tec: '-', Agg: '9', 'Gls/90': '0.41', 'Av Rat': '7.10' },
-  numericAttributes: { Pas: 12, Agg: 9 },
+  overall: 80,
+  transferValueAmount: 5_000_000,
+  wageAmount: 20_000,
+  attributes: { Pas: '10-14', Tec: '-', Agg: '9', Pac: '15' },
+  numericAttributes: { Pas: 12, Agg: 9, Pac: 15 },
+  performanceStatsNumeric: { Mins: 1800, 'Gls/90': 0.41, 'Av Rat': 7.1, 'Poss Lost/90': 9 },
   roleSpecificOveralls: [
-    { roleName: 'DM - Anchor - Defend', score: 70 },
-    { roleName: 'MC - Mezzala - Support', score: 81 },
+    { roleName: ANCHOR, score: 70 },
+    { roleName: MEZZALA, score: 81 },
   ],
   ...extra,
 })
-const percentiles = {
-  Global: { 'Gls/90': 10, 'Av Rat': 20 },
-  'Central Midfielders': { 'Gls/90': 88, 'Av Rat': -1 },
-}
+const standing = (extra = {}) => ({
+  divisions: 'top5',
+  topLeagues: ['Premier League', 'Serie A'],
+  minMinutes: 400,
+  performance: {
+    Global: { 'Gls/90': 10, 'Av Rat': 20 },
+    'Central Midfielders': { 'Gls/90': 88, 'Av Rat': -1, 'Poss Lost/90': 75 },
+    'Defensive Midfielders': { 'Gls/90': 95 },
+  },
+  attributes: {
+    'Central Midfielders': { Agg: { low: 8, high: 12, percentile: 40 } },
+    'Defensive Midfielders': { Agg: { low: 11, high: 15, percentile: 12 } },
+  },
+  roleWeights: { [MEZZALA]: { Pas: 80, Agg: 30 }, [ANCHOR]: { Agg: 85, Pas: 40 } },
+  ...extra,
+})
+const teammate = listed(50, {
+  name: 'Bruno Costa',
+  attributes: undefined,
+  numericAttributes: { Pas: 12, Agg: 16, Pac: 11 },
+  performanceStatsNumeric: { Mins: 900, 'Gls/90': 0.1 },
+  roleSpecificOveralls: [{ roleName: MEZZALA, score: 84 }],
+})
+const forward = listed(51, {
+  name: 'Not a midfielder',
+  roleSpecificOveralls: [{ roleName: POACHER, score: 90 }],
+})
 
 describe('PlayerDetailDialog', () => {
   let wrapper
@@ -84,8 +119,17 @@ describe('PlayerDetailDialog', () => {
     await flushPromises()
   }
   const select = (label) =>
-    wrapper.findAllComponents({ name: 'QSelect' }).find((s) => s.props('label') === label)
-  const attribute = (name) => wrapper.find(`[data-attribute="${name}"]`)
+    wrapper.findAllComponents({ name: 'LabelledSelect' }).find((s) => s.props('label') === label)
+  const optionsOf = (label) =>
+    select(label)
+      .findAll('option')
+      .map((option) => option.text())
+  async function choose(label, value) {
+    await select(label).find('select').setValue(value)
+    await flushPromises()
+  }
+  const row = (name) => wrapper.find(`[data-attribute="${name}"]`)
+  const stat = (key) => wrapper.find(`[data-stat="${key}"]`)
   const clickButton = async (label) => {
     await wrapper
       .findAll('button')
@@ -96,60 +140,234 @@ describe('PlayerDetailDialog', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
+    Object.assign($q.screen, { width: 1440, height: 900 })
     setActivePinia(createPinia())
     api.fetchFullPlayerStats.mockResolvedValue({ data: { player: { uid: 1 } } })
-    api.fetchPlayerPercentiles.mockResolvedValue(percentiles)
+    api.fetchPlayerStanding.mockResolvedValue(standing())
+    api.fetchManagedSquad.mockResolvedValue({
+      club: 'Lazio',
+      division: 'Serie B',
+      players: [forward, teammate],
+    })
+    api.fetchScoutStars.mockResolvedValue({ squadStars: 4.5, divisionStars: 3 })
+    career.fetchCareerHistory.mockResolvedValue(null)
   })
   afterEach(() => wrapper.unmount())
 
   it('shows attributes, with the range of those not fully scouted', async () => {
+    useUiStore().showComparisonBars = true
     await open()
-    expect(attribute('Passing').text()).toBe('10-14')
-    expect(attribute('Technique').text()).toBe('?')
-    expect(attribute('Aggression').text()).toBe('9')
+    expect(row('Passing').find('.rating-chip').text()).toBe('10-14')
+    expect(row('Technique').find('.rating-chip').text()).toBe('?')
+    expect(row('Technique').find('.attribute__dot').exists()).toBe(false)
+    expect(row('Aggression').find('.rating-chip').text()).toBe('9')
     // The player has no value for it.
-    expect(attribute('Dribbling').exists()).toBe(false)
+    expect(row('Dribbling').exists()).toBe(false)
   })
 
   it('shows goalkeeping instead of technical attributes for a goalkeeper', async () => {
-    await open({ player: listed(1, { position: 'GK', attributes: { Ref: '15', Dri: '3' } }) })
-    expect(attribute('Reflexes').text()).toBe('15')
-    expect(attribute('Dribbling').exists()).toBe(false)
+    await open({
+      player: listed(1, {
+        position: 'GK',
+        roleSpecificOveralls: [],
+        attributes: { Ref: '15', Dri: '3' },
+        numericAttributes: { Ref: 15, Dri: 3 },
+      }),
+    })
+    expect(row('Reflexes').find('.rating-chip').text()).toBe('15')
+    expect(row('Dribbling').exists()).toBe(false)
+    expect(select('Bars compare with').props('modelValue')).toBe('Goalkeepers')
   })
 
-  it('shows the stats of the player card', async () => {
-    await open({ initialTab: 'advanced' })
-    const stats = wrapper.findAll('[data-stat]').map((stat) => stat.text())
-    expect(stats).toEqual(['PAC71', 'SHO72', 'PAS73', 'DRI74', 'DEF75', 'PHY76'])
+  it('shows who the player is at the top', async () => {
+    await open()
+    const bar = wrapper.find('.player-bar').text()
+    for (const text of ['Player 1', 'Roma', 'Serie A', 'Italy']) expect(bar).toContain(text)
+    const badges = wrapper
+      .findAll('.badge')
+      .map((badge) => badge.element.firstChild.textContent.trim())
+    expect(badges).toEqual(expect.arrayContaining(['MC', 'DM', '21 years', 'Driven', 'Reserved']))
+    expect(bar).toContain('€5M')
+    expect(bar).toContain('€20K')
+    expect(wrapper.find('.player-bar__flag').attributes('src')).toContain('/it.png')
+    expect(wrapper.findComponent({ name: 'TeamLogo' }).props('teamName')).toBe('Roma')
   })
 
-  it('compares the player with those of their best role', async () => {
-    await open({ initialTab: 'advanced' })
-    expect(select('Compare Position').props('modelValue')).toBe('Central Midfielders')
-    expect(
-      select('Compare Position')
-        .props('options')
-        .map((option) => option.value)
-    ).toEqual(['Global', 'Midfielders', 'Defensive Midfielders', 'Central Midfielders'])
-    expect(wrapper.text()).toMatch(/Goals per 90\s*88\s*0\.41/)
-    expect(wrapper.text()).toMatch(/Average Rating\s*N\/A\s*7\.10/)
+  it('compares with nobody until a player is chosen', async () => {
+    await open()
+    expect(select('Compare with').props('modelValue')).toBe('')
+    expect(optionsOf('Compare with')).toEqual(['Nobody', 'Bruno Costa (84)'])
+    expect(wrapper.find('.attribute__versus').exists()).toBe(false)
+    expect(api.fetchPlayerStanding).toHaveBeenCalledTimes(1)
+
+    await choose('Compare with', '50')
+    expect(row('Aggression').find('.attribute__versus--better').text()).toBe('16')
+    expect(row('Pace').find('.attribute__versus').text()).toBe('11')
+    expect(row('Pace').find('.attribute__versus--better').exists()).toBe(false)
+    expect(api.fetchPlayerStanding).toHaveBeenLastCalledWith('ds', '50', 'top5')
+    expect(stat('Gls/90').find('.stat__versus').text()).toBe('0.10')
+
+    // The next player starts with nobody again.
+    await wrapper.setProps({ player: listed(2) })
+    await flushPromises()
+    expect(select('Compare with').props('modelValue')).toBe('')
+    expect(wrapper.find('.attribute__versus').exists()).toBe(false)
+  })
+
+  it('offers players of the comparison too, but never the player on show', async () => {
+    const comparison = useComparisonStore()
+    comparison.addToComparison('ds', listed(1))
+    comparison.addToComparison('ds', { ...forward, uid: 60, name: 'Compared' })
+    await open()
+    expect(optionsOf('Compare with')).toEqual(['Nobody', 'Bruno Costa (84)', 'Compared (–)'])
+  })
+
+  it('compares with the top five leagues of the save, or others', async () => {
+    await open()
+    expect(api.fetchPlayerStanding).toHaveBeenCalledWith('ds', 1, 'top5')
+    expect(optionsOf('in')).toEqual(['Top five leagues', 'Serie B', 'Serie A', 'All leagues'])
+    expect(select('in').find('select').attributes('title')).toContain('Premier League')
+    expect(row('Aggression').text()).toContain(
+      'Better than 40% of central midfielders in the top five leagues'
+    )
+
+    api.fetchPlayerStanding.mockResolvedValue(standing({ divisions: 'Serie B' }))
+    await choose('in', 'Serie B')
+    expect(api.fetchPlayerStanding).toHaveBeenLastCalledWith('ds', 1, 'Serie B')
+    expect(row('Aggression').text()).toContain('central midfielders in Serie B')
+
+    // The choice stays for the next player.
+    await wrapper.setProps({ player: listed(2) })
+    await flushPromises()
+    expect(api.fetchPlayerStanding).toHaveBeenLastCalledWith('ds', 2, 'Serie B')
+  })
+
+  it('compares with everyone in a dataset without leagues', async () => {
+    api.fetchPlayerStanding.mockResolvedValue(standing({ divisions: 'all', topLeagues: [] }))
+    api.fetchManagedSquad.mockResolvedValue(null)
+    await open({ player: listed(1, { division: '' }) })
+    expect(optionsOf('in')).toEqual(['All leagues'])
+    expect(select('in').props('modelValue')).toBe('all')
+    expect(wrapper.find('.ratings').text()).toContain('Set your managed team')
+    expect(api.fetchScoutStars).not.toHaveBeenCalled()
+  })
+
+  it('judges by the best role, or the one the user picks', async () => {
+    await open()
+    expect(wrapper.find(`[data-role="${MEZZALA}"]`).attributes('aria-pressed')).toBe('true')
+    expect(row('Passing').classes()).toContain('attribute--key')
+    expect(row('Aggression').classes()).not.toContain('attribute--key')
+    const stars = () => wrapper.findAll('.stars').map((rating) => rating.text())
+    expect(stars()).toEqual(['4.5', '3'])
+    expect(api.fetchScoutStars).toHaveBeenLastCalledWith('ds', 1, 'MC')
+    expect(optionsOf('Bars compare with')).toEqual([
+      'Defensive midfielders',
+      'Central midfielders',
+      'Everyone',
+    ])
+
+    api.fetchScoutStars.mockResolvedValue({ squadStars: 2, divisionStars: 1 })
+    await wrapper.find(`[data-role="${ANCHOR}"]`).trigger('click')
+    await flushPromises()
+    expect(row('Aggression').classes()).toContain('attribute--key')
+    expect(select('Bars compare with').props('modelValue')).toBe('Defensive Midfielders')
+    expect(stars()).toEqual(['2', '1'])
+    expect(wrapper.find('.ratings').text()).toContain('as DM')
+  })
+
+  it('shows how stats rank in the group', async () => {
+    await open()
+    const width = (key) => stat(key).find('.stat__bar').attributes('style')
+    expect(stat('Gls/90').find('.stat__value').text()).toBe('0.41')
+    expect(width('Gls/90')).toBe('width: 88%;')
+    expect(stat('Av Rat').find('.stat__bar').exists()).toBe(false)
+    expect(stat('Poss Lost/90').text()).toContain('Fewer is better')
 
     // All groups came with one request.
-    select('Compare Position').vm.$emit('update:modelValue', 'Global')
-    await flushPromises()
-    expect(wrapper.text()).toMatch(/Goals per 90\s*10\s*0\.41/)
-    expect(api.fetchPlayerPercentiles).toHaveBeenCalledTimes(1)
+    await choose('Bars compare with', 'Global')
+    expect(width('Gls/90')).toBe('width: 10%;')
+    expect(api.fetchPlayerStanding).toHaveBeenCalledTimes(1)
   })
 
-  it('compares a player of a top division with the top five at first', async () => {
-    await open({ initialTab: 'advanced' })
-    expect(api.fetchPlayerPercentiles).toHaveBeenLastCalledWith('ds', 1, 'top5')
-    select('Compare Division').vm.$emit('update:modelValue', 'same')
-    await flushPromises()
-    expect(api.fetchPlayerPercentiles).toHaveBeenLastCalledWith('ds', 1, 'same')
+  it('says when a player has played too little to compare', async () => {
+    await open({
+      initialTab: 'performance',
+      player: listed(1, { performanceStatsNumeric: { Mins: 90, 'Gls/90': 1 } }),
+    })
+    expect(wrapper.text()).toContain('Only 90 minutes: bars need 400')
+    await wrapper.setProps({
+      player: listed(2, { performanceStatsNumeric: { Mins: 0, 'Gls/90': 0 } }),
+    })
+    expect(wrapper.text()).toContain('No minutes this season')
+    expect(stat('Gls/90').exists()).toBe(false)
+  })
 
-    await wrapper.setProps({ player: listed(2, { basedIn: 'Uruguay', division: 'Liga' }) })
-    expect(api.fetchPlayerPercentiles).toHaveBeenLastCalledWith('ds', 2, 'all')
+  it('shows the career, contract and hidden attributes as background on a small screen', async () => {
+    $q.screen.width = 800
+    const season = { club: 'Roma', teamSlot: 1, assists: 1, rated: 2, ratingSum: 140 }
+    career.fetchCareerHistory.mockResolvedValue([
+      { ...season, year: 2045, apps: 30, subs: 2, goals: 12, minutes: 2800 },
+      {
+        ...season,
+        year: 0,
+        current: true,
+        club: 'Lazio',
+        apps: 14,
+        subs: 0,
+        goals: 5,
+        minutes: 1260,
+      },
+    ])
+    const player = listed(1, {
+      contractEnd: '2058-06-30',
+      hiddenAttributes: { Consistency: 17, 'Injury Proneness': 3, Ambition: 12 },
+    })
+    await open({ initialTab: 'background', player })
+    const rows = wrapper.findAll('[data-row="season"]').map((r) => r.text())
+    expect(rows[0]).toMatch(/^Current\s*Lazio\s*14\s*5/)
+    expect(rows[1]).toMatch(/^2045\/46\s*Roma\s*30 \(2\)/)
+    expect(wrapper.find('[data-row="total"]').text()).toMatch(/2 clubs\s*44 \(2\)\s*17/)
+    expect(wrapper.find('.facts').text()).toMatch(/Contract ends\s*Jun 2058/)
+
+    // Off in the settings by default.
+    expect(row('Consistency').exists()).toBe(false)
+    expect(wrapper.text()).toContain('switched off in Settings')
+    useUiStore().showHiddenAttributes = true
+    await flushPromises()
+    expect(row('Consistency').text()).toContain('17')
+    expect(row('Injury Proneness').text()).toContain('Lower is better')
+    // Low injury proneness is good: coloured like a high value.
+    const colour = (name) => row(name).find('.rating-chip').attributes('style')
+    expect(colour('Injury Proneness')).toContain(getRatingColour(18, 20))
+    expect(colour('Consistency')).toContain(getRatingColour(17, 20))
+    expect(row('Loyalty').find('.rating-chip').text()).toBe('–')
+  })
+
+  it('offers cheaper players for the role, and opens them on top', async () => {
+    const store = usePlayerStore()
+    store.currentDatasetId = 'ds'
+    const other = (uid, extra) => listed(uid, { transferValueAmount: uid * 1000, ...extra })
+    store.allPlayers = [
+      listed(1),
+      other(12),
+      other(11),
+      other(13, { age: '24' }),
+      other(14, { club: 'Lazio' }),
+      other(15, { transferValueAmount: 0 }),
+      other(16, { performanceStatsNumeric: { Mins: 100 } }),
+      other(17, { roleSpecificOveralls: [{ roleName: MEZZALA, score: 77 }] }),
+    ]
+    await open({ initialTab: 'scoutReport' })
+    expect(wrapper.text()).toContain('Others rated 78+ as Mezzala, support')
+    const names = wrapper.findAll('.detail-table .detail-link').map((b) => b.text())
+    expect(names).toEqual(['Player 11', 'Player 12'])
+    await clickButton('Player 11')
+    await vi.waitFor(() =>
+      expect(
+        wrapper.findAll('h2').map((name) => name.element.firstChild.textContent.trim())
+      ).toEqual(['Player 1', 'Player 11'])
+    )
   })
 
   it('never shows the details of the previous player', async () => {
@@ -159,29 +377,45 @@ describe('PlayerDetailDialog', () => {
         answerFirst = resolve
       })
     )
-    await open()
+    const bare = (uid) => listed(uid, { attributes: undefined, numericAttributes: undefined })
+    await open({ player: bare(1) })
     expect(wrapper.findAll('.skeleton').length).toBeGreaterThan(0)
     api.fetchFullPlayerStats.mockResolvedValue({ data: { player: { uid: 2, personality: 'B' } } })
-    await wrapper.setProps({ player: listed(2) })
+    await wrapper.setProps({ player: bare(2) })
     await flushPromises()
     answerFirst({ data: { player: { uid: 1, name: 'Player 1' } } })
     await flushPromises()
-    expect(wrapper.find('h2').text()).toBe('Player 2')
+    expect(wrapper.find('h2').text()).toContain('Player 2')
     expect(wrapper.findAll('.skeleton')).toHaveLength(0)
+  })
+
+  it('opens each player on the first tab, but keeps the tab between snapshots', async () => {
+    $q.screen.width = 800
+    const snapshotTabs = [{ label: '2053' }, { label: '2054' }]
+    await open({ snapshotTabs })
+    expect(wrapper.findAll('.snapshot').map((tab) => tab.text())).toEqual(['2053', '2054'])
+    await clickButton('Background')
+    await wrapper.setProps({ player: listed(1), datasetId: 'later' })
+    expect(wrapper.find('.facts').exists()).toBe(true)
+    await wrapper.setProps({ player: listed(2) })
+    expect(wrapper.find('.facts').exists()).toBe(false)
   })
 
   it('offers to try again when a request fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     api.fetchFullPlayerStats.mockRejectedValueOnce(new Error('HTTP 500'))
-    api.fetchPlayerPercentiles.mockRejectedValueOnce(new Error('HTTP 500'))
-    await open({ initialTab: 'advanced' })
-    expect(wrapper.find('.banner').text()).toContain('HTTP 500')
-    await clickButton('Retry')
-    expect(wrapper.find('.banner').exists()).toBe(false)
+    api.fetchPlayerStanding.mockRejectedValueOnce(new Error('HTTP 500'))
+    api.fetchManagedSquad.mockRejectedValueOnce(new Error('HTTP 500'))
+    await open()
+    expect(wrapper.find('.player-detail__error').text()).toContain('HTTP 500')
+    await wrapper.find('.player-detail__error button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.player-detail__error').exists()).toBe(false)
 
-    expect(wrapper.text()).toContain('Performance data unavailable')
-    await clickButton('Try Again')
-    expect(wrapper.text()).toContain('Goals per 90')
+    expect(wrapper.text()).toContain('Could not load how players compare')
+    await wrapper.find('.detail-footer button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Could not load how players compare')
   })
 
   it('loads only while open, and not again for the same player', async () => {
@@ -205,12 +439,60 @@ describe('PlayerDetailDialog', () => {
   it('adds the player to the comparison and removes them', async () => {
     usePlayerStore().currentDatasetId = 'ds'
     await open()
-    const toggle = wrapper.find('button[aria-label="Add to Comparison"]')
-    await toggle.trigger('click')
+    await clickButton('Add to comparison')
     expect($q.notify).toHaveBeenLastCalledWith(
       expect.objectContaining({ message: 'Player 1 added to comparison' })
     )
-    await wrapper.find('button[aria-label="Remove from Comparison"]').trigger('click')
-    expect(wrapper.find('button[aria-label="Add to Comparison"]').exists()).toBe(true)
+    await clickButton('In comparison')
+    expect(wrapper.text()).toContain('Add to comparison')
+  })
+
+  it('shows everything at once, with the card until the bars take its place', async () => {
+    useUiStore().showHiddenAttributes = true
+    await open({ player: listed(1, { hiddenAttributes: { Consistency: 17, Loyalty: 4 } }) })
+    const careerShown = () => wrapper.findAll('h3').some((h) => h.text() === 'Career')
+    const hasEverything = () => {
+      expect(row('Passing').exists()).toBe(true)
+      expect(stat('Gls/90').exists()).toBe(true)
+      expect(row('Consistency').exists()).toBe(true)
+      expect(row('Loyalty').exists()).toBe(true)
+      expect(wrapper.find(`[data-role="${MEZZALA}"]`).exists()).toBe(true)
+    }
+    hasEverything()
+    expect(wrapper.find('.overview .card-panel').exists()).toBe(true)
+    expect(wrapper.find('.card-thumbnail').exists()).toBe(false)
+    expect(careerShown()).toBe(true)
+    expect(wrapper.find('.attribute__track').exists()).toBe(false)
+
+    await wrapper.find('.toggle').trigger('click')
+    hasEverything()
+    expect(wrapper.find('.overview .card-panel').exists()).toBe(false)
+    expect(wrapper.find('.card-thumbnail').exists()).toBe(true)
+    expect(careerShown()).toBe(false)
+    expect(wrapper.find('.attribute__typical').exists()).toBe(true)
+    expect(localStorage.setItem).toHaveBeenCalledWith('showComparisonBars', 'true')
+  })
+
+  it('has tabs only on a small screen', async () => {
+    await open()
+    expect(wrapper.find('.view-tabs').exists()).toBe(false)
+    wrapper.unmount()
+    $q.screen.height = 600
+    await open()
+    expect(wrapper.find('.view-tabs').exists()).toBe(true)
+    expect(stat('Gls/90').exists()).toBe(false)
+    await clickButton('Performance')
+    expect(stat('Gls/90').exists()).toBe(true)
+  })
+
+  it('opens the scout report in place of the overview, for the position asked for', async () => {
+    await open({ initialTab: 'scoutReport', initialScoutPosition: 'DM' })
+    const report = () => wrapper.find('scout-report-tab-stub')
+    await vi.waitFor(() => expect(report().exists()).toBe(true))
+    expect(report().attributes('position')).toBe('DM')
+    expect(api.fetchScoutStars).toHaveBeenLastCalledWith('ds', 1, 'DM')
+    await clickButton('Back to overview')
+    expect(report().exists()).toBe(false)
+    expect(row('Passing').exists()).toBe(true)
   })
 })

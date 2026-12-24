@@ -46,7 +46,7 @@
 
     <div v-else-if="resolution?.teamId" class="logo-check">
         <div class="logo-check__row">
-            Correct logo for {{ club }}?
+            Correct club logo?
             <q-btn
                 flat dense round size="sm" icon="check" color="positive"
                 aria-label="Yes, this logo is correct"

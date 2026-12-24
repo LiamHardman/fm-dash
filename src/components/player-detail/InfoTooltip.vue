@@ -6,14 +6,15 @@
         class="info-tooltip"
     >
         <div v-if="title" class="info-tooltip__title">{{ title }}</div>
-        {{ text }}
+        <div v-for="line in [text].flat()" :key="line">{{ line }}</div>
     </q-tooltip>
 </template>
 
 <script setup>
 defineProps({
   title: { type: String, default: '' },
-  text: { type: String, required: true },
+  // One text, or one per line.
+  text: { type: [String, Array], required: true },
 })
 </script>
 
@@ -25,7 +26,7 @@ defineProps({
     line-height: 1.4;
 
     &__title {
-        margin-bottom: 6px;
+        margin-bottom: 2px;
         font-size: 0.9rem;
         font-weight: 600;
     }

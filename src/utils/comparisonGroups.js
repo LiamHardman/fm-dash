@@ -1,3 +1,4 @@
+import { parseRole, rolesOf } from './playerRoles'
 import { deriveShortPositionsFromPositionString } from './playerUtils'
 
 // The groups of players that the server calculates percentiles for, and their positions.
@@ -19,28 +20,20 @@ const DETAILED_GROUPS = {
   Strikers: ['ST'],
 }
 
-const roleEntries = (player) =>
-  Array.isArray(player?.roleSpecificOveralls) ? player.roleSpecificOveralls : []
-
-const positionOfRole = (role) => role?.roleName.split(' - ')[0]
-
 /** The positions a player can play: those listed, and those of their roles. */
 export function getPlayablePositions(player) {
   return [
     ...new Set([
       ...deriveShortPositionsFromPositionString(player?.position),
-      ...roleEntries(player).map(positionOfRole),
+      ...rolesOf(player).map(({ roleName }) => parseRole(roleName).position),
     ]),
   ].filter(Boolean)
 }
 
 /** The position of the player's best role, or else the first they can play. */
 export function getMainPosition(player) {
-  const best = roleEntries(player).reduce(
-    (top, role) => (role.score > (top?.score ?? 0) ? role : top),
-    null
-  )
-  return positionOfRole(best) || getPlayablePositions(player)[0] || null
+  const [best] = rolesOf(player)
+  return parseRole(best?.roleName).position || getPlayablePositions(player)[0] || null
 }
 
 const groupsOf = (groups, positions) =>
@@ -48,36 +41,29 @@ const groupsOf = (groups, positions) =>
     groups[group].some((position) => positions.includes(position))
   )
 
+const EVERYONE = 'Global'
+
+/** The name of a group in a sentence, such as "strikers". */
+export const groupText = (group) =>
+  group === EVERYONE ? 'all players' : group.replace(' (Central)', '').toLowerCase()
+
+const groupLabel = (group) => {
+  if (group === EVERYONE) return 'Everyone'
+  const text = groupText(group)
+  return text[0].toUpperCase() + text.slice(1)
+}
+
 /** The groups that a player can be compared with, as options for a select. */
 export function getComparisonOptions(player) {
   const positions = getPlayablePositions(player)
-  return [
-    { label: 'Overall Dataset', value: 'Global' },
-    ...[...groupsOf(BROAD_GROUPS, positions), ...groupsOf(DETAILED_GROUPS, positions)].map(
-      (group) => ({ label: `vs. ${group}`, value: group })
-    ),
-  ]
+  const detailed = groupsOf(DETAILED_GROUPS, positions)
+  // Goalkeepers and sweepers have no narrower group.
+  const broad = groupsOf(BROAD_GROUPS, positions).filter(
+    (group) => detailed.length === 0 || group === 'Goalkeepers'
+  )
+  return [...broad, ...detailed, EVERYONE].map((value) => ({ label: groupLabel(value), value }))
 }
 
-/** The most telling group to compare a player with: that of their best role. */
-export function getDefaultComparisonGroup(player) {
-  const position = [getMainPosition(player)]
-  return groupsOf(DETAILED_GROUPS, position)[0] || groupsOf(BROAD_GROUPS, position)[0] || 'Global'
-}
-
-const TOP_DIVISIONS = {
-  England: ['Premier League'],
-  Spain: ['La Liga', 'Primera División', 'Primera Division'],
-  Germany: ['Bundesliga', '1. Bundesliga'],
-  France: ['Ligue 1'],
-  Italy: ['Serie A'],
-}
-
-/** Which divisions to compare a player with at first: a top player with the top five. */
-export function getDefaultDivisionFilter({ division, basedIn } = {}) {
-  // Other countries have a Premier League too, so the country decides when it is known.
-  const names = TOP_DIVISIONS[basedIn] || Object.values(TOP_DIVISIONS).flat()
-  const isTop =
-    names.includes(division) || (names.includes('Ligue 1') && division?.startsWith('Ligue 1'))
-  return isTop ? 'top5' : 'all'
-}
+/** The most telling group for a position: the narrowest one. */
+export const getComparisonGroup = (position) =>
+  groupsOf(DETAILED_GROUPS, [position])[0] || groupsOf(BROAD_GROUPS, [position])[0] || EVERYONE
