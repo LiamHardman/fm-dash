@@ -1,6 +1,6 @@
 <template>
   <div class="stat-gauge-wrap">
-    <svg :width="size" :height="size" :viewBox="`0 0 ${size} ${size}`">
+    <svg :style="{ '--gauge-size': `${size}px` }" :viewBox="`0 0 ${size} ${size}`">
       <!-- Track ring -->
       <circle
         :cx="center"
@@ -110,7 +110,12 @@ export default {
   justify-content: center;
 }
 
+.stat-gauge-wrap svg {
+  width: calc(var(--gauge-size) * var(--table-scale, 1));
+  height: calc(var(--gauge-size) * var(--table-scale, 1));
+}
+
 :global(body.density-compact .stat-gauge-wrap svg) {
-  max-height: 32px;
+  max-height: calc(32px * var(--table-scale, 1));
 }
 </style>

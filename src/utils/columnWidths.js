@@ -2,6 +2,8 @@
 const TEXT_GROWTH = { name: 100, position: 100, club: 70 }
 // Columns that gain nothing from extra width.
 const FIXED = new Set(['inf'])
+// A width in px, enlarged with the rest of the table (see tableScale.js).
+const scaled = (px) => `${px}px * var(--table-scale, 1)`
 
 /**
  * Sizes the player table's columns to fill its container (`cqw` units). Width beyond the
@@ -16,13 +18,13 @@ export function fillColumnWidths(columns) {
   const others = columns.filter((c) => !TEXT_GROWTH[c.name] && !FIXED.has(c.name)).length
 
   return columns.map((column) => {
-    let width = `${column.width}px`
+    let width = `calc(${scaled(column.width)})`
     const growth = TEXT_GROWTH[column.name]
     if (growth) {
       const share = (growth / textGrowth).toFixed(4)
-      width = `calc(${width} + clamp(0px, (100cqw - ${total}px) * ${share}, ${growth}px))`
+      width = `calc(${width} + clamp(0px, (100cqw - ${scaled(total)}) * ${share}, ${scaled(growth)}))`
     } else if (!FIXED.has(column.name)) {
-      width = `calc(${width} + max(0px, (100cqw - ${total + textGrowth}px) / ${others}))`
+      width = `calc(${width} + max(0px, (100cqw - ${scaled(total + textGrowth)}) / ${others}))`
     }
     const style = `width: ${width}; min-width: ${width}; max-width: ${width}; ${column.style}`
     return { ...column, style, headerStyle: style }

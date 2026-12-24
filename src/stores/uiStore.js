@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { clampTableSize, DEFAULT_TABLE_SIZE } from '../utils/tableScale'
 
 export const useUiStore = defineStore('ui', () => {
   // Initialize with a default value, initDarkMode will override this.
@@ -35,6 +36,9 @@ export const useUiStore = defineStore('ui', () => {
   // Density mode governs component-internal spacing/row-height via the
   // --density-* tokens in src/css/tokens.scss (body.density-compact).
   const density = ref('comfortable') // 'comfortable' | 'compact'
+
+  // Player table size, as a percentage of the size chosen for the screen (utils/tableScale.js).
+  const playerTableSize = ref(DEFAULT_TABLE_SIZE)
 
   // Sidebar nav customization: hidden route names and a custom order.
   // Empty arrays mean "show everything, default order".
@@ -324,6 +328,19 @@ export const useUiStore = defineStore('ui', () => {
     applyDensity()
   }
 
+  function setPlayerTableSize(percent) {
+    playerTableSize.value = clampTableSize(percent)
+    try {
+      localStorage.setItem('playerTableSize', String(playerTableSize.value))
+    } catch (_e) {}
+  }
+
+  function initPlayerTableSize() {
+    try {
+      playerTableSize.value = clampTableSize(localStorage.getItem('playerTableSize'))
+    } catch (_e) {}
+  }
+
   // Generic persisted-list helpers backing sidebar and dashboard-widget
   // customization (tickets 02 and 03 of the UI redesign map). Each pair
   // stores a hidden-id array and an explicit order array as JSON.
@@ -552,6 +569,7 @@ export const useUiStore = defineStore('ui', () => {
     initOpenaiModel()
     initAccentColor()
     initDensity()
+    initPlayerTableSize()
     initSidebarCustomization()
     initDashboardCustomization()
     initPlayerTableColumnCustomization()
@@ -628,6 +646,9 @@ export const useUiStore = defineStore('ui', () => {
     setDensity,
     toggleDensity,
     initDensity,
+    playerTableSize,
+    setPlayerTableSize,
+    initPlayerTableSize,
     sidebarHiddenItems,
     setSidebarHiddenItems,
     sidebarItemOrder,

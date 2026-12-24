@@ -41,7 +41,7 @@
     <div class="name-primary">
       <img
         v-if="player.nationalityIso"
-        :src="`https://flagcdn.com/w20/${player.nationalityIso.toLowerCase()}.png`"
+        :src="`https://flagcdn.com/w40/${player.nationalityIso.toLowerCase()}.png`"
         :alt="player.nationality || 'Flag'"
         width="16"
         height="11"
@@ -67,7 +67,7 @@
   <div v-else-if="column.name === 'nationality_display'"
        class="flex items-center no-wrap nationality-cell">
     <img v-if="player.nationalityIso"
-         :src="`https://flagcdn.com/w20/${player.nationalityIso.toLowerCase()}.png`"
+         :src="`https://flagcdn.com/w40/${player.nationalityIso.toLowerCase()}.png`"
          :alt="player.nationality || 'Flag'"
          width="20"
          height="13"
@@ -192,14 +192,14 @@ export default {
 .inf-cell {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
+  gap: calc(3px * var(--table-scale, 1));
 }
 
 .inf-chip {
-  font-size: 0.7rem;
+  font-size: calc(0.7rem * var(--table-scale, 1));
   font-weight: 600;
   line-height: 1;
-  padding: 3px 5px;
+  padding: calc(3px * var(--table-scale, 1)) calc(5px * var(--table-scale, 1));
   border-radius: 4px;
   border: 1px solid currentColor;
   opacity: 0.9;
@@ -220,12 +220,12 @@ export default {
 @import './PlayerTableStyles.scss';
 
 .modern-stat-badge {
-  padding: 3px 8px;
+  padding: calc(3px * var(--table-scale, 1)) calc(8px * var(--table-scale, 1));
   border-radius: 8px;
-  font-size: 0.78rem;
+  font-size: calc(0.78rem * var(--table-scale, 1));
   font-weight: 700;
   text-align: center;
-  min-width: 34px;
+  min-width: calc(34px * var(--table-scale, 1));
   display: inline-block;
   border: 1px solid transparent;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
@@ -259,14 +259,14 @@ export default {
 .name-primary {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: calc(6px * var(--table-scale, 1));
   min-width: 0;
 }
 
 .name-flag {
   flex-shrink: 0;
-  width: 16px !important;
-  height: 11px !important;
+  width: calc(16px * var(--table-scale, 1)) !important;
+  height: calc(11px * var(--table-scale, 1)) !important;
   border-radius: 2px;
   border: 1px solid rgba(0, 0, 0, 0.15);
   object-fit: cover;
@@ -279,7 +279,8 @@ export default {
 
 .name-flag-placeholder {
   flex-shrink: 0;
-  width: 16px;
+  width: calc(16px * var(--table-scale, 1));
+  font-size: calc(14px * var(--table-scale, 1)) !important;
   color: var(--text-muted);
 }
 
@@ -292,7 +293,7 @@ export default {
 }
 
 .name-meta {
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--table-scale, 1));
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -304,9 +305,9 @@ export default {
 .nationality-flag {
   border: 1px solid rgba(0, 0, 0, 0.15);
   object-fit: cover;
-  margin-right: 8px;
-  width: 20px !important;
-  height: 13px !important;
+  margin-right: calc(8px * var(--table-scale, 1));
+  width: calc(20px * var(--table-scale, 1)) !important;
+  height: calc(13px * var(--table-scale, 1)) !important;
   flex-shrink: 0;
   border-radius: 3px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
@@ -318,9 +319,9 @@ export default {
 }
 
 .nationality-flag-placeholder {
-  margin-right: 8px;
-  width: 20px;
-  height: 13px;
+  margin-right: calc(8px * var(--table-scale, 1));
+  width: calc(20px * var(--table-scale, 1));
+  height: calc(13px * var(--table-scale, 1));
   flex-shrink: 0;
   color: var(--text-muted);
 }
@@ -343,12 +344,24 @@ export default {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: calc(8px * var(--table-scale, 1));
   min-width: 0;
 }
 
 .club-logo {
   flex-shrink: 0;
+
+  // Over the px sizes that TeamLogo sets on these elements.
+  :deep(.team-logo),
+  :deep(.team-logo-placeholder) {
+    width: calc(26px * var(--table-scale, 1)) !important;
+    height: calc(26px * var(--table-scale, 1)) !important;
+  }
+
+  :deep(.q-icon),
+  :deep(.q-spinner) {
+    font-size: calc(15.6px * var(--table-scale, 1)) !important;
+  }
 }
 
 .club-text {
@@ -397,7 +410,7 @@ export default {
 }
 
 .position-role {
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--table-scale, 1));
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -406,7 +419,7 @@ export default {
 }
 
 .club-division {
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--table-scale, 1));
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;

@@ -10,11 +10,12 @@ const columns = [
 ]
 
 // Works out the generated CSS for a container of the given width.
-const widthsAt = (container) =>
+const widthsAt = (container, scale = 1) =>
   fillColumnWidths(columns).map(({ style }) => {
     const css = style.match(/^width: (.*?);/)[1]
     const js = css
       .replaceAll('100cqw', container)
+      .replaceAll('var(--table-scale, 1)', scale)
       .replaceAll('px', '')
       .replaceAll('calc', '')
       .replaceAll('max(', 'Math.max(')
@@ -38,6 +39,10 @@ describe('fillColumnWidths', () => {
     const widths = widthsAt(516 + 170 + 100)
     expect(widths).toEqual([300, 62, 228, 98, 98])
     expect(widths.reduce((a, b) => a + b)).toBe(786)
+  })
+
+  it('enlarges every column by the table scale and still fills the container', () => {
+    expect(widthsAt(786 * 1.5, 1.5)).toEqual([450, 93, 342, 147, 147])
   })
 
   it('keeps each column style and uses the same one for the header', () => {

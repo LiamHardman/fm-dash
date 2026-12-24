@@ -39,7 +39,7 @@
                         expand-separator
                         icon="palette"
                         label="Appearance"
-                        caption="Accent color and density"
+                        caption="Accent color, density and table size"
                         header-class="settings-expansion-header"
                         class="settings-expansion"
                         :default-opened="false"
@@ -102,6 +102,31 @@
                                             { label: 'Compact', value: 'compact' },
                                         ]"
                                     />
+                                </div>
+
+                                <div class="appearance-block">
+                                    <div class="appearance-block__label">Player table size</div>
+                                    <div class="table-size">
+                                        <q-slider
+                                            v-model="playerTableSize"
+                                            :min="MIN_TABLE_SIZE"
+                                            :max="MAX_TABLE_SIZE"
+                                            :step="5"
+                                            :markers="25"
+                                            class="table-size__slider"
+                                            aria-label="Player table size, in percent"
+                                        />
+                                        <span class="table-size__value">{{ playerTableSize }}%</span>
+                                        <q-btn
+                                            flat
+                                            dense
+                                            no-caps
+                                            label="Reset"
+                                            :disable="playerTableSize === DEFAULT_TABLE_SIZE"
+                                            @click="playerTableSize = DEFAULT_TABLE_SIZE"
+                                        />
+                                    </div>
+                                    <div class="table-size__hint">100% fits the table to your screen automatically.</div>
                                 </div>
                             </q-card-section>
                         </q-card>
@@ -709,6 +734,7 @@ import playerService from '../services/playerService'
 import { caSourceOf } from '../utils/caSource.js'
 import { hasHiddenAttributes } from '../utils/hiddenAttributes.js'
 import { fetchLlmModels, filterModels } from '../utils/llmModels.js'
+import { DEFAULT_TABLE_SIZE, MAX_TABLE_SIZE, MIN_TABLE_SIZE } from '../utils/tableScale'
 import AttributeWeightsDialog from './AttributeWeightsDialog.vue'
 import ColourSetEditor from './ColourSetEditor.vue'
 import ProfileBackupDialog from './ProfileBackupDialog.vue'
@@ -879,6 +905,11 @@ export default defineComponent({
       set: (value) => uiStore.setDensity(value),
     })
 
+    const playerTableSize = computed({
+      get: () => uiStore.playerTableSize,
+      set: (value) => uiStore.setPlayerTableSize(value),
+    })
+
     const isLoading = ref(false)
     const activeTab = ref('general')
     const showWeightsDialog = ref(false)
@@ -989,6 +1020,10 @@ export default defineComponent({
       accentSwatches,
       isAccentSelected,
       density,
+      playerTableSize,
+      DEFAULT_TABLE_SIZE,
+      MIN_TABLE_SIZE,
+      MAX_TABLE_SIZE,
       isLoading,
       activeTab,
       showTutorial,
@@ -999,6 +1034,30 @@ export default defineComponent({
 </script>
 
 <style lang="scss" scoped>
+.table-size {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+
+    &__slider {
+        flex: 1;
+        max-width: 360px;
+        margin-left: 10px; // the thumb overhangs the track
+    }
+
+    &__value {
+        min-width: 3rem;
+        text-align: right;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+
+    &__hint {
+        color: var(--text-secondary);
+        font-size: 0.85rem;
+    }
+}
+
 .settings-modal {
     .q-dialog__inner {
         padding: 0;

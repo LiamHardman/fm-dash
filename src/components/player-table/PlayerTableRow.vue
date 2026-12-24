@@ -131,9 +131,9 @@ export default {
 .table-cell-enhanced {
   color: var(--text-primary) !important;
   font-weight: 500;
-  height: calc(var(--density-row-height) + 4px) !important;
-  padding: 1px 6px !important;
-  font-size: var(--density-font-size);
+  height: calc((var(--density-row-height) + 4px) * var(--table-scale, 1)) !important;
+  padding: 1px calc(6px * var(--table-scale, 1)) !important;
+  font-size: calc(var(--density-font-size) * var(--table-scale, 1));
 
   .body--dark & {
     color: rgba(255, 255, 255, 0.85) !important;

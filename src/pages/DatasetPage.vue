@@ -1208,7 +1208,7 @@ export default {
 }
 
 .table-title {
-    font-size: 1.1rem;
+    font-size: calc(1.1rem * var(--table-scale, 1));
     font-weight: 600;
     color: var(--accent);
 }
@@ -1294,7 +1294,7 @@ export default {
 
     // Room for the floating chat button beside the page count.
     :deep(.q-table__bottom) {
-        min-height: 48px;
+        min-height: calc(48px * var(--table-scale, 1));
         padding-right: 84px;
     }
 

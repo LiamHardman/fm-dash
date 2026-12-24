@@ -1,5 +1,5 @@
 <template>
-    <div class="player-data-table-container">
+    <div ref="containerRef" class="player-data-table-container" :style="{ '--table-scale': scale }">
         <div class="row items-center table-controls-header">
             <div class="col"><slot name="title" /></div>
             <q-btn
@@ -59,8 +59,8 @@
                 table-header-class="player-table-header"
                 virtual-scroll
                 :virtual-scroll-item-size="virtualScrollItemSize"
-                :virtual-scroll-sticky-size-start="48"
-                :virtual-scroll-sticky-size-end="55"
+                :virtual-scroll-sticky-size-start="48 * scale"
+                :virtual-scroll-sticky-size-end="55 * scale"
                 style="height: 100%; min-height: 500px;"
                 separator="horizontal"
                 no-data-label="No players to display"
@@ -148,11 +148,12 @@
 
 <script>
 import { useQuasar } from 'quasar'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePlayerSorting } from '../composables/usePlayerSorting'
 import { usePlayerTableCells } from '../composables/usePlayerTableCells'
 import { usePlayerTableColumns } from '../composables/usePlayerTableColumns'
+import { useTableScale } from '../composables/useTableScale'
 import { useComparisonStore } from '../stores/comparisonStore'
 import { usePlayerStore } from '../stores/playerStore'
 import { useShortlistStore } from '../stores/shortlistStore'
@@ -217,14 +218,21 @@ export default {
     const showCA = computed(() => uiStore.showCA)
     const showPA = computed(() => uiStore.showPA)
 
+    // Enlarges the whole table on high-resolution screens, through the --table-scale
+    // custom property that the table's styles multiply their sizes by.
+    const containerRef = ref(null)
+    const scale = useTableScale(containerRef)
+
     // Estimated row height (px) fed to q-table's virtual scroller. This is a
     // rendering-correctness companion to the CSS --density-row-height/
     // --density-cell-padding tokens (see PlayerTableRow.vue/PlayerTableHeader.vue):
     // virtual-scroll-item-size is a plain number prop, not a CSS var, so it has to
-    // be kept in sync with density here or the virtual scroller's row-position
+    // be kept in sync with density and scale here or the virtual scroller's row-position
     // math drifts from the actual (density-aware) rendered row height once rows
     // shrink in compact mode.
-    const virtualScrollItemSize = computed(() => (uiStore.density === 'compact' ? 37 : 48))
+    const virtualScrollItemSize = computed(
+      () => (uiStore.density === 'compact' ? 37 : 48) * scale.value
+    )
 
     // Initialize composables
     // 'save' when the Dataset carries true CA (save import), else 'estimated'.
@@ -617,6 +625,24 @@ export default {
     const tableRef = ref(null)
     watch(sortedPlayers, () => tableRef.value?.scrollTo(0), { flush: 'post' })
 
+    // When its row height changes, QTable scrolls to line up the first visible row and so hides
+    // the header. Put the same place back in view once it has, which takes it a frame.
+    let keptPlace = null // scroll position at a scale of 1, while a resize is settling
+    let settleFrame
+    watch(scale, (newScale, oldScale) => {
+      const scroller = containerRef.value?.querySelector('.q-table__middle')
+      if (!scroller) return
+      keptPlace ??= scroller.scrollTop / oldScale
+      cancelAnimationFrame(settleFrame)
+      settleFrame = requestAnimationFrame(() => {
+        settleFrame = requestAnimationFrame(() => {
+          scroller.scrollTop = keptPlace * newScale
+          keptPlace = null
+        })
+      })
+    })
+    onBeforeUnmount(() => cancelAnimationFrame(settleFrame))
+
     // Dynamic max values for gauge columns where the scale is data-relative (e.g. TotalStats)
     const maxTotalStats = computed(() => {
       let max = 0
@@ -630,6 +656,8 @@ export default {
 
     return {
       qInstance: $q,
+      containerRef,
+      scale,
       tableRef,
       currentDatasetId,
       sortField,
@@ -817,6 +845,26 @@ export default {
     }
     100% {
         transform: translateX(100%);
+    }
+}
+
+// The footer: Quasar sizes the page buttons and the rows-per-page menu in px.
+:deep(.q-table__bottom) {
+    min-height: calc(50px * var(--table-scale, 1));
+    font-size: calc(12px * var(--table-scale, 1));
+
+    .q-table__bottom-item,
+    .q-field__native,
+    .pagination-info {
+        font-size: inherit;
+    }
+
+    .q-field__marginal {
+        font-size: calc(24px * var(--table-scale, 1));
+    }
+
+    .q-pagination .q-btn {
+        font-size: calc(14px * var(--table-scale, 1));
     }
 }
 

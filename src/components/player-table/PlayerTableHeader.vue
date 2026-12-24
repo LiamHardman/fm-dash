@@ -62,7 +62,7 @@ export default {
 
 <style lang="scss" scoped>
 .modern-table-header {
-  height: 36px;
+  height: calc(36px * var(--table-scale, 1));
   background: linear-gradient(180deg, rgba(46, 116, 181, 0.08) 0%, rgba(46, 116, 181, 0.12) 100%);
   
   .body--dark & {
@@ -75,9 +75,11 @@ export default {
   font-weight: 700 !important;
   text-transform: uppercase;
   letter-spacing: 0.3px;
-  font-size: 0.75rem !important;
-  padding: 6px !important;
+  font-size: calc(0.75rem * var(--table-scale, 1)) !important;
+  padding: calc(6px * var(--table-scale, 1)) !important;
   white-space: nowrap;
+
+  .sort-icon { font-size: calc(18px * var(--table-scale, 1)) !important; }
 
   // Quasar adds its own sort arrow next to ours.
   :deep(.q-table__sort-icon) { display: none; }
