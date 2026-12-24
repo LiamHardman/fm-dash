@@ -58,10 +58,12 @@ var fifaToRegenRegion = map[string]string{
 	"IRQ": "MENA", "IRN": "MENA", "KSA": "MENA", "UAE": "MENA",
 	"QAT": "MENA", "KUW": "MENA", "OMA": "MENA", "BHR": "MENA",
 	"YEM": "MENA", "PLE": "MENA", "MTN": "MENA",
+	"TUR": "MENA",
 
 	// MESA (South Asia)
 	"IND": "MESA", "PAK": "MESA", "BAN": "MESA", "SRI": "MESA",
 	"NEP": "MESA", "BHU": "MESA", "MDV": "MESA", "AFG": "MESA",
+	"BGD": "MESA", // Alternative code for Bangladesh (BAN)
 
 	// SAMed (Southern-cone South America — European-descended)
 	"ARG": "SAMed", "URU": "SAMed",
@@ -75,6 +77,11 @@ var fifaToRegenRegion = map[string]string{
 	"MAS": "Seasian", "PHI": "Seasian", "SGP": "Seasian", "CAM": "Seasian",
 	"LAO": "Seasian", "TLS": "Seasian", "BRU": "Seasian",
 
+	// Pacific Islands (no folder of their own; Seasian is the closest available)
+	"ASA": "Seasian", "COK": "Seasian", "FIJ": "Seasian", "GUM": "Seasian",
+	"NCL": "Seasian", "PNG": "Seasian", "SAM": "Seasian", "SOL": "Seasian",
+	"TAH": "Seasian", "TGA": "Seasian", "VAN": "Seasian",
+
 	// South American (Latin/South America)
 	"BRA": "South American", "COL": "South American", "CHI": "South American",
 	"ECU": "South American", "PAR": "South American", "BOL": "South American",
@@ -82,17 +89,28 @@ var fifaToRegenRegion = map[string]string{
 	"SUR": "South American", "TRI": "South American", "JAM": "South American",
 	"HAI": "South American", "HON": "South American", "GUA": "South American",
 	"NCA": "South American", "CRC": "South American", "PAN": "South American",
-	"BLZ": "South American",
+	"BLZ": "South American", "SLV": "South American",
+
+	// Caribbean (same folder as Jamaica, Trinidad and Haiti above)
+	"AIA": "South American", "ANT": "South American", "ARU": "South American",
+	"ATG": "South American", "BAH": "South American", "BER": "South American",
+	"BRB": "South American", "CAY": "South American", "CUW": "South American",
+	"DMA": "South American", "GRN": "South American", "LCA": "South American",
+	"MSR": "South American", "SKN": "South American", "TCA": "South American",
+	"VGB": "South American", "VIN": "South American", "VIR": "South American",
 
 	// SpanMed (Spanish/Portuguese/Mediterranean)
 	"ESP": "SpanMed", "POR": "SpanMed", "MEX": "SpanMed",
 	"DOM": "SpanMed", "PUR": "SpanMed", "CUB": "SpanMed",
+	"AND": "SpanMed", "GIB": "SpanMed",
 
 	// YugoGreek (Balkans / Yugoslav / Greek region)
 	"SRB": "YugoGreek", "CRO": "YugoGreek", "BIH": "YugoGreek",
 	"MNE": "YugoGreek", "SVN": "YugoGreek", "KOS": "YugoGreek",
 	"GRE": "YugoGreek", "ALB": "YugoGreek", "BUL": "YugoGreek",
+	"BGR": "YugoGreek", // Code the save import emits for Bulgaria (BUL is the FIFA one)
 	"ROU": "YugoGreek", "MKD": "YugoGreek",
+	"KVX": "YugoGreek", // Alternative code for Kosovo (KOS)
 }
 
 // regenImageCache holds sorted lists of .png filenames per region, populated at startup.
