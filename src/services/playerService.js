@@ -312,21 +312,26 @@ export async function fetchFullPlayerStats(datasetID, playerUID) {
 }
 
 /**
- * How a player compares with others in their positions (docs/API.md, "Percentiles and the top
- * five leagues").
+ * How a player's performance stats rank among other players.
  * @param {string} datasetID
  * @param {number|string} playerUID
- * @param {string} divisions Who to compare with: "top5", "all" or the name of a division
- * @returns {Promise<Object>} { divisions, topLeagues, minMinutes, performance, attributes, roleWeights }
+ * @param {string} division Who to compare with: "all", "top5" or "same" (the player's division)
+ * @returns {Promise<Object>} Percentile per stat, per position group; negative without a value
  */
-export async function fetchPlayerStanding(datasetID, playerUID, divisions) {
+export async function fetchPlayerPercentiles(datasetID, playerUID, division) {
   const { withRetry } = useErrorHandling()
-  const path = [datasetID, playerUID].map(encodeURIComponent).join('/')
   return withRetry(
     async () => {
-      const response = await fetch(
-        `/api/player-standing/${path}?${new URLSearchParams({ divisions })}`
-      )
+      const response = await fetch(`/api/player-percentiles/${encodeURIComponent(datasetID)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          playerUID: String(playerUID),
+          compareDivision: division,
+          // Every position group, rather than one.
+          comparePosition: 'Global',
+        }),
+      })
       if (!response.ok) {
         const error = new Error(`HTTP ${response.status}: ${response.statusText}`)
         error.status = response.status
@@ -336,21 +341,6 @@ export async function fetchPlayerStanding(datasetID, playerUID, divisions) {
     },
     { retries: 3, initialDelay: 1000, shouldRetry: ({ status }) => !(status < 500) }
   )
-}
-
-/**
- * The club that the user manages in a dataset, with its players.
- * @param {string} datasetID
- * @returns {Promise<{club: string, division: string, players: Object[]} | null>} null without one
- */
-export async function fetchManagedSquad(datasetID) {
-  const response = await fetch(`/api/managed-team/${encodeURIComponent(datasetID)}`)
-  if (response.status === 404) return null
-  if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-  const { club, division } = await response.json()
-  if (!club) return null
-  const { data } = await fetchTeamData(datasetID, 'team', club, division)
-  return { club, division: data.division || division || '', players: data.players || [] }
 }
 
 /**

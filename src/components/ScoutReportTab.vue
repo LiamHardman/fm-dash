@@ -1,114 +1,143 @@
 <template>
-    <section>
-        <h3 class="detail-heading">AI scout report</h3>
-
-        <div v-if="managedTeamMissing" class="detail-empty">
-            <b>Set your managed team first</b>
-            The report compares this player with your own squad. Choose your team with
-            "Set managed team" on the page of the dataset.
+    <div class="scout-report-tab">
+        <div v-if="managedTeamMissing" class="managed-team-missing">
+            <q-icon name="shield" size="2em" class="q-mb-sm" />
+            <div class="text-subtitle1">Set your managed team first</div>
+            <div class="text-caption text-grey-6">
+                AI Scout Report compares this player against your own squad — use the
+                "Set managed team" link on the dataset page above.
+            </div>
         </div>
-        <template v-else>
-            <div v-if="positionOptions.length > 1" class="scout-position">
-                As
-                <SegmentedControl
+
+        <div v-else-if="loading" class="scout-loading">
+            <q-spinner-dots color="primary" size="2.5em" />
+            <div class="funny-message">{{ loadingMessage }}</div>
+        </div>
+
+        <div v-else-if="error" class="scout-error">
+            <q-icon name="error_outline" size="2em" class="q-mb-sm text-negative" />
+            <div class="text-body2">{{ error }}</div>
+            <q-btn flat color="primary" label="Try again" icon="refresh" class="q-mt-sm" @click="generateReport" />
+        </div>
+
+        <div v-else class="dash-grid">
+            <div class="cell verdict-cell">
+                <div v-if="report" class="grade-badge" :style="{ background: gradeColor(report.subjectGrade) }">
+                    {{ report.subjectGrade }}
+                </div>
+                <div class="verdict-name">{{ player.name }}</div>
+                <div class="verdict-stars">
+                    <StarRating :stars="stars.squadStars" label="Squad" />
+                    <StarRating :stars="stars.divisionStars" label="Division" />
+                </div>
+                <div v-if="report" class="verdict-rationale">{{ report.subjectGradeRationale }}</div>
+                <div v-if="report && report.generatedAt" class="verdict-scouted-at">
+                    Scouted {{ relativeTime(report.generatedAt) }}
+                </div>
+            </div>
+
+            <div class="cell controls-cell">
+                <div class="controls-heading">Compare As</div>
+                <q-btn-toggle
                     v-model="position"
                     :options="positionOptions"
-                    label="Position to scout"
+                    dense
+                    unelevated
+                    toggle-color="primary"
+                    class="position-toggle"
                     @update:model-value="onPositionChange"
                 />
-            </div>
-
-            <div class="scout-report">
-                <p v-if="loading" role="status">{{ loadingMessage }}</p>
-                <template v-else-if="report">
-                    <div class="scout-report__grade">
-                        <span class="grade" :style="{ background: gradeColor(report.subjectGrade) }">{{ report.subjectGrade }}</span>
-                        <p>{{ report.subjectGradeRationale }}</p>
-                    </div>
-                    <div class="scout-report__points">
-                        <div v-for="{ title, points } in reportPoints" :key="title">
-                            <h4>{{ title }}</h4>
-                            <ul>
-                                <li v-for="(point, i) in points" :key="i">{{ point }}</li>
-                            </ul>
-                        </div>
-                    </div>
-                </template>
-                <p v-else-if="!error">
-                    No report as {{ position }} yet. It gives a grade with the reasoning, pros and cons, and graded
-                    alternatives.
-                </p>
-                <p v-if="error" role="alert" class="scout-report__error">{{ error }}</p>
-                <div v-if="!loading" class="scout-report__actions">
-                    <button
-                        type="button"
-                        class="detail-button"
-                        :class="{ 'detail-button--primary': !report }"
-                        :disabled="regenerating"
-                        @click="generateReport"
-                    >
-                        {{ buttonLabel }}
-                    </button>
-                    <span v-if="report?.generatedAt">Scouted {{ relativeTime(report.generatedAt) }}</span>
+                <q-btn
+                    :label="regenerating ? 'Regenerating…' : 'Regenerate Report'"
+                    :icon="regenerating ? undefined : 'refresh'"
+                    :loading="regenerating"
+                    color="primary"
+                    outline
+                    class="full-width q-mt-md"
+                    size="sm"
+                    :disable="regenerating"
+                    @click="generateReport"
+                />
+                <div class="quick-facts">
+                    <div><span>Value</span><strong>{{ formatCurrency(player.transferValueAmount, currencySymbol, player.transfer_value) }}</strong></div>
+                    <div><span>Wage</span><strong>{{ formatCurrency(player.wageAmount, currencySymbol, player.wage) }}/wk</strong></div>
+                    <div><span>Age</span><strong>{{ player.age }}</strong></div>
+                    <div><span>Best Role</span><strong>{{ bestRoleLabel }}</strong></div>
                 </div>
             </div>
-
-            <dl class="scout-stars">
-                <div>
-                    <dt>Against your squad</dt>
-                    <dd><StarRating :stars="stars.squadStars" /></dd>
-                </div>
-                <div>
-                    <dt>Against their division</dt>
-                    <dd><StarRating :stars="stars.divisionStars" /></dd>
-                </div>
-            </dl>
 
             <template v-if="report">
-                <h3 class="detail-heading">Alternatives in the report</h3>
-                <p v-if="report.comparablePlayers.length === 0" class="detail-note">None were found.</p>
-                <div v-else class="detail-table">
-                    <table>
+                <div class="cell pros-cell">
+                    <div class="pc-heading pros"><q-icon name="add_circle" size="16px" /> Pros</div>
+                    <ul>
+                        <li v-for="(p, i) in report.pros" :key="i">{{ p }}</li>
+                    </ul>
+                </div>
+                <div class="cell cons-cell">
+                    <div class="pc-heading cons"><q-icon name="remove_circle" size="16px" /> Cons</div>
+                    <ul>
+                        <li v-for="(c, i) in report.cons" :key="i">{{ c }}</li>
+                    </ul>
+                </div>
+
+                <div class="cell table-cell">
+                    <div class="section-heading">Comparable Players</div>
+                    <div v-if="report.comparablePlayers.length === 0" class="text-caption text-grey-6">
+                        No comparable players found for this search.
+                    </div>
+                    <table v-else class="comparable-table">
                         <thead>
                             <tr>
-                                <th class="text-left">Player</th>
+                                <th>Player</th>
+                                <th>Club</th>
                                 <th>Age</th>
                                 <th>Value</th>
-                                <th>Weekly wage</th>
-                                <th class="text-left">Squad</th>
-                                <th class="text-left">Division</th>
+                                <th>Wage</th>
+                                <th>Squad</th>
+                                <th>Division</th>
                                 <th>Grade</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="p in report.comparablePlayers" :key="p.uid">
-                                <td class="text-left">
-                                    <button type="button" class="detail-link" @click="openComparablePlayer(p.uid)">{{ p.name }}</button>
-                                    <small>{{ p.club }}</small>
-                                </td>
+                                <td class="name-cell name-cell-link" @click="openComparablePlayer(p.uid)">{{ p.name }}</td>
+                                <td>{{ p.club }}</td>
                                 <td>{{ p.age }}</td>
-                                <td>{{ valueText(p, currencySymbol) }}</td>
-                                <td>{{ wageText(p, currencySymbol) }}</td>
-                                <td><StarRating :stars="p.squadStars" /></td>
-                                <td><StarRating :stars="p.divisionStars" /></td>
-                                <td><span class="grade grade--small" :style="{ background: gradeColor(p.grade) }">{{ p.grade }}</span></td>
+                                <td>{{ formatCurrency(p.transferValueAmount, currencySymbol) }}</td>
+                                <td>{{ formatCurrency(p.wageAmount, currencySymbol) }}</td>
+                                <td><StarRating :stars="p.squadStars" :show-label="false" /></td>
+                                <td><StarRating :stars="p.divisionStars" :show-label="false" /></td>
+                                <td><span class="grade-badge sm" :style="{ background: gradeColor(p.grade) }">{{ p.grade }}</span></td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
             </template>
-        </template>
-    </section>
+        </div>
+
+        <!-- Own independent PlayerDetailDialog instance for drilling into a comparable player,
+             mirroring UniversalSearch.vue / ChatWidget.vue's pattern rather than mutating the
+             dialog this tab is already nested inside. Opens on a fresh instance, which defaults
+             to the Simple tab, so drilling in never auto-fires another scout report request. -->
+        <PlayerDetailDialog
+            v-if="comparablePlayerForDetailView"
+            :player="comparablePlayerForDetailView"
+            :show="showComparablePlayerDialog"
+            :currency-symbol="currencySymbol"
+            :dataset-id="datasetId"
+            @close="showComparablePlayerDialog = false"
+        />
+    </div>
 </template>
 
 <script>
 import { computed, defineComponent, onMounted, onUnmounted, ref, watch } from 'vue'
-import SegmentedControl from '../pages/performance/components/SegmentedControl.vue'
 import { usePlayerStore } from '../stores/playerStore'
 import { useScoutReportStore } from '../stores/scoutReportStore'
 import { useUiStore } from '../stores/uiStore'
+import { formatCurrency } from '../utils/currencyUtils'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import { llmRequestHeaders } from '../utils/llmHeaders'
-import { valueText, wageText } from '../utils/playerFacts'
 import { consumeSSEStream } from '../utils/sseClient'
 import StarRating from './StarRating.vue'
 
@@ -118,7 +147,7 @@ const FUNNY_LOADING_MESSAGES = [
   'Asking around the boot room...',
   'Cross-referencing scouting reports...',
   'Arguing with the chairman about the budget...',
-  'Timing a sprint over 30 metres...',
+  'Timing his sprint over 30 metres...',
   'Watching one more clip, just to be sure...',
 ]
 
@@ -134,7 +163,7 @@ const GRADE_COLORS = {
 
 export default defineComponent({
   name: 'ScoutReportTab',
-  components: { SegmentedControl, StarRating },
+  components: { StarRating, PlayerDetailDialog },
   props: {
     player: { type: Object, required: true },
     datasetId: { type: String, required: true },
@@ -145,8 +174,7 @@ export default defineComponent({
     // own default position when omitted.
     initialPosition: { type: String, default: '' },
   },
-  emits: ['open'],
-  setup(props, { emit }) {
+  setup(props) {
     const uiStore = useUiStore()
     const scoutReportStore = useScoutReportStore()
     const playerStore = usePlayerStore()
@@ -185,9 +213,6 @@ export default defineComponent({
       return `${days} days ago`
     }
 
-    // The user may choose another player or position while a request runs.
-    const isShown = (uid, pos) => uid === playerUid.value && pos === position.value
-
     // fetchPersistedReport reads the backend's saved report (Scout Report v2 map ticket
     // 01's GET /api/scout-report/{datasetId}) — the source of truth for both initial
     // mount and position toggles (ticket 04), replacing what used to be an
@@ -217,31 +242,32 @@ export default defineComponent({
       }
       const persisted = await fetchPersistedReport(uid, pos)
       if (persisted) {
-        if (isShown(uid, pos)) report.value = persisted
+        report.value = persisted
         scoutReportStore.set(props.datasetId, uid, pos, persisted)
         return true
       }
       return false
     }
 
-    const reportPoints = computed(() => [
-      { title: 'Pros', points: report.value.pros },
-      { title: 'Cons', points: report.value.cons },
-    ])
-    const buttonLabel = computed(() => {
-      if (regenerating.value) return 'Generating…'
-      if (report.value) return 'Generate again'
-      return error.value ? 'Try again' : 'Generate report'
+    const bestRoleLabel = computed(() => {
+      const role = props.player.bestRoleOverall || props.player.BestRoleOverall || ''
+      const parts = role.split(' - ')
+      return parts.length > 1 ? parts[1] : role || position.value
     })
 
     function gradeColor(grade) {
       return GRADE_COLORS[grade] || '#64748b'
     }
 
+    const comparablePlayerForDetailView = ref(null)
+    const showComparablePlayerDialog = ref(false)
+
     function openComparablePlayer(uid) {
       const target = String(uid)
       const found = (playerStore.allPlayers || []).find((p) => String(p.uid ?? p.UID) === target)
-      if (found) emit('open', found)
+      if (!found) return
+      comparablePlayerForDetailView.value = found
+      showComparablePlayerDialog.value = true
     }
 
     function startLoadingMessages() {
@@ -277,8 +303,6 @@ export default defineComponent({
       // A report already on screen stays visible with an in-place "Regenerating…"
       // indicator (ticket 04's UX upgrade) rather than blanking to the full skeleton —
       // that skeleton is now reserved for the genuine first-generation case.
-      const uid = playerUid.value
-      const pos = position.value
       const hasExistingReport = !!report.value
       if (hasExistingReport) {
         regenerating.value = true
@@ -291,7 +315,7 @@ export default defineComponent({
         const res = await fetch(`/api/scout-report/${props.datasetId}`, {
           method: 'POST',
           headers: llmRequestHeaders(uiStore),
-          body: JSON.stringify({ playerUid: String(uid), position: pos }),
+          body: JSON.stringify({ playerUid: String(playerUid.value), position: position.value }),
         })
         if (!res.ok || !res.body) {
           let message = `Unexpected error (${res.status}).`
@@ -304,8 +328,8 @@ export default defineComponent({
         }
         await consumeSSEStream(res, {
           done: (data) => {
-            if (isShown(uid, pos)) report.value = data
-            scoutReportStore.set(props.datasetId, uid, pos, data)
+            report.value = data
+            scoutReportStore.set(props.datasetId, playerUid.value, position.value, data)
           },
           error: (payload) => {
             error.value = payload.message || 'Something went wrong.'
@@ -335,12 +359,15 @@ export default defineComponent({
     onMounted(async () => {
       await fetchStars()
       if (managedTeamMissing.value) return
-      await loadReportFor(playerUid.value, position.value)
+      const found = await loadReportFor(playerUid.value, position.value)
+      if (!found) {
+        await generateReport()
+      }
     })
     onUnmounted(stopLoadingMessages)
 
     watch(
-      () => [playerUid.value, props.datasetId],
+      () => props.player,
       () => {
         position.value = defaultPosition()
         report.value = null
@@ -358,113 +385,180 @@ export default defineComponent({
       error,
       managedTeamMissing,
       loadingMessage,
-      reportPoints,
-      buttonLabel,
+      bestRoleLabel,
       gradeColor,
       relativeTime,
       generateReport,
       onPositionChange,
-      valueText,
-      wageText,
+      formatCurrency,
+      comparablePlayerForDetailView,
+      showComparablePlayerDialog,
       openComparablePlayer,
     }
   },
 })
 </script>
 
-<style lang="scss" scoped>
-.scout-position {
+<style scoped>
+.scout-report-tab {
+    min-height: 200px;
+}
+.managed-team-missing,
+.scout-loading,
+.scout-error {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 48px 24px;
+    gap: 6px;
+}
+.funny-message {
+    color: var(--text-secondary);
+    font-style: italic;
+    font-size: 14px;
+    margin-top: 8px;
+}
+
+.dash-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto auto;
+    gap: 14px;
+}
+.table-cell {
+    grid-column: 1 / -1;
+}
+.cell {
+    background: var(--surface-card);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+    padding: 16px;
+}
+.verdict-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+    background: var(--surface-raised);
+}
+.verdict-name {
+    font-weight: 700;
+    color: var(--text-primary);
+}
+.verdict-stars {
+    display: flex;
+    gap: 16px;
+    margin: 6px 0;
+}
+.verdict-rationale {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+.verdict-scouted-at {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+.controls-cell {
+    display: flex;
+    flex-direction: column;
+}
+.controls-heading,
+.section-heading {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+}
+.position-toggle {
+    align-self: flex-start;
+}
+.quick-facts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 14px;
+}
+.quick-facts div {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--text-secondary);
+    border-bottom: 1px dashed var(--surface-border);
+    padding-bottom: 4px;
+}
+.quick-facts strong {
+    color: var(--text-primary);
+}
+.pc-heading {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 8px 0;
+    gap: 6px;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+.pc-heading.pros {
+    color: #16a34a;
+}
+.pc-heading.cons {
+    color: #dc2626;
+}
+.pros-cell ul,
+.cons-cell ul {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 13px;
     color: var(--text-secondary);
+    line-height: 1.6;
 }
-
-.scout-report {
-    margin: 10px 0 16px;
-    padding: 16px;
-    border: 1px solid var(--surface-border-strong);
-    border-radius: var(--radius-md);
-
-    p {
-        max-width: 66ch;
-        margin: 0;
-    }
-
-    &__grade {
-        display: flex;
-        align-items: center;
-        gap: 16px;
-        margin-bottom: 14px;
-    }
-
-    &__points {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 20px;
-
-        h4 {
-            margin: 0 0 4px;
-            font-size: 0.9375rem;
-            font-weight: 650;
-            line-height: 1.4;
-            letter-spacing: normal;
-        }
-
-        ul {
-            margin: 0;
-            padding-left: 18px;
-        }
-
-        @media (max-width: 600px) {
-            grid-template-columns: 1fr;
-        }
-    }
-
-    &__error {
-        color: var(--q-negative);
-    }
-
-    &__actions {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 12px;
-        margin-top: 12px;
-        color: var(--text-secondary);
-        font-size: 0.8125rem;
-    }
+.comparable-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
 }
-
-.scout-stars {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px 26px;
-    margin: 0 0 18px;
-
-    dt {
-        color: var(--text-secondary);
-        font-size: 0.8125rem;
-    }
-
-    dd {
-        margin: 0;
-    }
+.comparable-table th {
+    text-align: left;
+    color: var(--text-muted);
+    font-weight: 600;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--surface-border);
 }
-
-.grade {
-    padding: 10px 16px;
+.comparable-table td {
+    padding: 8px;
+    border-bottom: 1px solid var(--surface-border);
+    color: var(--text-secondary);
+    vertical-align: middle;
+}
+.name-cell {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+.name-cell-link {
+    cursor: pointer;
+}
+.name-cell-link:hover {
+    text-decoration: underline;
+    color: var(--accent);
+}
+.grade-badge {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
     border-radius: 12px;
-    color: #0b1120;
-    font-size: 1.375rem;
     font-weight: 700;
     line-height: 1;
-
-    &--small {
-        padding: 3px 7px;
-        border-radius: 6px;
-        font-size: 0.6875rem;
-    }
+    letter-spacing: 0.02em;
+    color: #fff;
+    font-size: 22px;
+    padding: 10px 16px;
+}
+.grade-badge.sm {
+    font-size: 11px;
+    padding: 3px 7px;
+    border-radius: 6px;
 }
 </style>

@@ -149,5 +149,5 @@ Example (Krasimir Bakardzhiev, b. 2013): Etropole 2028 → CSKA 1948 2029–39 (
   `career-history/<id>.json.gz` and deletes it with the dataset. Parsing the reference save's
   file takes 1.5 s and retains about 48 MB.
 - `GET /api/career-history/{datasetId}/{uid}` serves one player's seasons (404 when the dataset
-  has no career history). `player-detail/CareerTable.vue` shows the seasons and totals on
-  PlayerDetailDialog's Background tab.
+  has no career history). `CareerSummaryCard.vue` shows the totals under Technical and Mental in
+  PlayerDetailDialog's simple view, and `CareerHistoryDialog.vue` the season-by-season table.

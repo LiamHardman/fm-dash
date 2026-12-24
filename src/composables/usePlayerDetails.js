@@ -1,25 +1,12 @@
 import { computed, ref, shallowRef, watch } from 'vue'
+import { fetchFullPlayerStats, fetchPlayerPercentiles } from '../services/playerService'
 import {
-  fetchFullPlayerStats,
-  fetchManagedSquad,
-  fetchPlayerStanding,
-} from '../services/playerService'
-import { useComparisonStore } from '../stores/comparisonStore'
-import { usePlayerStore } from '../stores/playerStore'
-import {
-  getComparisonGroup,
   getComparisonOptions,
-  getMainPosition,
-  getPlayablePositions,
-  groupText,
+  getDefaultComparisonGroup,
+  getDefaultDivisionFilter,
 } from '../utils/comparisonGroups'
-import { uidOf } from '../utils/playerFacts'
-import { parseRole, roleScore, rolesOf } from '../utils/playerRoles'
 
-const TOP_LEAGUES = 'top5'
-const ALL_LEAGUES = 'all'
-// An attribute that counts this much in a role (of 100) is a key one.
-const KEY_WEIGHT = 60
+const uidOf = (player) => player?.uid ?? player?.UID
 
 // Lists leave out `attributes`. The numbers stand in for them.
 const withAttributes = (player) =>
@@ -31,215 +18,108 @@ const withAttributes = (player) =>
       }
 
 /**
- * Loads something again whenever asked, keeping only what the latest request gave.
- * @param {Function} fetchValue
- */
-function useLatest(fetchValue) {
-  const value = shallowRef(null)
-  const error = ref(null)
-  const isLoading = ref(false)
-  let latest = 0
-
-  async function load({ keepOld = false } = {}) {
-    const request = ++latest
-    if (!keepOld) value.value = null
-    error.value = null
-    isLoading.value = true
-    try {
-      const loaded = await fetchValue()
-      if (request === latest) value.value = loaded
-    } catch (reason) {
-      if (request !== latest) return
-      value.value = null
-      error.value = reason.message
-    } finally {
-      if (request === latest) isLoading.value = false
-    }
-  }
-  function clear() {
-    latest++
-    value.value = null
-    error.value = null
-    isLoading.value = false
-  }
-  return { value, error, isLoading, load, clear }
-}
-
-/**
- * Everything about the player of a dialog: the details that lists leave out, how the player
- * compares with others, and the user's own squad.
+ * Everything about the player of a dialog: the details that lists leave out, and how the player
+ * compares with others.
  * @param {Object} props The dialog's props: `show`, `player` and `datasetId`
  */
 export function usePlayerDetails(props) {
-  const comparisonStore = useComparisonStore()
-  const playerStore = usePlayerStore()
+  const details = shallowRef(null)
+  const isLoading = ref(false)
+  const error = ref(null)
 
-  const details = useLatest(async () => {
-    const { data } = await fetchFullPlayerStats(props.datasetId, uidOf(props.player))
-    if (!data?.player) throw new Error('The player was not found.')
-    return data.player
-  })
-  const player = computed(() =>
-    props.player ? withAttributes({ ...props.player, ...details.value.value }) : null
-  )
-  const isGoalkeeper = computed(() => getPlayablePositions(player.value).includes('GK'))
-
-  // The role that attributes and team-mates are judged by.
-  const roles = computed(() => rolesOf(player.value))
-  const chosenRole = ref(null)
-  const role = computed(() => chosenRole.value || roles.value[0]?.roleName || '')
-
-  // The group of positions to compare with: that of the role, or the user's choice.
+  // Percentile per stat, per group of players, for the chosen divisions. null until loaded.
+  const percentiles = shallowRef(null)
+  const percentilesFailed = ref(false)
+  const divisionFilter = ref('all')
+  // The group that the user chose for this player.
   const chosenGroup = ref(null)
-  const group = computed({
-    get: () =>
-      chosenGroup.value ||
-      getComparisonGroup(parseRole(role.value).position || getMainPosition(player.value)),
-    set: (value) => {
-      chosenGroup.value = value
+
+  const player = computed(() => {
+    if (!props.player) return null
+    return {
+      ...withAttributes({ ...props.player, ...details.value }),
+      // Not those of a list or of the details: they may compare with other divisions.
+      performancePercentiles: percentiles.value,
+    }
+  })
+  const comparisonGroup = computed({
+    get: () => chosenGroup.value || getDefaultComparisonGroup(player.value),
+    set: (group) => {
+      chosenGroup.value = group
     },
   })
-  function selectRole(roleName) {
-    chosenRole.value = roleName
-    chosenGroup.value = null
-  }
 
-  // The divisions to compare with. The choice stays when another player opens.
-  const divisions = ref(TOP_LEAGUES)
-  const standing = useLatest(() =>
-    fetchPlayerStanding(props.datasetId, uidOf(props.player), divisions.value)
-  )
+  // Only the latest request of each kind may change the state.
+  let detailsRequest = 0
+  let percentilesRequest = 0
 
-  // The managed club. The dialog works without one.
-  const squad = useLatest(() => fetchManagedSquad(props.datasetId))
-  const managedClub = computed(() => squad.value.value)
-
-  // The player to compare with: nobody until the user picks one.
-  const opponentUid = ref('')
-  const opponentStanding = useLatest(() =>
-    fetchPlayerStanding(props.datasetId, opponentUid.value, divisions.value)
-  )
-  const opponents = computed(() => {
-    const byUid = new Map()
-    const inRole = (managedClub.value?.players ?? [])
-      .filter((other) => roleScore(other, role.value) !== null)
-      .sort((a, b) => roleScore(b, role.value) - roleScore(a, role.value))
-    for (const other of [
-      ...inRole,
-      ...comparisonStore.getPlayersForDataset(props.datasetId),
-      ...(managedClub.value?.players ?? []),
-    ]) {
-      const uid = String(uidOf(other))
-      const isShown = roleScore(other, role.value) !== null || uid === opponentUid.value
-      const isCompared = comparisonStore.isInComparison(props.datasetId, other)
-      if (uid !== String(uidOf(props.player)) && !byUid.has(uid) && (isShown || isCompared))
-        byUid.set(uid, other)
+  async function loadDetails() {
+    const request = ++detailsRequest
+    details.value = null
+    error.value = null
+    isLoading.value = true
+    try {
+      const { data } = await fetchFullPlayerStats(props.datasetId, uidOf(props.player))
+      if (request !== detailsRequest) return
+      if (!data?.player) throw new Error('The player was not found.')
+      details.value = data.player
+    } catch (reason) {
+      if (request === detailsRequest) error.value = reason.message
+    } finally {
+      if (request === detailsRequest) isLoading.value = false
     }
-    return byUid
-  })
-  const opponent = computed(() => {
-    const found = opponents.value.get(opponentUid.value)
-    if (!found) return null
-    // The player list, when it is of this dataset, has the texts that a squad leaves out.
-    const listed =
-      playerStore.currentDatasetId === props.datasetId &&
-      playerStore.allPlayers.find((other) => String(uidOf(other)) === opponentUid.value)
-    return withAttributes({ ...found, ...listed })
-  })
-  function selectOpponent(uid) {
-    opponentUid.value = uid
-    if (uid) opponentStanding.load()
-    else opponentStanding.clear()
   }
 
-  function selectDivisions(value) {
-    divisions.value = value
-    // The labels follow what the standing says it compares with, so the old one can stay.
-    standing.load({ keepOld: true })
-    if (opponentUid.value) opponentStanding.load({ keepOld: true })
+  async function loadPercentiles() {
+    const request = ++percentilesRequest
+    percentiles.value = null
+    percentilesFailed.value = false
+    try {
+      const loaded = await fetchPlayerPercentiles(
+        props.datasetId,
+        uidOf(props.player),
+        divisionFilter.value
+      )
+      if (request === percentilesRequest) percentiles.value = loaded
+    } catch (reason) {
+      if (request !== percentilesRequest) return
+      console.error('Error fetching percentiles:', reason)
+      percentilesFailed.value = true
+    }
   }
-  const topLeagues = computed(() => standing.value.value?.topLeagues ?? [])
-  // A dataset without divisions has none, and then everyone is compared with.
-  const hasTopLeagues = computed(() => !standing.value.value || topLeagues.value.length > 0)
-  const divisionOptions = computed(() => {
-    const names = new Set([managedClub.value?.division, player.value?.division, divisions.value])
-    return [
-      ...(hasTopLeagues.value ? [{ value: TOP_LEAGUES, label: 'Top five leagues' }] : []),
-      ...[...names]
-        .filter((name) => name && name !== '-' && name !== TOP_LEAGUES && name !== ALL_LEAGUES)
-        .map((name) => ({ value: name, label: name })),
-      { value: ALL_LEAGUES, label: 'All leagues' },
-    ]
-  })
-  /** Who the player is compared with, such as "strikers in the top five leagues". */
-  const against = computed(() => {
-    const used = standing.value.value?.divisions
-    const where = { [TOP_LEAGUES]: 'the top five leagues', [ALL_LEAGUES]: 'all leagues' }[used]
-    return `${groupText(group.value)} in ${where || used}`
-  })
 
-  const loadStanding = () => standing.load()
+  function selectDivisionFilter(filter) {
+    divisionFilter.value = filter
+    loadPercentiles()
+  }
+
   // The player on show, so that opening the dialog again does not load them again.
   let loaded = {}
   watch(
     () => [props.show, props.player, props.datasetId],
     ([show, current, datasetId]) => {
       if (!show || !datasetId || uidOf(current) === undefined) return
-      if (loaded.player === current && loaded.datasetId === datasetId && !details.error.value)
-        return
+      if (loaded.player === current && loaded.datasetId === datasetId && !error.value) return
       loaded = { player: current, datasetId }
-      chosenRole.value = null
       chosenGroup.value = null
-      selectOpponent('')
-      details.load()
-      standing.load()
-      squad.load()
+      divisionFilter.value = getDefaultDivisionFilter(current)
+      loadDetails()
+      loadPercentiles()
     },
     { immediate: true }
   )
 
   return {
     player,
-    uid: computed(() => uidOf(player.value)),
-    club: computed(() => (player.value?.club === '-' ? '' : player.value?.club || '')),
-    isGoalkeeper,
-    isLoading: details.isLoading,
-    error: details.error,
-    loadDetails: () => details.load(),
-
-    roles,
-    role,
-    selectRole,
-    group,
-    groupOptions: computed(() => getComparisonOptions(player.value)),
-    divisions: computed(() =>
-      divisions.value === TOP_LEAGUES && !hasTopLeagues.value ? ALL_LEAGUES : divisions.value
-    ),
-    divisionOptions,
-    selectDivisions,
-    topLeagues,
-    against,
-
-    standingError: standing.error,
-    isStandingLoading: standing.isLoading,
-    loadStanding,
-    minMinutes: computed(() => standing.value.value?.minMinutes ?? 0),
-    attributeStanding: (key) => standing.value.value?.attributes[group.value]?.[key] ?? null,
-    roleWeight: (key) => standing.value.value?.roleWeights[role.value]?.[key] ?? 0,
-    isKeyAttribute: (key) =>
-      (standing.value.value?.roleWeights[role.value]?.[key] ?? 0) >= KEY_WEIGHT,
-    statPercentile: (key) => percentileOf(standing.value.value, group.value, key),
-    opponentPercentile: (key) => percentileOf(opponentStanding.value.value, group.value, key),
-
-    managedClub,
-    opponents,
-    opponentUid,
-    opponent,
-    selectOpponent,
+    isLoading,
+    error,
+    loadDetails,
+    percentiles,
+    percentilesFailed,
+    loadPercentiles,
+    divisionFilter,
+    selectDivisionFilter,
+    comparisonGroup,
+    comparisonOptions: computed(() => getComparisonOptions(player.value)),
   }
-}
-
-function percentileOf(standing, group, key) {
-  const percentile = standing?.performance[group]?.[key]
-  return percentile >= 0 ? percentile : null
 }
