@@ -44,6 +44,16 @@ type ScoutReportWithMeta struct {
 	GeneratedAt time.Time `json:"generatedAt"`
 }
 
+// newScoutReportWithMeta builds the wire shape. A report without comparable players has a
+// nil slice, which encodes as null (also in blobs already saved), but the frontend expects
+// an array.
+func newScoutReportWithMeta(report ScoutReportResponse, generatedAt time.Time) ScoutReportWithMeta {
+	if report.ComparablePlayers == nil {
+		report.ComparablePlayers = []ScoutReportComparable{}
+	}
+	return ScoutReportWithMeta{ScoutReportResponse: report, GeneratedAt: generatedAt}
+}
+
 // ScoutingBookEntry is one row of the Scouting Book's index. PlayerName/Club are snapshot
 // at scout time rather than re-resolved live: if a scouted player later transfers clubs,
 // the row should still read as "this is what led me to consider them", not silently drift.
@@ -217,7 +227,7 @@ func scoutReportGetHandler(w http.ResponseWriter, r *http.Request, datasetID str
 
 	setCORSHeaders(w, r)
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(ScoutReportWithMeta{ScoutReportResponse: persisted.Report, GeneratedAt: persisted.GeneratedAt}); err != nil {
+	if err := json.NewEncoder(w).Encode(newScoutReportWithMeta(persisted.Report, persisted.GeneratedAt)); err != nil {
 		LogWarn("scout-report: failed to write GET response: %v", err)
 	}
 }

@@ -494,7 +494,8 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 		logWarn(ctx, "scout-report: failed to persist report", "dataset_id", datasetID, "player_uid", playerUID, "error", err.Error())
 	}
 
-	return &ScoutReportWithMeta{ScoutReportResponse: result, GeneratedAt: generatedAt}, nil
+	report := newScoutReportWithMeta(result, generatedAt)
+	return &report, nil
 }
 
 // runScoutReportLoop drives the Responses API tool-calling loop for find_comparable_players,
