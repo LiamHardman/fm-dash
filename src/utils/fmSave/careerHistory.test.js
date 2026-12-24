@@ -5,6 +5,7 @@ import {
   attachCareerHistory,
   careerRows,
   currentSeasonEntry,
+  EMPTY_DATE,
   foldSeasons,
   HISTORY_HEADER,
   HISTORY_ROW_BYTES,
@@ -17,7 +18,6 @@ import {
   ROW_KIND_UNATTRIBUTED,
   readCareerIndex,
   readHistorySlot,
-  SLOT_MARKER,
   streamHistoryRows,
   unpackSeasons,
 } from './careerHistory.js'
@@ -85,41 +85,50 @@ async function openSave(rows, index, decoys = []) {
 }
 
 describe('readHistorySlot', () => {
-  // [u16 day][u16 year][u8] marker [i32 slot], inside a window ending at the closing header.
-  const window = (year, slot, extra = []) =>
-    new Uint8Array([
-      ...extra,
-      ...le16(0x13),
-      ...le16(year),
-      0,
-      ...SLOT_MARKER,
-      ...le32(slot),
-      9,
-      9,
-      9,
-      9,
-    ])
+  const date = (year, day = 0x13) => [...le16(day), ...le16(year)]
+  // [date] [u8] [date] [date] [i32 slot] [i32] [date], as in real saves.
+  const record = (
+    slot,
+    { before = date(2046), middle = EMPTY_DATE, after = EMPTY_DATE, last = date(2024, 0x14f) } = {}
+  ) => [...before, 0, ...middle, ...after, ...le32(slot), ...le32(-1), ...last]
+  const read = (...parts) => {
+    const bytes = new Uint8Array([...parts.flat(), 9, 9, 9, 9])
+    return readHistorySlot(bytes, 0, bytes.length)
+  }
 
-  it('reads the slot after the marker that follows a year', () => {
-    const bytes = window(2046, 112779)
-    expect(readHistorySlot(bytes, 0, bytes.length)).toBe(112779)
+  it('reads the slot among its dates, whichever are empty', () => {
+    expect(read(record(112779))).toBe(112779)
+    expect(read(record(143633, { after: date(2057, 0x1220) }))).toBe(143633)
+    expect(read(record(5834, { middle: date(2026, 0x47) }))).toBe(5834)
+    expect(read(record(7070, { before: EMPTY_DATE }))).toBe(7070)
+    expect(read(record(6668, { before: EMPTY_DATE, last: EMPTY_DATE }))).toBe(6668)
   })
 
-  it('skips markers not preceded by a plausible year and takes the last good one', () => {
-    const decoy = [...le16(0), ...le16(1900), 0, ...SLOT_MARKER, ...le32(5)]
-    const bytes = new Uint8Array([...window(2030, 7), ...decoy, ...window(2041, 42).slice()])
-    expect(readHistorySlot(bytes, 0, bytes.length)).toBe(42)
+  it('takes the last one', () => {
+    expect(read(record(7), record(42))).toBe(42)
   })
 
-  it('returns NO_HISTORY for -1 and undefined without a marker', () => {
-    const none = window(2040, 0xffffffff)
-    expect(readHistorySlot(none, 0, none.length)).toBe(NO_HISTORY)
-    expect(readHistorySlot(new Uint8Array(40), 0, 40)).toBeUndefined()
+  it('is not taken in by other records with empty dates', () => {
+    // An empty date where the slot would be, after bytes that read as the year 2098.
+    const run = [0x8e, 0x32, 0x08, 0x08, ...EMPTY_DATE, ...EMPTY_DATE, ...EMPTY_DATE]
+    // Three empty dates and a small number, without the last date.
+    const count = [...EMPTY_DATE, 0, ...EMPTY_DATE, ...EMPTY_DATE, 0xff, 0, 0, 0, 0, 0, 0x24, 0x27]
+    const zeros = new Array(24).fill(0)
+    expect(read(record(77), zeros, run, zeros, count, zeros)).toBe(77)
+    expect(read(zeros, run, zeros, count, zeros)).toBeUndefined()
+    // Dates all round, but no slot of any save.
+    const dates = [...record(0x076c0001), ...EMPTY_DATE]
+    expect(read(record(77), zeros, dates)).toBe(77)
   })
 
-  it('ignores a marker whose slot would cross the closing header', () => {
-    const bytes = window(2046, 3)
-    expect(readHistorySlot(bytes, 0, bytes.length - 6)).toBeUndefined()
+  it('returns NO_HISTORY for -1', () => {
+    expect(read(record(-1))).toBe(NO_HISTORY)
+  })
+
+  it('ignores a slot that would cross the closing header', () => {
+    const bytes = new Uint8Array(record(3))
+    expect(readHistorySlot(bytes, 0, bytes.length)).toBe(3)
+    expect(readHistorySlot(bytes, 0, bytes.length - 1)).toBeUndefined()
   })
 })
 
@@ -385,6 +394,21 @@ describe('attachCareerHistory', () => {
     ])
     expect(exported.players['502']).toEqual([[0, 7, 0, 1, 1, 0, 0, 0, 90, 70, 1]])
     expect(exported.players['503']).toBeUndefined()
+  })
+
+  it('drops only the players whose own history cannot be read', async () => {
+    const count = 400
+    const many = Array.from({ length: count }, () => historyRow({ team: 1, minutes: 90 }))
+    const lists = many.map((_, row) => [row])
+    const save = await openSave(many, indexFrame({ lists }))
+    const players = many.map((_, slot) => ({ historySlot: slot }))
+    players[5].historySlot = 124518401
+    players[7].historySlot = 8 // also player 8's
+    const warnings = []
+    const report = await attachCareerHistory(save, players, warnings)
+    expect(report.withCareer).toBe(count - 3)
+    expect([5, 7, 8].every((i) => players[i].career === undefined)).toBe(true)
+    expect(warnings).toEqual(['career history unavailable for 3 players'])
   })
 
   it('leaves careers undefined with a warning when two players claim one row', async () => {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -106,20 +107,89 @@ func minutesToCompare(players []Player, scope divisionScope) float64 {
 	return min(standingMinutes, played[len(played)/2])
 }
 
+// statRange is how the values of a statistic lie in a group: Low to High is the middle half and
+// Min to Max the middle 90%, which leaves the freaks out.
+type statRange struct {
+	Min  float64 `json:"min"`
+	Low  float64 `json:"low"`
+	High float64 `json:"high"`
+	Max  float64 `json:"max"`
+}
+
+func rangeOf(values []float64) statRange {
+	slices.Sort(values)
+	at := func(share float64) float64 {
+		return math.Round(values[int(math.Round(share*float64(len(values)-1)))]*1000) / 1000
+	}
+	return statRange{Min: at(0.05), Low: at(0.25), High: at(0.75), Max: at(0.95)}
+}
+
+// playedEnough reports whether p's statistics are worth comparing, or p's import has no minutes.
+func playedEnough(p *Player, minMinutes float64) bool {
+	minutes, ok := p.Stat("Mins")
+	return !ok || minutes >= minMinutes && minutes > 0
+}
+
+// performanceRanges is the range of each of subject's statistics in each of their groups, among
+// players with at least minMinutes. Subject need not have played that much.
+func performanceRanges(groups []comparisonGroup, subject *Player, minMinutes float64) map[string]map[string]statRange {
+	ranges := make(map[string]map[string]statRange, len(groups))
+	for _, group := range groups {
+		var pool []*Player
+		for _, p := range group.members {
+			if playedEnough(p, minMinutes) {
+				pool = append(pool, p)
+			}
+		}
+		found := make([]*statRange, len(PerformanceStatKeys))
+		parallelFor(len(found), 1, func(k int) {
+			key := PerformanceStatKeys[k]
+			if value, has := subject.Stat(key); !has || math.IsNaN(value) {
+				return
+			}
+			values := make([]float64, 0, len(pool))
+			for _, p := range pool {
+				if value, ok := p.Stat(key); ok && !math.IsNaN(value) {
+					values = append(values, value)
+				}
+			}
+			if len(values) > 0 {
+				r := rangeOf(values)
+				found[k] = &r
+			}
+		})
+		stats := make(map[string]statRange)
+		for k, r := range found {
+			if r != nil {
+				stats[PerformanceStatKeys[k]] = *r
+			}
+		}
+		ranges[group.name] = stats
+	}
+	return ranges
+}
+
+// divisionNames are the divisions with players, by name.
+func divisionNames(players []Player) []string {
+	seen := make(map[string]bool)
+	for i := range players {
+		if division := players[i].Division; division != "" && division != "-" {
+			seen[division] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
+
 // performanceStanding is subject's percentile for each statistic (100 is best) in each of their
 // groups, among players with at least minMinutes. It is -1 for a statistic that subject lacks, and
 // throughout when subject has not played that much. A group's players tied with subject count half.
 func performanceStanding(groups []comparisonGroup, subject *Player, minMinutes float64) map[string]map[string]float64 {
-	enough := func(p *Player) bool {
-		minutes, ok := p.Stat("Mins")
-		return !ok || minutes >= minMinutes && minutes > 0
-	}
 	standing := make(map[string]map[string]float64, len(groups))
 	for _, group := range groups {
 		var pool []*Player
-		if enough(subject) {
+		if playedEnough(subject, minMinutes) {
 			for _, p := range group.members {
-				if enough(p) {
+				if playedEnough(p, minMinutes) {
 					pool = append(pool, p)
 				}
 			}
@@ -226,10 +296,14 @@ func roleWeightsOf(p *Player) map[string]map[string]int {
 // playerStandingResponse is the JSON of GET /api/player-standing/{datasetId}/{uid}.
 type playerStandingResponse struct {
 	// Divisions is the scope compared with: "top5", "all" or the name of a division.
-	Divisions   string                                  `json:"divisions"`
-	TopLeagues  []string                                `json:"topLeagues"`
-	MinMinutes  int                                     `json:"minMinutes"`
-	Performance map[string]map[string]float64           `json:"performance"`
+	Divisions  string   `json:"divisions"`
+	TopLeagues []string `json:"topLeagues"`
+	// Leagues are the names that divisions can take.
+	Leagues     []string                      `json:"leagues"`
+	MinMinutes  int                           `json:"minMinutes"`
+	Performance map[string]map[string]float64 `json:"performance"`
+	// Ranges are those of the statistics.
+	Ranges      map[string]map[string]statRange         `json:"ranges"`
 	Attributes  map[string]map[string]attributeStanding `json:"attributes"`
 	RoleWeights map[string]map[string]int               `json:"roleWeights"`
 }
@@ -283,8 +357,10 @@ func playerStandingHandler(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(playerStandingResponse{
 		Divisions:   divisions,
 		TopLeagues:  top.names(),
+		Leagues:     divisionNames(players),
 		MinMinutes:  int(math.Ceil(minMinutes)),
 		Performance: performanceStanding(groups, subject, minMinutes),
+		Ranges:      performanceRanges(groups, subject, minMinutes),
 		Attributes:  attributeStandings(groups, subject),
 		RoleWeights: roleWeightsOf(subject),
 	}); err != nil {

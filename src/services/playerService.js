@@ -317,7 +317,7 @@ export async function fetchFullPlayerStats(datasetID, playerUID) {
  * @param {string} datasetID
  * @param {number|string} playerUID
  * @param {string} divisions Who to compare with: "top5", "all" or the name of a division
- * @returns {Promise<Object>} { divisions, topLeagues, minMinutes, performance, attributes, roleWeights }
+ * @returns {Promise<Object>} { divisions, topLeagues, leagues, minMinutes, performance, ranges, attributes, roleWeights }
  */
 export async function fetchPlayerStanding(datasetID, playerUID, divisions) {
   const { withRetry } = useErrorHandling()

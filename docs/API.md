@@ -66,7 +66,7 @@ An upload answers before the dataset has been stored. Poll `/api/dataset-status/
 |---|---|---|
 | GET | `/api/players/{datasetId}` | All players (see below) |
 | GET | `/api/fullplayerstats/{datasetId}/{playerUid}` | Every attribute and statistic of one player |
-| GET | `/api/search/{datasetId}?q=` | Search players, teams, leagues and nations |
+| GET | `/api/search/{datasetId}?q=` | Search players (with their `uid`), teams, leagues and nations |
 | GET | `/api/leagues/{datasetId}` | Divisions with team counts and ratings |
 | GET | `/api/divisions/{datasetId}` | Division names |
 | GET | `/api/teams/{datasetId}/{division}?country=` | Teams of a division |
@@ -151,7 +151,7 @@ Returns a Dataset's players as **JSON**, streamed one player at a time. An `Acce
 - **Minutes:** a player with no minutes has no percentiles and counts in nobody else's. For one player's percentiles, both sides also need 400 minutes, or the median of those who have played when that is lower (early in a season).
 - **`top5`** (`divisionFilter`, `compareDivision` and `divisions`) is the five leagues of highest reputation in the user's save, out of those with players in the Dataset. A Dataset without a save's reputations (an HTML or CSV export, or a save imported before they were read) uses its five strongest leagues, as rated on the Leagues page.
 
-`GET /api/player-standing/{datasetId}/{uid}` takes `divisions`: `top5` (the default), `all` or a division's name. It returns, for `Global` and each group of positions the player belongs to, `performance` (percentiles, `-1` for none) and `attributes` (`low` and `high`, the range of the middle half of the group, and `percentile`). It also returns the `divisions` used (`all` when the Dataset has no leagues), `topLeagues`, `minMinutes` and `roleWeights`, how much each attribute counts in each of the player's roles.
+`GET /api/player-standing/{datasetId}/{uid}` takes `divisions`: `top5` (the default), `all` or a division's name. It returns, for `Global` and each group of positions the player belongs to, `performance` (percentiles, `-1` for none) and `attributes` (`low` and `high`, the range of the middle half of the group, and `percentile`), and `ranges` of the statistics among those who played enough (`low` to `high` is the middle half, `min` to `max` the middle 90%). It also returns the `divisions` used (`all` when the Dataset has no leagues), `topLeagues`, `leagues` (every division name), `minMinutes` and `roleWeights`, how much each attribute counts in each of the player's roles.
 
 ## Save imports and the AI features
 

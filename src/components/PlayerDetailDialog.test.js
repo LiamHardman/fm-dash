@@ -83,11 +83,15 @@ const listed = (uid, extra = {}) => ({
 const standing = (extra = {}) => ({
   divisions: 'top5',
   topLeagues: ['Premier League', 'Serie A'],
+  leagues: ['Eredivisie', 'Premier League', 'Serie A', 'Serie B'],
   minMinutes: 400,
   performance: {
     Global: { 'Gls/90': 10, 'Av Rat': 20 },
     'Central Midfielders': { 'Gls/90': 88, 'Av Rat': -1, 'Poss Lost/90': 75 },
     'Defensive Midfielders': { 'Gls/90': 95 },
+  },
+  ranges: {
+    'Central Midfielders': { 'Gls/90': { min: 0, low: 0.05, high: 0.2, max: 0.4 } },
   },
   attributes: {
     'Central Midfielders': { Agg: { low: 8, high: 12, percentile: 40 } },
@@ -160,7 +164,7 @@ describe('PlayerDetailDialog', () => {
     await open()
     expect(row('Passing').find('.rating-chip').text()).toBe('10-14')
     expect(row('Technique').find('.rating-chip').text()).toBe('?')
-    expect(row('Technique').find('.attribute__dot').exists()).toBe(false)
+    expect(row('Technique').find('.range-track__dot').exists()).toBe(false)
     expect(row('Aggression').find('.rating-chip').text()).toBe('9')
     // The player has no value for it.
     expect(row('Dribbling').exists()).toBe(false)
@@ -177,7 +181,7 @@ describe('PlayerDetailDialog', () => {
     })
     expect(row('Reflexes').find('.rating-chip').text()).toBe('15')
     expect(row('Dribbling').exists()).toBe(false)
-    expect(select('Bars compare with').props('modelValue')).toBe('Goalkeepers')
+    expect(select('Compared with').props('modelValue')).toBe('Goalkeepers')
   })
 
   it('shows who the player is at the top', async () => {
@@ -226,14 +230,26 @@ describe('PlayerDetailDialog', () => {
   it('compares with the top five leagues of the save, or others', async () => {
     await open()
     expect(api.fetchPlayerStanding).toHaveBeenCalledWith('ds', 1, 'top5')
-    expect(optionsOf('in')).toEqual(['Top five leagues', 'Serie B', 'Serie A', 'All leagues'])
-    expect(select('in').find('select').attributes('title')).toContain('Premier League')
+    expect(optionsOf('League')).toEqual([
+      'Top five leagues',
+      'All leagues',
+      'Serie B',
+      'Serie A',
+      'Premier League',
+      'Eredivisie',
+    ])
+    expect(
+      select('League')
+        .findAll('optgroup')
+        .map((group) => group.attributes('label'))
+    ).toEqual(['In the top five', 'Other leagues'])
+    expect(select('League').find('select').attributes('title')).toContain('Premier League')
     expect(row('Aggression').text()).toContain(
       'Better than 40% of central midfielders in the top five leagues'
     )
 
     api.fetchPlayerStanding.mockResolvedValue(standing({ divisions: 'Serie B' }))
-    await choose('in', 'Serie B')
+    await choose('League', 'Serie B')
     expect(api.fetchPlayerStanding).toHaveBeenLastCalledWith('ds', 1, 'Serie B')
     expect(row('Aggression').text()).toContain('central midfielders in Serie B')
 
@@ -244,11 +260,13 @@ describe('PlayerDetailDialog', () => {
   })
 
   it('compares with everyone in a dataset without leagues', async () => {
-    api.fetchPlayerStanding.mockResolvedValue(standing({ divisions: 'all', topLeagues: [] }))
+    api.fetchPlayerStanding.mockResolvedValue(
+      standing({ divisions: 'all', topLeagues: [], leagues: [] })
+    )
     api.fetchManagedSquad.mockResolvedValue(null)
     await open({ player: listed(1, { division: '' }) })
-    expect(optionsOf('in')).toEqual(['All leagues'])
-    expect(select('in').props('modelValue')).toBe('all')
+    expect(optionsOf('League')).toEqual(['All leagues'])
+    expect(select('League').props('modelValue')).toBe('all')
     expect(wrapper.find('.ratings').text()).toContain('Set your managed team')
     expect(api.fetchScoutStars).not.toHaveBeenCalled()
   })
@@ -261,7 +279,7 @@ describe('PlayerDetailDialog', () => {
     const stars = () => wrapper.findAll('.stars').map((rating) => rating.text())
     expect(stars()).toEqual(['4.5', '3'])
     expect(api.fetchScoutStars).toHaveBeenLastCalledWith('ds', 1, 'MC')
-    expect(optionsOf('Bars compare with')).toEqual([
+    expect(optionsOf('Compared with')).toEqual([
       'Defensive midfielders',
       'Central midfielders',
       'Everyone',
@@ -271,7 +289,7 @@ describe('PlayerDetailDialog', () => {
     await wrapper.find(`[data-role="${ANCHOR}"]`).trigger('click')
     await flushPromises()
     expect(row('Aggression').classes()).toContain('attribute--key')
-    expect(select('Bars compare with').props('modelValue')).toBe('Defensive Midfielders')
+    expect(select('Compared with').props('modelValue')).toBe('Defensive Midfielders')
     expect(stars()).toEqual(['2', '1'])
     expect(wrapper.find('.ratings').text()).toContain('as DM')
   })
@@ -285,9 +303,30 @@ describe('PlayerDetailDialog', () => {
     expect(stat('Poss Lost/90').text()).toContain('Fewer is better')
 
     // All groups came with one request.
-    await choose('Bars compare with', 'Global')
+    await choose('Compared with', 'Global')
     expect(width('Gls/90')).toBe('width: 10%;')
     expect(api.fetchPlayerStanding).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows one stat on a scale when it is pointed at, without the bars', async () => {
+    await open()
+    expect(useUiStore().showComparisonBars).toBe(false)
+    const attribute = row('Aggression').find('.tip')
+    expect(attribute.find('.range-track__typical').exists()).toBe(true)
+    expect(attribute.text()).toContain('Typical range 8 to 12')
+    expect(row('Aggression').findAll('.range-track')).toHaveLength(1)
+    expect(row('Pace').find('.range-track').exists()).toBe(false)
+
+    // The scale reaches as far as the player does.
+    const goals = stat('Gls/90').find('.tip')
+    expect(goals.text()).toMatch(/0\.00\s*0\.41/)
+    expect(goals.text()).toContain('Typical range 0.05 to 0.20')
+    expect(goals.find('.range-track__dot').attributes('style')).toBe('left: 98%;')
+    expect(goals.find('.range-track__versus').exists()).toBe(false)
+    expect(stat('Av Rat').find('.range-track').exists()).toBe(false)
+
+    await choose('Compare with', '50')
+    expect(goals.find('.range-track__versus').attributes('style')).toBe('left: 25.4%;')
   })
 
   it('says when a player has played too little to compare', async () => {
@@ -462,14 +501,14 @@ describe('PlayerDetailDialog', () => {
     expect(wrapper.find('.overview .card-panel').exists()).toBe(true)
     expect(wrapper.find('.card-thumbnail').exists()).toBe(false)
     expect(careerShown()).toBe(true)
-    expect(wrapper.find('.attribute__track').exists()).toBe(false)
+    expect(wrapper.find('.attribute > .range-track').exists()).toBe(false)
 
     await wrapper.find('.toggle').trigger('click')
     hasEverything()
     expect(wrapper.find('.overview .card-panel').exists()).toBe(false)
     expect(wrapper.find('.card-thumbnail').exists()).toBe(true)
     expect(careerShown()).toBe(false)
-    expect(wrapper.find('.attribute__typical').exists()).toBe(true)
+    expect(wrapper.find('.attribute > .range-track').exists()).toBe(true)
     expect(localStorage.setItem).toHaveBeenCalledWith('showComparisonBars', 'true')
   })
 

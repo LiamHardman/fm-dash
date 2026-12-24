@@ -22,6 +22,8 @@ const ALL_LEAGUES = 'all'
 // An attribute that counts this much in a role (of 100) is a key one.
 const KEY_WEIGHT = 60
 
+const leagueOption = (name) => ({ value: name, label: name })
+
 // Lists leave out `attributes`. The numbers stand in for them.
 const withAttributes = (player) =>
   Object.keys(player.attributes || {}).length > 0
@@ -188,14 +190,27 @@ export function usePlayerDetails(props) {
   // A dataset without divisions has none, and then everyone is compared with.
   const hasTopLeagues = computed(() => !standing.value.value || topLeagues.value.length > 0)
   const divisionOptions = computed(() => {
-    const names = new Set([managedClub.value?.division, player.value?.division, divisions.value])
+    const own = [managedClub.value?.division, player.value?.division]
+    // The chosen one stays on offer for a player of another dataset.
+    if (!standing.value.value?.leagues?.includes(divisions.value)) own.push(divisions.value)
     return [
       ...(hasTopLeagues.value ? [{ value: TOP_LEAGUES, label: 'Top five leagues' }] : []),
-      ...[...names]
-        .filter((name) => name && name !== '-' && name !== TOP_LEAGUES && name !== ALL_LEAGUES)
-        .map((name) => ({ value: name, label: name })),
       { value: ALL_LEAGUES, label: 'All leagues' },
+      ...[...new Set(own)]
+        .filter((name) => name && name !== '-' && name !== TOP_LEAGUES && name !== ALL_LEAGUES)
+        .map(leagueOption),
     ]
+  })
+  // Every league by name, each in one place only.
+  const divisionGroups = computed(() => {
+    const offered = new Set(divisionOptions.value.map(({ value }) => value))
+    const others = (names) => names.filter((name) => !offered.has(name)).map(leagueOption)
+    const top = topLeagues.value
+    const rest = (standing.value.value?.leagues ?? []).filter((name) => !top.includes(name))
+    return [
+      { label: 'In the top five', options: others(top) },
+      { label: 'Other leagues', options: others(rest) },
+    ].filter(({ options }) => options.length > 0)
   })
   /** Who the player is compared with, such as "strikers in the top five leagues". */
   const against = computed(() => {
@@ -247,6 +262,7 @@ export function usePlayerDetails(props) {
       divisions.value === TOP_LEAGUES && !hasTopLeagues.value ? ALL_LEAGUES : divisions.value
     ),
     divisionOptions,
+    divisionGroups,
     selectDivisions,
     topLeagues,
     against,
@@ -260,6 +276,8 @@ export function usePlayerDetails(props) {
     isKeyAttribute: (key) =>
       (standing.value.value?.roleWeights[role.value]?.[key] ?? 0) >= KEY_WEIGHT,
     statPercentile: (key) => percentileOf(standing.value.value, group.value, key),
+    /** { min, low, high, max } of a stat in the group. */
+    statRange: (key) => standing.value.value?.ranges?.[group.value]?.[key] ?? null,
     opponentPercentile: (key) => percentileOf(opponentStanding.value.value, group.value, key),
 
     positions,

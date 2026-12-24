@@ -19,13 +19,21 @@ export const HISTORY_ROW_BYTES = 168
 export const INDEX_HEADER = [0x03, 0x01, 0x74, 0x61, 0x64, 0x2e, 0x04, 0x00] // "tad." 4
 // The footer repeats the row size and the history section's schema.
 export const INDEX_FOOTER = [HISTORY_ROW_BYTES, 0x00, 0x00, 0x00, 0x07, 0x00]
-export const SLOT_MARKER = [0x01, 0x00, 0x6c, 0x07, 0x01, 0x00, 0x6c, 0x07]
-const findSlotMarker = byteSearcher(SLOT_MARKER)
-const SLOT_YEAR_BEFORE_MARKER = 3
-const SLOT_AFTER_MARKER = 8
-const SLOT_YEAR_MIN = 1950
-const SLOT_YEAR_MAX = 2100
+// The slot sits among dates of four bytes ([u16 day][u16 year]):
+//   [date] [u8] [date] [date] [i32 slot] [i32] [date]
+// Any of them can be empty (day 1 of 1900). At least one of the two before the slot is.
+export const EMPTY_DATE = [0x01, 0x00, 0x6c, 0x07]
+const EMPTY_DATE_VALUE = 0x076c0001
+const findEmptyDate = byteSearcher(EMPTY_DATE)
+const DATES_FROM_SLOT = [-13, -8, -4, 8]
+const YEAR_MIN = 1950
+const YEAR_MAX = 2100
+const DAY_MASK = 0x1ff // the bits above hold flags
+const SLOT_LIMIT = 10_000_000 // far above the ~170,000 of the largest saves seen
 export const NO_HISTORY = -1
+// Players whose own history can't be read lose just that, up to this share of the players with
+// a slot. More than that means the layout moved, and no career can be trusted.
+export const MAX_UNREADABLE_SHARE = 0.01
 export const CURRENT_SEASON = 0 // the year of the entry for the current season
 
 // A season's kind, derived when rows are folded (the row has no kind field of its own).
@@ -52,23 +60,31 @@ const ROW_FIELDS = [
 
 const startsWith = (bytes, prefix) => prefix.every((byte, i) => bytes[i] === byte)
 
+function isDate(bytes, at) {
+  if (readU32(bytes, at) === EMPTY_DATE_VALUE) return true
+  const year = readU16(bytes, at + 2)
+  return year >= YEAR_MIN && year <= YEAR_MAX && (readU16(bytes, at) & DAY_MASK) <= 366
+}
+
 /**
- * A player's history slot from their game_db window: the i32 after the last slot marker
- * before the closing person header whose u16 three bytes before is a plausible year.
+ * A player's history slot from their game_db window: that of the last place before the closing
+ * person header with the dates that surround a slot.
  * @returns {number|undefined} the slot, NO_HISTORY when the player has none, or undefined
- *   when the window holds no slot marker
+ *   when the window holds no slot
  */
 export function readHistorySlot(gameDb, searchStart, closingOffset) {
   let slot
   for (
-    let hit = findSlotMarker(gameDb, searchStart, closingOffset);
+    let hit = findEmptyDate(gameDb, searchStart, closingOffset);
     hit !== -1;
-    hit = findSlotMarker(gameDb, hit + 1, closingOffset)
+    hit = findEmptyDate(gameDb, hit + 1, closingOffset)
   ) {
-    if (hit < SLOT_YEAR_BEFORE_MARKER || hit + SLOT_AFTER_MARKER + 4 > closingOffset) continue
-    const year = readU16(gameDb, hit - SLOT_YEAR_BEFORE_MARKER)
-    if (year < SLOT_YEAR_MIN || year > SLOT_YEAR_MAX) continue
-    slot = readI32(gameDb, hit + SLOT_AFTER_MARKER)
+    for (const at of [hit + 4, hit + 8]) {
+      if (at + DATES_FROM_SLOT[0] < searchStart || at + 12 > closingOffset) continue
+      const value = readI32(gameDb, at)
+      if (value < NO_HISTORY || value >= SLOT_LIMIT) continue
+      if (DATES_FROM_SLOT.every((offset) => isDate(gameDb, at + offset))) slot = value
+    }
   }
   return slot
 }
@@ -361,6 +377,40 @@ export function currentSeasonEntry(seasons, line, teamId) {
 }
 
 /**
+ * The row list of every player with a slot. A player whose slot is bad, or shared with another
+ * player, is left out and counted; too many of them throws (see MAX_UNREADABLE_SHARE).
+ * @returns {{ lists: Map<object, number[]>, unreadable: number }}
+ */
+function readableLists(index, players) {
+  const lists = new Map()
+  const ownerOf = new Map() // slot -> the first player to name it
+  const unreadable = new Set()
+  let withSlot = 0
+  let firstError
+  for (const player of players) {
+    const slot = player.historySlot
+    if (slot === undefined || slot === NO_HISTORY) continue
+    withSlot++
+    try {
+      const rows = careerRows(index, slot)
+      const other = ownerOf.get(slot)
+      if (other) {
+        unreadable.add(other)
+        lists.delete(other)
+        throw parseError(`two players claim history slot ${slot}`)
+      }
+      ownerOf.set(slot, player)
+      lists.set(player, rows)
+    } catch (error) {
+      firstError ??= error
+      unreadable.add(player)
+    }
+  }
+  if (unreadable.size > withSlot * MAX_UNREADABLE_SHARE) throw firstError
+  return { lists, unreadable: unreadable.size }
+}
+
+/**
  * Give each player with history `player.career`: their seasons, oldest first, plus the
  * current season when only the season-statistics frame has it. Players need `historySlot`
  * (parse.js) and, for the current season, `seasonStats`. When the history can't be read
@@ -380,10 +430,8 @@ export async function attachCareerHistory(save, players, warnings, onProgress = 
     const wanted = new Int32Array(rowCount).fill(-1)
     const owners = []
     let targets = 0
-    for (const player of players) {
-      const slot = player.historySlot
-      if (slot === undefined || slot === NO_HISTORY) continue
-      const rows = careerRows(index, slot)
+    const { lists, unreadable } = readableLists(index, players)
+    for (const [player, rows] of lists) {
       if (rows.length === 0) continue
       owners.push([player, targets, rows.length])
       for (const row of rows) {
@@ -398,6 +446,11 @@ export async function attachCareerHistory(save, players, warnings, onProgress = 
     const columns = new RowColumns(targets)
     await streamHistoryRows(save, rowCount, wanted, (target, row) => columns.set(target, row))
     careerRowsRead = targets
+    if (unreadable > 0) {
+      warnings.push(
+        `career history unavailable for ${unreadable} ${unreadable === 1 ? 'player' : 'players'}`
+      )
+    }
     const ownerOf = new Map(owners.map(([player, first, count]) => [player, [first, count]]))
     for (const player of players) {
       const span = ownerOf.get(player)

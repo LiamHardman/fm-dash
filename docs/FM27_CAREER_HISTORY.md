@@ -92,18 +92,30 @@ Between a player's record and their closing person header (`closingPersonHeader`
 `playerScan.js`) sits the history slot:
 
 ```text
-... [u16 day/slot][u16 year] [u8] 01 00 6c 07 01 00 6c 07 [i32 history slot] ...
+... [date a] [u8] [date b] [date c] [i32 history slot] [i32] [date d] ...
 ```
 
-Rule: take the last occurrence of `01 00 6c 07 01 00 6c 07` before the closing person header
-whose u16 at -3 from the pattern is a year in 1950..2100. The i32 straight after the pattern
-(+8) is the part-2 slot; -1 means the player has no history yet. The double marker on its own is
-not unique: it appears many times in most windows.
+A date is `[u16 day + flag bits][u16 year]`; the empty date is `01 00 6c 07` (day 1 of 1900).
+Date a is nearly always real, and b and c nearly always empty, but each can be the other way round
+(0.1-0.4% of players). At least one of b and c has been empty for every player seen.
 
-Checks on the reference save, over all 113,271 players:
+Rule: take the last place before the closing person header where all four are empty or have a year
+in 1950..2100, with b or c empty. The i32 after date c is the part-2 slot; -1 means the
+player has no history yet.
 
-- exactly one candidate in 113,232 windows (none in 39); 6,945 slots are -1
-- 106,287 players mapped, no slot claimed twice, no empty list
+All of the dates matter. Runs of two or more empty dates are common in other records, and the
+bytes before one can read as a year by chance. An earlier rule looked only at a, b and c, with b
+and c always empty. It read an empty date as the slot of four players in one save (124518401 =
+`0x076c0001`) and missed those with a real date b or c.
+
+A slot that is out of range, names bad rows or is claimed twice costs only the players involved
+their history. When that is over 1% of the players with a slot, the layout has moved and no
+career is imported.
+
+Checks on the reference save, over all 113,280 players:
+
+- every player has a slot, 6,943 of them -1 (checked on eleven other saves too)
+- 106,319 players mapped, no slot claimed twice, no empty list
 - no career starts before age 13 (first row year - birth year)
 - the latest row's team equals the current team for 76%; most of the rest end on a
   no-club row or moved during the current season
@@ -124,7 +136,7 @@ Example (Krasimir Bakardzhiev, b. 2013): Etropole 2028 → CSKA 1948 2029–39 (
 ## Still unknown
 
 - Which competition each of a season's rows is (the @5 id is often -1).
-- The meaning of @7 and of the byte before the double marker (0x00, 0x10, 0x14 seen).
+- The meaning of @7 and of the byte after date a (0x00, 0x10, 0x14 seen).
 - Year semantics (season start or calendar year), see above. The importer labels a season
   `2047/48` from its year, which assumes season start.
 - What the rows without a team but with minutes are, and where international caps are kept.

@@ -1,6 +1,6 @@
 import { createTestingPinia } from '@pinia/testing'
-import { mount } from '@vue/test-utils'
-import { Quasar } from 'quasar'
+import { flushPromises, mount } from '@vue/test-utils'
+import { Notify, Quasar } from 'quasar'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { usePlayerStore } from '../stores/playerStore'
@@ -19,6 +19,12 @@ vi.mock('vue-router', () => ({
 
 // Mock window.open
 global.window.open = vi.fn()
+
+const { fetchFullPlayerStats } = vi.hoisted(() => ({ fetchFullPlayerStats: vi.fn() }))
+vi.mock('../services/playerService', async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetchFullPlayerStats,
+}))
 
 import { useRouter } from 'vue-router'
 
@@ -264,16 +270,20 @@ describe('UniversalSearch', () => {
     expect(wrapper.vm.getResultColor('unknown')).toBe('grey')
   })
 
-  it('opens player detail dialog when player result is clicked', async () => {
+  it('opens the player that was clicked, not a namesake', async () => {
     const wrapper = createWrapper()
-    const mockPlayer = { name: 'John Doe', age: 25 }
-    playerStore.allPlayers = [mockPlayer]
+    const players = [
+      { uid: 1, name: 'John Doe', age: 25 },
+      { uid: 2, name: 'John Doe', age: 31 },
+    ]
+    playerStore.allPlayers = players
     await nextTick()
 
-    await wrapper.vm.handleResultClick({ type: 'player', name: 'John Doe' })
+    await wrapper.vm.handleResultClick({ type: 'player', uid: 1, name: 'John Doe' })
 
-    expect(wrapper.vm.playerForDetailView).toEqual(mockPlayer)
+    expect(wrapper.vm.playerForDetailView).toEqual(players[0])
     expect(wrapper.vm.showPlayerDetailDialog).toBe(true)
+    expect(fetchFullPlayerStats).not.toHaveBeenCalled()
   })
 
   it('opens team view in new tab when team result is clicked', async () => {
@@ -319,18 +329,42 @@ describe('UniversalSearch', () => {
     })
   })
 
-  it('falls back to dataset page for unknown player', async () => {
+  it('fetches a player who is not in the list, which may still be loading', async () => {
     const wrapper = createWrapper()
     playerStore.currentDatasetId = 'test-dataset-123'
-    playerStore.allPlayers = [] // No players found
-    await nextTick()
+    playerStore.allPlayers = []
+    let answerFirst
+    fetchFullPlayerStats
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerFirst = resolve
+        })
+      )
+      .mockResolvedValueOnce({ data: { player: { uid: 8, name: 'Second' } } })
 
-    await wrapper.vm.handleResultClick({ type: 'player', name: 'Unknown Player' })
+    wrapper.vm.handleResultClick({ type: 'player', uid: 7, name: 'First' })
+    wrapper.vm.handleResultClick({ type: 'player', uid: 8, name: 'Second' })
+    await flushPromises()
+    // The slower answer to the earlier click comes too late.
+    answerFirst({ data: { player: { uid: 7, name: 'First' } } })
+    await flushPromises()
 
-    expect(mockRouter.push).toHaveBeenCalledWith({
-      path: '/dataset/test-dataset-123',
-      query: { search: 'Unknown Player' },
-    })
+    expect(fetchFullPlayerStats).toHaveBeenLastCalledWith('test-dataset-123', 8)
+    expect(wrapper.vm.playerForDetailView).toEqual({ uid: 8, name: 'Second' })
+    expect(wrapper.vm.showPlayerDetailDialog).toBe(true)
+    expect(mockRouter.push).not.toHaveBeenCalled()
+  })
+
+  it('says so when the player cannot be loaded', async () => {
+    const wrapper = createWrapper()
+    playerStore.allPlayers = []
+    const notify = vi.fn()
+    Notify.create = notify
+    fetchFullPlayerStats.mockRejectedValueOnce(new Error('HTTP 500'))
+    wrapper.vm.handleResultClick({ type: 'player', uid: 7, name: 'First' })
+    await flushPromises()
+    expect(notify.mock.calls[0][0].message).toContain('First could not be loaded')
+    expect(wrapper.vm.showPlayerDetailDialog).toBe(false)
   })
 
   it('clears search after handling result click', async () => {

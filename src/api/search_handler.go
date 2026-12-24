@@ -18,6 +18,7 @@ import (
 // SearchResult represents a search result item
 type SearchResult struct {
 	ID          string `json:"id"`
+	UID         int64  `json:"uid,omitempty"` // of a player: names are not unique
 	Name        string `json:"name"`
 	Type        string `json:"type"`        // "player", "team", "league", "nation"
 	Description string `json:"description"` // Additional context (e.g., team/division for player)
@@ -358,7 +359,8 @@ func performSearch(players []Player, query string) []SearchResult {
 		// Search players by name only
 		if strings.Contains(strings.ToLower(player.Name), queryLower) {
 			results = append(results, SearchResult{
-				ID:          player.Name, // Using name as ID for players
+				ID:          player.Name,
+				UID:         player.UID,
 				Name:        player.Name,
 				Type:        "player",
 				Description: fmt.Sprintf("%s • %s (%d OVR)", player.Club, player.Division, player.Overall),

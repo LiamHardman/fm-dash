@@ -41,7 +41,12 @@
                             <span v-if="opponent" class="stat__versus">
                                 {{ formatStat(stat.key, getStat(opponent, stat.key)) }}
                             </span>
-                            <InfoTooltip :title="`${stat.name} ${formatStat(stat.key, stat.value)}`" :text="hintsFor(stat)" />
+                            <InfoTooltip
+                                :title="`${stat.name} ${formatStat(stat.key, stat.value)}`"
+                                :text="hintsFor(stat)"
+                                :scale="scaleFor(stat)"
+                                :format="(value) => formatStat(stat.key, value)"
+                            />
                         </div>
                     </section>
                 </div>
@@ -94,12 +99,33 @@ const columns = computed(() => {
   )
 })
 
+// The scale is that of the group, and as wide as it takes for both players.
+function scaleFor({ key, value }) {
+  const range = props.details.statRange(key)
+  if (!range) return null
+  const versusValue = opponent.value && getStat(opponent.value, key)
+  const shown = [value, versusValue].filter((shownValue) => shownValue !== null)
+  return {
+    ...range,
+    min: Math.min(range.min, ...shown),
+    max: Math.max(range.max, ...shown),
+    value,
+    versusValue,
+  }
+}
+
 function hintsFor({ key, lowerIsBetter }) {
   const percentile = props.details.statPercentile(key)
   const theirs = opponent.value && props.details.opponentPercentile(key)
   const lines = []
   if (percentile !== null)
     lines.push(`Better than ${Math.min(99, percentile)}% of ${props.details.against}`)
+  const range = props.details.statRange(key)
+  if (range) {
+    const [low, high] = [range.low, range.high].map((end) => formatStat(key, end))
+    const whom = percentile === null ? ` for ${props.details.against}` : ''
+    lines.push(`Typical range ${low} to ${high}${whom}`)
+  }
   if (opponent.value) {
     const value = formatStat(key, getStat(opponent.value, key))
     const better = theirs === null ? '' : `, better than ${Math.min(99, theirs)}%`

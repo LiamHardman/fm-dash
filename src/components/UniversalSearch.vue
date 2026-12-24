@@ -40,7 +40,7 @@
       <q-list v-else-if="results && results.length > 0" separator>
         <q-item
           v-for="result in results"
-          :key="`${result.type}-${result.id}`"
+          :key="`${result.type}-${result.uid ?? result.id}`"
           clickable
           @click="handleResultClick(result)"
           class="search-result-item"
@@ -88,12 +88,15 @@
 </template>
 
 <script>
+import { Notify } from 'quasar'
 import { computed, defineComponent, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { fetchFullPlayerStats } from '../services/playerService'
 import { usePlayerStore } from '../stores/playerStore'
 import { getUnifiedRatingClass as ratingColourClass } from '../utils/colourSets'
 import { debounce } from '../utils/debounce'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
+import { uidOf } from '../utils/playerFacts'
 
 export default defineComponent({
   name: 'UniversalSearch',
@@ -255,37 +258,33 @@ export default defineComponent({
     // Unified rating class function (same as used in PlayerDataTable)
     const getUnifiedRatingClass = (value, maxScale) => ratingColourClass(value, maxScale)
 
-    // Create a fast lookup cache for players by name
-    const playerNameCache = computed(() => {
-      if (!playerStore.allPlayers) return new Map()
-
-      const cache = new Map()
-      for (const player of playerStore.allPlayers) {
-        if (player.name) {
-          cache.set(player.name.toLowerCase(), player)
+    // Opens a player by UID, as names are not unique. The player list may still be loading, or
+    // not be needed on this page, and then the player is fetched alone.
+    let latestPlayerRequest = 0
+    const openPlayer = async ({ uid, name }) => {
+      const request = ++latestPlayerRequest
+      const datasetId = playerStore.currentDatasetId
+      let player = playerStore.allPlayers.find((listed) => String(uidOf(listed)) === String(uid))
+      if (!player) {
+        try {
+          const { data } = await fetchFullPlayerStats(datasetId, uid)
+          player = data?.player
+        } catch (_error) {
+          // Reported below, as is an answer without a player.
         }
+        if (request !== latestPlayerRequest || datasetId !== playerStore.currentDatasetId) return
       }
-      return cache
-    })
-
-    const findPlayerByName = (playerName) => {
-      return playerNameCache.value.get(playerName.toLowerCase())
+      if (!player) {
+        Notify.create({ type: 'negative', message: `${name} could not be loaded. Try again.` })
+        return
+      }
+      playerForDetailView.value = player
+      showPlayerDetailDialog.value = true
     }
 
     const handleResultClick = (result) => {
       if (result.type === 'player') {
-        // Find the full player object and open detail dialog
-        const player = findPlayerByName(result.name)
-        if (player) {
-          playerForDetailView.value = player
-          showPlayerDetailDialog.value = true
-        } else {
-          // Fallback: navigate to dataset page with search filter
-          router.push({
-            path: `/dataset/${playerStore.currentDatasetId}`,
-            query: { search: result.name },
-          })
-        }
+        openPlayer(result)
       } else if (result.type === 'team') {
         // Navigate to team view page
         const url = router.resolve({

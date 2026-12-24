@@ -128,11 +128,12 @@
                         <i /><b>{{ details.opponent.name }}</b> {{ opponentFacts }}
                     </span>
                     <template v-if="isWide || activeTab !== 'background'">
-                        <LabelledSelect v-model="details.group" :options="details.groupOptions" label="Bars compare with" />
+                        <LabelledSelect v-model="details.group" :options="details.groupOptions" label="Compared with" />
                         <LabelledSelect
                             :model-value="details.divisions"
                             :options="details.divisionOptions"
-                            label="in"
+                            :groups="details.divisionGroups"
+                            label="League"
                             :hint="topLeaguesHint"
                             @update:model-value="details.selectDivisions"
                         />
@@ -355,8 +356,9 @@ function toggleComparison() {
     }
 }
 
-/* Shared by the views of the dialog, and by its card menu, which is outside the dialog. */
+/* Shared by the views of the dialog, and by its card menu and tooltips, which are outside it. */
 .player-detail,
+.info-tooltip,
 .card-menu {
     // The player compared with, and the user's own club.
     --versus: #c2500f;

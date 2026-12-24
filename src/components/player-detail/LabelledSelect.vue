@@ -10,6 +10,11 @@
             <option v-for="option in options" :key="option.value" :value="option.value">
                 {{ option.label }}
             </option>
+            <optgroup v-for="group in groups" :key="group.label" :label="group.label">
+                <option v-for="option in group.options" :key="option.value" :value="option.value">
+                    {{ option.label }}
+                </option>
+            </optgroup>
         </select>
     </label>
 </template>
@@ -18,6 +23,7 @@
 defineProps({
   modelValue: { type: String, required: true },
   options: { type: Array, required: true }, // { value, label }
+  groups: { type: Array, default: () => [] }, // { label, options }, below the others
   label: { type: String, required: true },
   hint: { type: String, default: '' },
 })
@@ -56,7 +62,8 @@ defineEmits(['update:modelValue'])
             color-scheme: dark;
         }
 
-        option {
+        option,
+        optgroup {
             background: var(--surface-card);
         }
     }

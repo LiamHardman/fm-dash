@@ -143,6 +143,16 @@ func TestPlayerStanding(t *testing.T) {
 			t.Errorf("%s: a statistic without a value has percentile %v", group, stats["Gls/90"])
 		}
 	}
+	// 1 to 4 among those who played enough; the 0 and the 40 of the others don't count.
+	if got := best.Ranges["Centre-backs"]["Tck/90"]; got != (statRange{Min: 1, Low: 2, High: 3, Max: 4}) {
+		t.Errorf("range of tackles %+v", got)
+	}
+	if _, ok := best.Ranges["Global"]["Gls/90"]; ok {
+		t.Error("a statistic without a value has a range")
+	}
+	if !slices.Equal(best.Leagues, []string{"Lower", "Top"}) {
+		t.Errorf("leagues %v", best.Leagues)
+	}
 	// Attributes don't depend on minutes: values 10 to 15.
 	if got := best.Attributes["Centre-backs"]["Tck"]; got != (attributeStanding{Low: 11, High: 14, Percentile: 8}) {
 		t.Errorf("tackling %+v", got)
@@ -158,6 +168,9 @@ func TestPlayerStanding(t *testing.T) {
 	for _, uid := range []int64{5, 6} {
 		if got := getStanding(t, id, uid, "").Performance["Global"]["Tck/90"]; got != -1 {
 			t.Errorf("player %d has too few minutes but percentile %v", uid, got)
+		}
+		if got := getStanding(t, id, uid, "").Ranges["Global"]["Tck/90"]; got.Low != 2 {
+			t.Errorf("player %d, with too few minutes, is to be compared with the range %+v", uid, got)
 		}
 	}
 

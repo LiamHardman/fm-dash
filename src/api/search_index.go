@@ -374,6 +374,7 @@ func (si *SearchIndex) FastSearch(query string, maxResults int) []SearchResult {
 		player := &si.players[playerIndex]
 		results = append(results, SearchResult{
 			ID:          player.Name,
+			UID:         player.UID,
 			Name:        player.Name,
 			Type:        "player",
 			Description: si.formatPlayerDescription(player),

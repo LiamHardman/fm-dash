@@ -69,6 +69,7 @@ func (hss *HybridSearchService) comprehensiveSearch(ctx context.Context, dataset
 		player := &playerMatches[i]
 		results = append(results, SearchResult{
 			ID:          player.Name,
+			UID:         player.UID,
 			Name:        player.Name,
 			Type:        "player",
 			Description: formatPlayerDescriptionFromPtr(player),
