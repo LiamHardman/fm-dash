@@ -16,7 +16,15 @@
       <p class="error-boundary__context">{{ contextSummary }}</p>
       <div class="error-boundary__actions">
         <q-btn
-          v-if="showRetry"
+          v-if="needsReload"
+          @click="reloadPage"
+          color="primary"
+          outline
+          label="Reload"
+          icon="refresh"
+        />
+        <q-btn
+          v-else
           @click="handleRetry"
           color="primary"
           outline
@@ -52,19 +60,22 @@
 <script setup>
 import { computed, onErrorCaptured, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { isChunkLoadError } from '../utils/chunkLoadError'
 
 const route = useRoute()
 const router = useRouter()
 const error = ref(null)
 const showErrorDetails = ref(false)
 const retryKey = ref(0)
+// Trying again would only ask for the same missing file.
+const needsReload = computed(() => isChunkLoadError(error.value))
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const title = computed(() => 'This view needs a refresh')
-const message = computed(
-  () => error.value?.message || 'Something went wrong while loading this feature.'
+const message = computed(() =>
+  needsReload.value
+    ? "This feature couldn't be downloaded. FM-Dash may have been updated since you opened this page: reload it and try again."
+    : error.value?.message || 'Something went wrong while loading this feature.'
 )
-// biome-ignore lint/correctness/noUnusedVariables: used in template
-const showRetry = computed(() => true)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const showDetails = computed(() => import.meta.env.DEV)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -78,7 +89,7 @@ const errorDetails = computed(() =>
       feature: route.name || 'page',
       route: route.fullPath,
       datasetSize: document.querySelectorAll('[data-player-row]').length || 'unknown',
-      message: message.value,
+      message: error.value?.message || message.value,
     },
     null,
     2
@@ -89,6 +100,10 @@ function handleRetry() {
   error.value = null
   showErrorDetails.value = false
   retryKey.value += 1
+}
+// biome-ignore lint/correctness/noUnusedVariables: used in template
+function reloadPage() {
+  window.location.reload()
 }
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function goToRecovery() {
