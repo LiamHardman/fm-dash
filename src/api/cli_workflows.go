@@ -292,6 +292,13 @@ func cliWorkflow(ctx context.Context, command string, args []string, o cliOption
 		return processBargainHunter(selected, 0, 0, 0, 100, 0), nil
 	case "recruitment free-agents", "recruitment wonderkids":
 		if command == "recruitment wonderkids" {
+			projected := func(p *Player) int {
+				age, _ := strconv.Atoi(p.Age)
+				return projectedOverall(age, p.Overall, p.CA, p.PA)
+			}
+			sort.SliceStable(selected, func(i, j int) bool {
+				return projected(&selected[i]) > projected(&selected[j])
+			})
 			counts := map[string]int{}
 			top := []Player{}
 			for _, p := range selected {

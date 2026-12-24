@@ -24,6 +24,11 @@ import {
 } from '../need'
 
 const DEFAULT_SORT = { key: 'rating', descending: true }
+// Views that are about something other than today's rating.
+const VIEW_SORTS = {
+  bargains: { key: 'value', descending: true },
+  wonderkids: { key: 'peer', descending: true },
+}
 const NO_DEPTH = { starters: [], cover: [], others: [] }
 // These are looked for from the low end first.
 const ASCENDING = new Set(['name', 'age', 'fee', 'wage', 'contract'])
@@ -124,11 +129,7 @@ export function useScouting(allPlayers) {
   )
 
   const chosenSort = ref(null)
-  const sort = computed(
-    () =>
-      chosenSort.value ??
-      (view.value === 'bargains' ? { key: 'value', descending: true } : DEFAULT_SORT)
-  )
+  const sort = computed(() => chosenSort.value ?? VIEW_SORTS[view.value] ?? DEFAULT_SORT)
   function sortBy(key) {
     const again = sort.value.key === key
     chosenSort.value = {

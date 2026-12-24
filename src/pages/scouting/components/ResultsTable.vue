@@ -108,7 +108,8 @@ export default defineComponent({
         ? {
             key: 'peer',
             label: 'For their age',
-            title: 'Rating against the average of the players listed at that age',
+            title:
+              'Rating they should grow into, against the average of the players listed at that age',
           }
         : {
             key: 'value',

@@ -85,7 +85,7 @@ Shows where your squad is weakest, and who on the market would improve it. Set a
 
 - **Upgrades**: players better than one of yours, compared side by side
 - **Bargains**: the best ratings for the fee, with a value score from 0 to 100
-- **Wonderkids**: the best players of each age from 15 to 21
+- **Wonderkids**: the best prospects of each age from 15 to 21, counting potential (PA) for save imports
 - **Free agents**: players without a club, or whose contracts end soon
 - **Ask the scout**: a written recommendation from an AI scout (needs an OpenAI API key; the others do not)
 

@@ -82,6 +82,16 @@ describe('createPlayerFilter', () => {
     expect(passes(hidden, injured, { hiddenAttributesAvailable: true })).toBe(false)
   })
 
+  it('applies minimum CA, and minimum PA only where the Dataset has it', () => {
+    const able = { ...striker, ca: 120, pa: 150 }
+    const paAvailable = { paAvailable: true }
+    expect(passes({ minCA: 120, minPA: 150 }, able, paAvailable)).toBe(true)
+    expect(passes({ minCA: 121 }, able)).toBe(false)
+    expect(passes({ minPA: 151 }, able, paAvailable)).toBe(false)
+    expect(passes({ minPA: 1 }, striker, paAvailable)).toBe(false)
+    expect(passes({ minPA: 151 }, striker)).toBe(true)
+  })
+
   it('recomputes when a reactive filter is changed in place', () => {
     const filters = ref({ name: '', transferValueRangeLocal: { min: 0, max: 1, userSet: false } })
     const matches = computed(() => [striker].filter(createPlayerFilter(filters.value)).length)

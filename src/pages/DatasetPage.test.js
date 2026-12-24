@@ -112,6 +112,21 @@ describe('DatasetPage filters', () => {
     expect(wrapper.vm.activeFilterCount).toBe(0)
   })
 
+  it.each([
+    ['starter', (vm) => vm.applyStarterPreset('high-potential-wonderkid')],
+    ['picker', () => filters().applyPresetFilter('wonderkids')],
+  ])('goes by PA for the %s wonderkid preset where the Dataset has it', async (_name, apply) => {
+    usePlayerStore().allPlayers = [
+      player('Raw', { age: 17, Overall: 55, ca: 90, pa: 170 }),
+      player('Capped', { age: 19, Overall: 80, ca: 140, pa: 145 }),
+      player('Older', { age: 24, Overall: 80, ca: 140, pa: 170 }),
+    ]
+    await mountPage()
+    await apply(wrapper.vm)
+    await flushPromises()
+    expect(shown()).toEqual(['Raw'])
+  })
+
   it('lists free agents for the Free Transfers preset', async () => {
     await mountPage()
     filters().applyPresetFilter('free-transfers')
@@ -122,6 +137,25 @@ describe('DatasetPage filters', () => {
   it('opens a shared search', async () => {
     await mountPage({ recipe: encodeSearchRecipe({ minOverall: 80 }) })
     expect(shown()).toEqual(['Star'])
+  })
+
+  it('filters by CA and PA although Settings hides both, and clears them again', async () => {
+    usePlayerStore().allPlayers = [
+      player('Low', { ca: 100, saveCa: 100, pa: 170 }),
+      player('Capped', { ca: 140, saveCa: 140, pa: 145 }),
+      player('Both', { ca: 130, saveCa: 130, pa: 165 }),
+    ]
+    await mountPage({ recipe: encodeSearchRecipe({ minCA: 120, minPA: 160 }) })
+    expect(shown()).toEqual(['Both'])
+    expect(wrapper.vm.activeFilterCount).toBe(2)
+    expect(filters().hasActiveStatFilters).toBe(true)
+    expect(filters().$props).toMatchObject({ paAvailable: true, caLabel: 'CA' })
+
+    filters().resetMinimumStats()
+    filters().applyMinimumStats()
+    await flushPromises()
+    expect(shown()).toHaveLength(3)
+    expect(wrapper.vm.activeFilterCount).toBe(0)
   })
 
   it('opens a saved search, also one from before unset filters were left out', async () => {

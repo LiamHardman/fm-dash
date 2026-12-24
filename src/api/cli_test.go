@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -211,6 +212,66 @@ func TestCLIWorkspaceLifecycleAndRevision(t *testing.T) {
 	code, _, _ = runTestCLI(t, "", "datasets", "show", "--workspace", dir, "--dataset", dataset.ID)
 	if code != 5 {
 		t.Fatalf("deleted Dataset still available: %d", code)
+	}
+}
+
+// The wonderkids with the most room to grow come before those who are only better today.
+func TestCLIWonderkidsRankByPotential(t *testing.T) {
+	data, err := os.ReadFile("testdata/cli/players.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	header, first := strings.Split(lines[0], ";"), strings.Split(lines[1], ";")
+	column := func(name string) int {
+		i := slices.Index(header, name)
+		if i < 0 {
+			t.Fatalf("fixture has no %s column", name)
+		}
+		return i
+	}
+	kid := func(uid, name, ca, pa string) string {
+		row := slices.Clone(first)
+		row[column("UID")], row[column("Name")], row[column("Age")] = uid, name, "17"
+		return strings.Join(append(row, ca, pa), ";")
+	}
+	file := strings.Join([]string{lines[0] + ";CA;PA", kid("1", "Capped", "120", "120"), kid("2", "Raw", "90", "180")}, "\n")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "kids.csv")
+	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, e, _ := runTestCLI(t, "", "datasets", "import", path, "--workspace", dir, "--name", "Kids")
+	if code != 0 {
+		t.Fatalf("import: %+v", e)
+	}
+	var dataset cliDataset
+	encoded, _ := json.Marshal(e.Data)
+	_ = json.Unmarshal(encoded, &dataset)
+	code, e, _ = runTestCLI(t, "", "recruitment", "wonderkids", "--workspace", dir, "--dataset", dataset.ID)
+	if code != 0 {
+		t.Fatalf("wonderkids: %+v", e)
+	}
+	var page struct {
+		Players []struct {
+			Name string `json:"name"`
+		} `json:"players"`
+	}
+	encoded, _ = json.Marshal(e.Data)
+	_ = json.Unmarshal(encoded, &page)
+	if len(page.Players) != 2 || page.Players[0].Name != "Raw" {
+		t.Errorf("wonderkids = %+v, want Raw first", page.Players)
+	}
+
+	code, e, _ = runTestCLI(t, "", "players", "list", "--preset", "high-potential-wonderkid", "--workspace", dir, "--dataset", dataset.ID)
+	if code != 0 {
+		t.Fatalf("preset: %+v", e)
+	}
+	page.Players = nil
+	encoded, _ = json.Marshal(e.Data)
+	_ = json.Unmarshal(encoded, &page)
+	if len(page.Players) != 1 || page.Players[0].Name != "Raw" {
+		t.Errorf("preset = %+v, want only Raw", page.Players)
 	}
 }
 

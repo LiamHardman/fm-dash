@@ -9,6 +9,10 @@ export function caSourceOf(players) {
     : 'estimated'
 }
 
+/** Whether any player carries a true PA, which only save imports have. */
+export const paAvailableIn = (players) =>
+  Array.isArray(players) && players.some((player) => player?.pa > 0)
+
 /** The label for CA columns, axes and filters: "CA" for true CA, "Est. CA" otherwise. */
 export function caLabel(source) {
   return source === 'save' ? 'CA' : 'Est. CA'

@@ -215,18 +215,43 @@ export function createNeedFilter(need, skip) {
   return (candidate) => checks.every((check) => check(candidate))
 }
 
+// The share of their room to grow (PA − CA) that players up to an age still realise, and how much
+// CA makes a rating point. As on the server: potentialRealisation and projectedOverall.
+const REALISED_GROWTH = [
+  [18, 0.8],
+  [20, 0.7],
+  [WONDERKID_AGE, 0.55],
+]
+const CA_PER_RATING_POINT = 3
+
+/**
+ * The rating a wonderkid is expected to reach; today's rating where the PA is unknown. It counts
+ * whether or not Settings shows CA and PA.
+ */
+function projectedRating({ player, rating }) {
+  const { age, ca, pa } = player
+  if (!(ca > 0 && pa > ca)) return rating
+  const [, share] = REALISED_GROWTH.find(([upTo]) => age <= upTo)
+  return rating + Math.round(((pa - ca) * share) / CA_PER_RATING_POINT)
+}
+
 function pickWonderkids(candidates) {
   const byAge = new Map()
   for (const candidate of candidates) {
     const { age } = candidate.player
     if (!(age > 0 && age <= WONDERKID_AGE)) continue
     if (!byAge.has(age)) byAge.set(age, [])
-    byAge.get(age).push(candidate)
+    byAge.get(age).push({ ...candidate, projected: projectedRating(candidate) })
   }
   return [...byAge.values()].flatMap((peers) => {
-    const best = peers.sort((a, b) => b.rating - a.rating).slice(0, WONDERKIDS_PER_AGE)
-    const mean = best.reduce((sum, { rating }) => sum + rating, 0) / best.length
-    return best.map((candidate) => ({ ...candidate, peer: Math.round(candidate.rating - mean) }))
+    const best = peers
+      .sort((a, b) => b.projected - a.projected || b.rating - a.rating)
+      .slice(0, WONDERKIDS_PER_AGE)
+    const mean = best.reduce((sum, { projected }) => sum + projected, 0) / best.length
+    return best.map((candidate) => ({
+      ...candidate,
+      peer: Math.round(candidate.projected - mean),
+    }))
   })
 }
 

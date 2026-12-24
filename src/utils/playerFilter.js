@@ -82,7 +82,7 @@ function hasRole(player, role) {
  */
 export function createPlayerFilter(
   filters,
-  { infAvailable = false, hiddenAttributesAvailable = false } = {}
+  { infAvailable = false, hiddenAttributesAvailable = false, paAvailable = false } = {}
 ) {
   const checks = []
 
@@ -189,6 +189,12 @@ export function createPlayerFilter(
       if (wage <= 0) return true
       return !(minSalary > 0 && wage < minSalary) && !(maxSalary > 0 && wage > maxSalary)
     })
+  }
+
+  // A shared or saved search may ask for PA in a Dataset without it, where nobody would match.
+  if (paAvailable && filters.minPA > 0) {
+    const { minPA } = filters
+    checks.push((player) => (player.pa || 0) >= minPA)
   }
 
   for (const [key, statOf] of Object.entries(STAT_MINIMUMS)) {

@@ -130,6 +130,8 @@
                         :unique-personalities="uniquePersonalities"
                         :hidden-attributes-available="hiddenAttributesAvailable"
                         :inf-available="infAvailable"
+                        :pa-available="paAvailable"
+                        :ca-label="caLabelText"
                         :transfer-value-range="transferValueRangeForFilters"
                         :initial-dataset-range="initialDatasetTransferValueRangeForFilters"
                         :salary-range="salaryRangeForFilters"
@@ -278,6 +280,7 @@ import { usePlayerStore } from '../stores/playerStore'
 import { useSavedSearchStore } from '../stores/savedSearchStore'
 import { useUiStore } from '../stores/uiStore'
 import { useWishlistStore } from '../stores/wishlistStore'
+import { caLabel, caSourceOf, paAvailableIn } from '../utils/caSource.js'
 import { exportPlayersToCSV } from '../utils/csvExport'
 import { defaultHiddenFilters, hasHiddenAttributes } from '../utils/hiddenAttributes.js'
 import { infFlagsAvailable } from '../utils/infFlags.js'
@@ -399,6 +402,7 @@ export default {
       maxSalary: 1000000, // Default to 1M, will be updated by watch function
       minOverall: 0,
       minCA: 0,
+      minPA: 0,
       minPAC: 0,
       minSHO: 0,
       minPAS: 0,
@@ -493,6 +497,10 @@ export default {
 
     const infAvailable = computed(() => infFlagsAvailable(allPlayersData.value))
 
+    // Unlike the columns, the CA and PA filters do not depend on the Settings toggles.
+    const paAvailable = computed(() => paAvailableIn(allPlayersData.value))
+    const caLabelText = computed(() => caLabel(caSourceOf(allPlayersData.value)))
+
     // The managed club's own players live on the My Team page, so the players table leaves them out.
     const browsablePlayers = computed(() => {
       const players = allPlayersData.value || []
@@ -507,6 +515,7 @@ export default {
       browsablePlayers.value.filter(
         createPlayerFilter(currentFilters.value, {
           infAvailable: infAvailable.value,
+          paAvailable: paAvailable.value,
           hiddenAttributesAvailable: hiddenAttributesAvailable.value,
         })
       )
@@ -969,6 +978,8 @@ export default {
     return {
       hiddenAttributesAvailable,
       infAvailable,
+      paAvailable,
+      caLabelText,
       pageLoading,
       pageLoadingError,
       allPlayersData,

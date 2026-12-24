@@ -170,6 +170,26 @@ describe('views', () => {
     expect(picked.find((c) => c.player.name === 'alone').peer).toBe(0)
   })
 
+  it('Wonderkids are ranked by the rating their PA should take them to', () => {
+    const kids = Array.from({ length: 10 }, (_, i) =>
+      player(`k${i}`, 70 + i, { age: 17, ca: 120, pa: 120 })
+    )
+    const raw = player('raw', 60, { age: 17, ca: 90, pa: 180 }) // 60 + 90 × 0.8 / 3 = 84
+    const picked = pickView('wonderkids', rate([...kids, raw]), need(), null)
+    expect(names(picked)[0]).toBe('raw')
+    expect(names(picked)).not.toContain('k0')
+    expect(picked[0]).toMatchObject({ rating: 60, projected: 84, peer: 8 })
+  })
+
+  it.each([
+    [18, 84],
+    [20, 81],
+    [21, 77], // 60 + 16.5, rounded as the server does
+  ])('a wonderkid of %i still realises part of their room to grow', (age, projected) => {
+    const [kid] = pickView('wonderkids', rate([player('a', 60, { age, ca: 90, pa: 180 })]), need())
+    expect(kid.projected).toBe(projected)
+  })
+
   it('Free agents have no club; contracts that end soon can be added', () => {
     const players = [
       player('none', 70, { club: '' }),

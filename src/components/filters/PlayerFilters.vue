@@ -410,6 +410,46 @@
 
                                     <div class="fifa-stat-item q-mb-md">
                                         <div class="text-caption q-mb-xs slider-label">
+                                            Min {{ caLabel }}:
+                                            <span
+                                                class="stat-value-badge q-ml-xs"
+                                                :class="getUnifiedRatingClass(filters.minCA, 200)"
+                                            >
+                                                {{ filters.minCA || 0 }}
+                                            </span>
+                                        </div>
+                                        <q-slider
+                                            v-model="filters.minCA"
+                                            :min="0"
+                                            :max="200"
+                                            :step="1"
+                                            color="primary"
+                                            class="q-px-sm"
+                                        />
+                                    </div>
+
+                                    <div v-if="paAvailable" class="fifa-stat-item q-mb-md">
+                                        <div class="text-caption q-mb-xs slider-label">
+                                            Min PA:
+                                            <span
+                                                class="stat-value-badge q-ml-xs"
+                                                :class="getUnifiedRatingClass(filters.minPA, 200)"
+                                            >
+                                                {{ filters.minPA || 0 }}
+                                            </span>
+                                        </div>
+                                        <q-slider
+                                            v-model="filters.minPA"
+                                            :min="0"
+                                            :max="200"
+                                            :step="1"
+                                            color="primary"
+                                            class="q-px-sm"
+                                        />
+                                    </div>
+
+                                    <div class="fifa-stat-item q-mb-md">
+                                        <div class="text-caption q-mb-xs slider-label">
                                             Min PAC:
                                             <span
                                                 class="stat-value-badge q-ml-xs"
@@ -1091,6 +1131,10 @@ export default defineComponent({
     hiddenAttributesAvailable: { type: Boolean, default: false },
     // Some player carries FM info flags (save imports, FM27 CSV-mod exports)
     infAvailable: { type: Boolean, default: false },
+    // Some player carries a true PA (save imports)
+    paAvailable: { type: Boolean, default: false },
+    // "CA", or "Est. CA" where it is an estimate
+    caLabel: { type: String, default: 'CA' },
   },
   emits: ['filter-changed'],
   setup(props, { emit }) {
@@ -1114,6 +1158,8 @@ export default defineComponent({
       maxSalary: SALARY_SLIDER_MAX,
       minSalary: 0, // Added for new salary range
       minOverall: 0,
+      minCA: 0,
+      minPA: 0,
       minPHY: 0,
       minSHO: 0,
       minPAS: 0,
@@ -1178,6 +1224,12 @@ export default defineComponent({
     // Preset Filters
     const selectedPreset = ref(null)
 
+    // Potential is what makes a wonderkid; without a PA in the Dataset, today's rating has to do.
+    const wonderkidFilters = () => ({
+      ageRange: { min: 15, max: 21 },
+      ...(props.paAvailable ? { minPA: 150 } : { minOverall: 75 }),
+    })
+
     const presetFilters = {
       'free-transfers': {
         label: 'Free Transfers',
@@ -1189,9 +1241,8 @@ export default defineComponent({
       wonderkids: {
         label: 'Wonderkids',
         description: 'Young talented players (15-21 years)',
-        filters: {
-          ageRange: { min: 15, max: 21 },
-          minOverall: 75,
+        get filters() {
+          return wonderkidFilters()
         },
       },
       'prime-players': {
@@ -1257,8 +1308,7 @@ export default defineComponent({
           filters.value.minOverall = 75
           break
         case 'high-potential-wonderkid':
-          filters.value.ageRange = { min: 15, max: 21 }
-          filters.value.minOverall = 75
+          Object.assign(filters.value, wonderkidFilters())
           break
         case 'affordable-target':
           filters.value.transferValueRangeLocal = {
@@ -1370,6 +1420,8 @@ export default defineComponent({
     const hasActiveStatFilters = computed(() => {
       const hasActiveFifaStats =
         filters.value.minOverall > 0 ||
+        filters.value.minCA > 0 ||
+        filters.value.minPA > 0 ||
         filters.value.minPHY > 0 ||
         filters.value.minSHO > 0 ||
         filters.value.minPAS > 0 ||
@@ -1695,6 +1747,8 @@ export default defineComponent({
         maxSalary: salarySliderMax.value,
         minSalary: 0, // Reset new salary range
         minOverall: 0,
+        minCA: 0,
+        minPA: 0,
         minPHY: 0,
         minSHO: 0,
         minPAS: 0,
@@ -1817,6 +1871,8 @@ export default defineComponent({
 
     const resetMinimumStats = () => {
       filters.value.minOverall = 0
+      filters.value.minCA = 0
+      filters.value.minPA = 0
       filters.value.minPHY = 0
       filters.value.minSHO = 0
       filters.value.minPAS = 0

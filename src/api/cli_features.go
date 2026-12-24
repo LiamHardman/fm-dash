@@ -155,6 +155,9 @@ func cliPreset(name string, players []Player) (map[string]any, error) {
 	case "first-team-ready":
 		return map[string]any{"ageRange": map[string]any{"min": 23, "max": 30}, "minOverall": 75}, nil
 	case "high-potential-wonderkid":
+		if measureSaveFieldCoverage(players).PA {
+			return map[string]any{"ageRange": map[string]any{"min": 15, "max": 21}, "minPA": 150}, nil
+		}
 		return map[string]any{"ageRange": map[string]any{"min": 15, "max": 21}, "minOverall": 75}, nil
 	case "affordable-target":
 		maximum := int64(0)
