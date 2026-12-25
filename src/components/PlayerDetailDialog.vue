@@ -454,7 +454,8 @@ async function addToShortlist() {
   const datasetId = props.datasetId || playerStore.currentDatasetId
   if (!datasetId) return
   const { name } = props.player
-  const added = await shortlistStore.addPlayer(datasetId, props.player)
+  // As they are now, also while an earlier year is on show.
+  const added = await shortlistStore.addPlayer(datasetId, details.playerNow, props.currencySymbol)
   $q.notify({
     type: added ? 'positive' : 'warning',
     message: added ? `${name} added to Shortlist` : `${name} is already in this Shortlist`,

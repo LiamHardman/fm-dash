@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { usePlayerStore } from '../stores/playerStore'
-import { useWishlistStore } from '../stores/wishlistStore'
+import { useShortlistStore } from '../stores/shortlistStore'
 import ScoutingPage from './ScoutingPage.vue'
 import ResultsChart from './scouting/components/ResultsChart.vue'
 import ScoutReport from './scouting/components/ScoutReport.vue'
@@ -148,7 +148,6 @@ describe('ScoutingPage', () => {
     store.allPlayers = [...SQUAD, ...MARKET]
     store.uniqueClubs = ['Lazio', 'Roma']
     store.detectedCurrencySymbol = '£'
-    vi.spyOn(useWishlistStore(), 'initializeWishlistForDataset').mockResolvedValue()
     managed = json({ club: 'Roma', division: 'Serie A' })
     scoutAnswer = json({ error: 'no API key provided — add one in Settings' }, 401)
     vi.stubGlobal(
@@ -246,10 +245,9 @@ describe('ScoutingPage', () => {
     await click('Open player')
     expect(wrapper.vm.openedPlayer.name).toBe('Top Striker')
 
-    const wishlist = useWishlistStore()
-    const add = vi.spyOn(wishlist, 'addToWishlist').mockResolvedValue(true)
+    const add = vi.spyOn(useShortlistStore(), 'addPlayer').mockResolvedValue(true)
     await click('Shortlist')
-    expect(add).toHaveBeenCalledWith('save', expect.objectContaining({ name: 'Top Striker' }))
+    expect(add).toHaveBeenCalledWith('save', expect.objectContaining({ name: 'Top Striker' }), '£')
 
     await click('Compare')
     expect(wrapper.vm.compared.map(({ name }) => name)).toEqual(['Top Striker', 'Own Second'])

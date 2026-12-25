@@ -172,7 +172,7 @@
               :rating="selected.rating"
               :position="need.position"
               :base="base"
-              :shortlisted="wishlistStore.isInWishlist(datasetId, selected.player)"
+              :shortlisted="!!shortlistStore.findItem(datasetId, selected.player)"
               :currency-symbol="currencySymbol"
               @open="openPlayer"
               @shortlist="toggleShortlist"
@@ -217,7 +217,7 @@ import PageHeader from '../components/layout/PageHeader.vue'
 import ManagedTeamDialog from '../components/ManagedTeamDialog.vue'
 import PlayerComparisonDialog from '../components/PlayerComparisonDialog.vue'
 import { usePlayerStore } from '../stores/playerStore'
-import { useWishlistStore } from '../stores/wishlistStore'
+import { useShortlistStore } from '../stores/shortlistStore'
 import { apiUrl } from '../utils/apiEndpoint'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import SegmentedControl from './performance/components/SegmentedControl.vue'
@@ -252,7 +252,7 @@ export default defineComponent({
     const route = useRoute()
     const router = useRouter()
     const playerStore = usePlayerStore()
-    const wishlistStore = useWishlistStore()
+    const shortlistStore = useShortlistStore()
 
     const allPlayers = computed(() => playerStore.allPlayers)
     const datasetId = computed(() => playerStore.currentDatasetId || '')
@@ -287,7 +287,6 @@ export default defineComponent({
         if (requestedId !== id) return
         managedTeam.value = saved
         scouting.start(route.query, saved)
-        wishlistStore.initializeWishlistForDataset(id)
       } catch (error) {
         if (requestedId !== id) return
         pageError.value = `${error.message || 'Unknown server error'}. Please try uploading again.`
@@ -372,7 +371,7 @@ export default defineComponent({
       allPlayers,
       datasetId,
       playerStore,
-      wishlistStore,
+      shortlistStore,
       currencySymbol: computed(() => playerStore.detectedCurrencySymbol || '£'),
       hasContracts: computed(() => allPlayers.value.some((p) => contractDaysOf(p) !== null)),
       pageLoading,
@@ -390,10 +389,16 @@ export default defineComponent({
           ? need.tiers.filter((t) => t !== tier)
           : [...need.tiers, tier]
       },
-      toggleShortlist: (player) =>
-        wishlistStore.isInWishlist(datasetId.value, player)
-          ? wishlistStore.removeFromWishlist(datasetId.value, player)
-          : wishlistStore.addToWishlist(datasetId.value, player),
+      toggleShortlist: async (player) => {
+        const item = shortlistStore.findItem(datasetId.value, player)
+        if (item) await shortlistStore.removeItem(item)
+        else
+          await shortlistStore.addPlayer(
+            datasetId.value,
+            player,
+            playerStore.detectedCurrencySymbol
+          )
+      },
       showManagedTeam,
       onManagedTeamSaved,
       showPlayer,

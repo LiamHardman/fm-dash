@@ -549,7 +549,8 @@ export default {
       if (contextMenuPlayer.value && currentDatasetId.value) {
         const success = await shortlistStore.addPlayer(
           currentDatasetId.value,
-          contextMenuPlayer.value
+          contextMenuPlayer.value,
+          props.currencySymbol
         )
         if (success) {
           $q.notify({

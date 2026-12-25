@@ -71,8 +71,8 @@
                                 <td><StarRating tiered :stars="row.divisionStars" :show-label="false" /></td>
                                 <td class="text-muted">{{ relativeTime(row.generatedAt) }}</td>
                                 <td class="actions-cell">
-                                    <q-btn dense flat round icon="favorite_border" size="sm" @click="addToWishlist(row)">
-                                        <q-tooltip>Add to wishlist</q-tooltip>
+                                    <q-btn dense flat round icon="playlist_add" size="sm" @click="addToShortlist(row)">
+                                        <q-tooltip>Add to Shortlist</q-tooltip>
                                     </q-btn>
                                     <q-btn dense flat round icon="close" size="sm" @click="removeReport(row)">
                                         <q-tooltip>Remove</q-tooltip>
@@ -120,7 +120,7 @@ import SectionCard from '../components/layout/SectionCard.vue'
 import StatTile from '../components/layout/StatTile.vue'
 import StarRating from '../components/StarRating.vue'
 import { usePlayerStore } from '../stores/playerStore'
-import { useWishlistStore } from '../stores/wishlistStore'
+import { useShortlistStore } from '../stores/shortlistStore'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 
 const GRADE_COLORS = {
@@ -140,7 +140,7 @@ export default defineComponent({
   setup() {
     const router = useRouter()
     const playerStore = usePlayerStore()
-    const wishlistStore = useWishlistStore()
+    const shortlistStore = useShortlistStore()
 
     const currentDatasetId = computed(() => playerStore.currentDatasetId)
     const detectedCurrencySymbol = computed(() => playerStore.detectedCurrencySymbol)
@@ -228,7 +228,7 @@ export default defineComponent({
       showPlayerDetailDialog.value = true
     }
 
-    async function addToWishlist(row) {
+    async function addToShortlist(row) {
       const player = resolvePlayer(row.playerUid)
       if (!player) {
         Notify.create({
@@ -237,12 +237,16 @@ export default defineComponent({
         })
         return
       }
-      const added = await wishlistStore.addToWishlist(currentDatasetId.value, player)
+      const added = await shortlistStore.addPlayer(
+        currentDatasetId.value,
+        player,
+        detectedCurrencySymbol.value
+      )
       Notify.create({
         type: added ? 'positive' : 'info',
         message: added
-          ? `${player.name} added to wishlist`
-          : `${player.name} is already on your wishlist`,
+          ? `${player.name} added to Shortlist`
+          : `${player.name} is already in this Shortlist`,
         position: 'top',
       })
     }
@@ -288,7 +292,7 @@ export default defineComponent({
       showPlayerDetailDialog,
       openPosition,
       openReport,
-      addToWishlist,
+      addToShortlist,
       removeReport,
       goToDataset,
     }

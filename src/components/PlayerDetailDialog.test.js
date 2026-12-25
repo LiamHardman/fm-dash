@@ -776,7 +776,7 @@ describe('PlayerDetailDialog', () => {
     const addPlayer = vi.spyOn(useShortlistStore(), 'addPlayer')
     addPlayer.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
     await press('s')
-    expect(addPlayer).toHaveBeenCalledWith('ds', expect.objectContaining({ uid: 1 }))
+    expect(addPlayer).toHaveBeenCalledWith('ds', expect.objectContaining({ uid: 1 }), '€')
     expect($q.notify).toHaveBeenLastCalledWith(
       expect.objectContaining({ type: 'positive', message: 'Player 1 added to Shortlist' })
     )

@@ -3,7 +3,7 @@
     <div class="page-container">
       <PageHeader
         title="Shortlists"
-        subtitle="Plan recruitment across datasets. Player details are resolved from their available source Datasets."
+        subtitle="The players you are after, and what you plan to pay for them."
         icon="playlist_add_check"
       >
         <template #actions>
@@ -15,65 +15,61 @@
       <ProfileSyncStatus :store="shortlistStore" />
 
       <q-card flat bordered class="list-toolbar q-mb-md">
-        <q-card-section class="row items-center q-col-gutter-md">
-          <div class="col-12 col-sm">
-            <q-select
-              v-model="shortlistStore.activeListId"
-              :options="listOptions"
-              emit-value
-              map-options
-              outlined
-              dense
-              label="Active shortlist"
-            />
-          </div>
-          <div class="col-auto row q-gutter-sm">
-            <q-btn flat dense icon="edit" label="Rename" @click="openRenameDialog" />
-            <q-btn
-              flat
-              dense
-              color="negative"
-              icon="delete_outline"
-              label="Delete"
-              :disable="shortlistStore.document.lists.length === 1"
-              @click="confirmDelete"
-            />
-          </div>
-        </q-card-section>
+        <q-select
+          v-model="shortlistStore.activeListId"
+          class="list-toolbar__list"
+          :options="listOptions"
+          emit-value
+          map-options
+          outlined
+          dense
+          label="Shortlist"
+        />
+        <q-select
+          class="list-toolbar__unit"
+          outlined
+          dense
+          label="Currency"
+          :model-value="currency"
+          :options="['USD', 'GBP', 'EUR', 'AUD', 'CAD', 'JPY', 'BRL', 'CHF']"
+          @update:model-value="shortlistStore.updatePlanning({ currency: $event })"
+        >
+          <q-tooltip>Target amounts are in this currency. Changing it does not convert them.</q-tooltip>
+        </q-select>
+        <q-select
+          class="list-toolbar__unit"
+          outlined
+          dense
+          label="Wages per"
+          :model-value="wagePeriod"
+          :options="['week', 'month', 'year']"
+          @update:model-value="shortlistStore.updatePlanning({ wagePeriod: $event })"
+        >
+          <q-tooltip>Target wages are for this period. Changing it does not convert them.</q-tooltip>
+        </q-select>
+        <div class="list-toolbar__actions">
+          <q-btn flat round dense icon="edit" aria-label="Rename shortlist" @click="openRenameDialog">
+            <q-tooltip>Rename</q-tooltip>
+          </q-btn>
+          <q-btn
+            flat
+            round
+            dense
+            icon="delete_outline"
+            aria-label="Delete shortlist"
+            :disable="shortlistStore.document.lists.length === 1"
+            @click="confirmDelete"
+          >
+            <q-tooltip>Delete</q-tooltip>
+          </q-btn>
+        </div>
       </q-card>
 
-      <q-card flat bordered class="q-mb-md"><q-card-section class="row q-gutter-md">
-        <q-select class="planning-unit" outlined dense label="Planning currency" :model-value="shortlistStore.activeList?.currency || 'USD'" :options="['USD', 'GBP', 'EUR', 'AUD', 'CAD', 'JPY', 'BRL', 'CHF']" @update:model-value="shortlistStore.updatePlanning({ currency: $event })" />
-        <q-select class="planning-unit" outlined dense label="Wage period" :model-value="shortlistStore.activeList?.wagePeriod || 'week'" :options="['week', 'month', 'year']" @update:model-value="shortlistStore.updatePlanning({ wagePeriod: $event })" />
-        <div class="text-caption">Amounts are entered in these planning units. Changing units does not convert existing numbers.</div>
-      </q-card-section></q-card>
-      <div class="summary-grid q-mb-md">
-        <StatTile icon="groups" label="Targets" :value="activeItems.length" />
-        <StatTile icon="account_balance_wallet" label="Target fees" :value="formatMoney(targetFeeTotal)" />
-        <StatTile icon="payments" :label="`Target wages / ${shortlistStore.activeList?.wagePeriod || 'week'}`" :value="formatMoney(targetWageTotal)" />
-        <StatTile icon="warning_amber" label="Unavailable references" :value="unavailableCount" />
-      </div>
-
-      <SectionCard v-if="coverage.length" title="Current position coverage" icon="shield">
-        <div class="coverage-row">
-          <q-chip v-for="entry in coverage" :key="entry.position" outline color="primary">
-            {{ entry.position }}: {{ entry.count }}
-          </q-chip>
-        </div>
-      </SectionCard>
-
-      <q-banner v-if="unavailableCount" rounded class="q-mt-md bg-orange-1 text-orange-10">
-        {{ unavailableCount }} player reference{{ unavailableCount === 1 ? '' : 's' }} are loading or unavailable. Planning metadata remains available.
-      </q-banner>
-
-      <q-btn flat dense icon="refresh" label="Refresh player references" @click="refreshReferences" />
-      <RecruitmentScenarios v-if="shortlistStore.loaded" :store="shortlistStore" :entries="entries" />
       <EmptyState
         v-if="!activeItems.length"
-        class="q-mt-md"
         icon="playlist_add"
-        title="This Shortlist is empty"
-        description="Add players from a player table using the Add to Shortlist action."
+        title="This shortlist is empty"
+        description="Right-click a player in a table, or press S while their details are open, to add them."
       >
         <template #actions>
           <q-btn
@@ -86,88 +82,72 @@
         </template>
       </EmptyState>
 
-      <div v-else class="q-mt-md">
+      <template v-else>
+        <div class="summary-grid q-mb-md">
+          <StatTile icon="groups" label="Targets" :value="activeItems.length" />
+          <StatTile icon="account_balance_wallet" label="Target fees" :value="formatMoney(targetFeeTotal)" />
+          <StatTile icon="payments" :label="`Target wages / ${wagePeriod}`" :value="formatMoney(targetWageTotal)" />
+        </div>
+
+        <div v-if="unavailable.length" class="notice" role="status">
+          <q-icon name="warning_amber" size="sm" color="warning" />
+          <span>
+            {{ unavailable.length === 1 ? '1 player' : `${unavailable.length} players` }} could not be found. Your
+            plans for them are kept.
+          </span>
+          <q-btn flat dense no-caps color="primary" label="Try again" @click="refreshReferences" />
+        </div>
+        <div v-if="fillable.length" class="notice">
+          <q-icon name="payments" size="sm" color="primary" />
+          <span>
+            {{ fillable.length === 1 ? '1 target has' : `${fillable.length} targets have` }} no planned fee or wage.
+          </span>
+          <q-btn
+            flat
+            dense
+            no-caps
+            color="primary"
+            label="Use current values"
+            @click="shortlistStore.fillAmounts(fillable)"
+          />
+        </div>
+
         <section v-for="group in groupedItems" :key="group.value" class="status-section">
-          <div class="status-heading">
-            <h2>{{ group.label }}</h2>
-            <q-badge color="primary" :label="group.items.length" />
-          </div>
-          <q-card v-for="entry in group.items" :key="entry.key" flat bordered class="target-card">
-            <q-card-section class="target-grid">
-              <div class="target-player">
-                <template v-if="entry.player">
-                  <div class="text-subtitle1">{{ entry.player.name }}</div>
-                  <div class="text-caption text-grey-7">
-                    {{ entry.player.club || 'No club' }} · {{ entry.player.position || entry.player.pos || entry.player.Position || 'Position unavailable' }}
-                  </div>
-                </template>
-                <template v-else>
-                  <div class="text-subtitle1">Player unavailable</div>
-                  <div class="text-caption text-grey-7">{{ referenceStateLabel(entry.state) }}</div>
-                </template>
-              </div>
-              <q-select
-                v-model="entry.item.status"
-                :options="statusOptions"
-                emit-value
-                map-options
-                outlined
-                dense
-                label="Status"
-                @update:model-value="saveItem(entry.item)"
-              />
-              <q-select
-                v-model="entry.item.priority"
-                :options="priorityOptions"
-                emit-value
-                map-options
-                outlined
-                dense
-                label="Priority"
-                @update:model-value="saveItem(entry.item)"
-              />
-              <q-input
-                v-model.number="entry.item.targetFee"
-                outlined
-                dense
-                type="number"
-                min="0"
-                :label="`Target fee (${shortlistStore.activeList?.currency || 'USD'})`"
-                @update:model-value="saveItem(entry.item)"
-              />
-              <q-input
-                v-model.number="entry.item.targetWage"
-                outlined
-                dense
-                type="number"
-                min="0"
-                :label="`Wage (${shortlistStore.activeList?.currency || 'USD'} / ${shortlistStore.activeList?.wagePeriod || 'week'})`"
-                @update:model-value="saveItem(entry.item)"
-              />
-              <q-btn flat round color="negative" icon="close" aria-label="Remove target" @click="removeItem(entry.item)" />
-            </q-card-section>
-            <q-card-section class="target-notes q-pt-none">
-              <q-input
-                :model-value="entry.item.tags.join(', ')"
-                outlined
-                dense
-                label="Tags"
-                hint="Separate tags with commas"
-                @update:model-value="updateTags(entry.item, $event)"
-              />
-              <q-input
-                v-model="entry.item.notes"
-                outlined
-                dense
-                autogrow
-                label="Notes"
-                @blur="saveItem(entry.item)"
-              />
-            </q-card-section>
+          <h2>{{ group.label }} <span>{{ group.items.length }}</span></h2>
+          <q-card flat bordered class="status-section__targets">
+            <ShortlistTarget
+              v-for="entry in group.items"
+              :key="entry.key"
+              :entry="entry"
+              :statuses="statusOptions"
+              :currency="currency"
+              :wage-period="wagePeriod"
+              @open="openPlayer(entry)"
+              @update="shortlistStore.updateItem(entry.item, $event)"
+              @remove="shortlistStore.removeItem(entry.item)"
+            />
           </q-card>
         </section>
-      </div>
+
+        <div v-if="coverage.length" class="coverage">
+          <span>Positions covered</span>
+          <q-chip v-for="entry in coverage" :key="entry.position" dense outline color="primary">
+            {{ entry.position }}: {{ entry.count }}
+          </q-chip>
+        </div>
+      </template>
+
+      <RecruitmentScenarios v-if="shortlistStore.loaded" :store="shortlistStore" :entries="entries" />
     </div>
+
+    <PlayerDetailDialog
+      :player="opened?.player ?? null"
+      :show="showPlayer"
+      :dataset-id="opened?.item.playerRef.datasetId"
+      :currency-symbol="opened?.currencySymbol || '£'"
+      :open-beside="openBeside"
+      @close="showPlayer = false"
+    />
 
     <q-dialog v-model="showListDialog">
       <q-card style="min-width: 320px">
@@ -188,17 +168,19 @@
 </template>
 
 <script>
-import { computed, defineComponent, onMounted, ref } from 'vue'
+import { computed, defineComponent, onMounted, ref, shallowRef } from 'vue'
 import EmptyState from '../components/layout/EmptyState.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
-import SectionCard from '../components/layout/SectionCard.vue'
 import StatTile from '../components/layout/StatTile.vue'
 import ProfileBackupDialog from '../components/ProfileBackupDialog.vue'
 import ProfileSyncStatus from '../components/ProfileSyncStatus.vue'
 import RecruitmentScenarios from '../components/RecruitmentScenarios.vue'
-import { usePlayerReferences } from '../composables/usePlayerReferences'
+import ShortlistTarget from '../components/shortlist/ShortlistTarget.vue'
+import { playerReferenceKey, usePlayerReferences } from '../composables/usePlayerReferences'
 import { usePlayerStore } from '../stores/playerStore'
 import { useShortlistStore } from '../stores/shortlistStore'
+import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
+import { adoptCurrency, currentAmounts } from '../utils/shortlistAmounts'
 
 const statusOptions = [
   { label: 'Watching', value: 'watching' },
@@ -207,11 +189,7 @@ const statusOptions = [
   { label: 'Signed', value: 'signed' },
   { label: 'Not pursuing', value: 'not_pursuing' },
 ]
-const priorityOptions = [
-  { label: 'High', value: 'high' },
-  { label: 'Medium', value: 'medium' },
-  { label: 'Low', value: 'low' },
-]
+const PRIORITY_ORDER = ['high', 'medium', 'low']
 const includedInBudget = new Set(['watching', 'scouting', 'bid_planned'])
 
 export default defineComponent({
@@ -222,7 +200,8 @@ export default defineComponent({
     ProfileBackupDialog,
     EmptyState,
     PageHeader,
-    SectionCard,
+    PlayerDetailDialog,
+    ShortlistTarget,
     StatTile,
   },
   setup() {
@@ -239,20 +218,46 @@ export default defineComponent({
     )
     const entries = computed(() =>
       activeItems.value.map((item) => {
-        const key = `${item.playerRef.datasetId}:${item.playerRef.playerUid}`
+        const key = playerReferenceKey(item.playerRef)
         const live = resolved.value.get(key)
-        return { item, key, state: live?.state || 'loading', player: live?.player || null }
+        return {
+          item,
+          key,
+          state: live?.state || 'loading',
+          player: live?.player || null,
+          currencySymbol: live?.currencySymbol || '',
+        }
       })
     )
     const groupedItems = computed(() =>
       statusOptions
         .map((status) => ({
           ...status,
-          items: entries.value.filter((entry) => entry.item.status === status.value),
+          items: entries.value
+            .filter((entry) => entry.item.status === status.value)
+            .sort(
+              (a, b) =>
+                PRIORITY_ORDER.indexOf(a.item.priority) - PRIORITY_ORDER.indexOf(b.item.priority)
+            ),
         }))
         .filter((group) => group.items.length)
     )
-    const unavailableCount = computed(() => entries.value.filter((entry) => !entry.player).length)
+    const unavailable = computed(() =>
+      entries.value.filter((entry) => !entry.player && entry.state !== 'loading')
+    )
+    const currency = computed(() => shortlistStore.activeList?.currency || 'USD')
+    const wagePeriod = computed(() => shortlistStore.activeList?.wagePeriod || 'week')
+    // Targets without any amounts that the save has a value or wage for, in the list's currency.
+    const fillable = computed(() =>
+      entries.value.filter(({ item, player, currencySymbol }) => {
+        if (!player || !includedInBudget.has(item.status)) return false
+        if (item.targetFee || item.targetWage) return false
+        const list = { ...shortlistStore.activeList }
+        adoptCurrency(list, currencySymbol)
+        const now = currentAmounts(player, currencySymbol, list)
+        return now.targetFee > 0 || now.targetWage > 0
+      })
+    )
     const budgetItems = computed(() =>
       activeItems.value.filter((item) => includedInBudget.has(item.status))
     )
@@ -266,8 +271,8 @@ export default defineComponent({
       const counts = new Map()
       for (const entry of entries.value) {
         if (!entry.player || !includedInBudget.has(entry.item.status)) continue
-        const position = entry.player.pos || entry.player.Position
-        if (position) counts.set(position, (counts.get(position) || 0) + 1)
+        for (const position of new Set(entry.player.parsedPositions || []))
+          counts.set(position, (counts.get(position) || 0) + 1)
       }
       return [...counts.entries()].map(([position, count]) => ({ position, count }))
     })
@@ -277,15 +282,19 @@ export default defineComponent({
 
     onMounted(() => shortlistStore.load().catch(() => {}))
 
-    const saveItem = (item) => shortlistStore.updateItem(item, {})
-    const updateTags = (item, value) =>
-      shortlistStore.updateItem(item, {
-        tags: String(value)
-          .split(',')
-          .map((tag) => tag.trim())
-          .filter(Boolean),
-      })
-    const removeItem = (item) => shortlistStore.removeItem(item)
+    const openedKey = shallowRef('')
+    const showPlayer = ref(false)
+    const opened = computed(() => entries.value.find((entry) => entry.key === openedKey.value))
+    const openPlayer = (entry) => {
+      openedKey.value = entry.key
+      showPlayer.value = true
+    }
+    // The arrow keys go through the players in the order on the page.
+    const openBeside = (step) => {
+      const shown = groupedItems.value.flatMap((group) => group.items).filter((e) => e.player)
+      const beside = shown[shown.findIndex((entry) => entry.key === openedKey.value) + step]
+      if (beside) openedKey.value = beside.key
+    }
     const openCreateDialog = () => {
       listDialogMode.value = 'create'
       listName.value = ''
@@ -308,17 +317,10 @@ export default defineComponent({
       await shortlistStore.deleteActiveList()
       showDeleteDialog.value = false
     }
-    const referenceStateLabel = (state) =>
-      ({
-        loading: 'Loading player?',
-        expired: 'Source Dataset expired or deleted',
-        missing: 'Player absent from source Dataset',
-        failed: 'Could not load source Dataset. Retry below.',
-      })[state] || 'Unavailable'
     const formatMoney = (value) =>
       new Intl.NumberFormat(undefined, {
         style: 'currency',
-        currency: shortlistStore.activeList?.currency || 'USD',
+        currency: currency.value,
         maximumFractionDigits: 0,
       }).format(value || 0)
     const csvCell = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`
@@ -343,8 +345,8 @@ export default defineComponent({
           entry.item.priority,
           entry.item.targetFee,
           entry.item.targetWage,
-          shortlistStore.activeList?.currency || 'USD',
-          shortlistStore.activeList?.wagePeriod || 'week',
+          currency.value,
+          wagePeriod.value,
           entry.item.tags.join(', '),
           entry.item.notes,
         ])
@@ -362,24 +364,26 @@ export default defineComponent({
       shortlistStore,
       entries,
       refreshReferences,
-      referenceStateLabel,
       currentDatasetId,
       activeItems,
       groupedItems,
-      unavailableCount,
+      unavailable,
+      fillable,
+      currency,
+      wagePeriod,
+      opened,
+      showPlayer,
+      openPlayer,
+      openBeside,
       targetFeeTotal,
       targetWageTotal,
       coverage,
       listOptions,
       statusOptions,
-      priorityOptions,
       showListDialog,
       showDeleteDialog,
       listDialogMode,
       listName,
-      saveItem,
-      updateTags,
-      removeItem,
       openCreateDialog,
       openRenameDialog,
       submitListDialog,
@@ -394,17 +398,28 @@ export default defineComponent({
 
 <style lang="scss" scoped>
 .shortlists-page { min-height: 100vh; }
-.planning-unit { min-width: 180px; flex: 1 1 180px; }
 .page-container { max-width: var(--content-max-width); margin: 0 auto; padding: var(--page-gutter); }
-.list-toolbar, .target-card { background: var(--surface-card); }
+.list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.75rem; background: var(--surface-card); }
+.list-toolbar__list { flex: 1 1 220px; }
+.list-toolbar__unit { flex: 0 1 130px; }
+.list-toolbar__actions { display: flex; }
 .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--section-gap); }
-.coverage-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.status-section { margin-top: 1.5rem; }
-.status-heading { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
-.status-heading h2 { font-size: 1rem; margin: 0; }
-.target-card + .target-card { margin-top: 0.75rem; }
-.target-grid { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(4, minmax(120px, 1fr)) auto; gap: 0.75rem; align-items: center; }
-.target-notes { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(220px, 2fr); gap: 0.75rem; }
-@media (max-width: 900px) { .target-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .target-player { grid-column: 1 / -1; } }
-@media (max-width: 600px) { .page-container { padding: var(--page-gutter-sm); } .target-grid, .target-notes { grid-template-columns: 1fr; } }
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--surface-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--text-primary);
+}
+.status-section { margin-top: 1.25rem; }
+.status-section h2 { margin: 0 0 0.4rem; font-size: 1rem; font-weight: 600; line-height: 1.5; color: var(--text-primary); }
+.status-section h2 span { color: var(--text-secondary); font-weight: 400; }
+.status-section__targets { background: var(--surface-card); }
+.coverage { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; margin-top: 1rem; color: var(--text-secondary); }
+@media (max-width: 600px) { .page-container { padding: var(--page-gutter-sm); } }
 </style>

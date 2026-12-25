@@ -38,6 +38,38 @@ func TestPlayerReferencesResolveAcrossDatasets(t *testing.T) {
 	}
 }
 
+// The shortlist resolves its players on every visit, so that must not read the save each time.
+func TestPlayerReferencesUseTheCachedDataset(t *testing.T) {
+	previous := storage
+	storage = CreateInMemoryStorage()
+	t.Cleanup(func() { storage = previous })
+	id := "ce27fb2f-5d0f-4a09-b11c-591dcbf25da1"
+	// Published but not in storage, as a save is just after its import.
+	publishPlayers(id, []Player{{UID: 7, Name: "Seven", TransferValueAmount: 26_000_000, WageAmount: 90_000}}, "£")
+	t.Cleanup(func() { datasetCache.remove(id) })
+
+	before := datasetRetrieves.Load()
+	body, _ := json.Marshal(map[string]any{"references": []ShortlistPlayerRef{{id, 7}}})
+	w := httptest.NewRecorder()
+	playerReferencesHandler(w, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(string(body))))
+	var result struct {
+		Items []resolvedPlayerReference `json:"items"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Items) != 1 || result.Items[0].State != "available" || result.Items[0].Player == nil {
+		t.Fatalf("unexpected response %d %s", w.Code, w.Body.String())
+	}
+	item := result.Items[0]
+	if item.CurrencySymbol != "£" || item.Player.TransferValueAmount != 26_000_000 || item.Player.WageAmount != 90_000 {
+		t.Errorf("value, wage or currency missing: %s", w.Body.String())
+	}
+	if got := datasetRetrieves.Load() - before; got != 0 {
+		t.Errorf("read the Dataset from storage %d times, want 0", got)
+	}
+}
+
 func TestProfileBackupValidationRejectsSnapshotsAndInvalidUnits(t *testing.T) {
 	base := `{"version":1,"shortlists":{"version":1,"lists":[{"id":"a","name":"A","currency":"GBP","wagePeriod":"week","items":[]}]},"savedSearches":{"version":1,"searches":[]},"progressionProjects":{"version":1,"projects":[]}}`
 	for _, tc := range []struct {

@@ -11,13 +11,30 @@ type resolvedPlayerReference struct {
 	PlayerRef ShortlistPlayerRef `json:"playerRef"`
 	State     string             `json:"state"`
 	Player    *referencedPlayer  `json:"player,omitempty"`
+	// CurrencySymbol is what the player's value and wage are in.
+	CurrencySymbol string `json:"currencySymbol,omitempty"`
 }
 type referencedPlayer struct {
-	UID             int64    `json:"uid"`
-	Name            string   `json:"name"`
-	Club            string   `json:"club"`
-	Position        string   `json:"position"`
-	ParsedPositions []string `json:"parsedPositions"`
+	UID                 int64    `json:"uid"`
+	Name                string   `json:"name"`
+	Age                 string   `json:"age"`
+	Club                string   `json:"club"`
+	Position            string   `json:"position"`
+	ParsedPositions     []string `json:"parsedPositions"`
+	Overall             int      `json:"overall"`
+	TransferValue       string   `json:"transfer_value"`
+	TransferValueAmount int64    `json:"transferValueAmount"`
+	Wage                string   `json:"wage"`
+	WageAmount          int64    `json:"wageAmount"`
+}
+
+func newReferencedPlayer(p *Player) *referencedPlayer {
+	return &referencedPlayer{
+		UID: p.UID, Name: p.Name, Age: p.Age, Club: p.Club,
+		Position: p.Position, ParsedPositions: p.ParsedPositions, Overall: p.Overall,
+		TransferValue: p.TransferValue, TransferValueAmount: p.TransferValueAmount,
+		Wage: p.Wage, WageAmount: p.WageAmount,
+	}
 }
 
 // Resolve live data without copying it into durable profile documents.
@@ -35,6 +52,7 @@ func playerReferencesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	groups := map[string]map[int64]*referencedPlayer{}
 	states := map[string]string{}
+	currencies := map[string]string{}
 	for _, ref := range request.References {
 		if _, err := uuid.Parse(ref.DatasetID); err != nil || ref.PlayerUID <= 0 {
 			WriteErrorResponse(w, r, "invalid_references", "Invalid Player reference", nil, http.StatusBadRequest)
@@ -53,7 +71,9 @@ func playerReferencesHandler(w http.ResponseWriter, r *http.Request) {
 			states[id] = "failed"
 			continue
 		}
-		players, _, err := RetrieveDataset(id)
+		// Through the cache: decoding a whole save again for each request takes seconds, and one
+		// that was just imported may not be in storage yet.
+		players, currency, err := GetPlayerDataContext(r.Context(), id)
 		if err != nil {
 			states[id] = "failed"
 			if datasetMissing(err) {
@@ -62,15 +82,16 @@ func playerReferencesHandler(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		states[id] = "available"
-		for _, player := range players {
-			if _, ok := wanted[player.UID]; ok {
-				wanted[player.UID] = &referencedPlayer{player.UID, player.Name, player.Club, player.Position, player.ParsedPositions}
+		currencies[id] = currency
+		for i := range players {
+			if _, ok := wanted[players[i].UID]; ok {
+				wanted[players[i].UID] = newReferencedPlayer(&players[i])
 			}
 		}
 	}
 	items := make([]resolvedPlayerReference, 0, len(request.References))
 	for _, ref := range request.References {
-		item := resolvedPlayerReference{PlayerRef: ref, State: states[ref.DatasetID], Player: groups[ref.DatasetID][ref.PlayerUID]}
+		item := resolvedPlayerReference{PlayerRef: ref, State: states[ref.DatasetID], Player: groups[ref.DatasetID][ref.PlayerUID], CurrencySymbol: currencies[ref.DatasetID]}
 		if item.State == "available" && item.Player == nil {
 			item.State = "missing"
 		}

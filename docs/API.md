@@ -176,4 +176,4 @@ The Scout Assistant (`/api/chatbot/{datasetId}`) and Scout Report (`/api/scout-r
 
 Only missing documents return defaults. Deploy frontend and backend together when adopting this contract.
 
-`POST /api/profile/player-references` resolves player references across Datasets. `POST /api/profile/validate-backup` validates a versioned profile backup without writing it. Restore writes each profile document independently using the revision contract above.
+`POST /api/profile/player-references` resolves player references across Datasets, with each player's current value and wage and the `currencySymbol` they are in. `POST /api/profile/validate-backup` validates a versioned profile backup without writing it. Restore writes each profile document independently using the revision contract above.

@@ -1,15 +1,15 @@
 <template>
-    <SectionCard title="Wishlist" icon="favorite">
+    <SectionCard title="Shortlist" icon="playlist_add_check">
         <template #actions>
-            <q-btn flat dense no-caps color="primary" label="View all" to="/wishlist" />
+            <q-btn flat dense no-caps color="primary" label="View all" to="/shortlists" />
         </template>
         <div v-if="count > 0" class="wishlist-summary">
-            <StatTile label="Players saved" :value="count" icon="favorite" />
+            <StatTile label="Players saved" :value="count" icon="playlist_add_check" />
         </div>
         <EmptyState
             v-else
-            icon="favorite_border"
-            title="No players wishlisted yet"
+            icon="playlist_add"
+            title="No players shortlisted yet"
             description="Save players from the player table or their detail view to track them here."
         />
     </SectionCard>
@@ -17,8 +17,7 @@
 
 <script>
 import { computed, defineComponent } from 'vue'
-import { usePlayerStore } from '@/stores/playerStore'
-import { useWishlistStore } from '@/stores/wishlistStore'
+import { useShortlistStore } from '@/stores/shortlistStore'
 import EmptyState from '../layout/EmptyState.vue'
 import SectionCard from '../layout/SectionCard.vue'
 import StatTile from '../layout/StatTile.vue'
@@ -27,10 +26,9 @@ export default defineComponent({
   name: 'WishlistWidget',
   components: { SectionCard, StatTile, EmptyState },
   setup() {
-    const playerStore = usePlayerStore()
-    const wishlistStore = useWishlistStore()
+    const shortlistStore = useShortlistStore()
 
-    const count = computed(() => wishlistStore.getWishlistCount(playerStore.currentDatasetId))
+    const count = computed(() => shortlistStore.activeList?.items.length ?? 0)
 
     return { count }
   },

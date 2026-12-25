@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { Notify } from 'quasar'
 import { computed, ref } from 'vue'
 import shortlistService from '../services/shortlistService'
+import { adoptCurrency, currentAmounts } from '../utils/shortlistAmounts'
 
 const makeID = () => {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
@@ -101,16 +102,29 @@ export const useShortlistStore = defineStore('shortlist', () => {
     return true
   }
 
-  const addPlayer = async (datasetId, player) => {
+  const findItem = (datasetId, player) => {
+    const playerUid = Number(player?.uid ?? player?.UID)
+    return activeList.value?.items.find(
+      (item) =>
+        item.playerRef.datasetId === datasetId && Number(item.playerRef.playerUid) === playerUid
+    )
+  }
+
+  /**
+   * Adds a player to the active list, planned at their current value and wage.
+   * @param {string} datasetId
+   * @param {Object} player
+   * @param {string} [currencySymbol] what the player's value and wage are in. Without it, or in a
+   *   list planned in another currency, the amounts start empty.
+   * @returns {Promise<boolean>} false when the player could not be added or already was
+   */
+  const addPlayer = async (datasetId, player, currencySymbol) => {
     if (!loaded.value) await load()
     const playerUid = Number(player?.uid ?? player?.UID)
     if (!activeList.value || !datasetId || !Number.isFinite(playerUid) || playerUid <= 0)
       return false
-    const alreadyAdded = activeList.value.items.some(
-      (item) =>
-        item.playerRef.datasetId === datasetId && Number(item.playerRef.playerUid) === playerUid
-    )
-    if (alreadyAdded) return false
+    if (findItem(datasetId, player)) return false
+    adoptCurrency(activeList.value, currencySymbol)
     activeList.value.items.push({
       playerRef: { datasetId, playerUid },
       status: 'watching',
@@ -119,9 +133,24 @@ export const useShortlistStore = defineStore('shortlist', () => {
       notes: '',
       targetFee: 0,
       targetWage: 0,
+      ...currentAmounts(player, currencySymbol, activeList.value),
     })
     await save()
     return true
+  }
+
+  /** Gives targets without a fee or wage the player's current one. */
+  const fillAmounts = async (entries) => {
+    const list = activeList.value
+    if (!list) return
+    for (const { item, player, currencySymbol } of entries) {
+      if (!player) continue
+      adoptCurrency(list, currencySymbol)
+      const amounts = currentAmounts(player, currencySymbol, list)
+      if (!item.targetFee && amounts.targetFee) item.targetFee = amounts.targetFee
+      if (!item.targetWage && amounts.targetWage) item.targetWage = amounts.targetWage
+    }
+    await save()
   }
 
   const removeItem = async (item) => {
@@ -163,7 +192,9 @@ export const useShortlistStore = defineStore('shortlist', () => {
     createList,
     renameActiveList,
     deleteActiveList,
+    findItem,
     addPlayer,
+    fillAmounts,
     removeItem,
     updateItem,
   }

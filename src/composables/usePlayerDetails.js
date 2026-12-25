@@ -92,10 +92,10 @@ export function usePlayerDetails(props, then = () => null) {
     if (!data?.player) throw new Error('The player was not found.')
     return data.player
   })
+  const playerNow = computed(() => props.player && { ...props.player, ...details.value.value })
   const player = computed(() => {
-    if (!props.player) return null
-    const now = { ...props.player, ...details.value.value }
-    return withAttributes(then() ? playerInYear(now, then()) : now)
+    if (!playerNow.value) return null
+    return withAttributes(then() ? playerInYear(playerNow.value, then()) : playerNow.value)
   })
   // Others are only known as they are now, so an earlier year has no percentiles.
   const ofNow = (percentile) => (then() ? null : percentile)
@@ -280,6 +280,8 @@ export function usePlayerDetails(props, then = () => null) {
 
   return {
     player,
+    /** The player as in the save, whichever year is on show. */
+    playerNow,
     uid: computed(() => uidOf(player.value)),
     club: computed(() => (player.value?.club === '-' ? '' : player.value?.club || '')),
     isGoalkeeper,

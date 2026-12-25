@@ -40,7 +40,7 @@ export default defineComponent({
       { label: 'Nations', icon: 'flag', to: '/nations' },
       { label: 'Leagues', icon: 'emoji_events', to: '/leagues' },
       { label: 'Performance', icon: 'leaderboard', to: '/performance' },
-      { label: 'Wishlist', icon: 'favorite', to: '/wishlist' },
+      { label: 'Shortlists', icon: 'playlist_add_check', to: '/shortlists' },
     ])
 
     return { shortcuts }

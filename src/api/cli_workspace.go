@@ -459,10 +459,11 @@ func cliReferences(ctx context.Context, o cliOptions, stdin io.Reader, w *cliWor
 				return nil, err
 			}
 		} else {
-			for _, p := range d.Result.Players {
-				if p.UID == ref.PlayerUID {
+			item.CurrencySymbol = d.Result.Currency
+			for i := range d.Result.Players {
+				if d.Result.Players[i].UID == ref.PlayerUID {
 					item.State = "available"
-					item.Player = &referencedPlayer{p.UID, p.Name, p.Club, p.Position, p.ParsedPositions}
+					item.Player = newReferencedPlayer(&d.Result.Players[i])
 					break
 				}
 			}

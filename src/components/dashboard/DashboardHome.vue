@@ -50,7 +50,7 @@ const WIDGETS = [
     component: QuickStatsWidget,
   },
   { id: 'shortcuts', label: 'Jump to', icon: 'explore', component: ShortcutsWidget },
-  { id: 'wishlist', label: 'Wishlist', icon: 'favorite', component: WishlistWidget },
+  { id: 'wishlist', label: 'Shortlist', icon: 'playlist_add_check', component: WishlistWidget },
   {
     id: 'recent-datasets',
     label: 'Recent saves',
