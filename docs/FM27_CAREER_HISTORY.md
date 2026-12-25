@@ -162,4 +162,6 @@ Example (Krasimir Bakardzhiev, b. 2013): Etropole 2028 → CSKA 1948 2029–39 (
   file takes 1.5 s and retains about 48 MB.
 - `GET /api/career-history/{datasetId}/{uid}` serves one player's seasons (404 when the dataset
   has no career history). `player-detail/CareerTable.vue` shows the seasons and totals in
-  PlayerDetailDialog.
+  PlayerDetailDialog. While this browser is still importing the dataset it shows a skeleton
+  instead of asking, and loads the seasons once the PUT is done (`careerHistory` in
+  `saveImportStore.js`).

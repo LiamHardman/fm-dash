@@ -54,7 +54,7 @@ class UploadError extends Error {
 
 // The career history goes up after the dataset, in its own request: it is large and
 // optional, so it neither counts against the upload limit nor holds the import up. A failure
-// only loses the career pane.
+// only loses the career pane. Resolves to whether the server has the history.
 async function uploadCareerHistory(datasetId, token, blob) {
   try {
     const response = await fetch(apiUrl(`/api/career-history/${encodeURIComponent(datasetId)}`), {
@@ -66,8 +66,10 @@ async function uploadCareerHistory(datasetId, token, blob) {
       const body = await response.json().catch(() => null)
       console.warn('[SaveImport] career history upload failed', response.status, body?.message)
     }
+    return response.ok
   } catch (error) {
     console.warn('[SaveImport] career history upload failed', error)
+    return false
   }
 }
 
@@ -106,6 +108,9 @@ export const useSaveImportStore = defineStore('saveImport', () => {
   // Bumped when a dataset's full table lands, so a page showing it can reload.
   const completedVersion = ref(0)
   const error = ref('')
+  // Career history of the datasets imported here, by id: 'pending' until its own upload lands
+  // (from the squad on), then 'ready' or 'failed'. Datasets not listed have to be asked for.
+  const careerHistory = ref({})
 
   const running = computed(() => status.value === 'running')
   const stageLabel = computed(() => {
@@ -165,8 +170,14 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     }
   }
 
+  // The import ended with only the squad uploaded, so its career history will not come.
+  function abandonCareerHistory() {
+    if (partial.value) careerHistory.value[datasetId.value] = 'failed'
+  }
+
   function fail(run, message, stages) {
     if (run !== currentRun) return
+    abandonCareerHistory()
     stopWorker()
     setRunning(false)
     if (stages) run.stages = stages
@@ -217,6 +228,7 @@ export const useSaveImportStore = defineStore('saveImport', () => {
       })
       datasetId.value = response.datasetId
       partial.value = true
+      careerHistory.value[response.datasetId] = 'pending'
       run.squadFirst = true
       run.milestones.squadUploaded = elapsed(run)
       if (isOn(router, 'save-import')) router.push(`/my-team/${response.datasetId}`)
@@ -269,10 +281,17 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     if (run !== currentRun) return
 
     const id = response.datasetId
-    if (data.career && response.careerHistoryToken) {
-      uploadCareerHistory(id, response.careerHistoryToken, data.career)
-    }
     const replaced = squad?.datasetId === id
+    if (squad && !replaced) careerHistory.value[squad.datasetId] = 'failed'
+    if (data.career && response.careerHistoryToken) {
+      careerHistory.value[id] = 'pending'
+      uploadCareerHistory(id, response.careerHistoryToken, data.career).then((stored) => {
+        careerHistory.value[id] = stored ? 'ready' : 'failed'
+        if (run === currentRun) setRunning(false)
+      })
+    } else {
+      delete careerHistory.value[id]
+    }
     if (!replaced) await setManagedClubIfAbsent(id, data.summary.managedClub)
     if (run !== currentRun) return
 
@@ -298,7 +317,8 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     run.players = response.playerCount || data.summary.players
     run.finished = true
     stopWorker()
-    setRunning(false)
+    // Leaving the page would lose a career history that is still uploading: keep warning.
+    if (careerHistory.value[id] !== 'pending') setRunning(false)
     datasetId.value = id
     partial.value = false
     status.value = 'done'
@@ -415,7 +435,10 @@ export const useSaveImportStore = defineStore('saveImport', () => {
   function cancel() {
     stopWorker()
     setRunning(false)
-    if (currentRun && status.value === 'running') report(currentRun, 'cancelled')
+    if (currentRun && status.value === 'running') {
+      abandonCareerHistory()
+      report(currentRun, 'cancelled')
+    }
     currentRun = null
     if (status.value === 'running') status.value = 'idle'
   }
@@ -426,6 +449,7 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     datasetId,
     partial,
     completedVersion,
+    careerHistory,
     error,
     running,
     stageLabel,
