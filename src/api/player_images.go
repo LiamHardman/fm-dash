@@ -34,8 +34,8 @@ import (
 
 const (
 	playerImageKeyPrefix = "player-images/"
-	playerImageModel     = "gpt-image-2.5-flare"
-	playerImageQuality   = "medium"
+	playerImageModel     = "gpt-image-2.6-flare"
+	playerImageQuality   = "low"
 	// The card's cutout window is 680x725 (src/cards/forged-crest.mjs). The model draws at the
 	// nearest size it accepts (multiples of 16) with the same shape.
 	playerImageRequestSize = "960x1024"
@@ -50,19 +50,65 @@ const (
 
 // PlayerImagePose is one of the fixed poses. Users pick one rather than write a prompt.
 type PlayerImagePose struct {
-	ID         string `json:"id"`
-	Label      string `json:"label"`
-	Goalkeeper bool   `json:"goalkeeper"` // offered to goalkeepers only
-	prompt     string
+	ID        string   `json:"id"`
+	Label     string   `json:"label"`
+	Positions []string `json:"positions,omitempty"` // offered to players of these only; empty for everyone
+	prompt    string
 }
 
+var (
+	keeperPositions     = []string{"GK"}
+	centreBackPositions = []string{"SW", "DC"}
+	wideBackPositions   = []string{"DR", "DL", "WBR", "WBL"}
+	flankPositions      = []string{"DR", "DL", "WBR", "WBL", "MR", "ML", "AMR", "AML"}
+	wingerPositions     = []string{"MR", "ML", "AMR", "AML"}
+	midfieldPositions   = []string{"DM", "MC", "AMC"}
+	aerialPositions     = []string{"SW", "DC", "ST"}
+	ballWinnerPositions = []string{"SW", "DC", "DM"}
+	attackPositions     = []string{"MR", "ML", "AMR", "AML", "AMC", "ST"}
+)
+
+// playerImagePoses are drawn from the waist up, and fitPlayerImage shrinks a wide drawing to fit
+// the card: a pose needs its arms close to the body and nothing that depends on the legs.
 var playerImagePoses = []PlayerImagePose{
 	{ID: "arms-folded", Label: "Arms folded", prompt: "arms folded across the chest, facing the camera, calm and confident"},
 	{ID: "hands-on-hips", Label: "Hands on hips", prompt: "both hands on the hips, chest open, facing the camera with a determined look"},
 	{ID: "ball-under-arm", Label: "Ball under arm", prompt: "a plain white football held against the side with one arm, the other arm relaxed, facing the camera"},
 	{ID: "celebration", Label: "Celebration", prompt: "celebrating a goal: both fists clenched at chest height, elbows close to the body, shouting with joy"},
 	{ID: "side-on", Label: "Side on", prompt: "body turned three-quarters to the side, head turned to look over the shoulder into the camera, intense expression"},
-	{ID: "keeper-ready", Label: "Gloves ready", Goalkeeper: true, prompt: "wearing goalkeeper gloves, both gloved hands raised in front of the chest ready to catch, focused on the camera"},
+
+	{ID: "keeper-ready", Label: "Gloves ready", Positions: keeperPositions, prompt: "wearing goalkeeper gloves, both gloved hands raised in front of the chest ready to catch, focused on the camera"},
+	{ID: "keeper-claim", Label: "Ball claimed", Positions: keeperPositions, prompt: "wearing goalkeeper gloves, hugging a plain white football to the chest with both gloved hands, composed, looking into the camera"},
+	{ID: "keeper-gloves", Label: "Tightening gloves", Positions: keeperPositions, prompt: "wearing goalkeeper gloves, one gloved hand tightening the wrist strap of the other at chest height, chin slightly down, eyes on the camera"},
+	{ID: "keeper-organise", Label: "Organising the defence", Positions: keeperPositions, prompt: "wearing goalkeeper gloves, shouting instructions, one gloved hand cupped beside the mouth, the other pointing forward with the elbow bent close to the body"},
+
+	{ID: "header", Label: "Winning a header", Positions: aerialPositions, prompt: "meeting a plain white football with the forehead, neck tensed, eyes on the ball, both arms bent close to the body for balance"},
+	{ID: "marshalling", Label: "Marshalling the line", Positions: centreBackPositions, prompt: "commanding the defence: shouting to a teammate off to one side, one hand pointing with the elbow bent close to the body"},
+	{ID: "tackle-roar", Label: "Tackle won", Positions: ballWinnerPositions, prompt: "roaring after winning a tackle, one fist clenched in front of the chest, the other arm low, jaw set and muscles tensed"},
+
+	{ID: "throw-in", Label: "Throw-in", Positions: wideBackPositions, prompt: "taking a throw-in: a plain white football held in both hands just behind the head, elbows bent, eyes fixed on a target ahead"},
+	{ID: "sprint", Label: "Sprinting", Positions: flankPositions, prompt: "sprinting towards the camera, upper body leaning forward, bent arms pumping close to the body, focused expression"},
+	{ID: "call-for-ball", Label: "Calling for the ball", Positions: flankPositions, prompt: "calling for a pass, one open hand raised to shoulder height with the elbow bent, looking to one side, alert"},
+	{ID: "feint", Label: "Dropping a shoulder", Positions: wingerPositions, prompt: "in the middle of a dribbling feint, one shoulder dropped, upper body leaning to one side, bent arms close to the body, a playful look at the camera"},
+
+	{ID: "scanning", Label: "Scanning the pitch", Positions: midfieldPositions, prompt: "checking the space around them, chest to the camera, head turned to look past one shoulder, arms slightly bent, calm and concentrated"},
+	{ID: "directing-play", Label: "Directing play", Positions: midfieldPositions, prompt: "directing play, one hand pointing where the pass should go with the elbow bent close to the body, the other palm down asking for calm"},
+	{ID: "chest-control", Label: "Chest control", Positions: midfieldPositions, prompt: "controlling a plain white football on the chest, leaning back slightly, bent arms a little away from the body, eyes down on the ball"},
+
+	{ID: "hand-to-ear", Label: "Hand to ear", Positions: attackPositions, prompt: "celebrating a goal with one hand cupped behind the ear towards the crowd, the other arm relaxed, a cheeky smile"},
+	{ID: "finger-to-lips", Label: "Silencing the crowd", Positions: attackPositions, prompt: "celebrating a goal with one index finger held to the lips, the other arm relaxed, a cool stare into the camera"},
+	{ID: "point-to-sky", Label: "Pointing to the sky", Positions: []string{"ST"}, prompt: "celebrating a goal with both index fingers pointing up beside the head, elbows bent close to the body, looking up with a smile"},
+}
+
+// offeredTo is whether a player can have the pose. One with several positions gets the poses of
+// them all.
+func (pose *PlayerImagePose) offeredTo(p *Player) bool {
+	return len(pose.Positions) == 0 || containsAnyPosition(p.ShortPositions, pose.Positions)
+}
+
+// goalkeeper is whether the pose is a goalkeeper's, drawn in their kit.
+func (pose *PlayerImagePose) goalkeeper() bool {
+	return slices.Contains(pose.Positions, "GK")
 }
 
 func playerImagePose(id string) (PlayerImagePose, bool) {
@@ -153,6 +199,7 @@ func storePlayerImage(img *PlayerImage, picture []byte) error {
 func playerImagePrompt(p *Player, pose PlayerImagePose, edited *PlayerImage) string {
 	const framing = "Framing: from the waist up, centred, body running off the bottom edge of the image. " +
 		"The whole head, both shoulders and both elbows are inside the frame, with a small gap above the hair and at both sides. " +
+		"Raised hands and any ball are inside the frame too. " +
 		"Background: fully transparent. No frame, card, text, number, logo, badge, sponsor, shadow or scenery."
 	if edited != nil {
 		return editedPerson(edited.Age, playerAge(p)) + "\n" +
@@ -160,7 +207,7 @@ func playerImagePrompt(p *Player, pose PlayerImagePose, edited *PlayerImage) str
 	}
 	person := appearancePerson(p)
 	kit := "a plain, unbranded navy football shirt"
-	if pose.Goalkeeper {
+	if pose.goalkeeper() {
 		kit = "a plain, unbranded long-sleeved green goalkeeper shirt"
 	}
 	return "Photorealistic studio cut-out of one invented professional footballer for a collectible player card.\n" +
@@ -388,9 +435,8 @@ func writePlayerImageError(w http.ResponseWriter, r *http.Request, err *llmError
 
 func writePlayerImageResponse(w http.ResponseWriter, status int, datasetID string, p *Player, img *PlayerImage) {
 	poses := make([]PlayerImagePose, 0, len(playerImagePoses))
-	keeper := slices.Contains(p.ShortPositions, "GK")
 	for _, pose := range playerImagePoses {
-		if !pose.Goalkeeper || keeper {
+		if pose.offeredTo(p) {
 			poses = append(poses, pose)
 		}
 	}
@@ -442,8 +488,8 @@ func playerImagePostHandler(w http.ResponseWriter, r *http.Request, datasetID st
 		writePlayerImageError(w, r, playerErr)
 		return
 	}
-	if pose.Goalkeeper && !slices.Contains(player.ShortPositions, "GK") {
-		WriteErrorResponse(w, r, "invalid_pose", "That pose is for goalkeepers", nil, http.StatusBadRequest)
+	if !pose.offeredTo(player) {
+		WriteErrorResponse(w, r, "invalid_pose", "That pose is for another position", nil, http.StatusBadRequest)
 		return
 	}
 	apiKey := r.Header.Get("X-OpenAI-Api-Key")

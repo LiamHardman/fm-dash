@@ -102,7 +102,7 @@ These use the key in the `X-OpenAI-Api-Key` header, or the server's own key when
 | GET, POST, DELETE | `/api/scout-report/{datasetId}` | Read, write or delete a player's scout report |
 | GET | `/api/scout-reports/{datasetId}` | All reports of a dataset |
 | GET | `/api/scout-report-stars/{datasetId}?playerUid=&position=` | Star ratings |
-| GET, POST | `/api/player-images/{datasetId}/{playerUid}` | A player's dynamic card image: its metadata, or generate one (`{"pose", "mode": "new"\|"edit", "replace"}`). `409` when there is one already and `replace` is not `true`. `carriedOver` marks an image from an earlier version of the save |
+| GET, POST | `/api/player-images/{datasetId}/{playerUid}` | A player's dynamic card image: its metadata, or generate one (`{"pose", "mode": "new"\|"edit", "replace"}`). `409` when there is one already and `replace` is not `true`. `poses` lists the poses open to the player, which depend on their positions. `carriedOver` marks an image from an earlier version of the save |
 | GET | `/api/player-images/{datasetId}/{playerUid}/image` | The image, a transparent 680 × 725 PNG |
 | POST | `/api/llm/models` | Models that the configured provider offers |
 

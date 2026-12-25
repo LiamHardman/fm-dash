@@ -63,6 +63,40 @@ func TestPlayerImagePrompt(t *testing.T) {
 	}
 }
 
+func TestPlayerImagePoses(t *testing.T) {
+	seen := map[string]bool{}
+	for _, pose := range playerImagePoses {
+		if seen[pose.ID] || pose.Label == "" || pose.prompt == "" {
+			t.Errorf("pose %q is a duplicate or incomplete", pose.ID)
+		}
+		seen[pose.ID] = true
+		for _, position := range pose.Positions {
+			if _, ok := ShortPositionOrderMap[position]; !ok {
+				t.Errorf("pose %q is for the unknown position %q", pose.ID, position)
+			}
+		}
+	}
+	offered := func(positions ...string) map[string]bool {
+		ids := map[string]bool{}
+		for _, pose := range playerImagePoses {
+			if pose.offeredTo(&Player{ShortPositions: positions}) {
+				ids[pose.ID] = true
+			}
+		}
+		return ids
+	}
+	shared := len(offered())
+	for _, position := range ShortPositionDisplayOrder {
+		if got := len(offered(position)); got < shared+3 {
+			t.Errorf("%s has only %d poses of its own", position, got-shared)
+		}
+	}
+	both := offered("DR", "ST")
+	if !both["throw-in"] || !both["point-to-sky"] || both["keeper-ready"] || both["scanning"] {
+		t.Errorf("a right back and striker was offered %v", both)
+	}
+}
+
 // testPicture is a w x h PNG with an opaque block at r on a clear background.
 func testPicture(t *testing.T, w, h int, r image.Rectangle) []byte {
 	t.Helper()
@@ -157,7 +191,7 @@ func TestPlayerImagesHandler(t *testing.T) {
 			t.Fatalf("GET: %d %v", rec.Code, err)
 		}
 		for _, pose := range got.Poses {
-			if pose.Goalkeeper {
+			if pose.goalkeeper() {
 				t.Error("an outfield player was offered a goalkeeper's pose")
 			}
 		}
@@ -178,6 +212,7 @@ func TestPlayerImagesHandler(t *testing.T) {
 	expect("no key", call(http.MethodPost, "7", pose, ""), http.StatusBadRequest, 0)
 	expect("free text as a pose", call(http.MethodPost, "7", `{"pose":"riding a horse"}`, "k"), http.StatusBadRequest, 0)
 	expect("goalkeeper pose", call(http.MethodPost, "7", `{"pose":"keeper-ready"}`, "k"), http.StatusBadRequest, 0)
+	expect("another position's pose", call(http.MethodPost, "7", `{"pose":"throw-in"}`, "k"), http.StatusBadRequest, 0)
 	expect("editing nothing", call(http.MethodPost, "7", `{"pose":"arms-folded","mode":"edit"}`, "k"), http.StatusBadRequest, 0)
 	expect("unknown player", call(http.MethodPost, "8", pose, "k"), http.StatusNotFound, 0)
 

@@ -113,6 +113,14 @@ describe('DynamicImageDialog', () => {
     expect(wrapper.text()).not.toContain("can't be brought back")
   })
 
+  it('starts from a pose on offer when the image has one that no longer is', async () => {
+    const { press } = await open(answer(stored('t1', 'throw-in')))
+    await press('Generate again')
+    fetch.mockResolvedValueOnce(ok(answer(stored('t2', 'arms-folded'))))
+    await press('Replace image')
+    expect(bodies()[0].pose).toBe('arms-folded')
+  })
+
   it('says when the dataset has no looks, and shows why a request failed', async () => {
     const { wrapper, press } = await open(answer(null, {}))
     expect(wrapper.text()).toContain('Import the save again')

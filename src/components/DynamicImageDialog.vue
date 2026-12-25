@@ -126,7 +126,7 @@ const isConfirming = ref(false)
 
 const costNote = computed(() =>
   uiStore.openaiApiKey
-    ? 'Uses your OpenAI key, about 2 cents an image.'
+    ? 'Uses your OpenAI key, about 3 cents an image.'
     : 'Needs an OpenAI API key, which you can add in Settings.'
 )
 
@@ -151,14 +151,14 @@ const yearsOlder = computed(() => {
   return drawnAt ? Math.max(Number(props.player.age) - drawnAt, 0) || 0 : 0
 })
 
-// Start from the pose of the image there is, else the first.
+// Start from the pose of the image there is, if this player can still have it, else the first.
 watch(
   () => props.state.info,
   (info) => {
     isConfirming.value = false
     if (!info) pose.value = ''
     else if (!info.poses.some(({ id }) => id === pose.value)) {
-      pose.value = info.image?.pose ?? info.poses[0].id
+      pose.value = (info.poses.find(({ id }) => id === info.image?.pose) ?? info.poses[0]).id
     }
   },
   { immediate: true }
