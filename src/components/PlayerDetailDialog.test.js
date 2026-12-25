@@ -27,7 +27,11 @@ vi.mock('../services/playerService', async (importOriginal) => ({
   ...(await importOriginal()),
   ...api,
 }))
-const career = vi.hoisted(() => ({ fetchCareerHistory: vi.fn(), fetchPlayerProgress: vi.fn() }))
+const career = vi.hoisted(() => ({
+  fetchCareerHistory: vi.fn(),
+  fetchPlayerProgress: vi.fn(),
+  fetchPlayerMonth: vi.fn(),
+}))
 vi.mock('../services/careerHistoryService', () => career)
 
 const slot = { template: '<div><slot /></div>' }
@@ -202,6 +206,84 @@ describe('PlayerDetailDialog', () => {
     expect(wrapper.find('[data-progress]').exists()).toBe(false)
     expect(row('Passing').exists()).toBe(true)
     expect(wrapper.findAll('button').map((b) => b.text())).not.toContain('Progress')
+  })
+
+  const in2047 = {
+    month: '2047-06',
+    numericAttributes: { Pas: 8, Agg: 7, Pac: 11 },
+    overall: 61,
+    bestRoleOverall: MEZZALA,
+    roleSpecificOveralls: [
+      { roleName: MEZZALA, score: 62 },
+      { roleName: ANCHOR, score: 55 },
+    ],
+    pac: 58,
+  }
+
+  it.each([1440, 900])('shows the player in an earlier year, %i wide', async (width) => {
+    $q.screen.width = width
+    career.fetchPlayerProgress.mockResolvedValue(monthly)
+    career.fetchPlayerMonth.mockResolvedValue(in2047)
+    career.fetchCareerHistory.mockResolvedValue([
+      { year: 2046, apps: 20, subs: 0, goals: 5, assists: 2, minutes: 900, ratingSum: 0, rated: 0 },
+    ])
+    await open()
+    const bar = () => wrapper.find('.player-bar').text()
+    expect(optionsOf('Year')).toEqual(['2048 (now)', '2047', '2046'])
+    expect(bar()).toContain('80')
+
+    await choose('Year', '2047')
+    expect(career.fetchPlayerMonth).toHaveBeenCalledWith('ds', 1, '2047-06')
+    expect(row('Passing').find('.rating-chip').text()).toBe('8')
+    expect(row('Aggression').text()).not.toContain('Better than')
+    expect(wrapper.find(`[data-role="${MEZZALA}"]`).text()).toContain('62')
+    expect(bar()).toContain('61')
+    expect(bar()).toContain('20 years')
+    for (const text of ['€5M', '€20K', 'Driven', 'Serie A']) expect(bar()).not.toContain(text)
+    expect(wrapper.find('.ratings').text()).toContain('As in Jun 2047.')
+    expect(wrapper.find('.stars').exists()).toBe(false)
+    if (width === 1440) {
+      const card = wrapper.findComponent({ name: 'PlayerCards' }).props('player')
+      expect(card).toMatchObject({ overall: 61, pac: 58 })
+      expect(stat('Gls/90').find('.stat__value').text()).toBe('0.50')
+      expect(stat('Gls/90').find('.stat__track--none').exists()).toBe(true)
+      expect(wrapper.text()).toContain('2046/47 season.')
+    }
+
+    await choose('Year', '')
+    expect(row('Passing').find('.rating-chip').text()).toBe('10-14')
+    expect(bar()).toContain('€5M')
+    expect(wrapper.find('.stars').exists()).toBe(true)
+  })
+
+  it('goes back to now for the scout report, another player, and after an error', async () => {
+    career.fetchPlayerProgress.mockResolvedValue(monthly)
+    career.fetchPlayerMonth.mockResolvedValue(in2047)
+    await open()
+    await choose('Year', '2047')
+    await clickButton('AI scout report')
+    expect(select('Year')).toBeUndefined()
+    expect(wrapper.find('.player-bar').text()).toContain('€5M')
+    await clickButton('Back to overview')
+    expect(select('Year').props('modelValue')).toBe('')
+
+    await choose('Year', '2047')
+    await wrapper.setProps({ player: listed(2) })
+    await flushPromises()
+    expect(select('Year').props('modelValue')).toBe('')
+    expect(wrapper.find('.player-bar').text()).toContain('€5M')
+
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    career.fetchPlayerMonth.mockRejectedValue(new Error('offline'))
+    await choose('Year', '2047')
+    expect(select('Year').props('modelValue')).toBe('')
+    expect($q.notify).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
+  })
+
+  it('offers no years to a player who joined this year', async () => {
+    career.fetchPlayerProgress.mockResolvedValue({ ...monthly, snapshots: [[50, 61]] })
+    await open()
+    expect(select('Year')).toBeUndefined()
   })
 
   it('shows attributes, with the range of those not fully scouted', async () => {

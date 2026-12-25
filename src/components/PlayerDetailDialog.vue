@@ -57,11 +57,26 @@
                     :stars="details.stars"
                     :position="details.position"
                     :managed-team-missing="details.managedTeamMissing"
+                    :month-shown="details.monthShown"
                 >
+                    <LabelledSelect
+                        v-if="!isWide && canChooseYear"
+                        :model-value="year"
+                        :options="years"
+                        label="Year"
+                        @update:model-value="selectYear"
+                    />
                     <template v-if="isWide">
                         <button v-if="isOverview && progress" type="button" class="detail-button" @click="activeTab = 'progress'">
                             Progress
                         </button>
+                        <LabelledSelect
+                            v-if="canChooseYear"
+                            :model-value="year"
+                            :options="years"
+                            label="Year"
+                            @update:model-value="selectYear"
+                        />
                         <button type="button" class="detail-button" @click="toggleOverview">
                             {{ isOverview ? 'AI scout report' : 'Back to overview' }}
                         </button>
@@ -186,7 +201,7 @@
     <CardGeneratorDialog
         v-if="player && showCardGenerator"
         :show="showCardGenerator"
-        :player="props.player"
+        :player="details.monthShown ? player : props.player"
         :dataset-id="datasetId"
         :dynamic-image-url="dynamicImage.imageUrl"
         @generate-image="showDynamicImage = true"
@@ -218,6 +233,7 @@ import { computed, defineAsyncComponent, reactive, ref, shallowRef, watch } from
 import { usePlayerDetails } from '../composables/usePlayerDetails'
 import { usePlayerImage } from '../composables/usePlayerImage'
 import { usePlayerProgress } from '../composables/usePlayerProgress'
+import { usePlayerYear } from '../composables/usePlayerYear'
 import SegmentedControl from '../pages/performance/components/SegmentedControl.vue'
 import { useComparisonStore } from '../stores/comparisonStore'
 import { usePlayerStore } from '../stores/playerStore'
@@ -290,6 +306,22 @@ const view = computed(() =>
 )
 // Of a wide screen: everything but the views that take its place.
 const isOverview = computed(() => view.value !== 'scoutReport' && view.value !== 'progress')
+// The scout report is about the player now.
+const { years, year, then, selectYear } = usePlayerYear(
+  () => (props.show ? props.datasetId : null),
+  () => uidOf(props.player),
+  progress,
+  (failed) =>
+    $q.notify({
+      type: 'negative',
+      message: `Could not load the player of ${failed}`,
+      timeout: 2500,
+    })
+)
+const canChooseYear = computed(() => years.value.length > 1 && view.value !== 'scoutReport')
+watch(view, (shown) => {
+  if (shown === 'scoutReport') selectYear('')
+})
 const isCardShown = computed(() => isWide.value && !bars.value && isOverview.value)
 
 const showCardGenerator = ref(false)
@@ -307,7 +339,7 @@ const dynamicImage = reactive(
 // Changes when the user corrects the club's logo, to load it again.
 const logoVersion = ref(0)
 
-const details = reactive(usePlayerDetails(props))
+const details = reactive(usePlayerDetails(props, () => then.value))
 const player = computed(() => details.player)
 
 // Another player opens on the first tab. Another snapshot of the same one stays where it was.
@@ -328,7 +360,7 @@ watch(
 
 // A team of the season has the player on a special card, with a rating and position of its own.
 const cardPlayer = computed(() => {
-  if (!props.player.totsDisplayPosition) return player.value
+  if (!props.player.totsDisplayPosition || details.monthShown) return player.value
   const { attributes, numericAttributes } = player.value
   return { ...player.value, ...props.player, attributes, numericAttributes }
 })

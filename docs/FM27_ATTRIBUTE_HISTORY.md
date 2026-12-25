@@ -53,3 +53,9 @@ had 125 (over ten years), with no sign of a limit.
   `GET /api/career-history/{datasetId}/{uid}`.
 - PlayerDetailDialog offers Progress to the players who have it
   (`player-detail/ProgressView.vue`). Saves imported before this have to be imported again.
+- The Year select beside Progress shows the player in an earlier year. Each year stands for the same
+  month as the save's, or for the first month there is (`src/utils/playerYears.js`).
+  `src/api/career_ratings.go` rates that month's attributes on today's weights and positions. The
+  season's appearances, goals, assists and average rating come from the career history. The save
+  has no value, wage, contract, personality, hidden attributes, ability or division from then, so
+  they are left out, as are stars and percentiles, which compare with today's players.

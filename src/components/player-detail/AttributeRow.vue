@@ -23,7 +23,8 @@ const props = defineProps({
   // What to show: the value, or the range of one that is not fully scouted.
   text: { type: [String, Number], default: '–' },
   value: { type: Number, default: null },
-  // { low, high, percentile } among the players compared with, who are `against`.
+  // { low, high, percentile } among the players compared with, who are `against`. An earlier
+  // year has no percentile.
   standing: { type: Object, default: null },
   against: { type: String, default: '' },
   isKey: { type: Boolean, default: false },
@@ -56,7 +57,7 @@ const scale = computed(() => ({
 const hints = computed(() => {
   const { standing, against, versus, versusValue, roleName, weight } = props
   const lines = [props.description]
-  if (standing && !isTendency.value && props.value)
+  if (standing && standing.percentile !== null && !isTendency.value && props.value)
     lines.push(`Better than ${Math.min(99, standing.percentile)}% of ${against}`)
   if (standing) lines.push(`Typical range ${standing.low} to ${standing.high}`)
   if (versus) lines.push(`${versus.name}: ${versusValue ?? 'unknown'}`)

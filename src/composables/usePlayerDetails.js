@@ -22,6 +22,7 @@ import {
   roleScore,
   rolesOf,
 } from '../utils/playerRoles'
+import { playerInYear, seasonText, yearMonthText } from '../utils/playerYears'
 
 const TOP_LEAGUES = 'top5'
 const ALL_LEAGUES = 'all'
@@ -79,8 +80,10 @@ function useLatest(fetchValue) {
  * compares with others, and the user's own squad.
  * @param {Object} props The dialog's props: `show`, `player`, `datasetId` and
  *   `initialScoutPosition`
+ * @param {Function} [then] what usePlayerYear loaded of an earlier year to show the player in,
+ *   or null for now
  */
-export function usePlayerDetails(props) {
+export function usePlayerDetails(props, then = () => null) {
   const comparisonStore = useComparisonStore()
   const playerStore = usePlayerStore()
 
@@ -89,9 +92,13 @@ export function usePlayerDetails(props) {
     if (!data?.player) throw new Error('The player was not found.')
     return data.player
   })
-  const player = computed(() =>
-    props.player ? withAttributes({ ...props.player, ...details.value.value }) : null
-  )
+  const player = computed(() => {
+    if (!props.player) return null
+    const now = { ...props.player, ...details.value.value }
+    return withAttributes(then() ? playerInYear(now, then()) : now)
+  })
+  // Others are only known as they are now, so an earlier year has no percentiles.
+  const ofNow = (percentile) => (then() ? null : percentile)
   const isGoalkeeper = computed(() => getPlayablePositions(player.value).includes('GK'))
 
   // The role that attributes and team-mates are judged by.
@@ -279,6 +286,10 @@ export function usePlayerDetails(props) {
     isLoading: details.isLoading,
     error: details.error,
     loadDetails: () => details.load(),
+    /** The month of an earlier year on show, such as "Jun 2047", or an empty text for now. */
+    monthShown: computed(() => (then() ? yearMonthText(then().ratings.month) : '')),
+    /** Its season, such as "2046/47". */
+    seasonShown: computed(() => (then() ? seasonText(then().ratings.month) : '')),
 
     roles,
     outOfPossessionRoles,
@@ -301,18 +312,22 @@ export function usePlayerDetails(props) {
     isStandingLoading: standing.isLoading,
     loadStanding,
     minMinutes: computed(() => standing.value.value?.minMinutes ?? 0),
-    attributeStanding: (key) => standing.value.value?.attributes[group.value]?.[key] ?? null,
+    attributeStanding: (key) => {
+      const found = standing.value.value?.attributes[group.value]?.[key]
+      return found ? { ...found, percentile: ofNow(found.percentile) } : null
+    },
     roleWeight: (key) => standing.value.value?.roleWeights[role.value]?.[key] ?? 0,
     isKeyAttribute: (key) =>
       (standing.value.value?.roleWeights[role.value]?.[key] ?? 0) >= KEY_WEIGHT,
-    statPercentile: (key) => percentileOf(standing.value.value, group.value, key),
+    statPercentile: (key) => ofNow(percentileOf(standing.value.value, group.value, key)),
     /** { min, low, high, max } of a stat in the group. */
     statRange: (key) => standing.value.value?.ranges?.[group.value]?.[key] ?? null,
     opponentPercentile: (key) => percentileOf(opponentStanding.value.value, group.value, key),
 
     positions,
     position,
-    stars: stars.value,
+    // Against today's squad and division, so not for an earlier year.
+    stars: computed(() => ofNow(stars.value.value)),
     managedClub,
     managedTeamMissing: computed(
       () => !managedClub.value && !squad.isLoading.value && !squad.error.value

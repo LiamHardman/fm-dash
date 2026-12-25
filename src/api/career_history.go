@@ -589,8 +589,9 @@ func careerSeasonResponses(h *careerHistory, seasons []careerSeason) []CareerSea
 	return out
 }
 
-// careerHistoryHandler serves /api/career-history/{datasetID} (PUT) and
-// /api/career-history/{datasetID}/{playerUID} (GET).
+// careerHistoryHandler serves /api/career-history/{datasetID} (PUT),
+// /api/career-history/{datasetID}/{playerUID} (GET) and
+// /api/career-history/{datasetID}/{playerUID}/{YYYY-MM} (GET, career_ratings.go).
 func careerHistoryHandler(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/career-history/"), "/"), "/")
 	datasetID := parts[0]
@@ -603,8 +604,10 @@ func careerHistoryHandler(w http.ResponseWriter, r *http.Request) {
 		careerHistoryPutHandler(w, r, datasetID)
 	case r.Method == http.MethodGet && len(parts) == 2:
 		careerHistoryGetHandler(w, r, datasetID, parts[1])
-	case len(parts) > 2:
-		WriteErrorResponse(w, r, "invalid_url", "Expected /api/career-history/{datasetID}/{playerUID}", nil, http.StatusBadRequest)
+	case r.Method == http.MethodGet && len(parts) == 3:
+		careerHistoryMonthHandler(w, r, datasetID, parts[1], parts[2])
+	case len(parts) > 3:
+		WriteErrorResponse(w, r, "invalid_url", "Expected /api/career-history/{datasetID}/{playerUID}[/{YYYY-MM}]", nil, http.StatusBadRequest)
 	default:
 		WriteErrorResponse(w, r, "method_not_allowed", "Method not allowed", nil, http.StatusMethodNotAllowed)
 	}

@@ -3,15 +3,24 @@
         <!-- Without stats, the card has the space to itself. -->
         <slot v-if="minutes === 0 || !hasStats" name="card" />
         <div v-if="minutes === 0" class="detail-empty">
-            <b>No minutes this season</b>
-            {{ player.name }} has not played in the current season, so there is nothing to compare.
+            <template v-if="details.seasonShown">
+                <b>No minutes that season</b>
+                {{ player.name }} did not play in the {{ details.seasonShown }} season.
+            </template>
+            <template v-else>
+                <b>No minutes this season</b>
+                {{ player.name }} has not played in the current season, so there is nothing to compare.
+            </template>
         </div>
         <div v-else-if="!hasStats" class="detail-empty">
             <b>No performance stats</b>
-            This import has none for {{ player.name }}.
+            This import has none for {{ player.name }}{{ details.seasonShown && ` in the ${details.seasonShown} season` }}.
         </div>
         <template v-else>
-            <p v-if="tooFewMinutes" class="detail-note">Only {{ minutesText }}: bars need {{ details.minMinutes }}.</p>
+            <p v-if="details.seasonShown" class="detail-note">
+                {{ details.seasonShown }} season. The save keeps only these stats of past seasons.
+            </p>
+            <p v-else-if="tooFewMinutes" class="detail-note">Only {{ minutesText }}: bars need {{ details.minMinutes }}.</p>
             <div class="stat-columns" :class="{ 'stat-columns--compact': compact }">
                 <div v-for="(categories, index) in columns" :key="index">
                     <slot v-if="index === 0" name="card" />
@@ -26,7 +35,8 @@
                         >
                             <span class="stat__name">{{ stat.name }}</span>
                             <span class="stat__value">{{ formatStat(stat.key, stat.value) }}</span>
-                            <span class="stat__track" aria-hidden="true">
+                            <!-- An earlier year has nothing to compare with, and an empty bar looks like a bad score. -->
+                            <span class="stat__track" :class="{ 'stat__track--none': details.seasonShown }" aria-hidden="true">
                                 <i
                                     v-if="details.statPercentile(stat.key) !== null"
                                     class="stat__bar"
@@ -207,6 +217,10 @@ function hintsFor({ key, lowerIsBetter }) {
         height: 6px;
         border-radius: 3px;
         background: var(--track);
+
+        &--none {
+            visibility: hidden;
+        }
     }
 
     &__bar {

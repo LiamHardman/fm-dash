@@ -1,6 +1,9 @@
 <template>
     <div class="ratings">
-        <template v-if="stars">
+        <span v-if="monthShown" class="ratings__note">
+            <b>As in {{ monthShown }}.</b> The save has no value, wage, personality or star ratings from then.
+        </span>
+        <template v-else-if="stars">
             <div class="ratings__item">
                 Against your squad <StarRating tiered :stars="stars.squadStars" />
             </div>
@@ -27,6 +30,8 @@ defineProps({
   // The position that the stars are for.
   position: { type: String, default: '' },
   managedTeamMissing: { type: Boolean, required: true },
+  // The month of an earlier year on show, which has no stars.
+  monthShown: { type: String, default: '' },
 })
 </script>
 
@@ -59,6 +64,8 @@ defineProps({
 
     &__end {
         display: flex;
+        flex-wrap: wrap;
+        align-items: center;
         gap: 8px;
         margin-left: auto;
     }

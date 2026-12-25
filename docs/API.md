@@ -76,6 +76,7 @@ An upload answers before the dataset has been stored. Poll `/api/dataset-status/
 | GET | `/api/nation-top-players/{datasetId}/{nation}?limit=` | Best players of a nation |
 | GET | `/api/performance/{datasetId}` | Data for the performance page |
 | GET | `/api/career-history/{datasetId}` | Career histories, and the monthly attributes of the managed club's players. `PUT` stores them during a save import |
+| GET | `/api/career-history/{datasetId}/{playerUid}/{YYYY-MM}` | A managed club's player as rated on the attributes of an earlier month |
 | GET | `/api/export/{datasetId}?format=` | Download the dataset |
 
 ### Analysis

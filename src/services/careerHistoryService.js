@@ -63,6 +63,20 @@ export async function fetchPlayerProgress(datasetId, playerUid) {
   return body?.progress?.snapshots?.length > 0 ? body.progress : null
 }
 
+/**
+ * A player's attributes, role ratings and card stats in an earlier month, under the names that
+ * players have them by.
+ * @param {string} month YYYY-MM, one that fetchPlayerProgress has a snapshot of
+ */
+export async function fetchPlayerMonth(datasetId, playerUid, month) {
+  const path = [datasetId, playerUid, month].map(encodeURIComponent).join('/')
+  const response = await fetch(apiUrl(`/api/career-history/${path}`), {
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw new Error(`Player month request failed (${response.status})`)
+  return response.json()
+}
+
 /** Test hook. */
 export function clearCareerHistoryCache() {
   cache.clear()
