@@ -58,11 +58,17 @@ defineProps({
     }
 
     &__end {
+        display: flex;
+        gap: 8px;
         margin-left: auto;
     }
 
     @media (max-width: 600px) {
         padding: 8px 14px;
+
+        &__end {
+            width: 100%;
+        }
 
         &__item {
             justify-content: space-between;

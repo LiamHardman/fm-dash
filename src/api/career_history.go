@@ -14,6 +14,7 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,6 +33,9 @@ import (
 //  2. the client PUTs the gzipped JSON to /api/career-history/{datasetID} with the token in
 //     X-Career-History-Token.
 //
+// The document also carries the Progress of the managed club's players: their attributes each
+// month since they joined (src/utils/fmSave/attributeHistory.js).
+//
 // It is kept, re-encoded, beside the Dataset in config storage (like the Save context) and
 // served one player at a time by GET /api/career-history/{datasetID}/{playerUID}.
 
@@ -44,6 +48,10 @@ const (
 	maxCareerHistoryClubs    = 200_000
 	maxCareerHistorySeasons  = 500 // per player
 	careerHistoryCacheSize   = 2
+	maxProgressPlayers       = 5_000
+	maxProgressAttributes    = 100
+	maxProgressSnapshots     = 1_200 // per player: a hundred years
+	maxProgressValue         = 125   // edited players go over 100
 	careerHistoryTokenHeader = "X-Career-History-Token"
 )
 
@@ -78,8 +86,55 @@ type careerSeason [careerFieldCount]int32
 
 // careerHistory is one Dataset's decoded Career history.
 type careerHistory struct {
-	Clubs   []string
-	Players map[int64][]careerSeason
+	Clubs    []string
+	Players  map[int64][]careerSeason
+	Progress *attributeProgress // nil when the save had none
+}
+
+// attributeProgress is the monthly attributes of the managed club's players.
+type attributeProgress struct {
+	Attributes []string `json:"attributes"` // the order of each snapshot's values
+	End        string   `json:"end"`        // YYYY-MM of everyone's newest snapshot
+	// By player UID, oldest first, one snapshot a month. Values are 1-100, not 1-20.
+	Players map[int64][][]int `json:"players"`
+}
+
+var (
+	progressAttributePattern = regexp.MustCompile(`^[a-z_]{1,40}$`)
+	progressMonthPattern     = regexp.MustCompile(`^(19|20|21|22)\d\d-(0[1-9]|1[0-2])$`)
+)
+
+func (p *attributeProgress) validate() error {
+	if len(p.Attributes) == 0 || len(p.Attributes) > maxProgressAttributes {
+		return fmt.Errorf("career history progress has %d attributes", len(p.Attributes))
+	}
+	for _, name := range p.Attributes {
+		if !progressAttributePattern.MatchString(name) {
+			return errors.New("career history progress has an invalid attribute name")
+		}
+	}
+	if !progressMonthPattern.MatchString(p.End) {
+		return errors.New("career history progress has an invalid month")
+	}
+	if len(p.Players) > maxProgressPlayers {
+		return fmt.Errorf("career history progress has %d players", len(p.Players))
+	}
+	for uid, snapshots := range p.Players {
+		if len(snapshots) > maxProgressSnapshots {
+			return fmt.Errorf("career history progress of player %d has %d snapshots", uid, len(snapshots))
+		}
+		for _, values := range snapshots {
+			if len(values) != len(p.Attributes) {
+				return fmt.Errorf("career history progress of player %d has %d values, not %d", uid, len(values), len(p.Attributes))
+			}
+			for _, value := range values {
+				if value < 1 || value > maxProgressValue {
+					return fmt.Errorf("career history progress of player %d has a value out of range", uid)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func careerHistoryStorageKey(datasetID string) string {
@@ -166,6 +221,7 @@ func parseCareerHistory(data []byte) (*careerHistory, error) {
 		clubs     []string
 		haveClubs bool
 		players   map[int64][]careerSeason
+		progress  *attributeProgress
 	)
 	for decoder.More() {
 		keyToken, err := decoder.Token()
@@ -199,6 +255,15 @@ func parseCareerHistory(data []byte) (*careerHistory, error) {
 				clubs[i] = cleanSaveText(name)
 			}
 			haveClubs = true
+		case "progress":
+			if err := decoder.Decode(&progress); err != nil {
+				return nil, fmt.Errorf("career history progress: %w", err)
+			}
+			if progress != nil {
+				if err := progress.validate(); err != nil {
+					return nil, err
+				}
+			}
 		case "players":
 			if version != careerHistoryVersion || fields == nil || !haveClubs {
 				return nil, errors.New("career history players come before its version, fields and clubs")
@@ -222,7 +287,7 @@ func parseCareerHistory(data []byte) (*careerHistory, error) {
 	if _, err := decoder.Token(); err != io.EOF {
 		return nil, errors.New("career history has data after its document")
 	}
-	return &careerHistory{Clubs: clubs, Players: players}, nil
+	return &careerHistory{Clubs: clubs, Players: players, Progress: progress}, nil
 }
 
 func expectDelim(decoder *json.Decoder, want json.Delim) error {
@@ -310,10 +375,11 @@ func encodeCareerHistory(h *careerHistory) ([]byte, error) {
 	gz := gzip.NewWriter(&buf)
 	write := func(s string) { _, _ = gz.Write([]byte(s)) }
 	head, err := json.Marshal(struct {
-		Version int      `json:"version"`
-		Fields  []string `json:"fields"`
-		Clubs   []string `json:"clubs"`
-	}{careerHistoryVersion, careerHistoryFields, h.Clubs})
+		Version  int                `json:"version"`
+		Fields   []string           `json:"fields"`
+		Clubs    []string           `json:"clubs"`
+		Progress *attributeProgress `json:"progress,omitempty"`
+	}{careerHistoryVersion, careerHistoryFields, h.Clubs, h.Progress})
 	if err != nil {
 		return nil, err
 	}
@@ -474,6 +540,25 @@ type CareerSeasonResponse struct {
 type CareerHistoryResponse struct {
 	PlayerUID int64                  `json:"playerUid"`
 	Seasons   []CareerSeasonResponse `json:"seasons"`
+	Progress  *ProgressResponse      `json:"progress,omitempty"`
+}
+
+// ProgressResponse is one player's attributes each month, for those of the managed club.
+type ProgressResponse struct {
+	Attributes []string `json:"attributes"`
+	End        string   `json:"end"`       // YYYY-MM of the last snapshot
+	Snapshots  [][]int  `json:"snapshots"` // oldest first, one a month, values 1-100
+}
+
+func progressResponse(h *careerHistory, uid int64) *ProgressResponse {
+	if h.Progress == nil || len(h.Progress.Players[uid]) == 0 {
+		return nil
+	}
+	return &ProgressResponse{
+		Attributes: h.Progress.Attributes,
+		End:        h.Progress.End,
+		Snapshots:  h.Progress.Players[uid],
+	}
 }
 
 func careerSeasonResponses(h *careerHistory, seasons []careerSeason) []CareerSeasonResponse {
@@ -576,5 +661,6 @@ func careerHistoryGetHandler(w http.ResponseWriter, r *http.Request, datasetID, 
 	_ = json.NewEncoder(w).Encode(CareerHistoryResponse{
 		PlayerUID: uid,
 		Seasons:   careerSeasonResponses(h, h.Players[uid]),
+		Progress:  progressResponse(h, uid),
 	})
 }

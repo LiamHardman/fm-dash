@@ -43,7 +43,7 @@ export async function exportSave(source, onProgress = () => {}, { onSquad } = {}
   const count = (predicate) => players.filter(predicate).length
   const managedClub = resolveManagedClub(parsed.metadata.managedClubUid, parsed.clubs, players)
   // Career history uploads beside the CSV (saveImportStore.js); undefined when the save had none.
-  const career = careerHistoryJson(players, parsed.clubs)
+  const career = careerHistoryJson(players, parsed.clubs, parsed.metadata.gameDate)
   return {
     csv,
     careerJson: career?.json,
@@ -62,6 +62,7 @@ export async function exportSave(source, onProgress = () => {}, { onSquad } = {}
       withValue: count((p) => p.transferValue !== undefined && p.name),
       withStats: count((p) => p.seasonStats && p.name),
       withCareer: career?.players ?? 0,
+      withProgress: career?.progress ?? 0,
       elapsedMs: parsed.report.elapsedMs,
       warnings: parsed.report.warnings,
       leagues: leaguesByReputation(

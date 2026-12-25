@@ -58,10 +58,22 @@
                     :position="details.position"
                     :managed-team-missing="details.managedTeamMissing"
                 >
-                    <button v-if="isWide" type="button" class="detail-button" @click="toggleScoutReport">
-                        {{ activeTab === 'scoutReport' ? 'Back to overview' : 'AI scout report' }}
-                    </button>
-                    <SegmentedControl v-else v-model="activeTab" :options="TABS" label="View" class="view-tabs" />
+                    <template v-if="isWide">
+                        <button v-if="isOverview && progress" type="button" class="detail-button" @click="activeTab = 'progress'">
+                            Progress
+                        </button>
+                        <button type="button" class="detail-button" @click="toggleOverview">
+                            {{ isOverview ? 'AI scout report' : 'Back to overview' }}
+                        </button>
+                    </template>
+                    <SegmentedControl
+                        v-else
+                        :model-value="view"
+                        :options="tabs"
+                        label="View"
+                        class="view-tabs"
+                        @update:model-value="activeTab = $event"
+                    />
                 </RatingsBar>
 
                 <div ref="scroller" class="player-detail__body">
@@ -71,7 +83,7 @@
                         <button type="button" class="detail-link" @click="details.loadDetails()">Try again</button>
                     </div>
 
-                    <div v-if="activeTab === 'scoutReport'" class="scout-columns">
+                    <div v-if="view === 'scoutReport'" class="scout-columns">
                         <ScoutReportTab
                             v-model:position="details.position"
                             :positions="details.positions"
@@ -88,6 +100,8 @@
                             @open="openOther"
                         />
                     </div>
+
+                    <ProgressView v-else-if="view === 'progress'" :details="details" :progress="progress" />
 
                     <!-- Everything at once. The bars take the place of the card, the career and
                          the column of hidden attributes, which moves to that of the career. -->
@@ -120,16 +134,16 @@
                         </div>
                     </div>
 
-                    <AttributesView v-else-if="activeTab === 'attributes'" :details="details" :bars="bars" :wide="$q.screen.width >= 1000" />
-                    <PerformanceView v-else-if="activeTab === 'performance'" :details="details" />
+                    <AttributesView v-else-if="view === 'attributes'" :details="details" :bars="bars" :wide="$q.screen.width >= 1000" />
+                    <PerformanceView v-else-if="view === 'performance'" :details="details" />
                     <BackgroundView v-else :details="details" :dataset-id="datasetId" />
                 </div>
 
-                <footer v-if="activeTab !== 'scoutReport'" class="detail-footer">
+                <footer v-if="view !== 'scoutReport' && view !== 'progress'" class="detail-footer">
                     <span v-if="details.opponent" class="detail-footer__versus">
                         <i /><b>{{ details.opponent.name }}</b> {{ opponentFacts }}
                     </span>
-                    <template v-if="isWide || activeTab !== 'background'">
+                    <template v-if="isWide || view !== 'background'">
                         <LabelledSelect v-model="details.group" :options="details.groupOptions" label="Compared with" />
                         <LabelledSelect
                             :model-value="details.divisions"
@@ -143,12 +157,12 @@
                             Could not load how players compare.
                             <button type="button" class="detail-link" @click="details.loadStanding()">Try again</button>
                         </span>
-                        <span v-else-if="bars && (isWide || activeTab === 'attributes')" class="detail-footer__key">
+                        <span v-else-if="bars && (isWide || view === 'attributes')" class="detail-footer__key">
                             <i />Typical range
                         </span>
                     </template>
                     <q-toggle
-                        v-if="isWide || activeTab === 'attributes'"
+                        v-if="isWide || view === 'attributes'"
                         :model-value="bars"
                         dense
                         left-label
@@ -203,6 +217,7 @@ import { useQuasar } from 'quasar'
 import { computed, defineAsyncComponent, reactive, ref, shallowRef, watch } from 'vue'
 import { usePlayerDetails } from '../composables/usePlayerDetails'
 import { usePlayerImage } from '../composables/usePlayerImage'
+import { usePlayerProgress } from '../composables/usePlayerProgress'
 import SegmentedControl from '../pages/performance/components/SegmentedControl.vue'
 import { useComparisonStore } from '../stores/comparisonStore'
 import { usePlayerStore } from '../stores/playerStore'
@@ -221,6 +236,7 @@ import PerformanceView from './player-detail/PerformanceView.vue'
 import PlayerBar from './player-detail/PlayerBar.vue'
 import PlayerCardMenu from './player-detail/PlayerCardMenu.vue'
 import PlayerCardPanel from './player-detail/PlayerCardPanel.vue'
+import ProgressView from './player-detail/ProgressView.vue'
 import RatingsBar from './player-detail/RatingsBar.vue'
 import SimilarPlayers from './player-detail/SimilarPlayers.vue'
 
@@ -238,8 +254,8 @@ const props = defineProps({
   // `update:activeSnapshotIndex`.
   snapshotTabs: { type: Array, default: () => [] },
   activeSnapshotIndex: { type: Number, default: 0 },
-  // What to open on: 'attributes', 'performance', 'background' or 'scoutReport'. A wide screen
-  // shows the first three together.
+  // What to open on: 'attributes', 'performance', 'progress', 'background' or 'scoutReport'. A wide screen
+  // shows the attributes, performance and background together.
   initialTab: { type: String, default: 'attributes' },
   // The position to scout the player in, instead of that of their best role.
   initialScoutPosition: { type: String, default: '' },
@@ -249,6 +265,7 @@ defineEmits(['close', 'update:activeSnapshotIndex'])
 const TABS = [
   { value: 'attributes', label: 'Attributes' },
   { value: 'performance', label: 'Performance' },
+  { value: 'progress', label: 'Progress' },
   { value: 'background', label: 'Background' },
   { value: 'scoutReport', label: 'Scout report' },
 ]
@@ -261,9 +278,20 @@ const uiStore = useUiStore()
 // Room for everything at once. Smaller screens have tabs.
 const isWide = computed(() => $q.screen.width >= 1280 && $q.screen.height >= 740)
 const bars = computed(() => uiStore.showComparisonBars)
-const isCardShown = computed(() => isWide.value && !bars.value && activeTab.value !== 'scoutReport')
-
 const activeTab = ref(props.initialTab)
+// The attributes each month. Only players of the club that the user manages in a save have them.
+const progress = usePlayerProgress(
+  () => (props.show ? props.datasetId : null),
+  () => uidOf(props.player)
+)
+const tabs = computed(() => TABS.filter(({ value }) => value !== 'progress' || progress.value))
+const view = computed(() =>
+  activeTab.value === 'progress' && !progress.value ? 'attributes' : activeTab.value
+)
+// Of a wide screen: everything but the views that take its place.
+const isOverview = computed(() => view.value !== 'scoutReport' && view.value !== 'progress')
+const isCardShown = computed(() => isWide.value && !bars.value && isOverview.value)
+
 const showCardGenerator = ref(false)
 const showDynamicImage = ref(false)
 // Escape reaches both when the image dialog is open over the card generator: close only the top one.
@@ -324,8 +352,8 @@ const hasHidden = computed(
   () => uiStore.showHiddenAttributes && hasHiddenAttributes([player.value])
 )
 
-function toggleScoutReport() {
-  activeTab.value = activeTab.value === 'scoutReport' ? 'attributes' : 'scoutReport'
+function toggleOverview() {
+  activeTab.value = isOverview.value ? 'scoutReport' : 'attributes'
 }
 
 const opponentFacts = computed(() => {
@@ -620,7 +648,6 @@ function toggleComparison() {
 .view-tabs {
     @media (max-width: 600px) {
         width: 100%;
-        flex-wrap: nowrap;
 
         :deep(button) {
             flex: 1;

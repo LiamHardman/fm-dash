@@ -1,7 +1,9 @@
-// Career history of one player in a save-import Dataset (src/api/career_history.go).
+// Career history and monthly attributes of one player in a save-import Dataset
+// (src/api/career_history.go).
 
 import { apiUrl } from '../utils/apiEndpoint.js'
 
+// Promises, so that two parts of a dialog that ask at once share a request.
 const cache = new Map()
 // Datasets known to have no career history (CSV imports, or saves imported before it), so
 // opening other players doesn't ask again. Forgotten after a minute: a fresh save import's
@@ -9,16 +11,7 @@ const cache = new Map()
 const withoutHistory = new Map()
 const WITHOUT_HISTORY_MS = 60_000
 
-/**
- * @returns {Promise<object[]|null>} the player's seasons, or null when the Dataset has no
- *   career history
- */
-export async function fetchCareerHistory(datasetId, playerUid) {
-  if (!datasetId || playerUid === undefined || playerUid === null || playerUid === '') return null
-  const knownWithout = withoutHistory.get(datasetId)
-  if (knownWithout !== undefined && Date.now() - knownWithout < WITHOUT_HISTORY_MS) return null
-  const key = `${datasetId}/${playerUid}`
-  if (cache.has(key)) return cache.get(key)
+async function requestPlayer(datasetId, playerUid) {
   const response = await fetch(
     apiUrl(`/api/career-history/${encodeURIComponent(datasetId)}/${encodeURIComponent(playerUid)}`),
     { headers: { Accept: 'application/json' } }
@@ -28,10 +21,46 @@ export async function fetchCareerHistory(datasetId, playerUid) {
     return null
   }
   if (!response.ok) throw new Error(`Career history request failed (${response.status})`)
-  const body = await response.json()
-  const seasons = Array.isArray(body?.seasons) ? body.seasons : []
-  cache.set(key, seasons)
-  return seasons
+  return response.json()
+}
+
+/** The response for the player, or null when the Dataset has no career history. */
+async function fetchPlayer(datasetId, playerUid) {
+  if (!datasetId || playerUid === undefined || playerUid === null || playerUid === '') return null
+  const knownWithout = withoutHistory.get(datasetId)
+  if (knownWithout !== undefined && Date.now() - knownWithout < WITHOUT_HISTORY_MS) return null
+  const key = `${datasetId}/${playerUid}`
+  if (!cache.has(key)) cache.set(key, requestPlayer(datasetId, playerUid))
+  const request = cache.get(key)
+  const forget = () => cache.get(key) === request && cache.delete(key)
+  try {
+    const body = await request
+    if (!body) forget()
+    return body
+  } catch (error) {
+    forget()
+    throw error
+  }
+}
+
+/**
+ * @returns {Promise<object[]|null>} the player's seasons, or null when the Dataset has no
+ *   career history
+ */
+export async function fetchCareerHistory(datasetId, playerUid) {
+  const body = await fetchPlayer(datasetId, playerUid)
+  if (!body) return null
+  return Array.isArray(body.seasons) ? body.seasons : []
+}
+
+/**
+ * @returns {Promise<{attributes: string[], end: string, snapshots: number[][]}|null>} the
+ *   player's attributes each month (see utils/playerProgress.js), or null when the save has
+ *   none: the game keeps them for the user's own players only
+ */
+export async function fetchPlayerProgress(datasetId, playerUid) {
+  const body = await fetchPlayer(datasetId, playerUid)
+  return body?.progress?.snapshots?.length > 0 ? body.progress : null
 }
 
 /** Test hook. */

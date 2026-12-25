@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearCareerHistoryCache, fetchCareerHistory } from './careerHistoryService.js'
+import {
+  clearCareerHistoryCache,
+  fetchCareerHistory,
+  fetchPlayerProgress,
+} from './careerHistoryService.js'
 
 const respond = (status, body) => ({ ok: status < 400, status, json: async () => body })
 
@@ -36,5 +40,20 @@ describe('fetchCareerHistory', () => {
     expect(fetch).not.toHaveBeenCalled()
     fetch.mockResolvedValue(respond(500, {}))
     await expect(fetchCareerHistory('ds', 3)).rejects.toThrow(/500/)
+  })
+
+  it('gives the progress from the same request', async () => {
+    const progress = { attributes: ['pace'], end: '2048-06', snapshots: [[50]] }
+    fetch.mockResolvedValue(respond(200, { seasons: [], progress }))
+    const both = await Promise.all([fetchCareerHistory('ds', 7), fetchPlayerProgress('ds', 7)])
+    expect(both).toEqual([[], progress])
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no progress for players of other clubs, and asks again after an error', async () => {
+    fetch.mockResolvedValueOnce(respond(500, {}))
+    await expect(fetchPlayerProgress('ds', 8)).rejects.toThrow(/500/)
+    fetch.mockResolvedValue(respond(200, { seasons: [] }))
+    expect(await fetchPlayerProgress('ds', 8)).toBeNull()
   })
 })

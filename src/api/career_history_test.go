@@ -73,6 +73,59 @@ func TestParseCareerHistoryRejects(t *testing.T) {
 	}
 }
 
+func careerTestProgressDoc(progress string) string {
+	return strings.Replace(careerTestDoc(careerTestPlayers), `"players":{`, `"progress":`+progress+`,"players":{`, 1)
+}
+
+const careerTestProgress = `{"attributes":["passing","pace"],"end":"2048-06","players":{"77":[[60,41],[63,44]]}}`
+
+func TestCareerHistoryProgressRoundTrip(t *testing.T) {
+	h, err := parseCareerHistory([]byte(careerTestProgressDoc(careerTestProgress)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := encodeCareerHistory(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inflated, err := inflateCareerHistory(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, err = parseCareerHistory(inflated); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.Players) != 2 {
+		t.Errorf("got %d players", len(h.Players))
+	}
+	got := progressResponse(h, 77)
+	if got == nil || got.End != "2048-06" || len(got.Snapshots) != 2 || got.Snapshots[1][1] != 44 {
+		t.Errorf("progress = %+v", got)
+	}
+	if other := progressResponse(h, 2000492730); other != nil {
+		t.Errorf("progress of another club's player = %+v", other)
+	}
+}
+
+func TestParseCareerHistoryRejectsBadProgress(t *testing.T) {
+	cases := map[string][2]string{
+		"attribute name": {`"pace"`, `"<b>"`},
+		"month":          {`2048-06`, `2048-13`},
+		"short snapshot": {`[63,44]`, `[63]`},
+		"value too low":  {`[63,44]`, `[63,0]`},
+		"value too high": {`[63,44]`, `[63,126]`},
+		"fraction":       {`[63,44]`, `[63,4.5]`},
+		"player key":     {`"77"`, `"abc"`},
+		"no attributes":  {`["passing","pace"]`, `[]`},
+	}
+	for name, swap := range cases {
+		doc := careerTestProgressDoc(strings.Replace(careerTestProgress, swap[0], swap[1], 1))
+		if _, err := parseCareerHistory([]byte(doc)); err == nil {
+			t.Errorf("%s: parseCareerHistory() accepted %s", name, doc)
+		}
+	}
+}
+
 func TestEncodeCareerHistoryRoundTrip(t *testing.T) {
 	h, err := parseCareerHistory([]byte(careerTestDoc(careerTestPlayers)))
 	if err != nil {

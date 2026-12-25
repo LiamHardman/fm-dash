@@ -1,7 +1,9 @@
 // The career-history upload: every player's seasons (careerHistory.js), keyed by the CSV's
 // UID column, with club names resolved and stored once. /api/career-history ingests it
-// (src/api/career_history.go, which checks the same version and fields).
+// (src/api/career_history.go, which checks the same version and fields). The monthly attributes
+// of the managed club's players (attributeHistory.js) go along as `progress`.
 
+import { HISTORY_ATTRIBUTE_KEYS } from './attributeHistory.js'
 import { unpackSeasons } from './careerHistory.js'
 import { clubDisplayName } from './clubs.js'
 
@@ -25,10 +27,11 @@ export const CAREER_EXPORT_FIELDS = [
 /**
  * @param {object[]} players parsed players with `career` (packed) and `uniqueId`
  * @param {import('./clubs.js').ClubIndex|undefined} clubs
- * @returns {{ json: string, players: number, seasons: number } | undefined} undefined when no
- *   player has a career
+ * @param {string} [gameDate] the save's ISO date, which dates the monthly attributes
+ * @returns {{ json: string, players: number, seasons: number, progress: number } | undefined}
+ *   undefined when no player has a career or monthly attributes
  */
-export function careerHistoryJson(players, clubs) {
+export function careerHistoryJson(players, clubs, gameDate) {
   const names = []
   const nameIndex = new Map()
   const indexOf = (name) => {
@@ -75,9 +78,34 @@ export function careerHistoryJson(players, clubs) {
     seasonCount += seasons.length
     entries.push(`${JSON.stringify(String(player.uniqueId))}:${JSON.stringify(seasons)}`)
   }
-  if (entries.length === 0) return undefined
+  const progress = progressOf(players, gameDate)
+  if (entries.length === 0 && !progress) return undefined
   const json =
     `{"version":${CAREER_EXPORT_VERSION},"fields":${JSON.stringify(CAREER_EXPORT_FIELDS)},` +
-    `"clubs":${JSON.stringify(names)},"players":{${entries.join(',')}}}`
-  return { json, players: entries.length, seasons: seasonCount }
+    `"clubs":${JSON.stringify(names)},` +
+    (progress ? `"progress":${JSON.stringify(progress)},` : '') +
+    `"players":{${entries.join(',')}}}`
+  return {
+    json,
+    players: entries.length,
+    seasons: seasonCount,
+    progress: progress ? Object.keys(progress.players).length : 0,
+  }
+}
+
+/**
+ * The monthly attributes: `players` maps a UID to snapshots, oldest first, each in the order of
+ * `attributes`. `end` is the month (YYYY-MM) of everyone's newest snapshot.
+ */
+function progressOf(players, gameDate) {
+  if (!gameDate) return undefined
+  const entries = players
+    .filter((player) => player.attributeHistory && player.uniqueId !== undefined && player.name)
+    .map((player) => [player.uniqueId, player.attributeHistory])
+  if (entries.length === 0) return undefined
+  return {
+    attributes: HISTORY_ATTRIBUTE_KEYS,
+    end: gameDate.slice(0, 7),
+    players: Object.fromEntries(entries),
+  }
 }

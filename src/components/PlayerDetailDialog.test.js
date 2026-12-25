@@ -27,7 +27,7 @@ vi.mock('../services/playerService', async (importOriginal) => ({
   ...(await importOriginal()),
   ...api,
 }))
-const career = vi.hoisted(() => ({ fetchCareerHistory: vi.fn() }))
+const career = vi.hoisted(() => ({ fetchCareerHistory: vi.fn(), fetchPlayerProgress: vi.fn() }))
 vi.mock('../services/careerHistoryService', () => career)
 
 const slot = { template: '<div><slot /></div>' }
@@ -52,6 +52,10 @@ const stubs = {
   PlayerCards: true,
   ClubLogoCheck: true,
   ScoutReportTab: true,
+  AttributeTrendChart: {
+    props: ['name', 'months', 'values'],
+    template: '<i class="trend-chart">{{ name }} {{ months.length }}</i>',
+  },
 }
 
 const POACHER = 'ST - Poacher - Attack'
@@ -156,8 +160,49 @@ describe('PlayerDetailDialog', () => {
     })
     api.fetchScoutStars.mockResolvedValue({ squadStars: 4.5, divisionStars: 3 })
     career.fetchCareerHistory.mockResolvedValue(null)
+    career.fetchPlayerProgress.mockResolvedValue(null)
   })
   afterEach(() => wrapper.unmount())
+
+  const monthly = {
+    attributes: ['passing', 'pace'],
+    end: '2048-06',
+    // 21 months: passing up from 10 to 14, pace down a little.
+    snapshots: Array.from({ length: 21 }, (_, i) => [50 + i, i < 20 ? 61 : 58]),
+  }
+
+  it('shows the progress of the players who have it', async () => {
+    career.fetchPlayerProgress.mockResolvedValue(monthly)
+    await open()
+    expect(career.fetchPlayerProgress).toHaveBeenCalledWith('ds', 1)
+    await clickButton('Progress')
+    const trend = (key) => wrapper.find(`[data-progress="${key}"]`)
+    expect(trend('Pas').text()).toMatch(/Passing\s*10 → 14\s*\+4\.0/)
+    expect(trend('Pac').text()).toMatch(/Pace\s*12 → 12\s*−0\.6/)
+    expect(wrapper.text()).toContain('Oct 2046 to Jun 2048: 1 attribute up, 1 down')
+    expect(row('Passing').exists()).toBe(false)
+
+    await trend('Pac').trigger('click')
+    expect(trend('Pac').attributes('aria-pressed')).toBe('true')
+    await clickButton('1 year')
+    expect(trend('Pas').text()).toMatch(/12 → 14\s*\+2\.4/)
+    await clickButton('Back to overview')
+    expect(row('Passing').exists()).toBe(true)
+  })
+
+  it('offers no progress for other players, and leaves it when they open', async () => {
+    career.fetchPlayerProgress.mockResolvedValueOnce(monthly)
+    $q.screen.width = 900
+    await open()
+    await clickButton('Progress')
+    expect(wrapper.find('[data-progress]').exists()).toBe(true)
+    // The same player in another snapshot, without progress.
+    await wrapper.setProps({ datasetId: 'other' })
+    await flushPromises()
+    expect(wrapper.find('[data-progress]').exists()).toBe(false)
+    expect(row('Passing').exists()).toBe(true)
+    expect(wrapper.findAll('button').map((b) => b.text())).not.toContain('Progress')
+  })
 
   it('shows attributes, with the range of those not fully scouted', async () => {
     useUiStore().showComparisonBars = true

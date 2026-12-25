@@ -3,6 +3,7 @@
 // crates/fm27-core/src/parse.rs — the player path only (no finances, stadiums,
 // injuries, suspensions or roles). See ./THIRD_PARTY.md.
 
+import { readAttributeHistory } from './attributeHistory.js'
 import { MISSING_U32, parseError, readI16, readU8, readU16, readU32 } from './bytes.js'
 import { attachCareerHistory, readHistorySlot } from './careerHistory.js'
 import { ClubIndex, clubDisplayName } from './clubs.js'
@@ -299,6 +300,12 @@ export function parseGameDb(
       historySlot: closing
         ? readHistorySlot(gameDb, offset + L.DECODE_EXTENT, closing[0])
         : undefined,
+      // internal: monthly attributes, which the game keeps for the user's own players only
+      attributeHistory:
+        managedClubUid !== undefined &&
+        (club?.uid === managedClubUid || parentClub?.uid === managedClubUid)
+          ? readAttributeHistory(gameDb, offset, closing ? closing[0] : windowEnd)
+          : undefined,
     }
     return { player, hasClub: Boolean(club), hasPerson: Boolean(person) }
   }
@@ -345,6 +352,7 @@ export function parseGameDb(
       withClub,
       withContract: players.filter((player) => player.wage !== undefined).length,
       withDivision: players.filter((player) => player.leagueName).length,
+      withAttributeHistory: players.filter((player) => player.attributeHistory).length,
       ...division,
       warnings,
     },
