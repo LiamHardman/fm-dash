@@ -1,8 +1,8 @@
 import { zlibSync } from 'fflate'
 
-// Lossless PNG encoder. Browsers' canvas.toBlob PNG favours speed over size; this picks the
-// best scanline filter per row and deflates at maximum level, which typically saves a
-// further 20–40% on card images without changing a single pixel.
+// Lossless PNG encoder. Browsers' canvas PNG favours speed over size; this picks the best scanline
+// filter per row first, which makes card images around 15% smaller without changing a pixel.
+// The browser's own zlib then compresses them: it is several times faster than one in JavaScript.
 
 const CRC_TABLE = new Uint32Array(256).map((_, n) => {
   let c = n
@@ -25,16 +25,50 @@ function chunk(type, data) {
   return out
 }
 
-function paeth(a, b, c) {
-  const p = a + b - c
-  const pa = Math.abs(p - a)
-  const pb = Math.abs(p - b)
-  const pc = Math.abs(p - c)
-  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c
+async function deflate(bytes) {
+  if (typeof CompressionStream === 'undefined') return zlibSync(bytes, { level: 6 })
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))
+  return new Uint8Array(await new Response(stream).arrayBuffer())
+}
+
+/**
+ * Writes `row` through each of PNG's five filters into `out`, and returns the one with the lowest
+ * sum of absolute differences. One pass over all five, as this runs for every byte of the image.
+ */
+function filterRow(row, above, bpp, out) {
+  const [none, sub, up, average, paeth] = out
+  let s0 = 0
+  let s1 = 0
+  let s2 = 0
+  let s3 = 0
+  let s4 = 0
+  for (let i = 0; i < row.length; i++) {
+    const x = row[i]
+    const b = above[i]
+    const a = i >= bpp ? row[i - bpp] : 0
+    const c = i >= bpp ? above[i - bpp] : 0
+    const pa = Math.abs(b - c)
+    const pb = Math.abs(a - c)
+    const pc = Math.abs(a + b - 2 * c)
+    const nearest = pa <= pb && pa <= pc ? a : pb <= pc ? b : c
+    none[i] = x
+    sub[i] = x - a
+    up[i] = x - b
+    average[i] = x - ((a + b) >> 1)
+    paeth[i] = x - nearest
+    // Shifting out and back reads the low byte as signed.
+    s0 += Math.abs((x << 24) >> 24)
+    s1 += Math.abs(((x - a) << 24) >> 24)
+    s2 += Math.abs(((x - b) << 24) >> 24)
+    s3 += Math.abs(((x - ((a + b) >> 1)) << 24) >> 24)
+    s4 += Math.abs(((x - nearest) << 24) >> 24)
+  }
+  const scores = [s0, s1, s2, s3, s4]
+  return scores.indexOf(Math.min(...scores))
 }
 
 /** Encodes RGBA pixels (as from getImageData) losslessly. Opaque images are stored as RGB. */
-export function encodePng({ width, height, data }) {
+export async function encodePng({ width, height, data }) {
   let opaque = true
   for (let i = 3; i < data.length; i += 4) {
     if (data[i] !== 255) {
@@ -60,29 +94,7 @@ export function encodePng({ width, height, data }) {
   for (let y = 0; y < height; y++) {
     const row = pixels.subarray(y * stride, (y + 1) * stride)
     const above = y ? pixels.subarray((y - 1) * stride, y * stride) : zero
-    let best = 0
-    let bestScore = Infinity
-    for (let f = 0; f < 5; f++) {
-      const out = candidates[f]
-      let score = 0
-      for (let i = 0; i < stride; i++) {
-        const left = i >= bpp ? row[i - bpp] : 0
-        const upLeft = i >= bpp ? above[i - bpp] : 0
-        const predictor =
-          f === 0 ? 0
-          : f === 1 ? left
-          : f === 2 ? above[i]
-          : f === 3 ? (left + above[i]) >> 1
-          : paeth(left, above[i], upLeft)
-        const value = (row[i] - predictor) & 0xff
-        out[i] = value
-        score += value < 128 ? value : 256 - value
-      }
-      if (score < bestScore) {
-        bestScore = score
-        best = f
-      }
-    }
+    const best = filterRow(row, above, bpp, candidates)
     raw[y * (stride + 1)] = best
     raw.set(candidates[best], y * (stride + 1) + 1)
   }
@@ -94,7 +106,7 @@ export function encodePng({ width, height, data }) {
   header.set([8, opaque ? 2 : 6, 0, 0, 0], 8)
   const signature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
   return new Blob(
-    [signature, chunk('IHDR', header), chunk('IDAT', zlibSync(raw, { level: 9 })), chunk('IEND', new Uint8Array())],
+    [signature, chunk('IHDR', header), chunk('IDAT', await deflate(raw)), chunk('IEND', new Uint8Array())],
     { type: 'image/png' }
   )
 }

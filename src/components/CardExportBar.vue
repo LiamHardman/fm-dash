@@ -1,7 +1,7 @@
 <!-- Runs the squad card export (cardExportStore) and shows its progress in a small floating bar.
      Mounted once in App.vue, so the export carries on while the user uses the rest of the app.
-     Cards are rendered off screen a few at a time; PNG compression runs on workers (see
-     cards/png-encode-pool.mjs), so the page stays responsive throughout. -->
+     Cards are prepared here a few at a time; workers draw, compress and zip them (see
+     cards/export-pool.mjs), so the page stays responsive throughout. -->
 <template>
     <q-page-sticky v-if="job" position="top" :offset="[0, 12]" class="card-export-sticky">
         <div class="card-export" :class="{ 'card-export--failed': finished && !exported }" role="status" aria-live="polite">
@@ -64,7 +64,7 @@
         </div>
     </q-page-sticky>
 
-    <!-- Off screen: cards must be in the document to render, but are never seen. -->
+    <!-- Never seen: these load each card's data and images, and export it. -->
     <div v-if="job" class="card-export-stage" aria-hidden="true">
         <template v-for="(player, index) in slots" :key="index">
             <PlayerCards
@@ -74,6 +74,7 @@
                 :player="player"
                 :currency-symbol="job.currencySymbol"
                 :dataset-id="job.datasetId"
+                export-only
             />
         </template>
     </div>
@@ -81,13 +82,15 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, shallowReactive, watch } from 'vue'
+import { POOL_SIZE } from '../cards/export-pool.mjs'
 import { useCardExportStore } from '../stores/cardExportStore'
-import { cardFileName, zipPngs } from '../utils/squadCardExport'
+import { cardFileName } from '../utils/squadCardExport'
+import { zipCards } from '../utils/zipCards'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import PlayerCards from './PlayerCards.vue'
 
-// Cards rendered at once. Rendering is the main thread's share; more just queues on the workers.
-const PARALLEL_CARDS = 3
+// One more than the workers can draw at once, so that the next card is ready when one frees up.
+const PARALLEL_CARDS = POOL_SIZE + 1
 // A successful export's bar clears itself after this long; one with failures stays until dismissed.
 const SUCCESS_DISMISS_MS = 8000
 
@@ -135,8 +138,8 @@ function setPreview(blob) {
   previewUrl.value = blob ? URL.createObjectURL(blob) : ''
 }
 
-function download(bytes, name) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }))
+function download(zip, name) {
+  const url = URL.createObjectURL(zip)
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = name
@@ -170,11 +173,7 @@ async function start({ players, zipName: name }) {
         if (!cards[slot]) throw new Error('The card did not render.')
         const blob = await cards[slot].exportPng()
         if (!isCurrent()) return
-        files.push({
-          index,
-          name: cardFileName(player),
-          data: new Uint8Array(await blob.arrayBuffer()),
-        })
+        files.push({ index, name: cardFileName(player), blob })
         setPreview(blob)
       } catch {
         if (isCurrent()) failed.value = [...failed.value, player.name]
@@ -197,9 +196,10 @@ async function start({ players, zipName: name }) {
   }
   if (files.length) {
     zipping.value = true
-    await new Promise((resolve) => setTimeout(resolve))
     files.sort((a, b) => a.index - b.index)
-    download(zipPngs(files), zipName.value)
+    const zip = await zipCards(files.map(({ name, blob }) => ({ name, blob })))
+    if (!isCurrent()) return
+    download(zip, zipName.value)
     zipping.value = false
   }
   finished.value = true
@@ -308,9 +308,10 @@ onBeforeUnmount(() => reset())
 }
 .card-export-stage {
     position: fixed;
-    left: -10000px;
-    top: 0;
-    width: 280px;
-    pointer-events: none;
+    visibility: hidden;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    contain: strict;
 }
 </style>

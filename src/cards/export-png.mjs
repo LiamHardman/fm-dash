@@ -1,7 +1,6 @@
-import { encodePngOffThread } from './png-encode-pool.mjs';
+import { runExportJob } from './export-pool.mjs';
+import { PORTRAIT_FADE } from './forged-crest.mjs';
 
-// Images embedded as data URIs, by URL. Card artwork is ~3 MB, so re-reading it for every card
-// of a squad export dominated the main thread's work. Kept small: portraits are one per player.
 const DATA_URI_CACHE_SIZE = 24;
 const dataUris = new Map();
 
@@ -29,39 +28,86 @@ function readDataUri(url) {
   return load;
 }
 
+const absoluteUrl = source => new URL(source, document.baseURI).href;
+
+/** Decodes an SVG element at the given size, with its images embedded so that Canvas accepts it. */
+async function decodeSvg(svg, width, height) {
+  svg.setAttribute('width', width);
+  svg.setAttribute('height', height);
+  await Promise.all([...svg.querySelectorAll('image')].map(async image => {
+    const source = image.getAttribute('href');
+    if (!source || source.startsWith('data:')) return;
+    image.setAttribute('href', await readDataUri(absoluteUrl(source)));
+  }));
+  const objectUrl = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' }));
+  try {
+    const decoded = new Image();
+    decoded.src = objectUrl;
+    await decoded.decode();
+    return decoded;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+const imageBox = image => ({
+  href: absoluteUrl(image.getAttribute('href')),
+  ...Object.fromEntries(['x', 'y', 'width', 'height'].map(name => [name, Number(image.getAttribute(name) ?? 0)])),
+});
+
 /**
- * Embed runtime images before export so the complete SVG can be decoded by Canvas.
+ * Takes the layers a worker draws (marked data-layer by the renderer) out of the SVG, leaving the
+ * light part, and describes them.
+ */
+export function takeLayers(svg) {
+  const take = name => {
+    const node = svg.querySelector(`[data-layer="${name}"]`);
+    node?.remove();
+    return node;
+  };
+  const backdrop = take('backdrop');
+  const artwork = take('artwork');
+  const portrait = take('portrait');
+  return {
+    backdrop: backdrop && { d: backdrop.getAttribute('d'), fill: backdrop.getAttribute('fill') },
+    artwork: { ...imageBox(artwork), radius: Number(artwork.dataset.radius) },
+    portrait: portrait && {
+      ...imageBox(portrait.querySelector('image')),
+      fadeFrom: PORTRAIT_FADE.from,
+      fadeEnd: PORTRAIT_FADE.end,
+    },
+  };
+}
+
+async function exportOnWorker(svg, width, height, scale) {
+  const layers = takeLayers(svg);
+  const overlay = await createImageBitmap(await decodeSvg(svg, width, height));
+  return runExportJob({ type: 'card', scene: { width, height, scale, ...layers, overlay } }, [overlay]);
+}
+
+/** Slower, and larger files, but works in every browser and for every kind of image. */
+async function exportHere(svg, width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext('2d').drawImage(await decodeSvg(svg, width, height), 0, 0, width, height);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('PNG encoding failed.');
+  return blob;
+}
+
+/**
+ * Export a rendered card as a PNG Blob. The main thread only rasterises the text and badges.
  * Scale 1 is the card artwork's native resolution: higher scales only upsample it.
  */
 export async function cardPngBlob(svgElement, scale = 1) {
   if (!Number.isFinite(scale) || scale <= 0 || scale > 4) throw new RangeError('Export scale must be between 0 and 4.');
   await document.fonts.ready;
-  const clone = svgElement.cloneNode(true);
-  await Promise.all([...clone.querySelectorAll('image')].map(async image => {
-    const source = image.getAttribute('href');
-    if (!source || source.startsWith('data:')) return;
-    image.setAttribute('href', await readDataUri(new URL(source, document.baseURI).href));
-  }));
-  const objectUrl = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' }));
+  const width = Math.round(svgElement.viewBox.baseVal.width * scale);
+  const height = Math.round(svgElement.viewBox.baseVal.height * scale);
   try {
-    const decoded = new Image();
-    decoded.src = objectUrl;
-    await decoded.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(svgElement.viewBox.baseVal.width * scale);
-    canvas.height = Math.round(svgElement.viewBox.baseVal.height * scale);
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    context.drawImage(decoded, 0, 0, canvas.width, canvas.height);
-    // Both encodings are lossless; keep whichever is smaller. The browser's own encoder already
-    // runs off the main thread, and ours runs on a worker.
-    const [native, optimised] = await Promise.all([
-      new Promise(resolve => canvas.toBlob(resolve, 'image/png')),
-      encodePngOffThread(context.getImageData(0, 0, canvas.width, canvas.height)).catch(() => null),
-    ]);
-    const smallest = [native, optimised].filter(Boolean).sort((a, b) => a.size - b.size)[0];
-    if (!smallest) throw new Error('PNG encoding failed.');
-    return smallest;
-  } finally {
-    URL.revokeObjectURL(objectUrl);
+    return await exportOnWorker(svgElement.cloneNode(true), width, height, scale);
+  } catch {
+    return exportHere(svgElement.cloneNode(true), width, height);
   }
 }

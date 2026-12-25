@@ -22,6 +22,7 @@ const props = defineProps({
   portraitMode: { type: String, default: 'cutout' },
   showSupportingInfo: { type: Boolean, default: true },
   interactive: { type: Boolean, default: false },
+  exportOnly: { type: Boolean, default: false },
 })
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const emit = defineEmits(['click', 'loaded', 'error'])
@@ -148,6 +149,7 @@ defineExpose({ exportPng })
   <PlayerCard ref="card" class="fm-player-card" :player="mappedPlayer" v-bind="appearance"
     :id-prefix="idPrefix" :portrait="portrait" :portrait-mode="portraitMode"
     :show-supporting-info="showSupportingInfo" :interactive="interactive"
+    :export-only="exportOnly"
     @activate="emit('click', props.player)" @loaded="emit('loaded', $event)" @error="emit('error', $event)" />
 </template>
 

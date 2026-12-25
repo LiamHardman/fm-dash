@@ -15,9 +15,10 @@ const props = defineProps({
   portraitMode: { type: String, default: 'cutout' },
   showSupportingInfo: { type: Boolean, default: false },
   interactive: { type: Boolean, default: false },
+  // Loads the card for exportPng() without drawing it on the page.
+  exportOnly: { type: Boolean, default: false },
   idPrefix: { type: String, required: true },
 })
-const root = ref(null)
 const emit = defineEmits(['loaded', 'error', 'activate'])
 const images = ref(null)
 const failure = ref('')
@@ -41,7 +42,8 @@ watch(
       try {
         const appearance = resolveEdition(props)
         const loaded = await prepareCardImages({
-          artwork: props.artwork || appearance.artwork,
+          // When only exporting, the export worker loads the artwork itself.
+          artwork: props.exportOnly ? '' : props.artwork || appearance.artwork,
           portrait: props.portrait,
           nation: props.player.nation?.src,
           club: props.player.club?.src,
@@ -65,7 +67,7 @@ function cardMarkup(overrides = {}) {
   return renderPlayerCard({
     ...props,
     ...overrides,
-    artwork: images.value.artwork,
+    artwork: images.value.artwork || props.artwork,
     portrait: images.value.portrait,
     player: {
       ...props.player,
@@ -75,7 +77,7 @@ function cardMarkup(overrides = {}) {
   })
 }
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const svg = computed(() => cardMarkup())
+const svg = computed(() => (props.exportOnly ? '' : cardMarkup()))
 async function exportPng(scale = 1) {
   let pending
   do {
@@ -84,7 +86,7 @@ async function exportPng(scale = 1) {
   } while (pending !== readyPromise)
   await nextTick()
   if (failure.value) throw new Error(failure.value)
-  if (!root.value?.querySelector('svg')) throw new Error('The card is not ready to export.')
+  if (!images.value) throw new Error('The card is not ready to export.')
   // The export is the card alone: the age / value / wage panel is for on-screen use only.
   const holder = document.createElement('div')
   holder.innerHTML = cardMarkup({ showSupportingInfo: false, idPrefix: `${props.idPrefix}-export` })
@@ -104,7 +106,7 @@ defineExpose({ exportPng })
 </script>
 
 <template>
-  <div ref="root" class="player-card" :style="{ aspectRatio: `1100 / ${showSupportingInfo ? 1870 : 1536}` }"
+  <div class="player-card" :style="{ aspectRatio: `1100 / ${showSupportingInfo ? 1870 : 1536}` }"
     :role="interactive ? 'button' : undefined" :tabindex="interactive ? 0 : undefined"
     :aria-busy="!images && !failure" @click="activate" @keydown="onKey">
     <p v-if="failure" role="alert">{{ failure }}</p>
