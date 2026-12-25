@@ -309,6 +309,7 @@
 
                     <div class="table-container">
                         <PlayerDataTable
+                            ref="playerTable"
                             v-if="teamPlayers.length > 0"
                             :players="teamPlayers"
                             :loading="false"
@@ -352,6 +353,7 @@
         <!-- Player Detail Dialog -->
         <PlayerDetailDialog
             :player="playerForDetailView"
+            :open-beside="(step) => $refs.playerTable?.openBeside(playerForDetailView, step)"
             :show="showPlayerDetailDialog"
             @close="showPlayerDetailDialog = false"
             :currency-symbol="detectedCurrencySymbol"

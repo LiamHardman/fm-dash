@@ -61,6 +61,7 @@
                     icon="list"
                 >
                     <PlayerDataTable
+                        ref="playerTable"
                         :players="wishlistPlayers"
                         :loading="wishlistStore.loading"
                         @player-selected="handlePlayerSelected"
@@ -122,6 +123,7 @@
         <!-- Player Detail Dialog -->
         <PlayerDetailDialog
             :player="playerForDetailView"
+            :open-beside="(step) => $refs.playerTable?.openBeside(playerForDetailView, step)"
             :show="showPlayerDetailDialog"
             @close="showPlayerDetailDialog = false"
         />

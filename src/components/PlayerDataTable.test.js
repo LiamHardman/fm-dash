@@ -109,3 +109,29 @@ describe('filtering the player table', () => {
     expect(headers()).toHaveLength(before.length + 1)
   })
 })
+
+describe('going through the players from the dialog', () => {
+  const selected = () => (wrapper.emitted('player-selected') ?? []).map(([{ uid }]) => uid)
+
+  it('selects the next and previous player in sort order, and nobody past the ends', async () => {
+    const all = [player(1, 60), player(2, 90), player(3, 70)]
+    await mountTable(all)
+    await wrapper.vm.openBeside(all[1], 1)
+    await wrapper.vm.openBeside(all[0], -1)
+    expect(selected()).toEqual([3, 3])
+    await wrapper.vm.openBeside(all[1], -1)
+    await wrapper.vm.openBeside(all[0], 1)
+    await wrapper.vm.openBeside(player(9, 75), 1)
+    expect(selected()).toHaveLength(2)
+  })
+
+  it('turns the page with the player', async () => {
+    const all = Array.from({ length: 60 }, (_, i) => player(i + 1, 99 - i))
+    await mountTable(all)
+    await wrapper.vm.openBeside(all[49], 1)
+    expect(selected()).toEqual([51])
+    expect(wrapper.vm.pagination.page).toBe(2)
+    await wrapper.vm.openBeside(all[50], -1)
+    expect(wrapper.vm.pagination.page).toBe(1)
+  })
+})

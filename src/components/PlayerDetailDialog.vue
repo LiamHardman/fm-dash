@@ -229,7 +229,17 @@
 
 <script setup>
 import { useQuasar } from 'quasar'
-import { computed, defineAsyncComponent, reactive, ref, shallowRef, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import { usePlayerDetails } from '../composables/usePlayerDetails'
 import { usePlayerImage } from '../composables/usePlayerImage'
 import { usePlayerProgress } from '../composables/usePlayerProgress'
@@ -237,6 +247,7 @@ import { usePlayerYear } from '../composables/usePlayerYear'
 import SegmentedControl from '../pages/performance/components/SegmentedControl.vue'
 import { useComparisonStore } from '../stores/comparisonStore'
 import { usePlayerStore } from '../stores/playerStore'
+import { useShortlistStore } from '../stores/shortlistStore'
 import { useUiStore } from '../stores/uiStore'
 import { hasHiddenAttributes } from '../utils/hiddenAttributes'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
@@ -275,6 +286,8 @@ const props = defineProps({
   initialTab: { type: String, default: 'attributes' },
   // The position to scout the player in, instead of that of their best role.
   initialScoutPosition: { type: String, default: '' },
+  // Given 1 or -1 by the right and left arrow keys, has the caller show the next or previous player of its list.
+  openBeside: { type: Function, default: null },
 })
 defineEmits(['close', 'update:activeSnapshotIndex'])
 
@@ -289,6 +302,7 @@ const TABS = [
 const $q = useQuasar()
 const playerStore = usePlayerStore()
 const comparisonStore = useComparisonStore()
+const shortlistStore = useShortlistStore()
 const uiStore = useUiStore()
 
 // Room for everything at once. Smaller screens have tabs.
@@ -342,11 +356,13 @@ const logoVersion = ref(0)
 const details = reactive(usePlayerDetails(props, () => then.value))
 const player = computed(() => details.player)
 
-// Another player opens on the first tab. Another snapshot of the same one stays where it was.
+// Another player opens on the first tab, unless the arrow keys led to them. Another snapshot of the
+// same one stays where it was.
+let isStepping = false
 watch(
   () => uidOf(props.player),
   () => {
-    activeTab.value = props.initialTab
+    if (!isStepping) activeTab.value = props.initialTab
   }
 )
 const scroller = ref(null)
@@ -433,6 +449,64 @@ function toggleComparison() {
     $q.notify({ type: 'warning', message: 'Comparison is full (max 4 players)', timeout: 1500 })
   }
 }
+
+async function addToShortlist() {
+  const datasetId = props.datasetId || playerStore.currentDatasetId
+  if (!datasetId) return
+  const { name } = props.player
+  const added = await shortlistStore.addPlayer(datasetId, props.player)
+  $q.notify({
+    type: added ? 'positive' : 'warning',
+    message: added ? `${name} added to Shortlist` : `${name} is already in this Shortlist`,
+    position: 'top',
+    timeout: 2000,
+  })
+}
+
+const PLAYER_STEPS = { ArrowRight: 1, ArrowLeft: -1 }
+// The years are newest first, as in their menu: up is a year later.
+const YEAR_STEPS = { ArrowDown: 1, ArrowUp: -1 }
+
+function stepPlayer(step) {
+  isStepping = true
+  props.openBeside(step)
+  nextTick(() => {
+    isStepping = false
+  })
+}
+
+function stepYear(step) {
+  const index = years.value.findIndex(({ value }) => value === year.value)
+  const beside = years.value[index + step]
+  if (beside) selectYear(beside.value)
+}
+
+// These have uses of their own for the keys, or are on top of this dialog.
+const KEEPS_KEYS =
+  'input, select, textarea, [contenteditable], [role="tab"], .q-menu, .q-dialog:not(.player-dialog)'
+
+// On the window, because the focus is lost when a focused button goes away with its player.
+function onKeydown(event) {
+  if (!props.show || !props.player) return
+  if (showOther.value || showCardGenerator.value || showDynamicImage.value) return
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
+    return
+  if (event.target.closest?.(KEEPS_KEYS)) return
+
+  const playerStep = props.openBeside && PLAYER_STEPS[event.key]
+  const yearStep = canChooseYear.value && YEAR_STEPS[event.key]
+  if (playerStep || yearStep) {
+    event.preventDefault()
+    // Each step takes requests, so holding the key down does not race through them.
+    if (event.repeat) return
+    if (playerStep) stepPlayer(playerStep)
+    else stepYear(yearStep)
+  } else if (event.key.toLowerCase() === 's' && !event.repeat) {
+    addToShortlist()
+  }
+}
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <style lang="scss">

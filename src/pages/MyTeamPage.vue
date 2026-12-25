@@ -262,6 +262,7 @@
                             counted under All or in the squad figures above.
                         </p>
                         <PlayerDataTable
+                            ref="playerTable"
                             :players="squadShown"
                             :exclude-columns="loansShown ? [] : ['club']"
                             :show-loan-end="loansShown"
@@ -277,6 +278,7 @@
 
         <PlayerDetailDialog
             :player="selectedPlayer"
+            :open-beside="(step) => $refs.playerTable?.openBeside(selectedPlayer, step)"
             :show="showPlayer"
             :currency-symbol="currencySymbol"
             :dataset-id="datasetId"

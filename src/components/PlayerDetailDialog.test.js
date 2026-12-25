@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useComparisonStore } from '../stores/comparisonStore'
 import { usePlayerStore } from '../stores/playerStore'
+import { useShortlistStore } from '../stores/shortlistStore'
 import { useUiStore } from '../stores/uiStore'
 import { getRatingColour } from '../utils/colourSets'
 import PlayerDetailDialog from './PlayerDetailDialog.vue'
@@ -700,5 +701,88 @@ describe('PlayerDetailDialog', () => {
     await clickButton('Back to overview')
     expect(report().exists()).toBe(false)
     expect(row('Passing').exists()).toBe(true)
+  })
+
+  const press = async (key, { on = document.body, ...init } = {}) => {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+    on.dispatchEvent(event)
+    await flushPromises()
+    return event
+  }
+
+  it('goes to the players beside with left and right, staying on the same tab', async () => {
+    $q.screen.width = 900
+    const openBeside = vi.fn((step) => wrapper.setProps({ player: listed(1 + step) }))
+    await open({ openBeside })
+    await clickButton('Performance')
+    const event = await press('ArrowRight')
+    expect(event.defaultPrevented).toBe(true)
+    expect(wrapper.text()).toContain('Player 2')
+    expect(stat('Gls/90').exists()).toBe(true)
+    await press('ArrowLeft')
+    expect(openBeside.mock.calls).toEqual([[1], [-1]])
+
+    // Opened in another way, a player starts on the first tab.
+    await wrapper.setProps({ player: listed(7) })
+    await flushPromises()
+    expect(stat('Gls/90').exists()).toBe(false)
+  })
+
+  it('goes through the years of the player with up and down', async () => {
+    career.fetchPlayerProgress.mockResolvedValue(monthly)
+    career.fetchPlayerMonth.mockResolvedValue(in2047)
+    const openBeside = vi.fn()
+    await open({ openBeside })
+    const shown = () => select('Year').props('modelValue')
+    const yearAfter = async (key) => {
+      expect((await press(key)).defaultPrevented).toBe(true)
+      return shown()
+    }
+    // Now, 2047 and 2046, stopping at both ends.
+    expect(await yearAfter('ArrowUp')).toBe('')
+    expect(await yearAfter('ArrowDown')).toBe('2047')
+    expect(row('Passing').find('.rating-chip').text()).toBe('8')
+    expect(await yearAfter('ArrowDown')).toBe('2046')
+    expect(await yearAfter('ArrowDown')).toBe('2046')
+    expect(await yearAfter('ArrowUp')).toBe('2047')
+    expect(await yearAfter('ArrowUp')).toBe('')
+    expect(openBeside).not.toHaveBeenCalled()
+  })
+
+  it('leaves the keys alone when they are for something else', async () => {
+    const openBeside = vi.fn()
+    await open({ openBeside })
+    const addPlayer = vi.spyOn(useShortlistStore(), 'addPlayer').mockResolvedValue(true)
+    const input = document.body.appendChild(document.createElement('input'))
+    for (const key of ['ArrowRight', 's']) {
+      await press(key, { on: input })
+      await press(key, { ctrlKey: true })
+      await press(key, { repeat: true })
+    }
+    input.remove()
+    await wrapper.setProps({ show: false })
+    for (const key of ['ArrowRight', 's']) await press(key)
+    expect(openBeside).not.toHaveBeenCalled()
+    expect(addPlayer).not.toHaveBeenCalled()
+
+    // Without players or years to go through, the arrows scroll.
+    await wrapper.setProps({ show: true, openBeside: null })
+    for (const key of ['ArrowRight', 'ArrowDown'])
+      expect((await press(key)).defaultPrevented).toBe(false)
+  })
+
+  it('adds the player to the shortlist with S', async () => {
+    await open()
+    const addPlayer = vi.spyOn(useShortlistStore(), 'addPlayer')
+    addPlayer.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    await press('s')
+    expect(addPlayer).toHaveBeenCalledWith('ds', expect.objectContaining({ uid: 1 }))
+    expect($q.notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'positive', message: 'Player 1 added to Shortlist' })
+    )
+    await press('S')
+    expect($q.notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: 'Player 1 is already in this Shortlist' })
+    )
   })
 })

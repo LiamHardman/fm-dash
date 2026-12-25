@@ -69,6 +69,7 @@
         <!-- Stays mounted once opened, so that a brief or an answer is not lost. -->
         <AskScout
           v-if="scoutOpened"
+          ref="scout"
           v-show="view === 'scout'"
           :key="`${datasetId} ${team?.club}`"
           :dataset-id="datasetId"
@@ -193,6 +194,7 @@
     />
     <PlayerDetailDialog
       :player="openedPlayer"
+      :open-beside="view === 'scout' ? (step) => $refs.scout?.openBeside(openedPlayer, step) : null"
       :show="showPlayer"
       :currency-symbol="currencySymbol"
       :dataset-id="datasetId"

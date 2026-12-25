@@ -8,6 +8,7 @@
 
     <ScoutReport
       v-else-if="report"
+      ref="reportView"
       :report="report"
       :budget="reportBudget"
       :team="team.club"
@@ -179,6 +180,7 @@ export default defineComponent({
     const phase = ref('form')
     const error = ref('')
     const report = shallowRef(null)
+    const reportView = ref(null)
     const reportBudget = shallowRef(null)
     const brief = reactive({
       squadStatus: 'regular_starter',
@@ -262,6 +264,8 @@ export default defineComponent({
       phase,
       error,
       report,
+      reportView,
+      openBeside: (player, step) => reportView.value?.openBeside(player, step),
       reportBudget,
       brief,
       addPosition,

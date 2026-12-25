@@ -71,6 +71,7 @@
     <section v-if="considered.length">
       <h3>Everyone the scout looked at ({{ considered.length }})</h3>
       <PlayerDataTable
+        ref="playerTable"
         :players="considered"
         :currency-symbol="currencySymbol"
         :dataset-id="datasetId"
@@ -106,6 +107,7 @@ export default defineComponent({
   emits: ['open', 'compare', 'restart'],
   setup(props) {
     const tab = ref('0')
+    const playerTable = ref(null)
     const tabs = computed(() =>
       props.report.recommendations.map(({ position }, i) => ({ value: String(i), label: position }))
     )
@@ -130,6 +132,9 @@ export default defineComponent({
 
     return {
       tab,
+      playerTable,
+      // For the arrow keys of the player dialog, which is the page's.
+      openBeside: (player, step) => playerTable.value?.openBeside(player, step),
       tabs,
       current,
       pick,

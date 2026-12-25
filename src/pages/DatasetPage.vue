@@ -159,6 +159,7 @@
         >
             <div class="table-wrapper">
                 <PlayerDataTable
+                    ref="playerTable"
                     :players="filteredPlayers"
                     :loading="loading"
                     @player-selected="handlePlayerSelected"
@@ -197,6 +198,7 @@
         <!-- Dialogs -->
         <PlayerDetailDialog
             :player="playerForDetailView"
+            :open-beside="(step) => $refs.playerTable?.openBeside(playerForDetailView, step)"
             :show="showPlayerDetailDialog"
             @close="showPlayerDetailDialog = false"
             :currency-symbol="detectedCurrencySymbol"

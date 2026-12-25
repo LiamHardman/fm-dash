@@ -32,7 +32,7 @@ FM-Dash transforms your Football Manager HTML exports into a powerful scouting t
 ### 📊 **Analyze Like a Pro**
 - **Smart Filtering**: Search by position, nationality, age, league, and more
 - **Performance Ratings**: FIFA-style ratings and percentile rankings
-- **Detailed Profiles**: Deep dive into every player's attributes
+- **Detailed Profiles**: Deep dive into every player's attributes. Left and right go through the players of the table, up and down through the years of your own players, and S adds the one shown to your shortlist
 - **Pitch Visualization**: See your team formation and tactical insights
 
 ### 🎯 **Build Your Dream Team**

@@ -148,7 +148,7 @@
 
 <script>
 import { useQuasar } from 'quasar'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePlayerSorting } from '../composables/usePlayerSorting'
 import { usePlayerTableCells } from '../composables/usePlayerTableCells'
@@ -162,6 +162,7 @@ import { caSourceOf } from '../utils/caSource.js'
 import { fillColumnWidths } from '../utils/columnWidths'
 import { hasHiddenAttributes } from '../utils/hiddenAttributes.js'
 import { infFlagsAvailable } from '../utils/infFlags.js'
+import { uidOf } from '../utils/playerFacts'
 import { explainPlayerMatch } from '../utils/savedSearch'
 import { statForColumn } from '../utils/statCatalogue.js'
 import CustomizeListDialog from './layout/CustomizeListDialog.vue'
@@ -643,6 +644,22 @@ export default {
     const tableRef = ref(null)
     watch(sortedPlayers, () => tableRef.value?.scrollTo(0), { flush: 'post' })
 
+    // Selects the player that many rows further on (or back), and brings their row into view.
+    // Pages call it for the arrow keys of the player dialog.
+    const openBeside = async (player, step) => {
+      const uid = String(uidOf(player))
+      const index = sortedPlayers.value.findIndex((other) => String(uidOf(other)) === uid)
+      const beside = index === -1 ? null : sortedPlayers.value[index + step]
+      if (!beside) return
+      emit('player-selected', beside)
+
+      const { rowsPerPage } = pagination.value
+      const page = rowsPerPage ? Math.floor((index + step) / rowsPerPage) + 1 : 1
+      if (pagination.value.page !== page) pagination.value.page = page
+      await nextTick()
+      tableRef.value?.scrollTo(index + step - (page - 1) * rowsPerPage)
+    }
+
     // When its row height changes, QTable scrolls to line up the first visible row and so hides
     // the header. Put the same place back in view once it has, which takes it a frame.
     let keptPlace = null // scroll position at a scale of 1, while a resize is settling
@@ -699,6 +716,7 @@ export default {
       customSort,
       sortTable,
       onRowClick,
+      openBeside,
       onClubClick,
       formatDisplayCurrency,
       getDisplayValue,
