@@ -16,6 +16,8 @@ export const usePlayerStore = defineStore('player', () => {
   const loading = ref(false)
   const error = ref('')
   const allAvailableRoles = ref([])
+  // The dataset they are of: datasets of different games have different roles.
+  let rolesDatasetId = null
   const protobufMetrics = ref({
     enabled: false,
     compressionRatio: 0,
@@ -237,6 +239,7 @@ export const usePlayerStore = defineStore('player', () => {
         // Store data immediately from upload response
         setProcessedPlayers(response.players, response.attributeFormats)
         allAvailableRoles.value = response.roles
+        rolesDatasetId = response.datasetId
 
         uploadFlowProfiler.markStep('data_processing_end', {
           playerCount: response.players.length,
@@ -513,9 +516,11 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   async function fetchAllAvailableRoles(force = false) {
-    if (allAvailableRoles.value.length > 0 && !force) return
+    const datasetId = currentDatasetId.value
+    if (allAvailableRoles.value.length > 0 && rolesDatasetId === datasetId && !force) return
     try {
-      const response = await playerService.getAvailableRoles()
+      const response = await playerService.getAvailableRoles(datasetId)
+      if (datasetId !== currentDatasetId.value) return // another dataset opened meanwhile
 
       // Update protobuf metrics if available
       if (response._protobuf) {
@@ -525,7 +530,9 @@ export const usePlayerStore = defineStore('player', () => {
       // Extract roles from response (handle both protobuf and JSON formats)
       const roles = response.roles || response
       allAvailableRoles.value = Array.isArray(roles) ? roles.sort() : []
+      rolesDatasetId = datasetId
     } catch (_e) {
+      if (datasetId !== currentDatasetId.value) return
       allAvailableRoles.value = []
     }
   }
@@ -671,6 +678,7 @@ export const usePlayerStore = defineStore('player', () => {
               // Full cache available
               setProcessedPlayers(parsed.players, parsed.attributeFormats)
               allAvailableRoles.value = parsed.roles
+              rolesDatasetId = storedDatasetId
               detectedCurrencySymbol.value = parsed.currencySymbol || storedCurrencySymbol || '£'
 
               console.log('Loaded full data from cache', {
@@ -685,6 +693,7 @@ export const usePlayerStore = defineStore('player', () => {
             if (parsed.playerCount && parsed.roles) {
               // Lightweight cache available - still need to fetch full data
               allAvailableRoles.value = parsed.roles
+              rolesDatasetId = storedDatasetId
               detectedCurrencySymbol.value = parsed.currencySymbol || storedCurrencySymbol || '£'
 
               console.log('Lightweight cache found, fetching full data', {

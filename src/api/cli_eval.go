@@ -273,7 +273,7 @@ func cliEvaluate(ctx context.Context, command string, o cliOptions, stdin io.Rea
 		return nil, cliFail(3, "manifest needs version 1 and at least one case")
 	}
 	root := filepath.Dir(o.manifest)
-	config, _ := json.Marshal(map[string]any{"weights": GetAttributeWeightsSnapshot(), "roles": roleSpecificOverallWeights, "scaled": GetUseScaledRatings()})
+	config, _ := json.Marshal(map[string]any{"weights": GetAttributeWeightsSnapshot(), "roles": roleSpecificOverallWeights, "fm27Roles": fm27RoleWeights, "scaled": GetUseScaledRatings()})
 	report := cliEvaluation{Version: 1, Passed: true, Workers: o.workers, ConfigurationSHA256: cliHash(config), Environment: cliBuildInfo(), CacheMode: "warm-process; fresh result per iteration; OS file cache uncontrolled", Cases: []cliCaseReport{}}
 	bench := command == "parse bench"
 	var cpu bytes.Buffer
@@ -337,7 +337,7 @@ func cliEvaluate(ctx context.Context, command string, o cliOptions, stdin io.Rea
 					entry.Count = len(p.Fields)
 				}
 			} else {
-				p, e := ParsePlayers(ctx, bytes.NewReader(data), ParseOptions{c.Format, c.Stage, o.workers, false})
+				p, e := ParsePlayers(ctx, bytes.NewReader(data), ParseOptions{Format: c.Format, Stage: c.Stage, Workers: o.workers})
 				parsed, err = p, e
 				if p != nil {
 					entry.Count = len(p.Players)

@@ -523,6 +523,18 @@ func (p *Player) SetRoleOveralls(roles []RoleOverallScore) {
 	p.RoleSpecificOveralls = roleStoreFrom(roles)
 }
 
+// SetOutOfPossessionRoles makes roles the player's ratings in roles without the ball (nil drops
+// them). The slice is copied.
+func (p *Player) SetOutOfPossessionRoles(roles []RoleOverallScore) {
+	p.OutOfPossessionRoles = roleStoreFrom(roles)
+}
+
+// OutOfPossessionRolesCopy returns a new slice of the ratings in roles without the ball, best
+// first (nil when there is no storage).
+func (p *Player) OutOfPossessionRolesCopy() []RoleOverallScore {
+	return p.OutOfPossessionRoles.toSlice()
+}
+
 // WithRoles returns p with roles as its role overalls (see SetRoleOveralls): a builder for
 // literals, like WithMaps.
 func (p Player) WithRoles(roles []RoleOverallScore) Player {
@@ -587,7 +599,7 @@ func (p *Player) compactStorage() {
 func (p *Player) dataSizeBytes() int64 {
 	return p.NumericAttributes.heapBytes() + p.HiddenAttributes.heapBytes() +
 		p.PerformanceStatsNumeric.heapBytes() + p.PerformancePercentiles.heapBytes() +
-		p.Attributes.heapBytes() + p.RoleSpecificOveralls.heapBytes()
+		p.Attributes.heapBytes() + p.RoleSpecificOveralls.heapBytes() + p.OutOfPossessionRoles.heapBytes()
 }
 
 // ---- The player list's raw text (GET /api/players/{id} and the upload response) ----

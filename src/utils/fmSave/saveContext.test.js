@@ -48,9 +48,11 @@ describe('saveContextFromSummary', () => {
 })
 
 describe('squadSaveContext', () => {
-  it('carries only the name and date, never squad-sized coverage counts', () => {
-    expect(squadSaveContext({ saveName: 'Career', gameDate: '2036-07-01', rows: 31 })).toEqual({
+  it('carries only the name, build and date, never squad-sized coverage counts', () => {
+    const squad = { saveName: 'Career', build: '27.2.0+2531741', gameDate: '2036-07-01', rows: 31 }
+    expect(squadSaveContext(squad)).toEqual({
       saveName: 'Career',
+      build: '27.2.0+2531741',
       gameDate: '2036-07-01',
     })
   })

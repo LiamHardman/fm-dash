@@ -300,6 +300,12 @@ const descriptor = {
               id: 58,
               protoName: 'loan_end',
             },
+            outOfPossessionRoles: {
+              rule: 'repeated',
+              type: 'RoleOverallScore',
+              id: 59,
+              protoName: 'out_of_possession_roles',
+            },
           },
         },
         PerformancePercentileMap: {

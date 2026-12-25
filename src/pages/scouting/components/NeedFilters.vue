@@ -80,6 +80,7 @@
 <script>
 import { computed, defineComponent, ref } from 'vue'
 import { useSelectStyle } from '../../../composables/useSelectStyle'
+import { roleLabel } from '../../../utils/playerRoles'
 import {
   defaultExtras,
   MAX_AGE,
@@ -116,7 +117,7 @@ export default defineComponent({
     const roles = computed(() => [
       { label: 'Any role', value: null },
       ...props.roleOptions.map((name) => ({
-        label: name.split(' - ').slice(1).join(', '),
+        label: roleLabel(name).split(' - ').slice(1).join(', '),
         value: name,
       })),
     ])

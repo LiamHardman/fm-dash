@@ -26,7 +26,7 @@ func saveOnlyRow(t *testing.T, extraHeaders, extraCells []string) Player {
 	if err != nil {
 		t.Fatal(err)
 	}
-	EnhancePlayerWithCalculations(&player)
+	EnhancePlayerWithCalculations(&player, RoleSetFM24)
 	return player
 }
 

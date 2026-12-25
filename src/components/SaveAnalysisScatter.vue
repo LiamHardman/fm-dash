@@ -20,6 +20,7 @@ import { Chart as ChartJS, Legend, LinearScale, PointElement, Title, Tooltip } f
 import { computed } from 'vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import { Scatter } from 'vue-chartjs'
+import { roleLabel } from '../utils/playerRoles'
 
 ChartJS.register(Title, Tooltip, Legend, PointElement, LinearScale)
 
@@ -51,7 +52,8 @@ const getPrimaryGroup = (player) => {
 
 const getCA = (player) => Number(player.ca ?? player.CA)
 const getOverall = (player) => Number(player.overall ?? player.Overall)
-const getBestRole = (player) => player.bestRoleOverall || player.BestRoleOverall || 'Unknown'
+const getBestRole = (player) =>
+  roleLabel(player.bestRoleOverall || player.BestRoleOverall) || 'Unknown'
 
 const chartData = computed(() => {
   const buckets = Object.fromEntries(GROUP_ORDER.map((g) => [g, []]))

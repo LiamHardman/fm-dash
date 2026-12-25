@@ -132,6 +132,7 @@ import { useQuasar } from 'quasar'
 import { computed } from 'vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import { Radar } from 'vue-chartjs'
+import { roleLabel } from '../utils/playerRoles'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import EmptyState from './layout/EmptyState.vue'
 
@@ -315,7 +316,7 @@ const sections = computed(() => {
       title: 'Role Suitabilities',
       icon: 'assignment_ind',
       rows: topRoles.value.map((role) => ({
-        label: role,
+        label: roleLabel(role),
         values: ps.map((p) => roleScore(p, role)),
         higherBetter: true,
       })),

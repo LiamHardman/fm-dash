@@ -65,7 +65,7 @@ An upload answers before the dataset has been stored. Poll `/api/dataset-status/
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/players/{datasetId}` | All players (see below) |
-| GET | `/api/fullplayerstats/{datasetId}/{playerUid}` | Every attribute and statistic of one player |
+| GET | `/api/fullplayerstats/{datasetId}/{playerUid}` | Every attribute and statistic of one player. For FM27 saves it includes `outOfPossessionRoles`, which player lists leave out |
 | GET | `/api/search/{datasetId}?q=` | Search players (with their `uid`), teams, leagues and nations |
 | GET | `/api/leagues/{datasetId}` | Divisions with team counts and ratings |
 | GET | `/api/divisions/{datasetId}` | Division names |
@@ -127,7 +127,7 @@ These use the key in the `X-OpenAI-Api-Key` header, or the server's own key when
 | GET | `/api/team-match?name=` | Club ID for a name |
 | GET | `/api/club-logo/resolve?name=` | Logo details for a club name |
 | GET, POST, DELETE | `/api/club-logo/overrides` | Confirmed and rejected logo matches |
-| GET | `/api/roles` | Role weights |
+| GET | `/api/roles?datasetId=` | Names of the roles players are filtered by: a Dataset's own, or the FM24 roles without `datasetId` |
 | GET, POST | `/api/config` | Application settings |
 | GET | `/api/cache-status` | Cache statistics |
 | GET, DELETE | `/api/cache/{type}/{key}` | Read or clear a stored result: `percentiles`, `bargain-hunter` or `search` |
@@ -159,7 +159,7 @@ Returns a Dataset's players as **JSON**, streamed one player at a time. An `Acce
 
 A browser FM27 save import (and `fmdash datasets upload --save-context`) adds form fields to `POST /api/upload`:
 
-- `saveContext` (optional): JSON describing the save — `saveName`, `build`, `gameDate` (ISO in-game date), `players` and the coverage counts `withClub`, `withDivision`, `withWage`, `withValue`, `withStats`, plus parser `warnings` and `leagues` (up to 20, `{name, reputation}`, highest reputation first). It is kept beside the Dataset (like the Managed club) and deleted with it. An invalid value is logged and ignored; it never fails the import.
+- `saveContext` (optional): JSON describing the save — `saveName`, `build`, `gameDate` (ISO in-game date), `players` and the coverage counts `withClub`, `withDivision`, `withWage`, `withValue`, `withStats`, plus parser `warnings` and `leagues` (up to 20, `{name, reputation}`, highest reputation first). It is kept beside the Dataset (like the Managed club) and deleted with it. A `build` starting `27.` rates the players on the FM27 roles, otherwise they are rated on the FM24 roles (see [fm27.md](fm27.md)). An invalid value is logged and ignored; it never fails the import.
 - `previousDatasets` (optional): comma-separated IDs of up to 20 datasets the client already has, newest first. When one is an earlier version of the same save (same `saveName`, ignoring a `(v02)` suffix, and a `gameDate` no later than this one's), its players' dynamic images carry over. Only the IDs sent are considered, because a save has no ID of its own.
 - `importPhase=squad`, then `replaceDatasetId` + `replaceToken`: the two-phase squad-first import (see `src/api/save_import.go`).
 

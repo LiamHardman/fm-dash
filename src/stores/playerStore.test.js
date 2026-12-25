@@ -349,6 +349,18 @@ describe('playerStore', () => {
       expect(store.protobufMetrics.averagePayloadSize).toBe(500)
     })
 
+    it('asks again for a dataset of another game', async () => {
+      playerService.getAvailableRoles.mockImplementation(async (datasetId) => [
+        `role of ${datasetId}`,
+      ])
+      for (const datasetId of ['fm24', 'fm27', 'fm27']) {
+        store.setCurrentDatasetId(datasetId)
+        await store.fetchAllAvailableRoles()
+        expect(store.allAvailableRoles).toEqual([`role of ${datasetId}`])
+      }
+      expect(playerService.getAvailableRoles).toHaveBeenCalledTimes(2)
+    })
+
     it('should handle legacy JSON responses', async () => {
       // Mock a legacy JSON response (array directly)
       const legacyResponse = ['Advanced Forward', 'Complete Forward', 'Target Man']

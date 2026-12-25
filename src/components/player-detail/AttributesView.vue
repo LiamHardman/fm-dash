@@ -34,6 +34,19 @@
                 :model-value="details.role"
                 :roles="details.roles"
                 :opponent="opponent"
+                v-bind="details.hasPhaseRoles ? { title: 'In possession', phaseInTitle: true, shown: PHASE_ROLES_SHOWN } : {}"
+                @update:model-value="details.selectRole"
+            />
+            <!-- They count towards neither the overall rating nor the best role. -->
+            <RolesList
+                v-if="column.name === 'Physical' && details.hasPhaseRoles && details.outOfPossessionRoles.length > 0"
+                :model-value="details.role"
+                :roles="details.outOfPossessionRoles"
+                :opponent="opponent"
+                title="Out of possession"
+                phase-in-title
+                :hint="false"
+                :shown="PHASE_ROLES_SHOWN"
                 @update:model-value="details.selectRole"
             />
         </component>
@@ -67,6 +80,9 @@ const props = defineProps({
   // Three columns, with the slot below the first two.
   wide: { type: Boolean, required: true },
 })
+
+// Of each phase, so that both lists fit.
+const PHASE_ROLES_SHOWN = 6
 
 const uiStore = useUiStore()
 const player = computed(() => props.details.player)

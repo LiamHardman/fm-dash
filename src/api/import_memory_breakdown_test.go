@@ -50,7 +50,7 @@ func TestImportMemoryBreakdown(t *testing.T) {
 	players := parsed.Players
 	parsed = nil
 	for i := range players {
-		EnhancePlayerWithCalculations(&players[i])
+		EnhancePlayerWithCalculations(&players[i], RoleSetFM24)
 	}
 	NormalizeMBRScoresRelativeToMax(players)
 	CalculatePlayerPerformancePercentiles(players)

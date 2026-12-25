@@ -26,11 +26,11 @@ func TestParseCollectsRowsInOrderAcrossChunks(t *testing.T) {
 	input := b.String()
 	for _, stage := range []string{"parsed", "enhanced", "complete"} {
 		t.Run(stage, func(t *testing.T) {
-			one, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", stage, 1, false})
+			one, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", stage, 1, false, RoleSetFM24})
 			if err != nil {
 				t.Fatal(err)
 			}
-			many, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", stage, 13, false})
+			many, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", stage, 13, false, RoleSetFM24})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -60,7 +60,7 @@ func TestParseCollectsRowsInOrderAcrossChunks(t *testing.T) {
 // keeps each player's raw cell text, and that reading it back restores the text.
 func TestParsedPlayersJSONCarriesRawText(t *testing.T) {
 	input := "UID;Name;Position;Age;Acc;Av Rat;Notes\n1;First;M (C);24;12;7.10;keep me\n2;Second;D (C);30;8-12;6.20;\n"
-	p, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", "complete", 2, false})
+	p, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", "complete", 2, false, RoleSetFM24})
 	if err != nil {
 		t.Fatal(err)
 	}

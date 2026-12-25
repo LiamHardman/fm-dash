@@ -336,7 +336,7 @@ func TestParserWorkersAreDeterministicAndCancel(t *testing.T) {
 	}
 	var baseline any
 	for _, workers := range []int{1, 2, 8} {
-		p, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", "complete", workers, true})
+		p, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", "complete", workers, true, RoleSetFM24})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -352,7 +352,7 @@ func TestParserWorkersAreDeterministicAndCancel(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
 	defer cancel()
-	_, err := ParsePlayers(ctx, strings.NewReader(input), ParseOptions{"csv", "complete", 4, true})
+	_, err := ParsePlayers(ctx, strings.NewReader(input), ParseOptions{"csv", "complete", 4, true, RoleSetFM24})
 	if err == nil {
 		t.Fatal("expired context should fail")
 	}

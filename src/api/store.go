@@ -176,28 +176,28 @@ func GetPlayerDataForIndexing(datasetID string) ([]Player, string, error) {
 // enhanceForPublication fills the derived numeric maps of players that lack them. Players
 // that already have them are left untouched, so their maps, which an earlier publication may
 // share, are never written.
-func enhanceForPublication(players []Player) {
+func enhanceForPublication(players []Player, roleSet RoleSet) {
 	forEachPlayerParallel(players, func(p *Player) {
 		if p.AttrCount() == 0 || !p.HasStats() {
-			EnhancePlayerWithCalculations(p)
+			EnhancePlayerWithCalculations(p, roleSet)
 		}
 	})
 }
 
-// cacheDataset publishes players (private to the caller, ratings computed under version) as
+// cacheDataset publishes players (private to the caller, rated on roleSet under version) as
 // the current Dataset for datasetID.
-func cacheDataset(datasetID string, players []Player, currencySymbol, version string) *Dataset {
-	ds := publishDataset(datasetID, players, currencySymbol, version)
+func cacheDataset(datasetID string, players []Player, currencySymbol string, roleSet RoleSet, version string) *Dataset {
+	ds := publishDataset(datasetID, players, currencySymbol, roleSet, version)
 	datasetCache.put(ds)
 	return ds
 }
 
 // publishOwnedPlayers is publishPlayers for a []Player the caller hands over: the array itself
 // becomes the published Dataset's, with no copy, and the caller must not write to it afterwards.
-func publishOwnedPlayers(datasetID string, published []Player, currencySymbol string) *Dataset {
+func publishOwnedPlayers(datasetID string, published []Player, currencySymbol string, roleSet RoleSet) *Dataset {
 	version := currentRatingsVersion()
-	enhanceForPublication(published)
-	ds := cacheDataset(datasetID, published, currencySymbol, version)
+	enhanceForPublication(published, roleSet)
+	ds := cacheDataset(datasetID, published, currencySymbol, roleSet, version)
 	// Derived caches and indexes were built from the previous version.
 	invalidateDatasetCache(datasetID)
 	GetHybridSearchService().InvalidateIndex(datasetID)

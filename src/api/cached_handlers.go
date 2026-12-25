@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"net/http"
-	"sort"
 	"time"
 
 	pb "api/proto"
@@ -13,8 +12,20 @@ const (
 	configLoadTimeout = 5 * time.Second
 )
 
+// cachedRolesHandler serves GET /api/roles: the names of the roles that players are filtered by.
+// With ?datasetId= they are those of the Dataset's RoleSet, otherwise the FM24 roles.
 func cachedRolesHandler(w http.ResponseWriter, r *http.Request) {
-	const baseCacheKey = "roles_data"
+	roleSet, cacheControl := RoleSetFM24, "public, max-age=86400"
+	if datasetID := r.URL.Query().Get("datasetId"); datasetID != "" {
+		set, err := roleSetOfDataset(r.Context(), datasetID)
+		if err != nil {
+			writeDatasetError(w, r, err, "dataset_not_found", "Dataset not found")
+			return
+		}
+		// Importing the save again can change the Dataset's roles.
+		roleSet, cacheControl = set, "no-cache"
+	}
+	baseCacheKey := "roles_data_" + string(roleSet)
 
 	// Determine the appropriate format based on the request
 	format := GetCacheFormatFromRequest(r)
@@ -39,7 +50,7 @@ func cachedRolesHandler(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("X-Cache-Source", "memory")
 				w.Header().Set("X-Cache-Format", "json")
-				w.Header().Set("Cache-Control", "public, max-age=86400")
+				w.Header().Set("Cache-Control", cacheControl)
 				if err := json.NewEncoder(w).Encode(roles); err != nil {
 					logError(r.Context(), "Error encoding roles response", "error", err)
 				}
@@ -60,7 +71,7 @@ func cachedRolesHandler(w http.ResponseWriter, r *http.Request) {
 					w.Header().Set("Content-Type", serializer.ContentType())
 					w.Header().Set("X-Cache-Source", "memory")
 					w.Header().Set("X-Cache-Format", "protobuf")
-					w.Header().Set("Cache-Control", "public, max-age=86400")
+					w.Header().Set("Cache-Control", cacheControl)
 					if _, err := w.Write(responseData); err != nil {
 						logError(r.Context(), "Error writing protobuf response", "error", err)
 					}
@@ -71,13 +82,7 @@ func cachedRolesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Cache miss or serialization error, generate the data
-	muRoleSpecificOverallWeights.RLock()
-	roleNames := make([]string, 0, len(roleSpecificOverallWeights))
-	for roleName := range roleSpecificOverallWeights {
-		roleNames = append(roleNames, roleName)
-	}
-	muRoleSpecificOverallWeights.RUnlock()
-	sort.Strings(roleNames)
+	roleNames := roleNamesOfSet(roleSet)
 
 	// Store in format-specific caches
 	// For JSON format
@@ -99,7 +104,7 @@ func cachedRolesHandler(w http.ResponseWriter, r *http.Request) {
 			// Fallback to JSON on serialization error
 			logWarn(r.Context(), "Error serializing protobuf roles, falling back to JSON", "error", err)
 			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Cache-Control", "public, max-age=86400")
+			w.Header().Set("Cache-Control", cacheControl)
 			if err := json.NewEncoder(w).Encode(roleNames); err != nil {
 				logError(r.Context(), "Error encoding role names response", "error", err)
 			}
@@ -107,14 +112,14 @@ func cachedRolesHandler(w http.ResponseWriter, r *http.Request) {
 		}
 
 		w.Header().Set("Content-Type", serializer.ContentType())
-		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Header().Set("Cache-Control", cacheControl)
 		if _, err := w.Write(responseData); err != nil {
 			logError(r.Context(), "Error writing protobuf response", "error", err)
 		}
 	} else {
 		// Default JSON response
 		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Header().Set("Cache-Control", cacheControl)
 		if err := json.NewEncoder(w).Encode(roleNames); err != nil {
 			logError(r.Context(), "Error encoding role names response", "error", err)
 		}

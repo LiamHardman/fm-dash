@@ -1,5 +1,6 @@
 import { getMainPosition } from './comparisonGroups'
-import { ATTRIBUTE_NAME_TO_KEY, PLAYSTYLE_TAGLINES } from './playstyleTaglines'
+import { hasPhaseRoles } from './playerRoles'
+import { ATTRIBUTE_NAME_TO_KEY, FM27_PLAYSTYLES, PLAYSTYLE_TAGLINES } from './playstyleTaglines'
 
 // How well a player fits a playstyle: the average of its attributes, on the 1-20 scale.
 function getFit(player, attributeNames) {
@@ -19,5 +20,6 @@ export function getBestPlaystyle(player) {
     const fit = getFit(player, playstyle.fm_attributes)
     if (fit > bestFit) [best, bestFit] = [playstyle, fit]
   }
-  return best
+  const fm27Name = hasPhaseRoles(player) && FM27_PLAYSTYLES[best?.playstyle]
+  return fm27Name ? { ...best, playstyle: fm27Name } : best
 }

@@ -29,7 +29,7 @@ const (
 
 // playerMapFields are the Player fields whose storage the accessors hide: the five maps and the
 // role-overall slice (impl 06 of .scratch/import-memory-impl replaces them with compact arrays).
-var playerMapFields = []string{"Attributes", "NumericAttributes", "PerformanceStatsNumeric", "PerformancePercentiles", "HiddenAttributes", "RoleSpecificOveralls"}
+var playerMapFields = []string{"Attributes", "NumericAttributes", "PerformanceStatsNumeric", "PerformancePercentiles", "HiddenAttributes", "RoleSpecificOveralls", "OutOfPossessionRoles"}
 
 // TestPlayerMapsOnlyThroughAccessors type-checks the package, tests included, and fails on any
 // use of a Player map field (a selector or a struct-literal key) outside player_access.go.

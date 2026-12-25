@@ -1,8 +1,8 @@
 <template>
     <section>
         <h3 class="detail-heading">
-            Roles
-            <small v-if="roles.length > 1">Pick one to highlight what it needs</small>
+            {{ title }}
+            <small v-if="hint && roles.length > 1">Pick one to highlight what it needs</small>
         </h3>
         <p v-if="roles.length === 0" class="detail-note">No role ratings.</p>
         <button
@@ -17,13 +17,13 @@
         >
             <span>
                 <small v-if="hasSeveralPositions" class="role__position">{{ position }}</small>{{ name }}
-                <small>{{ duty.toLowerCase() }}</small>
+                <small v-if="!phaseInTitle">{{ duty.toLowerCase() }}</small>
             </span>
             <b>{{ score }}</b>
             <span v-if="opponent" class="role__versus">{{ roleScore(opponent, roleName) ?? '–' }}</span>
         </button>
-        <button v-if="roles.length > SHOWN" type="button" class="role__more detail-button" @click="showAll = !showAll">
-            {{ showAll ? `Show the best ${SHOWN}` : `Show all ${roles.length}` }}
+        <button v-if="roles.length > shown" type="button" class="role__more detail-button" @click="showAll = !showAll">
+            {{ showAll ? `Show the best ${shown}` : `Show all ${roles.length}` }}
         </button>
     </section>
 </template>
@@ -38,15 +38,20 @@ const props = defineProps({
   // [{ roleName, score }], best first
   roles: { type: Array, required: true },
   opponent: { type: Object, default: null },
+  title: { type: String, default: 'Roles' },
+  // The title says which phase the roles are for, so the rows leave it out.
+  phaseInTitle: { type: Boolean, default: false },
+  hint: { type: Boolean, default: true },
+  // How many to show at first.
+  shown: { type: Number, default: 9 },
 })
 defineEmits(['update:modelValue'])
 
-const SHOWN = 9
 const showAll = ref(false)
 const parsed = computed(() => props.roles.map((role) => ({ ...role, ...parseRole(role.roleName) })))
 const shownRoles = computed(() =>
   parsed.value.filter(
-    ({ roleName }, index) => showAll.value || index < SHOWN || roleName === props.modelValue
+    ({ roleName }, index) => showAll.value || index < props.shown || roleName === props.modelValue
   )
 )
 const hasSeveralPositions = computed(

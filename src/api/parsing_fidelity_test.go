@@ -56,7 +56,7 @@ func TestParserSourceFidelityStatistics(t *testing.T) {
 				if format == "html" {
 					input = "<table><tr><th>" + strings.Join(headers, "</th><th>") + "</th></tr><tr><td>" + strings.Join(values, "</td><td>") + "</td></tr></table>"
 				}
-				p, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{format, "complete", workers, true})
+				p, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{format, "complete", workers, true, RoleSetFM24})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -90,7 +90,7 @@ func TestParserSourceFidelityStatistics(t *testing.T) {
 func TestParserPreservesPlayerMetadataAtEveryStage(t *testing.T) {
 	input := "UID;Name;Position;Age;Club;Division;Based In\n1;First;M (C);24;Example FC;League A;Country A\n2;Second;M (C);24;Example FC;League B;Country B\n"
 	for _, stage := range []string{"parsed", "enhanced", "complete"} {
-		p, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", stage, 2, true})
+		p, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", stage, 2, true, RoleSetFM24})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,7 +105,7 @@ func TestParserPreservesDistinctRatings(t *testing.T) {
 		"UID;Name;Position;Age;Rating;Average Rating Club\n1;Example;M (C);24;7.10;6.20\n",
 		"UID;Name;Position;Age;Average Rating Club;Rating\n1;Example;M (C);24;6.20;7.10\n",
 	} {
-		p, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", "complete", 2, true})
+		p, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", "complete", 2, true, RoleSetFM24})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -158,7 +158,7 @@ func TestStoragePreservesPlayerSourceMetadata(t *testing.T) {
 	storage = CreateMockStorage()
 	t.Cleanup(func() { storage = originalStorage })
 	input := "UID;Name;Position;Age;Club;Division;Based In\n1;First;M (C);24;Example FC;League A;Country A\n2;Second;M (C);24;Example FC;League B;Country B\n"
-	p, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", "complete", 1, true})
+	p, err := ParsePlayers(context.Background(), strings.NewReader(input), ParseOptions{"csv", "complete", 1, true, RoleSetFM24})
 	if err != nil {
 		t.Fatal(err)
 	}

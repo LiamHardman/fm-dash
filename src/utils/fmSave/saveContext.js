@@ -22,12 +22,13 @@ export function saveContextFromSummary(summary) {
 }
 
 /**
- * The Save context of the squad sent ahead (the worker's 'squad' message): name and date only.
- * It carries no coverage counts, which would describe the squad rather than the save.
+ * The Save context of the squad sent ahead (the worker's 'squad' message): name, build and
+ * date only. The build decides which game's roles the squad is rated on. It carries no coverage counts, which would describe the squad rather than the save.
  */
 export function squadSaveContext(squad) {
   const context = {}
   if (squad?.saveName) context.saveName = squad.saveName
+  if (squad?.build) context.build = squad.build
   if (squad?.gameDate) context.gameDate = squad.gameDate
   return context
 }

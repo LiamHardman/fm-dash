@@ -76,11 +76,10 @@ var (
 	roleSpecificOverallWeights   map[string]map[string]int // For role-specific overall from individual attributes
 	muAttributeWeights           sync.RWMutex
 	muRoleSpecificOverallWeights sync.RWMutex
-	precomputedRoleWeights       map[string][]struct { // Optimized lookup for role weights
-		RoleName string
-		Weights  map[string]int
-	}
-	muPrecomputedRoleWeights sync.RWMutex
+	fm27RoleWeights              map[string]map[string]int // The same for the FM27 roles (role_sets.go); guarded by muRoleSpecificOverallWeights
+	precomputedFM24Roles         roleIndex                 // Optimized lookup for role weights
+	precomputedFM27Roles         roleIndex
+	muPrecomputedRoleWeights     sync.RWMutex
 
 	// Default/Fallback weights for calculating a general overall based on FIFA stat categories for outfielders
 	// fifaCategoryOverallWeights = map[string]int{
@@ -334,10 +333,25 @@ func initializeConfigAsync() {
 		}
 	}()
 
-	// Wait for both file loads to complete
+	// Load the weights of the FM27 roles asynchronously
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		builtIn := embeddedFM27RoleWeights()
+		loaded, err := loadJSONWeights(filepath.Join("public", "fm27_role_weights.json"), builtIn)
+		if err != nil {
+			LogWarn("Using the built-in FM27 role weights due to error: %v", err)
+			loaded = builtIn
+		}
+		muRoleSpecificOverallWeights.Lock()
+		defer muRoleSpecificOverallWeights.Unlock()
+		fm27RoleWeights = loaded
+	}()
+
+	// Wait for every file load to complete
 	wg.Wait()
 
-	// Precompute role weights after both loads complete
+	// Precompute role weights after every load completes
 	precomputeRoleWeights()
 
 	// Set overall error status
@@ -361,32 +375,11 @@ func deepCopyWeights(source map[string]map[string]int) map[string]map[string]int
 
 // precomputeRoleWeights computes role weights for faster lookup
 func precomputeRoleWeights() {
+	fm24, fm27 := newRoleIndex(roleWeightsOfSet(RoleSetFM24)), newRoleIndex(roleWeightsOfSet(RoleSetFM27))
 	muPrecomputedRoleWeights.Lock()
 	defer muPrecomputedRoleWeights.Unlock()
-
-	precomputedRoleWeights = make(map[string][]struct {
-		RoleName string
-		Weights  map[string]int
-	})
-
-	muRoleSpecificOverallWeights.RLock()
-	sourceWeights := roleSpecificOverallWeights
-	muRoleSpecificOverallWeights.RUnlock()
-
-	for roleFullName, weights := range sourceWeights {
-		shortKey := GetShortPositionKeyFromRoleName(roleFullName)
-		if shortKey != "" {
-			copiedWeights := make(map[string]int, len(weights))
-			for k, v := range weights {
-				copiedWeights[k] = v
-			}
-			precomputedRoleWeights[shortKey] = append(precomputedRoleWeights[shortKey], struct {
-				RoleName string
-				Weights  map[string]int
-			}{RoleName: roleFullName, Weights: copiedWeights})
-		}
-	}
-	LogDebug("Precomputed %d base position keys for role weights.", len(precomputedRoleWeights))
+	precomputedFM24Roles, precomputedFM27Roles = fm24, fm27
+	LogDebug("Precomputed %d (FM24) and %d (FM27) base position keys for role weights.", len(fm24), len(fm27))
 }
 
 // EnsureConfigInitialized waits for configuration to be loaded (with timeout)

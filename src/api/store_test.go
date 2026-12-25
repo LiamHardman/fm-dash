@@ -469,5 +469,5 @@ func TestSetPlayerDataNumericAttributes(t *testing.T) {
 
 // storeTestPlayers persists players as a Dataset, as an upload's persist would.
 func storeTestPlayers(datasetID string, players []Player, currency string) error {
-	return StoreDataset(context.Background(), publishDataset(datasetID, players, currency, currentRatingsVersion()))
+	return StoreDataset(context.Background(), publishDataset(datasetID, players, currency, RoleSetFM24, currentRatingsVersion()))
 }

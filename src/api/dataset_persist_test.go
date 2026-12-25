@@ -342,7 +342,7 @@ func TestFailedPersistIsRetriedAndLeavesNoDuplicateMapping(t *testing.T) {
 			storage = objects
 			id, hash := "persist-retry-"+fmt.Sprint(tc.fail), "hash-persist-retry-"+fmt.Sprint(tc.fail)
 			t.Cleanup(func() { removeDuplicateMapping(id) })
-			ds := publishDataset(id, players, "£", currentRatingsVersion())
+			ds := publishDataset(id, players, "£", RoleSetFM24, currentRatingsVersion())
 			err := persistUploadedDataset(context.Background(), ds, hash)
 			if objects.puts != 3 || len(objects.encoded) != 3 {
 				t.Fatalf("%d attempts encoding %d times, want 3 each", objects.puts, len(objects.encoded))
@@ -429,7 +429,7 @@ func TestLegacyObjectsStreamLikeWholeReads(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		prepareRetrievedPlayers(d.Players)
+		prepareRetrievedPlayers(d.Players, RoleSetFM24)
 		return d.Players
 	}
 	wholeJSON := func() []Player {
@@ -437,7 +437,7 @@ func TestLegacyObjectsStreamLikeWholeReads(t *testing.T) {
 		if err := json.Unmarshal(jsonDoc, &d); err != nil {
 			t.Fatal(err)
 		}
-		prepareRetrievedPlayers(d.Players)
+		prepareRetrievedPlayers(d.Players, RoleSetFM24)
 		return d.Players
 	}
 	for _, tc := range []struct {
@@ -534,7 +534,7 @@ func TestStoredRecordsResolveKeysByName(t *testing.T) {
 func TestStoredDatasetRejectsDamage(t *testing.T) {
 	players := []Player{{UID: 1, Name: "A"}, {UID: 2, Name: "B"}, {UID: 3, Name: "C"}}
 	var good bytes.Buffer
-	if _, err := writeDatasetStream(&good, publishDataset("damage", players, "£", "v")); err != nil {
+	if _, err := writeDatasetStream(&good, publishDataset("damage", players, "£", RoleSetFM24, "v")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := readDatasetStream(bytes.NewReader(good.Bytes())); err != nil {
@@ -544,7 +544,7 @@ func TestStoredDatasetRejectsDamage(t *testing.T) {
 	if _, err := readDatasetStream(bytes.NewReader(truncated)); err == nil {
 		t.Error("a truncated object loaded")
 	}
-	short := publishDataset("damage", players[:2], "£", "v")
+	short := publishDataset("damage", players[:2], "£", RoleSetFM24, "v")
 	var buf bytes.Buffer
 	if _, err := writeDatasetStream(&buf, short); err != nil {
 		t.Fatal(err)
@@ -573,7 +573,7 @@ func TestStoredDatasetRejectsDamage(t *testing.T) {
 // cannot be silently dropped by the persisted format.
 func TestStoredPlayerCoversEveryField(t *testing.T) {
 	stores := map[string]bool{"Attributes": true, "NumericAttributes": true, "PerformanceStatsNumeric": true,
-		"PerformancePercentiles": true, "HiddenAttributes": true, "RoleSpecificOveralls": true}
+		"PerformancePercentiles": true, "HiddenAttributes": true, "RoleSpecificOveralls": true, "OutOfPossessionRoles": true}
 	var p Player
 	v := reflect.ValueOf(&p).Elem()
 	for i := range v.NumField() {
@@ -593,13 +593,17 @@ func TestStoredPlayerCoversEveryField(t *testing.T) {
 		}
 	}
 	p = p.WithMaps(PlayerMaps{Attrs: map[string]int{"Acc": 12}})
+	p.SetOutOfPossessionRoles([]RoleOverallScore{{RoleName: "DC - Centre-Back - Out of Possession", Score: 71}})
 	var buf bytes.Buffer
-	if _, err := writeDatasetStream(&buf, publishDataset("fields", []Player{p}, "£", "v")); err != nil {
+	if _, err := writeDatasetStream(&buf, publishDataset("fields", []Player{p}, "£", RoleSetFM24, "v")); err != nil {
 		t.Fatal(err)
 	}
 	got, err := readDatasetStream(&buf)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.players[0].OutOfPossessionRolesCopy(), p.OutOfPossessionRolesCopy()) {
+		t.Errorf("out-of-possession roles = %v after the round trip", got.players[0].OutOfPossessionRolesCopy())
 	}
 	gv := reflect.ValueOf(&got.players[0]).Elem()
 	for i := range v.NumField() {

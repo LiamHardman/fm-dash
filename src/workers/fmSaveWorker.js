@@ -3,7 +3,7 @@
 //
 // in:  { file: File }
 // out: { type: 'progress', stage, current?, total? }
-//      { type: 'squad', csv: string, rows, managedClub, saveName?, gameDate? }
+//      { type: 'squad', csv: string, rows, managedClub, saveName?, build, gameDate? }
 //        the managed club's players (no season stats), before the rest is decoded; not sent
 //        when the save's managed club can't be resolved
 //      { type: 'done', csv: Blob (gzipped CSV), career?: Blob (gzipped career-history JSON),

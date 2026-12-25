@@ -151,6 +151,7 @@ import { useUiStore } from '../stores/uiStore'
 import { caLabel, caSourceOf } from '../utils/caSource.js'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import { formatNumber } from '../utils/currencyUtils.js'
+import { roleLabel } from '../utils/playerRoles'
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const router = useRouter()
@@ -267,7 +268,7 @@ const underratedOutliers = computed(() =>
 const roleDistribution = computed(() => {
   const counts = new Map()
   for (const player of filteredPlayers.value) {
-    const role = player.bestRoleOverall || player.BestRoleOverall || 'Unknown'
+    const role = roleLabel(player.bestRoleOverall || player.BestRoleOverall) || 'Unknown'
     counts.set(role, (counts.get(role) || 0) + 1)
   }
   const total = filteredPlayers.value.length
@@ -296,7 +297,7 @@ const baseTableColumns = [
   {
     name: 'bestRoleOverall',
     label: 'Best Role',
-    field: (row) => row.bestRoleOverall || row.BestRoleOverall || '—',
+    field: (row) => roleLabel(row.bestRoleOverall || row.BestRoleOverall) || '—',
     align: 'left',
     sortable: true,
   },

@@ -85,7 +85,7 @@ func cliParse(ctx context.Context, command string, args []string, o cliOptions, 
 	if command != "parse players" {
 		return nil, cliFail(2, "unknown parser operation")
 	}
-	parsed, err := ParsePlayers(ctx, bytes.NewReader(data), ParseOptions{format, o.stage, o.workers, o.strict})
+	parsed, err := ParsePlayers(ctx, bytes.NewReader(data), ParseOptions{Format: format, Stage: o.stage, Workers: o.workers, Strict: o.strict})
 	if parsed != nil {
 		e.Diagnostics = parsed.Diagnostics
 		if parsed.Counts.Errors > 0 {

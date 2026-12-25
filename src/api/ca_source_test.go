@@ -13,7 +13,7 @@ func TestSaveCAReplacesTheEstimate(t *testing.T) {
 	}
 
 	// Recalculation (weights change, cache rebuild) re-runs enhancement; CA must stay SaveCA.
-	EnhancePlayerWithCalculations(&withSave)
+	EnhancePlayerWithCalculations(&withSave, RoleSetFM24)
 	if withSave.CA != 152 {
 		t.Errorf("after recalculation CA = %d, want 152", withSave.CA)
 	}

@@ -557,9 +557,7 @@ export default {
         if (hasExistingData) {
           console.log('Using existing data from store for dataset:', datasetId)
           // Data is already available, just ensure roles are loaded
-          if (playerStore.allAvailableRoles.length === 0) {
-            await playerStore.fetchAllAvailableRoles()
-          }
+          await playerStore.fetchAllAvailableRoles()
         } else {
           // Fetch data from API
           await playerStore.fetchPlayersByDatasetId(

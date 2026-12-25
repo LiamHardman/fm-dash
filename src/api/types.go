@@ -51,8 +51,11 @@ type Player struct {
 	CA                      int       `json:"ca"` // fm21-cas Current Ability estimate (0–200 scale)
 	BestRoleOverall         string    `json:"bestRoleOverall"`
 	RoleSpecificOveralls    roleStore `json:"roleSpecificOveralls"`
-	TransferValueAmount     int64     `json:"transferValueAmount"`
-	WageAmount              int64     `json:"wageAmount"`
+	// OutOfPossessionRoles are the FM27 roles without the ball, best first; absent for other
+	// RoleSets. They never count towards Overall or BestRoleOverall. Player lists leave them out.
+	OutOfPossessionRoles roleStore `json:"outOfPossessionRoles,omitzero"`
+	TransferValueAmount  int64     `json:"transferValueAmount"`
+	WageAmount           int64     `json:"wageAmount"`
 
 	// Save-only fields (FM27 save imports; FM27 CSV-mod exports also carry Inf). They never
 	// enter NumericAttributes, so role ratings, Overall, MBR and the CA estimate can't see them.

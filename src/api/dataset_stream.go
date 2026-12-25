@@ -112,6 +112,7 @@ func writeDatasetStream(w io.Writer, ds *Dataset) (int64, error) {
 			Currency:       ds.Currency,
 			PlayerCount:    uint64(len(ds.Players)),
 			RatingsVersion: ds.RatingsVersion,
+			RoleSet:        string(ds.RoleSet),
 		}
 		enc.header(h)
 		if err := put(h, maxStoredHeaderBytes); err != nil {
@@ -163,7 +164,8 @@ func (rr *recordReader) next(m proto.Message, limit int) error {
 type storedPlayers struct {
 	players        []Player
 	currency       string
-	ratingsVersion string // "" when the object predates the stamp (every legacy object)
+	roleSet        RoleSet // "" when the object predates it
+	ratingsVersion string  // "" when the object predates the stamp (every legacy object)
 }
 
 // readDatasetStream decodes a .cpb.gz object.
@@ -192,6 +194,7 @@ func readDatasetStream(r io.Reader) (storedPlayers, error) {
 	out := storedPlayers{
 		players:        make([]Player, 0, min(count, maxPreallocatedPlayers)),
 		currency:       h.GetCurrency(),
+		roleSet:        RoleSet(h.GetRoleSet()),
 		ratingsVersion: h.GetRatingsVersion(),
 	}
 	var rec pb.StoredPlayer

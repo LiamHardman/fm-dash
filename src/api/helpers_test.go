@@ -195,7 +195,7 @@ func publishPlayers(datasetID string, players []Player, currencySymbol string) *
 	}
 	published := make([]Player, len(players))
 	copy(published, players)
-	return publishOwnedPlayers(datasetID, published, currencySymbol)
+	return publishOwnedPlayers(datasetID, published, currencySymbol, RoleSetFM24)
 }
 
 // SetPlayerData publishes a new version of a Dataset and persists it (see publishPlayers).
@@ -254,8 +254,8 @@ func (c *datasetLRU) stats() datasetCacheStats {
 func RecalculatePlayerRatings(player *Player) {
 	// First, ensure numeric attributes are properly converted from string attributes
 	// This is crucial for FIFA-style calculations
-	EnhancePlayerWithCalculations(player)
-	recalculateRatingFields(player)
+	EnhancePlayerWithCalculations(player, RoleSetFM24)
+	recalculateRatingFields(player, RoleSetFM24)
 }
 
 // GetMemCacheDetailedStats returns detailed cache statistics

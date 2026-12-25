@@ -299,16 +299,17 @@ func OpenDataset(ctx context.Context, id string) (*Dataset, error) {
 		RecordError(ctx, err, "Failed to read dataset")
 		return nil, err
 	}
+	roleSet := roleSetOfStored(id, sp.roleSet)
 	version := sp.ratingsVersion
-	if version == "" || version != currentRatingsVersion() {
-		version = prepareRetrievedPlayers(sp.players)
+	if version == "" || roleSet != sp.roleSet || version != currentRatingsVersion() {
+		version = prepareRetrievedPlayers(sp.players, roleSet)
 	}
 	SetSpanAttributes(ctx,
 		attribute.Int("dataset.player_count", len(sp.players)),
 		attribute.Bool("dataset.legacy", format != datasetFormatCompact),
 	)
 	LogInfo("Opened dataset %s: %d players in %v", sanitizeForLogging(id), len(sp.players), time.Since(start).Round(time.Millisecond))
-	return publishDataset(id, sp.players, sp.currency, version), nil
+	return publishDataset(id, sp.players, sp.currency, roleSet, version), nil
 }
 
 // ---- readiness ----

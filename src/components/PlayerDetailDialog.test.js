@@ -294,6 +294,46 @@ describe('PlayerDetailDialog', () => {
     expect(wrapper.find('.ratings').text()).toContain('as DM')
   })
 
+  it('lists FM27 roles without the ball apart from those that count', async () => {
+    const WITH = 'MC - Midfield Playmaker - In Possession'
+    const WITHOUT = 'MC - Pressing Central Midfielder - Out of Possession'
+    const inPossession = (score) => [{ roleName: WITH, score }]
+    const outOfPossession = (score) => [{ roleName: WITHOUT, score }]
+    const player = listed(1, { roleSpecificOveralls: inPossession(81) })
+    const compared = listed(60, { name: 'Compared', roleSpecificOveralls: inPossession(77) })
+    api.fetchFullPlayerStats.mockImplementation(async (_dataset, uid) => ({
+      data: {
+        player:
+          String(uid) === '1'
+            ? { ...player, outOfPossessionRoles: outOfPossession(92) }
+            : { ...compared, outOfPossessionRoles: outOfPossession(66) },
+      },
+    }))
+    api.fetchPlayerStanding.mockResolvedValue(
+      standing({ roleWeights: { [WITH]: { Pas: 85 }, [WITHOUT]: { Agg: 85 } } })
+    )
+    useComparisonStore().addToComparison('ds', compared)
+    await open({ player })
+    const role = (name) => wrapper.find(`[data-role="${name}"]`)
+    const headings = wrapper.findAll('h3').map((h) => h.text())
+    expect(headings.some((text) => text.startsWith('In possession'))).toBe(true)
+    expect(headings).toContain('Out of possession')
+    // The better score without the ball is not the role the player is judged by.
+    expect(role(WITH).attributes('aria-pressed')).toBe('true')
+    expect(role(WITHOUT).text()).toContain('92')
+    expect(row('Aggression').classes()).not.toContain('attribute--key')
+
+    await role(WITHOUT).trigger('click')
+    await flushPromises()
+    expect(role(WITHOUT).attributes('aria-pressed')).toBe('true')
+    expect(row('Aggression').classes()).toContain('attribute--key')
+
+    // The player list lacks the other player's roles without the ball, so they are loaded.
+    await choose('Compare with', '60')
+    expect(role(WITHOUT).find('.role__versus').text()).toBe('66')
+    expect(role(WITH).find('.role__versus').text()).toBe('77')
+  })
+
   it('shows how stats rank in the group', async () => {
     await open()
     const width = (key) => stat(key).find('.stat__bar').attributes('style')

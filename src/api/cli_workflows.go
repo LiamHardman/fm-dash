@@ -48,7 +48,7 @@ func cliWorkflow(ctx context.Context, command string, args []string, o cliOption
 		return cliProgression(ctx, o, stdin, w)
 	}
 	if command == "config show" {
-		return map[string]any{"attributeWeights": GetAttributeWeightsSnapshot(), "roleWeights": roleSpecificOverallWeights, "useScaledRatings": GetUseScaledRatings(), "datasetRetentionDays": int(getRetentionPeriod().Hours() / 24)}, nil
+		return map[string]any{"attributeWeights": GetAttributeWeightsSnapshot(), "roleWeights": roleSpecificOverallWeights, "fm27RoleWeights": fm27RoleWeights, "useScaledRatings": GetUseScaledRatings(), "datasetRetentionDays": int(getRetentionPeriod().Hours() / 24)}, nil
 	}
 	if command == "config set" || command == "config validate" {
 		return cliConfig(ctx, command, o, stdin, w)
@@ -109,11 +109,17 @@ func cliWorkflow(ctx context.Context, command string, args []string, o cliOption
 				return e
 			}
 			d = fresh
+			// Imports from before the role set was recorded get that of their Save context.
+			roleSet := d.Result.Options.RoleSet
+			if roleSet == "" {
+				roleSet = roleSetOfSave(d.SaveContext)
+			}
+			d.Result.Options.RoleSet = roleSet
 			for i := range d.Result.Players {
 				if err := ctx.Err(); err != nil {
 					return err
 				}
-				EnhancePlayerWithCalculations(&d.Result.Players[i])
+				EnhancePlayerWithCalculations(&d.Result.Players[i], roleSet)
 			}
 			NormalizeMBRScoresRelativeToMax(d.Result.Players)
 			CalculatePlayerPerformancePercentiles(d.Result.Players)

@@ -23,6 +23,7 @@ const (
 	wireHasParsedPositions
 	wireHasShortPositions
 	wireHasPositionGroups
+	wireHasOutOfPossessionRoles
 )
 
 // wireInts are the Player integers StoredPlayer.ints carries, in order. Only ever append:
@@ -130,8 +131,10 @@ func newWireEncoder(players []Player) *wireEncoder {
 				e.stats.add(k % int(pc.cols))
 			}
 		}
-		for _, r := range p.RoleSpecificOveralls.e {
-			e.roles.add(int(r.name))
+		for _, roles := range [][]roleEntry{p.RoleSpecificOveralls.e, p.OutOfPossessionRoles.e} {
+			for _, r := range roles {
+				e.roles.add(int(r.name))
+			}
 		}
 	}
 	e.cols.number(columnKeys)
@@ -215,6 +218,7 @@ func (e *wireEncoder) record(p *Player) *pb.StoredPlayer {
 	flag(wireHasParsedPositions, p.ParsedPositions != nil)
 	flag(wireHasShortPositions, p.ShortPositions != nil)
 	flag(wireHasPositionGroups, p.PositionGroups != nil)
+	flag(wireHasOutOfPossessionRoles, p.OutOfPossessionRoles.has)
 	r.Present = present
 
 	r.AttrMask, r.AttrVals, r.AttrWide = encodeIntStore(&p.NumericAttributes, &e.cols, r.AttrMask, r.AttrVals, r.AttrWide)
@@ -250,12 +254,8 @@ func (e *wireEncoder) record(p *Player) *pb.StoredPlayer {
 		return true
 	})
 
-	ro := &p.RoleSpecificOveralls
-	r.RoleNames, r.RoleScores = r.RoleNames[:0], r.RoleScores[:0]
-	for i := range ro.e {
-		r.RoleNames = append(r.RoleNames, uint32(e.roles.index[ro.e[i].name]))
-		r.RoleScores = append(r.RoleScores, int64(ro.at(i).Score))
-	}
+	r.RoleNames, r.RoleScores = e.appendRoles(&p.RoleSpecificOveralls, r.RoleNames[:0], r.RoleScores[:0])
+	r.OopRoleNames, r.OopRoleScores = e.appendRoles(&p.OutOfPossessionRoles, r.OopRoleNames[:0], r.OopRoleScores[:0])
 
 	raw := &p.Attributes
 	r.RawDerived = appendMask(r.RawDerived, &raw.derived, &e.cols)
@@ -279,6 +279,14 @@ func (e *wireEncoder) record(p *Player) *pb.StoredPlayer {
 		r.RawFormats = e.formats[f]
 	}
 	return r
+}
+
+func (e *wireEncoder) appendRoles(s *roleStore, names []uint32, scores []int64) ([]uint32, []int64) {
+	for i := range s.e {
+		names = append(names, uint32(e.roles.index[s.e[i].name]))
+		scores = append(scores, int64(s.at(i).Score))
+	}
+	return names, scores
 }
 
 // ---- decoding ----
@@ -627,6 +635,9 @@ func (d *wireDecoder) player(r *pb.StoredPlayer, p *Player) error {
 		return err
 	}
 	if p.RoleSpecificOveralls, err = d.roleStore(present&wireHasRoles != 0, r.GetRoleNames(), r.GetRoleScores()); err != nil {
+		return err
+	}
+	if p.OutOfPossessionRoles, err = d.roleStore(present&wireHasOutOfPossessionRoles != 0, r.GetOopRoleNames(), r.GetOopRoleScores()); err != nil {
 		return err
 	}
 	if p.Attributes, err = d.rawStore(present&wireHasRaw != 0, r); err != nil {

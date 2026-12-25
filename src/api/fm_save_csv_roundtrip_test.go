@@ -33,7 +33,7 @@ func TestFMSaveExportCSVRoundTrip(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		EnhancePlayerWithCalculations(&player)
+		EnhancePlayerWithCalculations(&player, RoleSetFM24)
 		players = append(players, player)
 		return nil
 	})
@@ -155,7 +155,7 @@ func TestFMSaveExportCSVRealSave(t *testing.T) {
 			failures++
 			return nil
 		}
-		EnhancePlayerWithCalculations(&player)
+		EnhancePlayerWithCalculations(&player, RoleSetFM24)
 		if len(player.ParsedPositions) == 0 || player.Overall == 0 {
 			unrated++
 		}

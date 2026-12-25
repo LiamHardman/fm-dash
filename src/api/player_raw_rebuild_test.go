@@ -40,7 +40,7 @@ func TestRawAttributesRebuildExactly(t *testing.T) {
 	for name, csv := range fixtures {
 		t.Run(name, func(t *testing.T) {
 			parse := func(stage string) []Player {
-				p, err := ParsePlayers(context.Background(), bytes.NewReader(csv), ParseOptions{"csv", stage, runtime.NumCPU(), false})
+				p, err := ParsePlayers(context.Background(), bytes.NewReader(csv), ParseOptions{"csv", stage, runtime.NumCPU(), false, RoleSetFM24})
 				if err != nil {
 					t.Fatal(err)
 				}

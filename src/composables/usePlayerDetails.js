@@ -15,7 +15,13 @@ import {
   groupText,
 } from '../utils/comparisonGroups'
 import { uidOf } from '../utils/playerFacts'
-import { parseRole, roleScore, rolesOf } from '../utils/playerRoles'
+import {
+  hasPhaseRoles,
+  outOfPossessionRolesOf,
+  parseRole,
+  roleScore,
+  rolesOf,
+} from '../utils/playerRoles'
 
 const TOP_LEAGUES = 'top5'
 const ALL_LEAGUES = 'all'
@@ -92,6 +98,13 @@ export function usePlayerDetails(props) {
   const roles = computed(() => rolesOf(player.value))
   const chosenRole = ref(null)
   const role = computed(() => chosenRole.value || roles.value[0]?.roleName || '')
+  const outOfPossessionRoles = computed(() => outOfPossessionRolesOf(player.value))
+  // The role to look for in the player list, which lacks the roles without the ball.
+  const listedRole = computed(() =>
+    roles.value.some(({ roleName }) => roleName === role.value)
+      ? role.value
+      : roles.value[0]?.roleName || ''
+  )
 
   // The group of positions to compare with: that of the role, or the user's choice.
   const chosenGroup = ref(null)
@@ -147,6 +160,11 @@ export function usePlayerDetails(props) {
   const opponentStanding = useLatest(() =>
     fetchPlayerStanding(props.datasetId, opponentUid.value, divisions.value)
   )
+  // Those of the player list come without their roles out of possession.
+  const opponentDetails = useLatest(async () => {
+    const { data } = await fetchFullPlayerStats(props.datasetId, opponentUid.value)
+    return data?.player ?? null
+  })
   const opponents = computed(() => {
     const byUid = new Map()
     const inRole = (managedClub.value?.players ?? [])
@@ -172,12 +190,21 @@ export function usePlayerDetails(props) {
     const listed =
       playerStore.currentDatasetId === props.datasetId &&
       playerStore.allPlayers.find((other) => String(uidOf(other)) === opponentUid.value)
-    return withAttributes({ ...found, ...listed })
+    const outOfPossessionRoles =
+      found.outOfPossessionRoles ?? opponentDetails.value.value?.outOfPossessionRoles
+    return withAttributes({ ...found, ...listed, outOfPossessionRoles })
   })
   function selectOpponent(uid) {
     opponentUid.value = uid
-    if (uid) opponentStanding.load()
-    else opponentStanding.clear()
+    opponentDetails.clear()
+    if (!uid) {
+      opponentStanding.clear()
+      return
+    }
+    opponentStanding.load()
+    if (hasPhaseRoles(player.value) && !opponents.value.get(uid)?.outOfPossessionRoles) {
+      opponentDetails.load()
+    }
   }
 
   function selectDivisions(value) {
@@ -254,7 +281,10 @@ export function usePlayerDetails(props) {
     loadDetails: () => details.load(),
 
     roles,
+    outOfPossessionRoles,
+    hasPhaseRoles: computed(() => hasPhaseRoles(player.value)),
     role,
+    listedRole,
     selectRole,
     group,
     groupOptions: computed(() => getComparisonOptions(player.value)),

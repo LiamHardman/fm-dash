@@ -318,14 +318,14 @@ func TestConcurrentReadsDuringSettingsChanges(t *testing.T) {
 // Dataset (and with positionGroupCache).
 func TestEnhancementLeavesSharedPositionSlicesAlone(t *testing.T) {
 	original := Player{Name: "A", Club: "C", Position: "D (LC), DM"}
-	EnhancePlayerWithCalculations(&original)
+	EnhancePlayerWithCalculations(&original, RoleSetFM24)
 	if len(original.ParsedPositions) == 0 || len(original.PositionGroups) == 0 {
 		t.Fatal("fixture has no positions")
 	}
 	var wg sync.WaitGroup
 	for range 4 {
 		again := original // shares the slices
-		wg.Go(func() { EnhancePlayerWithCalculations(&again) })
+		wg.Go(func() { EnhancePlayerWithCalculations(&again, RoleSetFM24) })
 		for _, s := range [][]string{original.ParsedPositions, original.ShortPositions, original.PositionGroups} {
 			_ = strings.Join(s, "") // the race detector reports a concurrent write
 		}

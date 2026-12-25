@@ -61,11 +61,11 @@ const playerStore = usePlayerStore()
 const isDatasetLoaded = computed(() => playerStore.currentDatasetId === props.datasetId)
 
 const roleText = computed(() => {
-  const { name, duty } = parseRole(props.details.role)
+  const { name, duty } = parseRole(props.details.listedRole)
   return duty ? `${name}, ${duty.toLowerCase()}` : name
 })
 const minScore = computed(
-  () => (roleScore(props.details.player, props.details.role) ?? 0) - SCORE_MARGIN
+  () => (roleScore(props.details.player, props.details.listedRole) ?? 0) - SCORE_MARGIN
 )
 const rules = computed(() => {
   const { minMinutes } = props.details
@@ -74,7 +74,7 @@ const rules = computed(() => {
 })
 
 const similar = computed(() => {
-  const { player, role, minMinutes, managedClub } = props.details
+  const { player, listedRole: role, minMinutes, managedClub } = props.details
   if (!isDatasetLoaded.value || !role) return []
   const uid = String(uidOf(player))
   const maxAge = Number(player.age) + YEARS_OLDER

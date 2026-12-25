@@ -31,6 +31,7 @@ export async function exportSave(source, onProgress = () => {}, { onSquad } = {}
           rows,
           managedClub,
           saveName: metadata.saveName,
+          build: metadata.build,
           gameDate: metadata.gameDate,
         })
       },

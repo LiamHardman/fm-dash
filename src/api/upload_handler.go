@@ -95,9 +95,11 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	if err := EnsureConfigInitialized(5 * time.Second); err != nil {
 		logWarn(ctx, "Using fallback calculation configuration", "error", err)
 	}
+	roleSet := roleSetOfSave(options.saveContext)
 	parseTimer := CreateParseTimerWithContext(ctx, "file_parsing")
 	parsed, err := ParsePlayers(ctx, bytes.NewReader(file.content), ParseOptions{
 		Format: file.format, Stage: "enhanced", Workers: min(runtime.NumCPU(), 256),
+		RoleSet: roleSet,
 	})
 	if parsed != nil {
 		parseTimer.Finish(int64(parsed.Counts.Accepted), int64(parsed.Counts.Errors))
@@ -142,7 +144,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	linkPlayerImages(ctx, datasetID, options)
 	// The parsed array becomes the published Dataset's (no copy): from here on it is read-only.
 	NormalizeMBRScoresRelativeToMax(playersList)
-	published := publishOwnedPlayers(datasetID, playersList, finalDatasetCurrencySymbol)
+	published := publishOwnedPlayers(datasetID, playersList, finalDatasetCurrencySymbol, roleSet)
 	storageSpan.End()
 
 	logDebug(ctx, "Player data published",
@@ -411,6 +413,12 @@ func answerDuplicateUpload(ctx context.Context, w http.ResponseWriter, r *http.R
 		return false
 	}
 
+	// The same players rated on the other game's roles: a save import of an export that was
+	// uploaded as a file, or the reverse.
+	if existing.RoleSet != roleSetOfSave(options.saveContext) {
+		return false
+	}
+
 	logInfo(ctx, "Duplicate upload detected, redirecting to existing dataset",
 		"filename", file.name, "existing_dataset_id", datasetID, "file_hash", shortHash)
 	SetSpanAttributes(ctx,
@@ -470,7 +478,7 @@ func completeUpload(published *Dataset, fileHash string, percentilesDone chan st
 	// Publish the enriched Dataset, then signal completion: the publication must come
 	// before completePendingPercentileCalc unblocks any waiting GET handler. The persist
 	// comes last; readers do not wait for it.
-	ds := publishOwnedPlayers(published.ID, enriched, published.Currency)
+	ds := publishOwnedPlayers(published.ID, enriched, published.Currency, published.RoleSet)
 	completePendingPercentileCalc(published.ID, percentilesDone)
 	calculationTime := time.Since(startTime)
 	saveDone(persistUploadedDataset(ctx, ds, fileHash))

@@ -410,7 +410,7 @@ func cliImport(ctx context.Context, args []string, o cliOptions, stdin io.Reader
 	if err != nil {
 		return nil, err
 	}
-	parsed, err := ParsePlayers(ctx, bytes.NewReader(data), ParseOptions{format, o.stage, o.workers, o.strict})
+	parsed, err := ParsePlayers(ctx, bytes.NewReader(data), ParseOptions{format, o.stage, o.workers, o.strict, roleSetOfSave(saveCtx)})
 	if err != nil {
 		return parsed, err
 	}

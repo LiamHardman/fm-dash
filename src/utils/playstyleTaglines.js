@@ -63,6 +63,26 @@ export const ATTRIBUTE_NAME_TO_KEY = {
 // Note: Some provided attribute names may not exist in the dataset (e.g., "Recovery").
 // Those will be ignored when scoring.
 
+// What FM27 calls the playstyles below that are named after a role it no longer has.
+export const FM27_PLAYSTYLES = {
+  'Inverted Full-back': 'Inside Full-Back',
+  'Inverted Wing-Back': 'Inside Wing-Back',
+  'Half-Back': 'Half Back',
+  'Anchor Man': 'Screening Midfielder',
+  Regista: 'Box-to-Box Playmaker',
+  'Segundo Volante': 'Box-to-Box Midfielder',
+  Mezzala: 'Channel Midfielder',
+  'Roaming Playmaker': 'Midfield Playmaker',
+  'Central Midfielder (Support)': 'Central Midfielder',
+  'Carrilero (Shuttler)': 'Wide Central Midfielder',
+  Trequartista: 'Free Role',
+  'Shadow Striker': 'Second Striker',
+  Enganche: 'Advanced Playmaker',
+  'Inverted Winger': 'Inside Winger',
+  'Raumdeuter (Space Investigator)': 'Wide Forward',
+  'Traditional Winger (Attack)': 'Winger',
+}
+
 export const PLAYSTYLE_TAGLINES = {
   GK: [
     {

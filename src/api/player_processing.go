@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	apperrors "api/errors"
@@ -24,24 +23,6 @@ var fmAttributeKeys = map[string]bool{
 	"TRO": true, "Thr": true, "Pun": true,
 	"Left Foot": true, "Right Foot": true,
 }
-
-// Memory pools for reducing allocations during role calculations
-var (
-	roleSlicePool = sync.Pool{
-		New: func() interface{} {
-			return make([]struct {
-				name    string
-				weights map[string]int
-			}, 0, 24)
-		},
-	}
-
-	processedRoleNamesPool = sync.Pool{
-		New: func() interface{} {
-			return make(map[string]struct{}, 16)
-		},
-	}
-)
 
 // fastParseInt provides optimized integer parsing with fast paths
 func fastParseInt(s string) (int, error) {
@@ -326,14 +307,14 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 
 // EnhancePlayerWithCalculations populates the calculated fields of a Player struct,
 // such as numeric attributes, FIFA stats, overall scores, parsed positions, etc.
-// It modifies the player struct pointed to.
-func EnhancePlayerWithCalculations(player *Player) {
-	if err := enhancePlayerWithCalculations(player); err != nil {
+// It modifies the player struct pointed to. roleSet picks the roles the player is rated on.
+func EnhancePlayerWithCalculations(player *Player, roleSet RoleSet) {
+	if err := enhancePlayerWithCalculations(player, roleSet); err != nil {
 		LogWarn("Player enhancement failed: %v", err)
 	}
 }
 
-func enhancePlayerWithCalculations(player *Player) (processingErr error) {
+func enhancePlayerWithCalculations(player *Player, roleSet RoleSet) (processingErr error) {
 	defer func() {
 		if r := recover(); r != nil {
 			processingErr = fmt.Errorf("player calculation panic: %v", r)
@@ -520,169 +501,10 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 	// Calculate TotalStats (sum of all physical, mental, and technical attributes)
 	player.TotalStats = CalculateTotalStats(numericAttrsCopy)
 
-	// --- START: Overall Calculation (Optimized) ---
-	maxRoleBasedOverall := 0
-	bestRoleName := ""
-	calculatedRoleOveralls := make([]RoleOverallScore, 0, 8) // Increased estimate capacity
-
-	// Get processedRoleNames from pool and ensure it's clean
-	processedRoleNames := processedRoleNamesPool.Get().(map[string]struct{})
-	defer func() {
-		// Clear the map and return to pool
-		for k := range processedRoleNames {
-			delete(processedRoleNames, k)
-		}
-		processedRoleNamesPool.Put(processedRoleNames)
-	}()
-
-	muPrecomputedRoleWeights.RLock()
-	currentPrecomputedWeights := precomputedRoleWeights // Use a local copy of the map pointer (precomputedRoleWeights from config.go)
-	muPrecomputedRoleWeights.RUnlock()
-
-	shouldUseFallback := len(currentPrecomputedWeights) == 0
-	if shouldUseFallback {
-		muRoleSpecificOverallWeights.RLock()
-		if len(roleSpecificOverallWeights) > 0 { // roleSpecificOverallWeights from config.go
-			// Only log this warning once to avoid spam
-			LogWarn("precomputedRoleWeights is empty. Falling back to iterating roleSpecificOverallWeights (SLOW PATH). Check init logs.")
-		} else {
-			shouldUseFallback = false
-		}
-		muRoleSpecificOverallWeights.RUnlock()
-	}
-
-	switch {
-	case shouldUseFallback:
-		muRoleSpecificOverallWeights.RLock()
-		fallbackWeights := roleSpecificOverallWeights
-		muRoleSpecificOverallWeights.RUnlock()
-
-		// Get matchingRoles slice from pool
-		matchingRoles := roleSlicePool.Get().([]struct {
-			name    string
-			weights map[string]int
-		})
-		matchingRoles = matchingRoles[:0] // Reset length but keep capacity
-		//nolint:staticcheck // SA6002: slice type is appropriate for sync.Pool
-		defer roleSlicePool.Put(matchingRoles)
-
-		// Collect all matching roles first (avoid redundant string operations)
-		for _, shortPosKey := range player.ShortPositions {
-			posPrefix := shortPosKey + " - "
-			isGK := shortPosKey == "GK"
-
-			for roleFullName, specificWeights := range fallbackWeights {
-				if _, alreadyProcessed := processedRoleNames[roleFullName]; alreadyProcessed {
-					continue
-				}
-
-				if strings.HasPrefix(roleFullName, posPrefix) || (isGK && roleFullName == "GK - Goalkeeper - Defend") {
-					matchingRoles = append(matchingRoles, struct {
-						name    string
-						weights map[string]int
-					}{name: roleFullName, weights: specificWeights})
-					processedRoleNames[roleFullName] = struct{}{}
-				}
-			}
-		}
-
-		// Batch process all matching roles
-		for _, role := range matchingRoles {
-			var overallForThisRole int
-			// Use the previously created safe copy of NumericAttributes
-			if GetUseScaledRatings() {
-				overallForThisRole = CalculateOverallForRoleGo(numericAttrsCopy, role.weights)
-			} else {
-				overallForThisRole = CalculateOverallForRoleGoLinear(numericAttrsCopy, role.weights)
-			}
-
-			calculatedRoleOveralls = append(calculatedRoleOveralls, RoleOverallScore{RoleName: role.name, Score: overallForThisRole})
-			if overallForThisRole > maxRoleBasedOverall {
-				maxRoleBasedOverall = overallForThisRole
-				bestRoleName = role.name
-			}
-		}
-
-		if len(calculatedRoleOveralls) == 0 && len(player.ShortPositions) > 0 {
-			LogWarn("Fallback Warning: Player with ShortPositions found no matching roles in fallback roleSpecificOverallWeights. Role-based overall will be 0. - player_name: %s, short_positions: %v", player.Name, player.ShortPositions)
-		}
-
-	case len(player.ShortPositions) > 0:
-		foundAnyRoleMatch := false
-
-		// Get allApplicableRoles slice from pool
-		allApplicableRoles := roleSlicePool.Get().([]struct {
-			name    string
-			weights map[string]int
-		})
-		allApplicableRoles = allApplicableRoles[:0] // Reset length but keep capacity
-		//nolint:staticcheck // SA6002: slice type is appropriate for sync.Pool
-		defer roleSlicePool.Put(allApplicableRoles)
-
-		// Collect all applicable roles from all positions in one pass
-		for _, shortKey := range player.ShortPositions {
-			if applicableRoles, found := currentPrecomputedWeights[shortKey]; found {
-				foundAnyRoleMatch = true
-				for _, roleData := range applicableRoles {
-					if _, alreadyProcessed := processedRoleNames[roleData.RoleName]; !alreadyProcessed {
-						allApplicableRoles = append(allApplicableRoles, struct {
-							name    string
-							weights map[string]int
-						}{name: roleData.RoleName, weights: roleData.Weights})
-						processedRoleNames[roleData.RoleName] = struct{}{}
-					}
-				}
-			}
-		}
-
-		// Batch process all applicable roles
-		for _, role := range allApplicableRoles {
-			var overallForThisRole int
-			// Use the previously created safe copy of NumericAttributes
-			if GetUseScaledRatings() {
-				overallForThisRole = CalculateOverallForRoleGo(numericAttrsCopy, role.weights)
-			} else {
-				overallForThisRole = CalculateOverallForRoleGoLinear(numericAttrsCopy, role.weights)
-			}
-
-			calculatedRoleOveralls = append(calculatedRoleOveralls, RoleOverallScore{RoleName: role.name, Score: overallForThisRole})
-			if overallForThisRole > maxRoleBasedOverall {
-				maxRoleBasedOverall = overallForThisRole
-				bestRoleName = role.name
-			}
-		}
-
-		if !foundAnyRoleMatch && len(player.ShortPositions) > 0 {
-			LogWarn("Warning: Player with ShortPositions found no matching roles in precomputedRoleWeights. Role-based overall will be 0. - player_name: %s, short_positions: %v", player.Name, player.ShortPositions)
-		}
-	default:
-		// This case means player has no short positions, so maxRoleBasedOverall will naturally be 0.
-	}
-
-	roles := calculatedRoleOveralls
-	sort.Slice(roles, func(i, j int) bool {
-		if roles[i].Score != roles[j].Score {
-			return roles[i].Score > roles[j].Score
-		}
-		return roles[i].RoleName < roles[j].RoleName
-	})
-	player.SetRoleOveralls(roles)
-
-	// Set the best role name
-	player.BestRoleOverall = bestRoleName
-	if player.RoleOverallCount() > 0 {
-		// Equal-scoring roles used to depend on randomized map iteration order.
-		player.BestRoleOverall = player.RoleOverallAt(0).RoleName
-	}
-
-	// Calculate overall as the mean of every distinct role-style category (duty variants like
-	// Cover/Defend/Stopper collapsed to their best score) — see CalculateMeanCategoryOverall.
-	meanRoleBasedOverall := CalculateMeanCategoryOverall(calculatedRoleOveralls)
-
-	// Set Overall to the mean-of-categories score when one can be calculated.
-	// Preserve imported/precomputed overalls for sparse test or cached records.
-	if meanRoleBasedOverall > 0 || player.Overall == 0 {
-		player.Overall = meanRoleBasedOverall
+	// --- START: Overall Calculation ---
+	setRoleRatings(player, numericAttrsCopy, roleSet)
+	if player.RoleOverallCount() == 0 && len(player.ShortPositions) > 0 {
+		LogWarn("Warning: Player with ShortPositions found no matching roles. Role-based overall will be 0. - player_name: %s, short_positions: %v", player.Name, player.ShortPositions)
 	}
 	setCardStats(player, numericAttrsCopy, isGoalkeeper)
 
@@ -729,8 +551,8 @@ func enhancePlayerWithCalculations(player *Player) (processingErr error) {
 
 // recalculateRatingFields recomputes the FIFA stats, role-specific overalls, Overall,
 // BestRoleOverall and AttributeMasked from the player's numeric attributes and the current
-// rating settings. It writes struct fields and a new RoleSpecificOveralls slice only.
-func recalculateRatingFields(player *Player) {
+// rating settings. It writes struct fields and new role slices only.
+func recalculateRatingFields(player *Player, roleSet RoleSet) {
 	if player.AttrCount() == 0 && player.RawAttrCount() == 0 && player.Overall > 0 {
 		return
 	}
@@ -744,71 +566,7 @@ func recalculateRatingFields(player *Player) {
 		}
 	}
 
-	// Recalculate role-specific overalls
-	maxRoleBasedOverall := 0
-	bestRoleName := ""
-
-	// Get current precomputed role weights
-	muPrecomputedRoleWeights.RLock()
-	currentPrecomputedWeights := precomputedRoleWeights
-	muPrecomputedRoleWeights.RUnlock()
-
-	// Clear existing role overalls and recalculate
-	roles := make([]RoleOverallScore, 0)
-
-	// Process all applicable roles for this player
-	processedRoleNames := make(map[string]struct{})
-
-	for _, shortKey := range player.ShortPositions {
-		if applicableRoles, found := currentPrecomputedWeights[shortKey]; found {
-			for _, roleData := range applicableRoles {
-				if _, alreadyProcessed := processedRoleNames[roleData.RoleName]; alreadyProcessed {
-					continue
-				}
-
-				var overallForThisRole int
-				if GetUseScaledRatings() {
-					overallForThisRole = CalculateOverallForRoleGo(player, roleData.Weights)
-				} else {
-					overallForThisRole = CalculateOverallForRoleGoLinear(player, roleData.Weights)
-				}
-
-				roles = append(roles, RoleOverallScore{
-					RoleName: roleData.RoleName,
-					Score:    overallForThisRole,
-				})
-
-				if overallForThisRole > maxRoleBasedOverall {
-					maxRoleBasedOverall = overallForThisRole
-					bestRoleName = roleData.RoleName
-				}
-
-				processedRoleNames[roleData.RoleName] = struct{}{}
-			}
-		}
-	}
-
-	// Sort role-specific overalls by score (highest first)
-	sort.Slice(roles, func(i, j int) bool {
-		if roles[i].Score != roles[j].Score {
-			return roles[i].Score > roles[j].Score
-		}
-		return roles[i].RoleName < roles[j].RoleName
-	})
-	player.SetRoleOveralls(roles)
-
-	// Calculate overall as the mean of every distinct role-style category (see
-	// CalculateMeanCategoryOverall).
-	meanRoleBasedOverall := CalculateMeanCategoryOverall(roles)
-
-	// Update overall and best role
-	player.BestRoleOverall = bestRoleName
-	if player.RoleOverallCount() > 0 {
-		player.BestRoleOverall = player.RoleOverallAt(0).RoleName
-	}
-	if meanRoleBasedOverall > 0 || player.Overall == 0 {
-		player.Overall = meanRoleBasedOverall
-	}
+	setRoleRatings(player, player, roleSet)
 	setCardStats(player, player, isGoalkeeper)
 
 	// Check ALL attributes for masking and set the AttributeMasked flag

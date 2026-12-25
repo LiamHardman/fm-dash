@@ -86,7 +86,7 @@
   <!-- Position cell: position text + best role subtitle -->
   <div v-else-if="column.name === 'position'" class="position-cell">
     <span class="position-text">{{ player.position || '-' }}</span>
-    <span v-if="player.bestRoleOverall" class="position-role">{{ player.bestRoleOverall }}</span>
+    <span v-if="player.bestRoleOverall" class="position-role">{{ roleLabel(player.bestRoleOverall) }}</span>
   </div>
 
   <div v-else-if="column.name === 'club'" class="club-cell">
@@ -128,6 +128,7 @@ import { computed } from 'vue'
 import { describeInfCode, splitInfCodes, UNCONFIRMED_INF_CODES } from '../../utils/infFlags.js'
 import { formatStat } from '../../utils/performanceStats'
 import { monthText } from '../../utils/playerFacts'
+import { roleLabel } from '../../utils/playerRoles'
 import TeamLogo from '../TeamLogo.vue'
 import StatGauge from './StatGauge.vue'
 
@@ -185,6 +186,7 @@ export default {
       splitInfCodes,
       describeInfCode,
       monthText,
+      roleLabel,
       formatStat,
       unconfirmedInfCodes: UNCONFIRMED_INF_CODES,
     }

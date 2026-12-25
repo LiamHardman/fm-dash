@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-//go:embed public/attribute_weights.json public/role_specific_overall_weights.json
+//go:embed public/attribute_weights.json public/role_specific_overall_weights.json public/fm27_role_weights.json
 var cliDefaults embed.FS
 
 var cliInvocationMutex sync.Mutex
@@ -218,6 +218,7 @@ func cliInitializeConfig(o cliOptions) error {
 	muAttributeWeights.Unlock()
 	muRoleSpecificOverallWeights.Lock()
 	roleSpecificOverallWeights = roles
+	fm27RoleWeights = embeddedFM27RoleWeights()
 	muRoleSpecificOverallWeights.Unlock()
 	precomputeRoleWeights()
 	configInitOnce.Do(func() { configInitialized = true })
@@ -470,7 +471,7 @@ func cliExecute(ctx context.Context, command string, args []string, o cliOptions
 	if err := cliInitializeConfig(o); err != nil {
 		return nil, err
 	}
-	configData, _ := json.Marshal(map[string]any{"attributeWeights": GetAttributeWeightsSnapshot(), "roleWeights": roleSpecificOverallWeights, "scaled": GetUseScaledRatings()})
+	configData, _ := json.Marshal(map[string]any{"attributeWeights": GetAttributeWeightsSnapshot(), "roleWeights": roleSpecificOverallWeights, "fm27RoleWeights": fm27RoleWeights, "scaled": GetUseScaledRatings()})
 	e.Provenance["configurationSha256"] = cliHash(configData)
 	if strings.HasPrefix(command, "parse ") {
 		return cliParse(ctx, command, args, o, stdin, e)

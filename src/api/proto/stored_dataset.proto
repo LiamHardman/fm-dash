@@ -27,6 +27,9 @@ message StoredDatasetHeader {
   // raw_formats are the raw-text format rules, one table per set of rules in the Dataset
   // (normally one); StoredPlayer.raw_formats picks one.
   repeated StoredFormatTable raw_formats = 9;
+  // role_set is the game whose roles the players are rated on: "fm24" or "fm27". Empty in
+  // objects written before it was recorded.
+  string role_set = 10;
 }
 
 // StoredFormatTable holds a statFormat word per wire column (0: no rule yet).
@@ -77,7 +80,8 @@ message StoredPlayer {
 
   // present: which stores exist (an existing store may be empty), and which position slices
   // are non-nil. Bits: 0 raw text, 1 numeric attributes, 2 stats, 3 percentiles, 4 hidden
-  // attributes, 5 role overalls, 6 parsed_positions, 7 short_positions, 8 position_groups.
+  // attributes, 5 role overalls, 6 parsed_positions, 7 short_positions, 8 position_groups,
+  // 9 out-of-possession roles.
   uint32 present = 24;
 
   // Numeric attributes: a byte per column in the mask, in column order; 255 means the next
@@ -121,4 +125,8 @@ message StoredPlayer {
   string parent_club = 44;
   string parent_division = 45;
   string loan_end = 46;
+
+  // Out-of-possession roles, laid out as the role overalls.
+  repeated uint32 oop_role_names = 47;
+  repeated sint64 oop_role_scores = 48;
 }

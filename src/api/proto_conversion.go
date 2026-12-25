@@ -170,16 +170,8 @@ func (p *Player) ToProto(ctx context.Context) (*proto.Player, error) {
 		Mbr:        safeIntToInt32(p.MBR),
 
 		// Role-specific overall scores for tactical analysis
-		RoleSpecificOveralls: func() []*proto.RoleOverallScore {
-			protoRoleOveralls := make([]*proto.RoleOverallScore, 0, p.RoleOverallCount())
-			for _, roleOverall := range p.RoleOveralls() {
-				protoRoleOveralls = append(protoRoleOveralls, &proto.RoleOverallScore{
-					RoleName: roleOverall.RoleName,
-					Score:    int32(roleOverall.Score),
-				})
-			}
-			return protoRoleOveralls
-		}(),
+		RoleSpecificOveralls: rolesToProto(p.RoleOverallsCopy()),
+		OutOfPossessionRoles: rolesToProto(p.OutOfPossessionRolesCopy()),
 
 		Ca:      safeIntToInt32(p.CA),
 		BasedIn: p.BasedIn,
@@ -318,22 +310,32 @@ func fillPlayerFromProto(player *Player, protoPlayer *proto.Player, formats *raw
 		ParentClub:     protoPlayer.GetParentClub(),
 		ParentDivision: protoPlayer.GetParentDivision(),
 		LoanEnd:        protoPlayer.GetLoanEnd(),
-	}.WithRoles(func() []RoleOverallScore {
-		roleSpecificOveralls := make([]RoleOverallScore, 0, len(protoPlayer.GetRoleSpecificOveralls()))
-		for _, protoRoleOverall := range protoPlayer.GetRoleSpecificOveralls() {
-			roleSpecificOveralls = append(roleSpecificOveralls, RoleOverallScore{
-				RoleName: protoRoleOverall.GetRoleName(),
-				Score:    int(protoRoleOverall.GetScore()),
-			})
-		}
-		return roleSpecificOveralls
-	}())
+	}.WithRoles(rolesFromProto(protoPlayer.GetRoleSpecificOveralls()))
+	if roles := protoPlayer.GetOutOfPossessionRoles(); len(roles) > 0 {
+		player.SetOutOfPossessionRoles(rolesFromProto(roles))
+	}
 	player.useRawFormats(formats)
 	attributeCount := setPlayerDataFromProto(player, protoPlayer)
 
 	// Use cached CA from protobuf
 	player.CA = int(protoPlayer.GetCa())
 	return attributeCount
+}
+
+func rolesToProto(roles []RoleOverallScore) []*proto.RoleOverallScore {
+	out := make([]*proto.RoleOverallScore, len(roles))
+	for i, role := range roles {
+		out[i] = &proto.RoleOverallScore{RoleName: role.RoleName, Score: int32(role.Score)}
+	}
+	return out
+}
+
+func rolesFromProto(roles []*proto.RoleOverallScore) []RoleOverallScore {
+	out := make([]RoleOverallScore, len(roles))
+	for i, role := range roles {
+		out[i] = RoleOverallScore{RoleName: role.GetRoleName(), Score: int(role.GetScore())}
+	}
+	return out
 }
 
 // --- DatasetData Conversion Functions ---

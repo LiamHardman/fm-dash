@@ -37,7 +37,7 @@
             @change="update({ role: $event.target.value || null })"
           >
             <option value="">{{ filters.position.length ? 'Any role' : 'Choose a position first' }}</option>
-            <option v-for="role in roleOptions" :key="role" :value="role">{{ role }}</option>
+            <option v-for="role in roleOptions" :key="role" :value="role">{{ roleLabel(role) }}</option>
           </select>
         </label>
       </FilterPill>
@@ -159,6 +159,7 @@ import { computed } from 'vue'
 import { regionName } from '../../composables/usePlayerFilters'
 import { debounce } from '../../utils/debounce'
 import { MAX_AGE, MIN_AGE } from '../../utils/playerFilter'
+import { roleLabel } from '../../utils/playerRoles'
 import { describeBound } from '../../utils/statCatalogue'
 import FilterPill from './FilterPill.vue'
 import OptionList from './OptionList.vue'
@@ -222,7 +223,9 @@ const roleOptions = computed(() =>
     .filter((role) => props.filters.position.some((position) => role.startsWith(`${position} - `)))
     .sort()
 )
-const positionSummary = computed(() => props.filters.role || props.filters.position.join(', '))
+const positionSummary = computed(
+  () => roleLabel(props.filters.role) || props.filters.position.join(', ')
+)
 
 // Ranges have null for an open end; the filters have the end of the scale, or 0.
 const age = computed(() => {

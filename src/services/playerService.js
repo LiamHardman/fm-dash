@@ -197,9 +197,11 @@ export default {
     }
   },
 
-  async getAvailableRoles() {
+  /** The roles that a dataset's players are filtered by, which depend on the game it is from. */
+  async getAvailableRoles(datasetId) {
     try {
-      return await fetchJsonResponse('/api/roles')
+      const query = datasetId ? `?datasetId=${encodeURIComponent(datasetId)}` : ''
+      return await fetchJsonResponse(`/api/roles${query}`)
     } catch (error) {
       logger.error('Error fetching available roles in playerService:', error)
       throw error

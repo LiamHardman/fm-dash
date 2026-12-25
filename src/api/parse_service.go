@@ -27,6 +27,8 @@ type ParseOptions struct {
 	Stage   string `json:"stage"`
 	Workers int    `json:"workers"`
 	Strict  bool   `json:"strict"`
+	// RoleSet is the game whose roles players are rated on: RoleSetFM24 when left out.
+	RoleSet RoleSet `json:"roleSet"`
 }
 
 type ParseDiagnostic struct {
@@ -308,6 +310,9 @@ func ParsePlayers(ctx context.Context, input io.Reader, options ParseOptions) (*
 	if options.Stage == "" {
 		options.Stage = "complete"
 	}
+	if options.RoleSet == "" {
+		options.RoleSet = RoleSetFM24
+	}
 	if options.Workers < 1 || options.Workers > 256 {
 		return nil, errors.New("workers must be between 1 and 256")
 	}
@@ -348,7 +353,7 @@ func ParsePlayers(ctx context.Context, input io.Reader, options ParseOptions) (*
 				// keeps its parse scratch (about 2.6 KB of raw text entries) until collection ends.
 				if enhance && v.err == nil {
 					t := time.Now()
-					v.enhanceErr = enhancePlayerWithCalculations(&v.player)
+					v.enhanceErr = enhancePlayerWithCalculations(&v.player, options.RoleSet)
 					enhanceNanos.Add(int64(time.Since(t)))
 				}
 				outputs <- v

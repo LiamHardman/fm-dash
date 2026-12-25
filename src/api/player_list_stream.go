@@ -225,6 +225,7 @@ func (e *rowEncoder) chunk(ctx context.Context, b []byte, from int) (out []byte,
 			i = int(l.rows[k])
 		}
 		e.row[0] = l.players[i]
+		e.row[0].SetOutOfPossessionRoles(nil) // served with the player's details
 		if l.overlay != nil {
 			l.overlay(&e.row[0])
 		}

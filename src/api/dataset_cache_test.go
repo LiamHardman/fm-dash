@@ -56,7 +56,7 @@ func TestDatasetSizeIsNotBelowRealHeap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ds := publishDataset(id, players, currency, prepareRetrievedPlayers(players))
+	ds := publishDataset(id, players, currency, RoleSetFM24, prepareRetrievedPlayers(players, RoleSetFM24))
 	real := sub(settledHeap(), before)
 	size := uint64(ds.Size())
 	t.Logf("%d players: counted %d B/player, real %d B/player (×%.2f)",
@@ -75,7 +75,7 @@ func testDataset(id string, n int) *Dataset {
 	for i := range players {
 		players[i] = Player{UID: int64(i), Name: fmt.Sprintf("Player %d", i)}.WithMaps(PlayerMaps{Raw: map[string]string{"Pac": "12"}})
 	}
-	return publishDataset(id, players, "£", "v1")
+	return publishDataset(id, players, "£", RoleSetFM24, "v1")
 }
 
 func TestDatasetLRUBoundsBytesAndAdmitsTheNewest(t *testing.T) {

@@ -32,6 +32,8 @@ type Dataset struct {
 	// Players is shared by every reader. Never assign to, sort or append to it, and never
 	// write into a map or slice of one of its players.
 	Players []Player
+	// RoleSet is the game whose roles the players are rated on.
+	RoleSet RoleSet
 	// RatingsVersion is the ratingsVersion the rating fields (FIFA stats, role overalls,
 	// Overall, BestRoleOverall, MBR) were computed under.
 	RatingsVersion string
@@ -45,9 +47,8 @@ type Dataset struct {
 func (ds *Dataset) Size() int64 { return ds.size }
 
 // currentRatingsVersion is a content hash of every setting the rating fields depend on:
-// useScaledRatings, the card stat formula, the attribute weights and the role-specific overall
-// weights. It is a hash,
-// not a counter, so a persisted stamp stays meaningful across restarts.
+// useScaledRatings, the card stat formula, the attribute weights and the role weights of every
+// RoleSet. It is a hash, not a counter, so a persisted stamp stays meaningful across restarts.
 func currentRatingsVersion() string {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "scaled=%t;cards=%d;", GetUseScaledRatings(), cardStatsFormulaVersion)
@@ -56,6 +57,7 @@ func currentRatingsVersion() string {
 	muAttributeWeights.RUnlock()
 	muRoleSpecificOverallWeights.RLock()
 	hashWeights(h, "role", roleSpecificOverallWeights)
+	hashWeights(h, "fm27", fm27RoleWeights)
 	muRoleSpecificOverallWeights.RUnlock()
 	return hex.EncodeToString(h.Sum(nil)[:12])
 }
@@ -83,9 +85,9 @@ func hashWeights(h interface{ Write([]byte) (int, error) }, label string, weight
 }
 
 // publishDataset turns a private, fully processed []Player into a published Dataset stamped
-// with ratingsVersion. The caller must not touch players afterwards.
-func publishDataset(id string, players []Player, currency, ratingsVersion string) *Dataset {
-	ds := &Dataset{ID: id, Currency: currency, Players: players, RatingsVersion: ratingsVersion, version: datasetVersions.Add(1)}
+// with the roleSet and ratingsVersion its ratings were computed under. The caller must not touch players afterwards.
+func publishDataset(id string, players []Player, currency string, roleSet RoleSet, ratingsVersion string) *Dataset {
+	ds := &Dataset{ID: id, Currency: currency, Players: players, RoleSet: roleSet, RatingsVersion: ratingsVersion, version: datasetVersions.Add(1)}
 	ds.size = computeDatasetSize(ds)
 	return ds
 }
@@ -93,13 +95,13 @@ func publishDataset(id string, players []Player, currency, ratingsVersion string
 // prepareRetrievedPlayers finishes a private []Player read back from storage: it fills the
 // derived numeric maps where they are missing and computes the ratings layer under the current
 // settings. It returns the ratingsVersion the ratings were computed under.
-func prepareRetrievedPlayers(players []Player) string {
+func prepareRetrievedPlayers(players []Player, roleSet RoleSet) string {
 	version := currentRatingsVersion()
 	forEachPlayerParallel(players, func(p *Player) {
 		if p.AttrCount() == 0 || !p.HasStats() {
-			EnhancePlayerWithCalculations(p)
+			EnhancePlayerWithCalculations(p, roleSet)
 		}
-		applyRatingFields(p)
+		applyRatingFields(p, roleSet)
 	})
 	NormalizeMBRScoresRelativeToMax(players)
 	return version
@@ -107,22 +109,22 @@ func prepareRetrievedPlayers(players []Player) string {
 
 // rebuildRatingsLayer publishes a new version of ds whose rating fields follow the current
 // settings. It copies only the []Player header array: maps, slices and strings stay shared with
-// ds (they are never written), and each player gets new rating fields and a new
-// RoleSpecificOveralls slice. ds itself is untouched, so readers still holding it are unaffected.
+// ds (they are never written), and each player gets new rating fields and new
+// role slices. ds itself is untouched, so readers still holding it are unaffected.
 func rebuildRatingsLayer(ds *Dataset, version string) *Dataset {
 	ratingsRebuilds.Add(1)
 	players := make([]Player, len(ds.Players))
 	copy(players, ds.Players)
-	forEachPlayerParallel(players, applyRatingFields)
+	forEachPlayerParallel(players, func(p *Player) { applyRatingFields(p, ds.RoleSet) })
 	NormalizeMBRScoresRelativeToMax(players)
-	return publishDataset(ds.ID, players, ds.Currency, version)
+	return publishDataset(ds.ID, players, ds.Currency, ds.RoleSet, version)
 }
 
 // applyRatingFields recomputes the fields that depend on the rating settings from the player's
-// numeric attributes. It writes only struct fields of *p and a new RoleSpecificOveralls slice,
+// numeric attributes. It writes only struct fields of *p and new role slices,
 // never into a map the player shares with a published Dataset.
-func applyRatingFields(p *Player) {
-	recalculateRatingFields(p)
+func applyRatingFields(p *Player, roleSet RoleSet) {
+	recalculateRatingFields(p, roleSet)
 	p.MBR = CalculateMoneyballRating(p)
 }
 

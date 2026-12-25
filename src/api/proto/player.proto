@@ -94,6 +94,9 @@ message Player {
   string parent_club = 56;
   string parent_division = 57;
   string loan_end = 58;
+
+  // FM27 roles without the ball. They never count towards overall or best_role_overall.
+  repeated RoleOverallScore out_of_possession_roles = 59;
 }
 
 message PerformancePercentileMap {

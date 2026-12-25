@@ -55,7 +55,7 @@ fmdash datasets import ./career/players.csv.gz --save-context ./career/save-cont
 fmdash datasets upload ./career/players.csv.gz --save-context ./career/save-context.json --base-url http://localhost:8091
 ```
 
-The script writes `players.csv.gz` (the same FM-style CSV the browser uploads, including the save-only columns) and `save-context.json` (save name, build, in-game date, coverage counts and parser warnings), and prints the import summary on stdout. It refuses to overwrite earlier output without `--overwrite`; exit 2 is a usage error, 3 an unreadable or unsupported save. `parse players`, `parse preflight` and `datasets import` read `.csv.gz` exports directly. A workspace Dataset keeps its Save context (`datasets show` returns it); the label defaults to the save's name.
+The script writes `players.csv.gz` (the same FM-style CSV the browser uploads, including the save-only columns) and `save-context.json` (save name, build, in-game date, coverage counts and parser warnings), and prints the import summary on stdout. It refuses to overwrite earlier output without `--overwrite`; exit 2 is a usage error, 3 an unreadable or unsupported save. `parse players`, `parse preflight` and `datasets import` read `.csv.gz` exports directly. A workspace Dataset keeps its Save context (`datasets show` returns it); the label defaults to the save's name. Players are rated on the FM27 roles when the Save context's build is FM27, and otherwise on the FM24 roles ([fm27.md](fm27.md)).
 
 ## Accuracy manifests and benchmarks
 

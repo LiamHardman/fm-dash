@@ -280,14 +280,17 @@ func attributeStandings(groups []comparisonGroup, subject *Player) map[string]ma
 	return standings
 }
 
-// roleWeightsOf returns how much each attribute counts in each of the player's roles.
+// roleWeightsOf returns how much each attribute counts in each of the player's roles, those
+// without the ball included.
 func roleWeightsOf(p *Player) map[string]map[string]int {
-	muRoleSpecificOverallWeights.RLock()
-	defer muRoleSpecificOverallWeights.RUnlock()
+	// A role's name is in one RoleSet only.
+	fm24, fm27 := roleWeightsOfSet(RoleSetFM24), roleWeightsOfSet(RoleSetFM27)
 	weights := make(map[string]map[string]int)
-	for _, role := range p.RoleOveralls() {
-		if w, ok := roleSpecificOverallWeights[role.RoleName]; ok {
-			weights[role.RoleName] = w // replaced as a whole when the weights change, never written to
+	for _, role := range slices.Concat(p.RoleOverallsCopy(), p.OutOfPossessionRolesCopy()) {
+		if w, ok := fm24[role.RoleName]; ok {
+			weights[role.RoleName] = w
+		} else if w, ok := fm27[role.RoleName]; ok {
+			weights[role.RoleName] = w
 		}
 	}
 	return weights

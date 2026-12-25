@@ -997,7 +997,7 @@ export default defineComponent({
         method: 'GET',
         path: '/api/roles',
         description:
-          'Get a list of available player roles and their associated attribute weights used for calculating player suitability and ratings.',
+          'Get the names of the roles players are rated in. Add ?datasetId= for the roles of a specific dataset: the FM27 roles for an FM27 save, otherwise the FM24 roles.',
       },
       {
         id: 4,

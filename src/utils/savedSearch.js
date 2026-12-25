@@ -1,4 +1,5 @@
 import { MAX_AGE, MIN_AGE } from './playerFilter.js'
+import { roleLabel } from './playerRoles.js'
 import { describeBound, isBoundSet, statForKey } from './statCatalogue.js'
 
 const display = (value) => (Array.isArray(value) ? value.join(', ') : String(value))
@@ -9,7 +10,7 @@ export function describeSavedSearch(filters) {
   if (filters.club?.length) result.push(`Club: ${display(filters.club)}`)
   if (filters.position?.length) result.push(`Position: ${filters.position.join(', ')}`)
   if (filters.freeAgentsOnly) result.push('Free agents only')
-  if (filters.role) result.push(`Role: ${filters.role}`)
+  if (filters.role) result.push(`Role: ${roleLabel(filters.role)}`)
   if (filters.nationality?.length) result.push(`Nationality: ${filters.nationality.join(', ')}`)
   if (filters.continentNationalities?.length) result.push('Nationality is in the selected region')
   if (filters.division?.length) result.push(`Division: ${filters.division.join(', ')}`)

@@ -26,6 +26,7 @@
 import { computed, defineComponent } from 'vue'
 import { getPlayerShortPositions } from '../../../composables/useBestXI'
 import { formatCurrency } from '../../../utils/currencyUtils'
+import { roleLabel } from '../../../utils/playerRoles'
 import { getBestRole } from '../../../utils/roleRatings'
 import { readStat } from '../../performance/ranking'
 import { contractDaysOf, contractText, feeText, gapClass, signed, wageOf } from '../need'
@@ -47,7 +48,7 @@ export default defineComponent({
     const playsText = computed(() => {
       const positions = getPlayerShortPositions(props.player)
       const role = getBestRole(props.player, props.position ?? positions[0])
-      const best = role ? `, best as ${role.split(' - ').slice(1).join(', ')}` : ''
+      const best = role ? `, best as ${roleLabel(role).split(' - ').slice(1).join(', ')}` : ''
       return `${positions.join(', ')}${best}`
     })
     const facts = computed(() => {
