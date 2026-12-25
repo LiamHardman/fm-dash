@@ -23,14 +23,17 @@ const API_ENDPOINT = getApiEndpoint()
 export default {
   async saveWishlist(datasetId, wishlistData) {
     try {
-      const response = await fetch(`${API_ENDPOINT}/api/wishlists/${datasetId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/x-protobuf',
-        },
-        body: JSON.stringify(wishlistData),
-      })
+      const response = await fetch(
+        `${API_ENDPOINT}/api/wishlists/${encodeURIComponent(datasetId)}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/x-protobuf',
+          },
+          body: JSON.stringify(wishlistData),
+        }
+      )
 
       if (!response.ok) {
         throw new Error(`API Error: ${response.status} - ${response.statusText}`)
@@ -45,11 +48,14 @@ export default {
 
   async loadWishlist(datasetId) {
     try {
-      const response = await fetch(`${API_ENDPOINT}/api/wishlists/${datasetId}`, {
-        headers: {
-          Accept: 'application/x-protobuf',
-        },
-      })
+      const response = await fetch(
+        `${API_ENDPOINT}/api/wishlists/${encodeURIComponent(datasetId)}`,
+        {
+          headers: {
+            Accept: 'application/x-protobuf',
+          },
+        }
+      )
 
       if (response.status === 404) {
         return this.loadFromLocalStorage(datasetId)
@@ -73,12 +79,15 @@ export default {
 
   async deleteWishlist(datasetId) {
     try {
-      const response = await fetch(`${API_ENDPOINT}/api/wishlists/${datasetId}`, {
-        method: 'DELETE',
-        headers: {
-          Accept: 'application/x-protobuf',
-        },
-      })
+      const response = await fetch(
+        `${API_ENDPOINT}/api/wishlists/${encodeURIComponent(datasetId)}`,
+        {
+          method: 'DELETE',
+          headers: {
+            Accept: 'application/x-protobuf',
+          },
+        }
+      )
 
       if (!response.ok && response.status !== 404) {
         throw new Error(`API Error: ${response.status} - ${response.statusText}`)

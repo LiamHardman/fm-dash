@@ -127,7 +127,7 @@ export default defineComponent({
         return []
       }
 
-      const url = `/api/search/${playerStore.currentDatasetId}?q=${encodeURIComponent(query)}`
+      const url = `/api/search/${encodeURIComponent(playerStore.currentDatasetId)}?q=${encodeURIComponent(query)}`
 
       // Performance debugging
       const searchStart = performance.now()

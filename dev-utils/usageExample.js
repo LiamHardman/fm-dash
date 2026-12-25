@@ -162,7 +162,7 @@ export const TeamLogoComponent = {
 export function debugTeamMatching(teamNames) {
   console.log('🐛 Debug Team Matching\n')
 
-  const { getTeamMatchDetails, normalizeTeamName, calculateSimilarity } = useTeamLogos({
+  const { getTeamMatchDetails, normalizeTeamName } = useTeamLogos({
     enableFuzzyMatching: true,
     similarityThreshold: 0.7
   })

@@ -263,7 +263,7 @@ export async function fetchFullPlayerStats(datasetID, playerUID) {
   try {
     // Use protobuf-aware API for detailed player stats
     const { get } = useProtobufApi('')
-    const url = `/api/fullplayerstats/${datasetID}/${playerUID}`
+    const url = `/api/fullplayerstats/${encodeURIComponent(datasetID)}/${encodeURIComponent(playerUID)}`
 
     logger.info('Starting fetchFullPlayerStats API call', {
       dataset_id: datasetID,
@@ -380,7 +380,7 @@ export async function fetchScoutStars(datasetID, playerUID, position) {
 export async function fetchTeamData(datasetID, type, name, division = '') {
   try {
     const query = division ? `?division=${encodeURIComponent(division)}` : ''
-    const url = `/api/team-data/${datasetID}/${type}/${encodeURIComponent(name)}${query}`
+    const url = `/api/team-data/${encodeURIComponent(datasetID)}/${encodeURIComponent(type)}/${encodeURIComponent(name)}${query}`
 
     const responseData = await fetchJsonResponse(url)
 
@@ -406,7 +406,7 @@ export async function fetchTeamData(datasetID, type, name, division = '') {
  */
 export async function fetchNationTopPlayers(datasetID, nationName, limit = 35) {
   try {
-    const url = `/api/nation-top-players/${datasetID}/${encodeURIComponent(nationName)}?limit=${limit}`
+    const url = `/api/nation-top-players/${encodeURIComponent(datasetID)}/${encodeURIComponent(nationName)}?limit=${limit}`
 
     const responseData = await fetchJsonResponse(url)
 
@@ -428,7 +428,7 @@ export async function fetchNationTopPlayers(datasetID, nationName, limit = 35) {
  */
 export async function fetchNationsSummary(datasetID) {
   try {
-    const url = `/api/nations-summary/${datasetID}`
+    const url = `/api/nations-summary/${encodeURIComponent(datasetID)}`
     return await fetchJsonResponse(url)
   } catch (error) {
     logger.error('Error fetching nations summary:', error)
@@ -446,7 +446,7 @@ export async function fetchTopTeams(datasetID, limit = 100) {
   try {
     // Use protobuf-aware API for top teams data
     const { get } = useProtobufApi('')
-    const url = `/api/top-teams/${datasetID}?limit=${limit}`
+    const url = `/api/top-teams/${encodeURIComponent(datasetID)}?limit=${limit}`
 
     const response = await get(url, {}, 'api.GenericResponse')
 

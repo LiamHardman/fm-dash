@@ -318,7 +318,7 @@ export default {
     async function checkManagedTeam(datasetId) {
       if (!datasetId) return
       try {
-        const res = await fetch(`/api/managed-team/${datasetId}`)
+        const res = await fetch(`/api/managed-team/${encodeURIComponent(datasetId)}`)
         if (res.ok) {
           const savedTeam = await res.json()
           if (uniqueClubs.value.includes(savedTeam?.club)) {

@@ -5,8 +5,7 @@
  * Analyzes the built bundle to identify optimization opportunities
  */
 
-import { execSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const BUNDLE_SIZE_LIMITS = {
@@ -44,10 +43,7 @@ class BundleAnalyzer {
     console.log('📦 Analyzing JavaScript chunks...')
 
     try {
-      const jsFiles = execSync(`find ${this.distPath} -name "*.js" -type f`, { encoding: 'utf8' })
-        .trim()
-        .split('\n')
-        .filter(Boolean)
+      const jsFiles = this.findFiles((name) => name.endsWith('.js'))
 
       for (const filePath of jsFiles) {
         const stats = this.getFileStats(filePath)
@@ -91,10 +87,7 @@ class BundleAnalyzer {
     console.log('🎨 Analyzing CSS and other assets...')
 
     try {
-      const cssFiles = execSync(`find ${this.distPath} -name "*.css" -type f`, { encoding: 'utf8' })
-        .trim()
-        .split('\n')
-        .filter(Boolean)
+      const cssFiles = this.findFiles((name) => name.endsWith('.css'))
 
       for (const filePath of cssFiles) {
         const stats = this.getFileStats(filePath)
@@ -110,13 +103,7 @@ class BundleAnalyzer {
       }
 
       // Analyze other assets (images, fonts, etc.)
-      const otherAssets = execSync(
-        `find ${this.distPath} -type f ! -name "*.js" ! -name "*.css" ! -name "*.html" ! -name "*.map"`,
-        { encoding: 'utf8' }
-      )
-        .trim()
-        .split('\n')
-        .filter(Boolean)
+      const otherAssets = this.findFiles((name) => !/\.(js|css|html|map)$/.test(name))
 
       for (const filePath of otherAssets) {
         const stats = this.getFileStats(filePath)
@@ -263,6 +250,13 @@ class BundleAnalyzer {
 
     console.log('\n🔗 For detailed analysis, run: npm run build:analyze')
     console.log('   This will generate an interactive bundle visualization.')
+  }
+
+  // Every file below dist whose name passes the filter.
+  findFiles(matches) {
+    return readdirSync(this.distPath, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && matches(entry.name))
+      .map((entry) => join(entry.parentPath, entry.name))
   }
 
   getFileStats(filePath) {

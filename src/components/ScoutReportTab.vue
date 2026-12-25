@@ -171,7 +171,9 @@ export default defineComponent({
       if (!uid || !pos) return null
       try {
         const params = new URLSearchParams({ playerUid: uid, position: pos })
-        const res = await fetch(`/api/scout-report/${props.datasetId}?${params}`)
+        const res = await fetch(
+          `/api/scout-report/${encodeURIComponent(props.datasetId)}?${params}`
+        )
         if (!res.ok) return null
         return await res.json()
       } catch (e) {
@@ -245,7 +247,7 @@ export default defineComponent({
       error.value = null
       startLoadingMessages()
       try {
-        const res = await fetch(`/api/scout-report/${props.datasetId}`, {
+        const res = await fetch(`/api/scout-report/${encodeURIComponent(props.datasetId)}`, {
           method: 'POST',
           headers: llmRequestHeaders(uiStore),
           body: JSON.stringify({ playerUid: String(uid), position: pos }),

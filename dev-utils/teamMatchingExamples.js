@@ -6,7 +6,6 @@
 import { useTeamLogos } from '../composables/useTeamLogos.js'
 import {
   calculateTeamSimilarity,
-  findBestTeamMatch,
   normalizeTeamName
 } from './fuzzyTeamMatcher.js'
 

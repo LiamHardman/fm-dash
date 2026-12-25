@@ -251,7 +251,7 @@ export const usePlayerStore = defineStore('player', () => {
         const cacheKey = `dataset_${response.datasetId}`
 
         let cacheSize = 0
-        let cacheType = 'none'
+        let cacheType
         let isLargeDataset = false
 
         try {

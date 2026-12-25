@@ -309,8 +309,8 @@ func writeScoutReportError(w http.ResponseWriter, r *http.Request, err *llmError
 // handled by scout_report_book.go; POST keeps its own SSE streaming shape here.
 func scoutReportHandler(w http.ResponseWriter, r *http.Request) {
 	datasetID := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/scout-report/"), "/")
-	if datasetID == "" {
-		http.Error(w, "Dataset ID is missing in the request path", http.StatusBadRequest)
+	if err := validateID(datasetID, 100); err != nil {
+		http.Error(w, "Dataset ID is missing or invalid in the request path", http.StatusBadRequest)
 		return
 	}
 
@@ -336,6 +336,10 @@ func scoutReportPostHandler(w http.ResponseWriter, r *http.Request, datasetID st
 	}
 	if req.PlayerUID == "" || req.Position == "" {
 		writeScoutReportError(w, r, &llmError{http.StatusBadRequest, "playerUid and position are both required"})
+		return
+	}
+	if !validScoutReportPosition(req.Position) {
+		writeScoutReportError(w, r, &llmError{http.StatusBadRequest, "invalid position"})
 		return
 	}
 	playerUID, err := strconv.ParseInt(req.PlayerUID, 10, 64)

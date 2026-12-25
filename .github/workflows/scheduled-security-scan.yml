@@ -30,6 +30,7 @@ jobs:
 
     steps:
     - name: Checkout repository
+      id: checkout
       uses: actions/checkout@v4
       with:
         ref: ${{ matrix.branch }}
@@ -62,7 +63,11 @@ jobs:
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v4
       with:
-        category: "/language:${{matrix.language}}/branch:${{matrix.branch}}"
+        # Report against the branch that was scanned, not the one the schedule runs on, and in
+        # codeql.yml's category so that a branch's alerts aren't listed twice.
+        ref: refs/heads/${{ matrix.branch }}
+        sha: ${{ steps.checkout.outputs.commit }}
+        category: "/language:${{matrix.language}}"
         upload: true
 
   security-summary:

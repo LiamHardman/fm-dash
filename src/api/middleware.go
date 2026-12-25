@@ -28,6 +28,9 @@ func RequestContextMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		span := trace.SpanFromContext(r.Context())
 
+		// Browsers must take the Content-Type as given: JSON that echoes a request is never HTML.
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+
 		// Add standard HTTP attributes
 		span.SetAttributes(
 			semconv.HTTPRequestMethodKey.String(r.Method),
@@ -111,8 +114,8 @@ func RequestTimeoutMiddlewareFunc(timeoutFor func(*http.Request) time.Duration) 
 					if GetMinLogLevel() <= LogLevelWarn {
 						slog.WarnContext(ctx, "Request timeout",
 							"timeout_seconds", timeout.Seconds(),
-							"method", r.Method,
-							"path", r.URL.Path,
+							"method", sanitizeForLogging(r.Method),
+							"path", sanitizeForLogging(r.URL.Path),
 							"trace_id", GetTraceID(ctx),
 						)
 					}
@@ -199,11 +202,11 @@ func LoggingMiddleware(next http.Handler) http.Handler {
 
 		if shouldLog && GetMinLogLevel() <= LogLevelDebug {
 			slog.DebugContext(ctx, "HTTP request completed",
-				"method", r.Method,
-				"path", r.URL.Path,
+				"method", sanitizeForLogging(r.Method),
+				"path", sanitizeForLogging(r.URL.Path),
 				"status", wrapped.statusCode,
 				"duration_ms", float64(duration.Nanoseconds())/1e6,
-				"user_agent", r.UserAgent(),
+				"user_agent", sanitizeForLogging(r.UserAgent()),
 				"remote_addr", r.RemoteAddr,
 				"request_size", r.ContentLength,
 				"response_size", wrapped.responseSize,

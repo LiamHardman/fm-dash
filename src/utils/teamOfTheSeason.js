@@ -106,7 +106,7 @@ const getPerformanceStat = (player, keys) => {
   for (const key of keys) {
     const raw = stats[key] ?? attrs[key]
     if (raw === null || raw === undefined || raw === '' || raw === '-') continue
-    const value = Number(String(raw).replace('%', '').replace(',', '').trim())
+    const value = Number(String(raw).replaceAll('%', '').replaceAll(',', '').trim())
     if (!Number.isNaN(value)) return value
   }
 

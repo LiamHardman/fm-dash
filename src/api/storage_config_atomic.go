@@ -35,7 +35,10 @@ func atomicConfigWrite(path string, data []byte) error {
 }
 
 func (s *localConfigStorage) CompareAndSwapConfig(name string, data []byte, expected string) error {
-	path := filepath.Join(s.dir, name)
+	path, err := s.configPath(name)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
@@ -62,6 +65,9 @@ func (s *localConfigStorage) CompareAndSwapConfig(name string, data []byte, expe
 }
 
 func (s *s3ConfigStorage) CompareAndSwapConfig(name string, data []byte, expected string) error {
+	if err := validateConfigName(name); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	obj, err := s.client.GetObject(ctx, s.bucketName, name, minio.GetObjectOptions{})

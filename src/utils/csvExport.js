@@ -124,7 +124,7 @@ export async function exportPlayersToCSV(datasetId, format = 'csv', filename = n
 
   try {
     // Call the backend export API
-    const response = await fetch(`/api/export/${datasetId}?format=${format}`, {
+    const response = await fetch(`/api/export/${encodeURIComponent(datasetId)}?format=${format}`, {
       method: 'GET',
       headers: {
         Accept: format === 'csv' ? 'text/csv' : 'application/json',

@@ -172,7 +172,7 @@ func RecordError(ctx context.Context, err error, description string, opts ...Err
 	}
 
 	if GetMinLogLevel() <= LogLevelCritical {
-		slog.ErrorContext(ctx, "Operation failed", logAttrs...)
+		slog.ErrorContext(ctx, "Operation failed", sanitizeLogArgs(logAttrs)...)
 	}
 }
 

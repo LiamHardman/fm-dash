@@ -318,7 +318,7 @@ export default {
       pageLoadingError.value = ''
       try {
         playerStore.setCurrentDatasetId(datasetId)
-        const response = await fetch(`/api/leagues/${datasetId}`)
+        const response = await fetch(`/api/leagues/${encodeURIComponent(datasetId)}`)
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}: ${response.statusText}`)
         }
@@ -334,7 +334,7 @@ export default {
     const fetchTeamsForLeague = async (datasetId, leagueName, country = '') => {
       loadingLeague.value = true
       try {
-        let url = `/api/teams/${datasetId}/${encodeURIComponent(leagueName)}`
+        let url = `/api/teams/${encodeURIComponent(datasetId)}/${encodeURIComponent(leagueName)}`
         if (country) {
           url += `?country=${encodeURIComponent(country)}`
         }

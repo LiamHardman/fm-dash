@@ -485,7 +485,7 @@ func shouldLog(level int) bool {
 func LogDebug(format string, args ...interface{}) {
 	if shouldLog(LogLevelDebug) {
 		// Use slog so logs go to SignOz via OTLP handler
-		slog.Debug("[DEBUG] " + fmt.Sprintf(format, args...))
+		slog.Debug("[DEBUG] " + escapeLogText(fmt.Sprintf(format, args...)))
 	}
 }
 
@@ -493,7 +493,7 @@ func LogDebug(format string, args ...interface{}) {
 func LogInfo(format string, args ...interface{}) {
 	if shouldLog(LogLevelInfo) {
 		// Use slog so logs go to SignOz via OTLP handler
-		slog.Info("[INFO] " + fmt.Sprintf(format, args...))
+		slog.Info("[INFO] " + escapeLogText(fmt.Sprintf(format, args...)))
 	}
 }
 
@@ -501,6 +501,6 @@ func LogInfo(format string, args ...interface{}) {
 func LogWarn(format string, args ...interface{}) {
 	if shouldLog(LogLevelWarn) {
 		// Use slog so logs go to SignOz via OTLP handler
-		slog.Warn("[WARN] " + fmt.Sprintf(format, args...))
+		slog.Warn("[WARN] " + escapeLogText(fmt.Sprintf(format, args...)))
 	}
 }

@@ -309,12 +309,17 @@ func encodeCareerHistory(h *careerHistory) ([]byte, error) {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	write := func(s string) { _, _ = gz.Write([]byte(s)) }
-	clubs, err := json.Marshal(h.Clubs)
+	head, err := json.Marshal(struct {
+		Version int      `json:"version"`
+		Fields  []string `json:"fields"`
+		Clubs   []string `json:"clubs"`
+	}{careerHistoryVersion, careerHistoryFields, h.Clubs})
 	if err != nil {
 		return nil, err
 	}
-	fields, _ := json.Marshal(careerHistoryFields)
-	write(fmt.Sprintf(`{"version":%d,"fields":%s,"clubs":%s,"players":{`, careerHistoryVersion, fields, clubs))
+	// The players are streamed as the object's last member, in place of its closing brace.
+	write(strings.TrimSuffix(string(head), "}"))
+	write(`,"players":{`)
 	uids := make([]int64, 0, len(h.Players))
 	for uid := range h.Players {
 		uids = append(uids, uid)

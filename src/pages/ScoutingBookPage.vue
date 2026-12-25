@@ -201,7 +201,7 @@ export default defineComponent({
     async function loadEntries() {
       if (!currentDatasetId.value) return
       try {
-        const res = await fetch(`/api/scout-reports/${currentDatasetId.value}`)
+        const res = await fetch(`/api/scout-reports/${encodeURIComponent(currentDatasetId.value)}`)
         if (!res.ok) return
         entries.value = (await res.json()) || []
       } catch (e) {
@@ -250,7 +250,9 @@ export default defineComponent({
     async function removeReport(row) {
       try {
         const params = new URLSearchParams({ playerUid: row.playerUid, position: row.position })
-        await fetch(`/api/scout-report/${currentDatasetId.value}?${params}`, { method: 'DELETE' })
+        await fetch(`/api/scout-report/${encodeURIComponent(currentDatasetId.value)}?${params}`, {
+          method: 'DELETE',
+        })
       } catch (e) {
         console.error('[ScoutingBookPage] failed to remove report', e)
       } finally {

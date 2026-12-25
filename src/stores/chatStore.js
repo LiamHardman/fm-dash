@@ -37,7 +37,7 @@ export const useChatStore = defineStore('chat', () => {
       return
     }
     try {
-      const res = await fetch(`/api/managed-team/${datasetId}`)
+      const res = await fetch(`/api/managed-team/${encodeURIComponent(datasetId)}`)
       managedTeam.value = res.ok ? await res.json() : null
     } catch (_e) {
       managedTeam.value = null
@@ -91,7 +91,7 @@ export const useChatStore = defineStore('chat', () => {
       .map((m) => ({ role: m.role, text: m.text }))
 
     try {
-      const res = await fetch(`/api/chatbot/${datasetId}`, {
+      const res = await fetch(`/api/chatbot/${encodeURIComponent(datasetId)}`, {
         method: 'POST',
         headers: {
           ...llmRequestHeaders(uiStore),

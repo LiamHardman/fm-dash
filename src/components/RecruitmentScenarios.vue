@@ -68,7 +68,9 @@ watch(
     const controller = new AbortController()
     onCleanup(() => controller.abort())
     try {
-      const r = await fetch(apiUrl(`/api/managed-team/${id}`), { signal: controller.signal })
+      const r = await fetch(apiUrl(`/api/managed-team/${encodeURIComponent(id)}`), {
+        signal: controller.signal,
+      })
       const value = r.ok ? await r.json() : null
       if (!controller.signal.aborted) managedClub.value = value
     } catch {

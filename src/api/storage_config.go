@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -53,6 +56,18 @@ func InitConfigStorage() {
 	LogInfo("Config storage initialized: local (dir=%s)", datasetDir)
 }
 
+var errInvalidConfigName = errors.New("invalid config name")
+
+// validateConfigName accepts only names in their simplest form, below the storage root: no
+// "..", empty or absolute parts. Names contain dataset IDs and other text from requests, so
+// anything else could reach another document or, on disk, another file.
+func validateConfigName(name string) error {
+	if name == "." || !filepath.IsLocal(name) || path.Clean(name) != name {
+		return fmt.Errorf("%w: %q", errInvalidConfigName, name)
+	}
+	return nil
+}
+
 // ---- local backend ----
 
 type localConfigStorage struct {
@@ -60,8 +75,23 @@ type localConfigStorage struct {
 	mutex sync.RWMutex
 }
 
+// configPath returns the file name is stored in, refusing names that would leave s.dir.
+func (s *localConfigStorage) configPath(name string) (string, error) {
+	// filepath.IsLocal rejects absolute names and those that climb out of the directory.
+	if !filepath.IsLocal(name) {
+		return "", fmt.Errorf("%w: %q", errInvalidConfigName, name)
+	}
+	if err := validateConfigName(name); err != nil {
+		return "", err
+	}
+	return filepath.Join(s.dir, name), nil
+}
+
 func (s *localConfigStorage) StoreConfig(name string, data []byte) error {
-	path := filepath.Join(s.dir, name)
+	path, err := s.configPath(name)
+	if err != nil {
+		return err
+	}
 	// name may contain a "/" (e.g. the "wishlists/" key prefix), placing the file in
 	// a subdirectory of s.dir that hasn't been created yet.
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
@@ -73,17 +103,23 @@ func (s *localConfigStorage) StoreConfig(name string, data []byte) error {
 }
 
 func (s *localConfigStorage) RetrieveConfig(name string) ([]byte, error) {
-	path := filepath.Join(s.dir, name)
+	path, err := s.configPath(name)
+	if err != nil {
+		return nil, err
+	}
 	s.mutex.RLock()
 	defer s.mutex.RUnlock()
 	return os.ReadFile(path)
 }
 
 func (s *localConfigStorage) DeleteConfig(name string) error {
-	path := filepath.Join(s.dir, name)
+	path, err := s.configPath(name)
+	if err != nil {
+		return err
+	}
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	err := os.Remove(path)
+	err = os.Remove(path)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -109,6 +145,9 @@ func newS3ConfigStorage(endpoint, accessKey, secretKey, bucketName string, useSS
 }
 
 func (s *s3ConfigStorage) StoreConfig(name string, data []byte) error {
+	if err := validateConfigName(name); err != nil {
+		return err
+	}
 	ctx := context.Background()
 	_, err := s.client.PutObject(ctx, s.bucketName, name, bytes.NewReader(data), int64(len(data)),
 		minio.PutObjectOptions{ContentType: "application/json"})
@@ -116,6 +155,9 @@ func (s *s3ConfigStorage) StoreConfig(name string, data []byte) error {
 }
 
 func (s *s3ConfigStorage) RetrieveConfig(name string) ([]byte, error) {
+	if err := validateConfigName(name); err != nil {
+		return nil, err
+	}
 	ctx := context.Background()
 	obj, err := s.client.GetObject(ctx, s.bucketName, name, minio.GetObjectOptions{})
 	if err != nil {
@@ -134,6 +176,9 @@ func (s *s3ConfigStorage) RetrieveConfig(name string) ([]byte, error) {
 }
 
 func (s *s3ConfigStorage) DeleteConfig(name string) error {
+	if err := validateConfigName(name); err != nil {
+		return err
+	}
 	ctx := context.Background()
 	return s.client.RemoveObject(ctx, s.bucketName, name, minio.RemoveObjectOptions{})
 }

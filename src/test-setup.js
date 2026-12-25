@@ -30,6 +30,10 @@ Object.defineProperty(globalThis, 'import', {
 })
 
 class ObserverStub {
+  constructor(callback, options) {
+    this.callback = callback
+    this.options = options
+  }
   observe = vi.fn()
   unobserve = vi.fn()
   disconnect = vi.fn()

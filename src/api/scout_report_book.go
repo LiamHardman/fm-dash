@@ -24,6 +24,12 @@ func scoutReportStorageKey(datasetID string, playerUID int64, position string) s
 	return fmt.Sprintf("%s%s/%d-%s.json", scoutReportBookKeyPrefix, datasetID, playerUID, position)
 }
 
+// validScoutReportPosition reports whether position, which is free text from the request,
+// can be part of a storage key.
+func validScoutReportPosition(position string) bool {
+	return len(position) <= 100 && validateConfigName(scoutReportStorageKey("dataset", 0, position)) == nil
+}
+
 func scoutReportIndexStorageKey(datasetID string) string {
 	return fmt.Sprintf("%s%s/_index.json", scoutReportBookKeyPrefix, datasetID)
 }
@@ -268,6 +274,10 @@ func parseScoutReportQueryParams(w http.ResponseWriter, r *http.Request) (player
 		WriteErrorResponse(w, r, "invalid_player_uid", "playerUid must be an integer", nil, http.StatusBadRequest)
 		return 0, "", false
 	}
+	if !validScoutReportPosition(position) {
+		WriteErrorResponse(w, r, "invalid_position", "Invalid position", nil, http.StatusBadRequest)
+		return 0, "", false
+	}
 	return playerUID, position, true
 }
 
@@ -280,8 +290,8 @@ func scoutReportsBookHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	datasetID := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/scout-reports/"), "/")
-	if datasetID == "" {
-		WriteErrorResponse(w, r, "invalid_dataset_id", "Dataset ID is missing in the request path", nil, http.StatusBadRequest)
+	if err := validateID(datasetID, 100); err != nil {
+		WriteErrorResponse(w, r, "invalid_dataset_id", "Dataset ID is missing or invalid in the request path", nil, http.StatusBadRequest)
 		return
 	}
 

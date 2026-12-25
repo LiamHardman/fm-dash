@@ -93,6 +93,12 @@ func validateAndJoinPath(baseDir, filename string) (string, error) {
 		return "", apperrors.WrapErrInvalidFilename(err)
 	}
 
+	// validateFileName already rules these out; this is the check that matters most, so make
+	// it here too, on the exact value that is joined.
+	if !filepath.IsLocal(filename) {
+		return "", apperrors.ErrPathEscapesBase
+	}
+
 	// Clean the base directory path
 	cleanBaseDir := filepath.Clean(baseDir)
 

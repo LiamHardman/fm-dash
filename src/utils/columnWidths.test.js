@@ -19,7 +19,6 @@ const widthsAt = (container, scale = 1) =>
       .replaceAll('px', '')
       .replaceAll('calc', '')
       .replaceAll('max(', 'Math.max(')
-      .replace(/clamp\(/g, 'clamp(')
     return new Function('clamp', `return ${js}`)((lo, v, hi) => Math.min(Math.max(lo, v), hi))
   })
 

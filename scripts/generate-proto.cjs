@@ -16,7 +16,7 @@
 
 'use strict'
 
-const { execSync } = require('node:child_process')
+const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -26,19 +26,22 @@ const protoFiles = [
   'src/api/proto/api_responses.proto',
 ]
   .map((f) => path.join(root, f))
-  .join(' ')
 const protoIncludePath = path.join(root, 'src', 'api')
 
 const outFile = path.join(root, 'src', 'utils', 'proto-descriptor.js')
 
 console.log('Generating proto descriptor from:')
-protoFiles.split(' ').forEach((f) => console.log(' ', f))
+protoFiles.forEach((f) => console.log(' ', f))
 
 let jsonOutput
 try {
-  jsonOutput = execSync(`npx pbjs -t json --path "${protoIncludePath}" ${protoFiles}`, {
-    cwd: root,
-  }).toString()
+  // Run without a shell, so a checkout path with spaces or quotes in it works.
+  const pbjs = require.resolve('protobufjs-cli/bin/pbjs')
+  jsonOutput = execFileSync(
+    process.execPath,
+    [pbjs, '-t', 'json', '--path', protoIncludePath, ...protoFiles],
+    { cwd: root }
+  ).toString()
 } catch (err) {
   console.error('pbjs failed:', err.message)
   process.exit(1)

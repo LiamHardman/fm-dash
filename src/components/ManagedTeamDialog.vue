@@ -124,7 +124,7 @@ export default defineComponent({
     async function save() {
       if (!club.value || !division.value) return
       try {
-        const res = await fetch(`/api/managed-team/${props.datasetId}`, {
+        const res = await fetch(`/api/managed-team/${encodeURIComponent(props.datasetId)}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ club: club.value, division: division.value }),
