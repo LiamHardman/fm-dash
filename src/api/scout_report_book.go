@@ -224,6 +224,12 @@ func scoutReportGetHandler(w http.ResponseWriter, r *http.Request, datasetID str
 		WriteErrorResponse(w, r, "scout_report_not_found", "No saved scout report for this player/position", nil, http.StatusNotFound)
 		return
 	}
+	if comparables := persisted.Report.ComparablePlayers; len(comparables) > 0 {
+		stars := savedReportStars(r.Context(), datasetID)
+		for i := range comparables {
+			comparables[i].SquadStars, comparables[i].DivisionStars = stars(comparables[i].UID, position)
+		}
+	}
 
 	setCORSHeaders(w, r)
 	w.Header().Set("Content-Type", "application/json")
@@ -283,6 +289,12 @@ func scoutReportsBookHandler(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		WriteErrorResponse(w, r, "storage_error", "Failed to load Scouting Book", nil, http.StatusInternalServerError)
 		return
+	}
+	if len(entries) > 0 {
+		stars := savedReportStars(r.Context(), datasetID)
+		for i := range entries {
+			entries[i].SquadStars, entries[i].DivisionStars = stars(entries[i].PlayerUID, entries[i].Position)
+		}
 	}
 
 	setCORSHeaders(w, r)

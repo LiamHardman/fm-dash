@@ -354,7 +354,8 @@ export async function fetchManagedSquad(datasetID) {
 }
 
 /**
- * How many stars, out of five, a player is worth in a position. Needs a managed club.
+ * How many stars a player is worth in a position, from 0.5 to 10: up to 5 are silver, and above
+ * that they are gold (see StarRating, tiered). Needs a managed club.
  * @returns {Promise<{squadStars: number, divisionStars: number}>} Against the managed club's
  *   squad, and against the player's division
  */

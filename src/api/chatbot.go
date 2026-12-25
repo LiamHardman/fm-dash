@@ -572,7 +572,7 @@ func renderScoutReportSummary(report *ScoutReportWithMeta) string {
 	b.WriteString("pros|" + chatTableFieldSafe(strings.Join(report.Pros, "; ")) + "\n")
 	b.WriteString("cons|" + chatTableFieldSafe(strings.Join(report.Cons, "; ")))
 	if len(report.ComparablePlayers) > 0 {
-		b.WriteString("\n\ncomparable players:\nuid|name|club|grade|squadStars|divisionStars|rationale")
+		b.WriteString("\n\ncomparable players (stars run from 0.5 to 10; above 5 is gold, the rest silver):\nuid|name|club|grade|squadStars|divisionStars|rationale")
 		for _, c := range report.ComparablePlayers {
 			fmt.Fprintf(&b, "\n%d|%s|%s|%s|%.1f|%.1f|%s",
 				c.UID, chatTableFieldSafe(c.Name), chatTableFieldSafe(c.Club), c.Grade,

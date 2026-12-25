@@ -101,7 +101,7 @@ These use the key in the `X-OpenAI-Api-Key` header, or the server's own key when
 | POST | `/api/who-to-sign/{datasetId}` | Transfer recommendations, streamed: `team`, `maxTransferBudget`, `maxWageBudget`, `squadStatus` |
 | GET, POST, DELETE | `/api/scout-report/{datasetId}` | Read, write or delete a player's scout report |
 | GET | `/api/scout-reports/{datasetId}` | All reports of a dataset |
-| GET | `/api/scout-report-stars/{datasetId}?playerUid=&position=` | Star ratings |
+| GET | `/api/scout-report-stars/{datasetId}?playerUid=&position=` | `squadStars` and `divisionStars`: CA against others in that position, from 0.5 to 10. The best in the squad gets 10; in the division the best gets 10 and the median of each club's best gets 7. Up to 5 are silver stars; above that, gold (5.5 is half a gold star) |
 | GET, POST | `/api/player-images/{datasetId}/{playerUid}` | A player's dynamic card image: its metadata, or generate one (`{"pose", "mode": "new"\|"edit", "replace"}`). `409` when there is one already and `replace` is not `true`. `poses` lists the poses open to the player, which depend on their positions. `carriedOver` marks an image from an earlier version of the save |
 | GET | `/api/player-images/{datasetId}/{playerUid}/image` | The image, a transparent 680 × 725 PNG |
 | POST | `/api/llm/models` | Models that the configured provider offers |

@@ -465,7 +465,7 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 			// Hallucinated or never-surfaced uid — drop it rather than show fabricated data.
 			continue
 		}
-		squadStars, divisionStars := scoutReportStars(players, candidate, position, managedTeam.Club)
+		squadStars, divisionStars := scoutReportStars(players, &candidate, position, managedTeam.Club)
 		RecordScoutReportComparable(ctx, scoutReportGradeOrdinal(pick.Grade), squadStars, divisionStars)
 		result.ComparablePlayers = append(result.ComparablePlayers, ScoutReportComparable{
 			UID:                 candidate.UID,
@@ -485,7 +485,7 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 		})
 	}
 
-	subjectSquadStars, subjectDivisionStars := scoutReportStars(players, *subject, position, managedTeam.Club)
+	subjectSquadStars, subjectDivisionStars := scoutReportStars(players, subject, position, managedTeam.Club)
 	generatedAt := time.Now()
 	if err := saveScoutReport(datasetID, subject.UID, position, subject.Name, subject.Club, result, subjectSquadStars, subjectDivisionStars, generatedAt); err != nil {
 		// Persistence is best-effort: a manager's freshly-generated report is still

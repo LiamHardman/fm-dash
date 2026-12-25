@@ -1602,7 +1602,7 @@
           }
         }
       ],
-      "title": "Avg subject stars (squad / division)",
+      "title": "Avg subject stars, out of 10 (squad / division)",
       "type": "stat"
     },
     {

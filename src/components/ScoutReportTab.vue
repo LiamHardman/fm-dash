@@ -78,8 +78,8 @@
                                 <td>{{ p.age }}</td>
                                 <td>{{ valueText(p, currencySymbol) }}</td>
                                 <td>{{ wageText(p, currencySymbol) }}</td>
-                                <td><StarRating :stars="p.squadStars" /></td>
-                                <td><StarRating :stars="p.divisionStars" /></td>
+                                <td><StarRating tiered :stars="p.squadStars" /></td>
+                                <td><StarRating tiered :stars="p.divisionStars" /></td>
                                 <td><span class="grade grade--small" :style="{ background: gradeColor(p.grade) }">{{ p.grade }}</span></td>
                             </tr>
                         </tbody>

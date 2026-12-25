@@ -2,10 +2,10 @@
     <div class="ratings">
         <template v-if="stars">
             <div class="ratings__item">
-                Against your squad <StarRating :stars="stars.squadStars" />
+                Against your squad <StarRating tiered :stars="stars.squadStars" />
             </div>
             <div class="ratings__item">
-                Against their division <StarRating :stars="stars.divisionStars" />
+                Against their division <StarRating tiered :stars="stars.divisionStars" />
             </div>
             <span class="ratings__note">as {{ position }}</span>
         </template>

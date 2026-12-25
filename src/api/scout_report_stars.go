@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"maps"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -16,75 +19,154 @@ import (
 // LLM response — the frontend fires it the instant the tab opens, and again on every
 // position-selector change, independent of the "Regenerate" button that gates the LLM call.
 
-// computeStars implements the corrected 0-5 scale (originally specified as 0-3, corrected
-// live while reacting to ticket 07's prototype — "N stars = equal to the best player" was
-// the user's example point on a 5-star scale, not the scale's ceiling):
-//
-//	pool = players at `position`, in `scope`, excluding the subject player
-//	if pool is empty: stars = 5.0   // trivially "the best" — no rival to compare against
-//	else: stars = round_to_nearest_half(clamp(subject.CA / bestCA_in_pool * 5, 0.5, 5.0))
-func computeStars(subjectCA int, pool []Player) float64 {
-	bestCA := 0
-	for _, p := range pool {
-		if p.CA > bestCA {
-			bestCA = p.CA
-		}
+// starGrades is the number of steps on the star scale: ten half stars in silver, then ten in
+// gold. Stars are sent as one number from 0.5 to 10, where anything above 5 is gold: 5 is five
+// silver stars and 5.5 is half a gold star. 0 means not rated.
+const starGrades = 20
+
+// starFloor is the share of the benchmark's CA at which the scale starts. CA in a professional
+// squad never gets near 0, so a scale from 0 would give even its worst players half the stars.
+const starFloor = 0.5
+
+// computeStars rates a CA against the best CA of the players it is compared with. The grades are
+// spread evenly from starFloor to the benchmark, so gold starts just above 75% of the benchmark.
+func computeStars(subjectCA, benchmarkCA int) float64 {
+	if subjectCA == 0 {
+		return 0
 	}
-	if bestCA == 0 {
-		return 5.0
+	if benchmarkCA == 0 {
+		return starGrades / 2 // nobody to compare with
 	}
-	raw := (float64(subjectCA) / float64(bestCA)) * 5.0
-	if raw > 5.0 {
-		raw = 5.0
-	}
-	rounded := math.Round(raw*2) / 2
-	if rounded < 0.5 {
-		rounded = 0.5
-	}
-	return rounded
+	share := float64(subjectCA) / float64(benchmarkCA)
+	return starsOfGrade((share - starFloor) / (1 - starFloor) * starGrades)
 }
 
-// playersAtPosition filters players to those with the given short position, excluding
-// excludeUID (the subject never gets compared against themselves).
-func playersAtPosition(players []Player, shortPosition string, excludeUID int64) []Player {
-	pool := make([]Player, 0, len(players))
-	for _, p := range players {
-		if p.UID == excludeUID {
-			continue
-		}
-		for _, pos := range p.ShortPositions {
-			if strings.EqualFold(pos, shortPosition) {
-				pool = append(pool, p)
-				break
-			}
+func starsOfGrade(grade float64) float64 {
+	return min(max(math.Round(grade), 1), starGrades) / 2
+}
+
+// divisionMidGrade is the grade of a typical club's best player in a position: two gold stars.
+const divisionMidGrade = 14
+
+// divisionFloor is the share of that player's CA at which the division scale starts. It is higher
+// than starFloor because he is a lower benchmark than the best player of all.
+const divisionFloor = 0.6
+
+// computeDivisionStars rates a CA against the best player of each club. Their median gets two gold
+// stars and the best of them five, so one outstanding player doesn't pull the others down. Grades
+// are spread evenly from divisionFloor to the median, and from there to the best.
+func computeDivisionStars(subjectCA int, clubBests []int) float64 {
+	if len(clubBests) == 0 {
+		return computeStars(subjectCA, 0)
+	}
+	best := slices.Max(clubBests)
+	if len(clubBests) == 1 || subjectCA == 0 {
+		return computeStars(subjectCA, best) // one club has no typical level
+	}
+	sorted := slices.Sorted(slices.Values(clubBests))
+	n := len(sorted)
+	median := float64(sorted[(n-1)/2]+sorted[n/2]) / 2
+	ca := float64(subjectCA)
+	switch {
+	case subjectCA >= best:
+		return starsOfGrade(starGrades)
+	case ca > median:
+		return starsOfGrade(divisionMidGrade + (ca-median)/(float64(best)-median)*(starGrades-divisionMidGrade))
+	default:
+		return starsOfGrade((ca/median - divisionFloor) / (1 - divisionFloor) * divisionMidGrade)
+	}
+}
+
+func playsAt(p *Player, position string) bool {
+	return slices.ContainsFunc(p.ShortPositions, func(pos string) bool { return strings.EqualFold(pos, position) })
+}
+
+// divisionClubBests is the best CA in the position at each club of subject's division, subject
+// included. Clubs without such a player are left out. Where only subject plays there, it is each
+// club's best CA in any position, as in benchmarkCA.
+func divisionClubBests(players []Player, subject *Player, position string) []int {
+	inDivision := func(p *Player) bool { return p.Division == subject.Division }
+	if subject.SaveCA == 0 {
+		// Outside save imports, a loaned player's row can have another Division than the club's.
+		clubs := newClubMetadata(players)
+		inDivision = func(p *Player) bool {
+			division, _ := clubs.of(p)
+			return division == subject.Division
 		}
 	}
-	return pool
+	atPosition, anywhere := map[string]int{}, map[string]int{}
+	hasRival := false
+	for i := range players {
+		p := &players[i]
+		if p.CA == 0 || !inDivision(p) {
+			continue
+		}
+		anywhere[p.Club] = max(anywhere[p.Club], p.CA)
+		if playsAt(p, position) {
+			atPosition[p.Club] = max(atPosition[p.Club], p.CA)
+			hasRival = hasRival || p.UID != subject.UID
+		}
+	}
+	if !hasRival {
+		atPosition = anywhere
+	}
+	return slices.Collect(maps.Values(atPosition))
+}
+
+// benchmarkCA is the best CA among the other players in scope who play the position. Where nobody
+// else plays there, it is the best CA in scope: a lone player isn't good for lack of rivals.
+func benchmarkCA(players []Player, subjectUID int64, position string, inScope func(*Player) bool) int {
+	atPosition, anywhere := 0, 0
+	for i := range players {
+		p := &players[i]
+		if p.UID == subjectUID || !inScope(p) {
+			continue
+		}
+		anywhere = max(anywhere, p.CA)
+		if playsAt(p, position) {
+			atPosition = max(atPosition, p.CA)
+		}
+	}
+	if atPosition > 0 {
+		return atPosition
+	}
+	return anywhere
 }
 
 // scoutReportStars computes both scopes for a given subject player. squadClub is the
 // managed team's own club (not necessarily the subject's own club, since the subject may
 // be an external transfer target being compared against the manager's own squad).
-func scoutReportStars(players []Player, subject Player, position string, squadClub string) (squadStars, divisionStars float64) {
-	squadPool := playersAtPosition(filterByClub(players, squadClub), position, subject.UID)
-	divisionPool := playersAtPosition(filterByDivision(players, subject.Division), position, subject.UID)
-	return computeStars(subject.CA, squadPool), computeStars(subject.CA, divisionPool)
+func scoutReportStars(players []Player, subject *Player, position, squadClub string) (squadStars, divisionStars float64) {
+	squad := benchmarkCA(players, subject.UID, position, func(p *Player) bool { return p.Club == squadClub })
+	return computeStars(subject.CA, squad), computeDivisionStars(subject.CA, divisionClubBests(players, subject, position))
+}
+
+// savedReportStars returns a function that rates players of a dataset as of now. Saved reports
+// use it instead of the stars stored with them, which may be on an older scale. Without the
+// dataset, a managed team or the player, the stars are 0.
+func savedReportStars(ctx context.Context, datasetID string) func(playerUID int64, position string) (squadStars, divisionStars float64) {
+	unrated := func(int64, string) (float64, float64) { return 0, 0 }
+	managedTeam, err := loadManagedTeam(datasetID)
+	if err != nil {
+		return unrated
+	}
+	players, _, err := GetPlayerDataContext(ctx, datasetID)
+	if err != nil {
+		return unrated
+	}
+	return func(playerUID int64, position string) (float64, float64) {
+		i := slices.IndexFunc(players, func(p Player) bool { return p.UID == playerUID })
+		if i < 0 {
+			return 0, 0
+		}
+		return scoutReportStars(players, &players[i], position, managedTeam.Club)
+	}
 }
 
 func filterByClub(players []Player, club string) []Player {
 	out := make([]Player, 0, len(players))
 	for _, p := range players {
 		if p.Club == club {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-func filterByDivision(players []Player, division string) []Player {
-	out := make([]Player, 0, len(players))
-	for _, p := range players {
-		if p.Division == division {
 			out = append(out, p)
 		}
 	}
@@ -145,7 +227,7 @@ func scoutReportStarsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	squadStars, divisionStars := scoutReportStars(players, *subject, position, managedTeam.Club)
+	squadStars, divisionStars := scoutReportStars(players, subject, position, managedTeam.Club)
 	RecordScoutReportSubjectStars(r.Context(), squadStars, divisionStars)
 	SetSpanAttributes(r.Context(),
 		attribute.Int64("fm24.scout_report.subject_uid", playerUID),

@@ -30,8 +30,10 @@ func TestSaveCAReplacesTheEstimate(t *testing.T) {
 
 func TestScoutReportStarsUseSaveCA(t *testing.T) {
 	best := saveOnlyRow(t, []string{"CA"}, []string{"180"})
-	subject := saveOnlyRow(t, []string{"CA"}, []string{"90"})
-	if stars := computeStars(subject.CA, []Player{best}); stars != 2.5 {
-		t.Errorf("stars = %v, want 2.5 (90/180 of 5)", stars)
+	subject := saveOnlyRow(t, []string{"CA"}, []string{"135"})
+	best.UID, subject.UID = 1, 2
+	squad, division := scoutReportStars([]Player{best, subject}, &subject, subject.ShortPositions[0], best.Club)
+	if squad != 5 || division != 5 {
+		t.Errorf("stars = %v/%v, want 5/5 (135 is halfway from 90 to 180)", squad, division)
 	}
 }

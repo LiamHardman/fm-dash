@@ -67,8 +67,8 @@
                                 <td><span class="pos-chip">{{ row.position }}</span></td>
                                 <td class="text-secondary">{{ row.club }}</td>
                                 <td><span class="grade-badge" :style="{ background: gradeColor(row.grade) }">{{ row.grade }}</span></td>
-                                <td><StarRating :stars="row.squadStars" :show-label="false" /></td>
-                                <td><StarRating :stars="row.divisionStars" :show-label="false" /></td>
+                                <td><StarRating tiered :stars="row.squadStars" :show-label="false" /></td>
+                                <td><StarRating tiered :stars="row.divisionStars" :show-label="false" /></td>
                                 <td class="text-muted">{{ relativeTime(row.generatedAt) }}</td>
                                 <td class="actions-cell">
                                     <q-btn dense flat round icon="favorite_border" size="sm" @click="addToWishlist(row)">
