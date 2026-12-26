@@ -4,7 +4,7 @@ import { careerHistoryJson } from './careerExport.js'
 import {
   attachCareerHistory,
   careerRows,
-  currentSeasonEntry,
+  currentSeasonEntries,
   EMPTY_DATE,
   foldSeasons,
   HISTORY_HEADER,
@@ -15,13 +15,14 @@ import {
   packSeasons,
   parseCareerIndex,
   ROW_KIND_CLUB,
-  ROW_KIND_UNATTRIBUTED,
+  ROW_KIND_INTERNATIONAL,
   readCareerIndex,
   readHistorySlot,
   streamHistoryRows,
   unpackSeasons,
 } from './careerHistory.js'
 import { bufferSource, SaveFile } from './container.js'
+import { DETAIL_STATS, statLine } from './seasonStats.js'
 import { buildSave } from './testing/buildSave.js'
 
 const le32 = (v) => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]
@@ -39,6 +40,10 @@ function historyRow({ team = -1, year = 2030, ...stats } = {}) {
   row[26] = stats.rated ?? 0
   row[27] = stats.goals ?? 0
   row[28] = stats.assists ?? 0
+  row[31] = stats.competition ?? 1
+  row.set(le16(stats.shots ?? 0), 58)
+  row.set(le16(stats.distanceTenths ?? 0), 78)
+  row.set(le16(stats.xgpHundredths ?? 0), 126)
   return row
 }
 
@@ -68,6 +73,22 @@ function indexFrame({ retired = [], lists = [], free } = {}) {
   const empty = free ?? lists.flatMap((list, slot) => (list.length ? [] : [slot]))
   words.push(...le32(empty.length), ...empty.flatMap(le32))
   return new Uint8Array([...INDEX_HEADER, ...words, ...INDEX_FOOTER])
+}
+
+/** The numbers of a player's stats in the export: zigzag varints in base64. */
+function unpackVarints(base64) {
+  const values = []
+  let value = 0
+  let shift = 0
+  for (const byte of Buffer.from(base64, 'base64')) {
+    value |= (byte & 0x7f) << shift
+    shift += 7
+    if (byte > 0x7f) continue
+    values.push((value >>> 1) ^ -(value & 1))
+    value = 0
+    shift = 0
+  }
+  return values
 }
 
 const compress = (bytes) => new Uint8Array(zstdCompressSync(bytes))
@@ -211,95 +232,83 @@ describe('streamHistoryRows', () => {
   })
 })
 
-describe('foldSeasons and currentSeasonEntry', () => {
-  it('sums a club season split across competitions and keeps first-seen order', () => {
-    const rows = [
-      {
-        year: 2046,
-        team: 1,
-        starts: 30,
-        subs: 1,
-        goals: 9,
-        assists: 4,
-        minutes: 2700,
-        ratingSum: 2100,
-        rated: 31,
-      },
-      {
-        year: 2046,
-        team: 1,
-        starts: 5,
-        subs: 2,
-        goals: 2,
-        assists: 5,
-        minutes: 439,
-        ratingSum: 515,
-        rated: 7,
-      },
-      {
-        year: 2047,
-        team: 2,
-        starts: 24,
-        subs: 0,
-        goals: 3,
-        assists: 5,
-        minutes: 2126,
-        ratingSum: 1640,
-        rated: 24,
-      },
-      {
-        year: 2046,
-        team: -1,
-        starts: 2,
-        subs: 0,
-        goals: 0,
-        assists: 0,
-        minutes: 180,
-        ratingSum: 140,
-        rated: 2,
-      },
-      {
-        year: 2047,
-        team: -1,
-        starts: 0,
-        subs: 0,
-        goals: 0,
-        assists: 0,
-        minutes: 0,
-        ratingSum: 0,
-        rated: 0,
-      },
-    ]
-    const seasons = foldSeasons(rows)
-    expect(seasons.map((s) => [s.year, s.kind, s.team, s.starts, s.goals])).toEqual([
-      [2046, ROW_KIND_CLUB, 1, 35, 11],
-      [2047, ROW_KIND_CLUB, 2, 24, 3],
-      [2046, ROW_KIND_UNATTRIBUTED, -1, 2, 0],
-      [2047, ROW_KIND_CLUB, -1, 0, 0],
-    ])
-    expect(unpackSeasons(packSeasons(seasons))).toEqual(seasons)
+describe('foldSeasons', () => {
+  const row = (year, team, competition, extra) => ({
+    year,
+    team,
+    competition,
+    ...{ starts: 0, subs: 0, goals: 0, assists: 0, minutes: 0, ratingSum: 0, rated: 0 },
+    ...extra,
   })
 
+  it('sums the competitions of a club season, without friendlies, and internationals apart', () => {
+    const seasons = foldSeasons([
+      row(2046, 1, 1, { starts: 30, goals: 9, stats: [1, 2] }),
+      row(2046, 1, 0, { starts: 4, goals: 7 }),
+      row(2046, 1, 2, { starts: 5, goals: 2, stats: [10, 20] }),
+      row(2046, 1, 3, { starts: 1, goals: 1, stats: [100, 200] }),
+      row(2046, 1, 4, { starts: 2, goals: 5, stats: [3, 4] }),
+      // Moved after a friendly: the spell stays, without the match.
+      row(2047, 1, 1),
+      row(2047, 1, 0, { starts: 1, goals: 1 }),
+      row(2047, 2, 1, { starts: 24, goals: 3 }),
+      // Internationals of either club's time are one line.
+      row(2047, 1, 4, { starts: 1 }),
+      row(2047, 2, 4, { starts: 2 }),
+      row(2048, -1, 1),
+    ])
+    expect(seasons.map((s) => [s.year, s.kind, s.team, s.starts, s.goals])).toEqual([
+      [2046, ROW_KIND_CLUB, 1, 36, 12],
+      [2046, ROW_KIND_INTERNATIONAL, -1, 2, 5],
+      [2047, ROW_KIND_CLUB, 1, 0, 0],
+      [2047, ROW_KIND_CLUB, 2, 24, 3],
+      [2047, ROW_KIND_INTERNATIONAL, -1, 3, 0],
+      [2048, ROW_KIND_CLUB, -1, 0, 0],
+    ])
+    expect(seasons[0].stats).toEqual([111, 222])
+    expect(unpackSeasons(packSeasons(seasons.slice(2)))).toEqual(seasons.slice(2))
+  })
+
+  it('fails on a competition that is not known', () => {
+    expect(() => foldSeasons([row(2046, 1, 5)])).toThrow(/unknown competition kind 5/)
+  })
+})
+
+describe('currentSeasonEntries', () => {
+  const line = statLine({ minutes: 1260, starts: 14, goals: 3, assists: 1, shots: 40 })
+  const recorded = [{ year: 2047, kind: 7, team: 3, minutes: 1260, starts: 14, subs: 0 }]
+  const entries = (seasons, player) =>
+    currentSeasonEntries(seasons, { teamId: 3, ...player }).map((e) => [
+      e.year,
+      e.kind,
+      e.team,
+      e.minutes,
+    ])
+
   it('adds the current season only when the history lacks it', () => {
-    const line = {
-      minutes: 1260,
-      starts: 14,
-      subs: 0,
-      goals: 3,
-      assists: 1,
-      ratingSum: 980,
-      rated: 14,
-    }
-    const recorded = [{ year: 2047, kind: 7, team: 3, minutes: 1260, starts: 14, subs: 0 }]
-    expect(currentSeasonEntry(recorded, line, 3)).toBeUndefined()
-    expect(currentSeasonEntry([], line, 3)).toMatchObject({
-      year: 0,
-      team: 3,
-      starts: 14,
-      goals: 3,
-    })
-    expect(currentSeasonEntry([], { ...line, minutes: 0 }, 3)).toBeUndefined()
-    expect(currentSeasonEntry([], null, 3)).toBeUndefined()
+    expect(entries(recorded, { seasonStats: line })).toEqual([])
+    expect(entries([], { seasonStats: line })).toEqual([[0, ROW_KIND_CLUB, 3, 1260]])
+    expect(entries([], { seasonStats: { ...line, minutes: 0 } })).toEqual([])
+    expect(entries([], { seasonStats: null })).toEqual([])
+    const [entry] = currentSeasonEntries([], { teamId: 3, seasonStats: line })
+    expect(entry.stats[DETAIL_STATS.indexOf('shots')]).toBe(40)
+  })
+
+  it('adds only the spell that the history lacks after a move', () => {
+    const now = statLine({ minutes: 400, starts: 5 })
+    const seasonStints = [{ line: now }, { teamId: 9, line }]
+    const player = { teamId: 4, seasonStats: statLine({ minutes: 1660, starts: 19 }), seasonStints }
+    expect(entries(recorded, player)).toEqual([[0, ROW_KIND_CLUB, 4, 400]])
+    expect(entries([], player)).toEqual([
+      [0, ROW_KIND_CLUB, 4, 400],
+      [0, ROW_KIND_CLUB, 9, 1260],
+    ])
+  })
+
+  it('adds internationals as their own', () => {
+    expect(entries(recorded, { seasonStats: line, internationalStats: line })).toEqual([
+      [0, ROW_KIND_INTERNATIONAL, -1, 1260],
+    ])
   })
 })
 
@@ -321,6 +330,8 @@ describe('attachCareerHistory', () => {
       minutes: 2700,
       goals: 8,
       assists: 3,
+      shots: 60,
+      distanceTenths: 3000,
       ratingSum: 2130,
       rated: 30,
     }),
@@ -333,12 +344,22 @@ describe('attachCareerHistory', () => {
       ratingSum: 210,
       rated: 3,
     }),
-    historyRow({ team: -1, year: 2041, starts: 2, minutes: 180, ratingSum: 140, rated: 2 }), // minutes without a team
+    historyRow({
+      team: 11,
+      year: 2041,
+      competition: 4,
+      starts: 2,
+      minutes: 180,
+      ratingSum: 140,
+      rated: 2,
+      xgpHundredths: -50,
+    }),
     historyRow({ team: 99, year: 2030 }), // a retired person's row
+    historyRow({ team: 11, year: 2041, competition: 0, starts: 6, minutes: 540, goals: 5 }),
   ]
 
   it('gives each player their seasons and current season, and exports them by UID', async () => {
-    const save = await openSave(rows, indexFrame({ retired: [4], lists: [[], [0, 1, 3, 2]] }))
+    const save = await openSave(rows, indexFrame({ retired: [4], lists: [[], [0, 1, 3, 2, 5]] }))
     const players = [
       {
         name: 'With history',
@@ -367,7 +388,7 @@ describe('attachCareerHistory', () => {
     const warnings = []
     const report = await attachCareerHistory(save, players, warnings)
     expect(warnings).toEqual([])
-    expect(report).toMatchObject({ withCareer: 2, careerRows: 4 })
+    expect(report).toMatchObject({ withCareer: 2, careerRows: 5 })
     expect(
       unpackSeasons(players[0].career).map((s) => [s.year, s.kind, s.team, s.starts, s.goals])
     ).toEqual([
@@ -385,7 +406,7 @@ describe('attachCareerHistory', () => {
         ({ 10: { shortName: 'Etropole', slot: 0 }, 11: { name: 'CSKA 1948', slot: 1 } })[id],
     }
     const exported = JSON.parse(careerHistoryJson(players, clubs).json)
-    expect(exported.version).toBe(1)
+    expect(exported.version).toBe(2)
     expect(exported.clubs).toEqual(['Etropole', 'CSKA 1948'])
     expect(exported.players['501']).toEqual([
       [2040, 7, 0, 1, 20, 0, 4, 0, 1800, 1400, 20],
@@ -394,6 +415,18 @@ describe('attachCareerHistory', () => {
     ])
     expect(exported.players['502']).toEqual([[0, 7, 0, 1, 1, 0, 0, 0, 90, 70, 1]])
     expect(exported.players['503']).toBeUndefined()
+
+    const { fields, players: stats } = exported.stats
+    expect(Object.keys(stats)).toEqual(['501', '502'])
+    const values = unpackVarints(stats['501'])
+    expect(values).toHaveLength(3 * fields.length)
+    const stat = (season, name) => values[season * fields.length + fields.indexOf(name)]
+    expect([stat(0, 'shots'), stat(1, 'shots'), stat(2, 'xgpHundredths')]).toEqual([0, 60, -50])
+    // The league matches of 2041 have the advanced block, the cup ones don't.
+    expect([stat(0, 'advancedMinutes'), stat(1, 'advancedMinutes')]).toEqual([0, 2700])
+
+    const without = JSON.parse(careerHistoryJson(players, clubs).jsonWithoutStats())
+    expect(without).toEqual({ ...exported, stats: undefined })
   })
 
   it('drops only the players whose own history cannot be read', async () => {

@@ -1,10 +1,11 @@
 // Current-season performance statistics from the unlisted frame after `non_pl_hist_ls`.
 // The record walk is translated from fm27-scout-code (MIT, Copyright (c) 2026 FM27 Scout
 // contributors), crates/fm27-core/src/season_stats.rs. See ./THIRD_PARTY.md.
-// Changes from upstream: pressures attempted/completed are read (u8 @121/@123, which
-// upstream says FM27 lacks), goalkeeper clearances @95 are kept, and only the Overall slot
-// is decoded. Column formulas and display rules were measured against an in-game FM27
-// export (fm27.csv), see .scratch/fm27-save-extras/issues/04-locate-performance-stats.md.
+// Changes from upstream: pressures attempted/completed are read (u16 @121/@123, which
+// upstream says FM27 lacks), goalkeeper clearances @95 are kept, and only the Overall and
+// internationals slots are decoded. Column formulas and display rules were measured against an
+// in-game FM27 export (fm27.csv), see
+// .scratch/fm27-save-extras/issues/04-locate-performance-stats.md.
 //
 // One record per player, keyed by pindex + 1: eight own-team slots (one per competition
 // kind), a 20-byte block, then six slots for each other team the player appeared for.
@@ -26,6 +27,7 @@ const FORM_ENTRY_BYTES = 3
 const MAX_FORM_ENTRIES = 16
 const FOOTER_BYTES = 16
 const LINE_BYTES = 155
+const INTERNATIONAL_SLOT = 4
 const OVERALL_SLOT = 5 // league + cup + continental, what FM's player views show
 export const SEASON_STATS_REGION = 'non_pl_hist_ls'
 
@@ -65,12 +67,26 @@ const LINE_FIELDS = [
   ['clearances', 95, 2],
   ['xgpHundredths', 113, -2],
   ['progressivePasses', 119, 2],
-  ['pressuresAttempted', 121, 1],
-  ['pressuresCompleted', 123, 1],
+  ['pressuresAttempted', 121, 2],
+  ['pressuresCompleted', 123, 2],
   ['npxgHundredths', 127, 2],
   ['crossesAttempted', 131, 2],
   ['crossesCompleted', 133, 2],
 ]
+
+// What career history keeps of each season besides its own columns: the rest of the line, and the
+// minutes of the matches that have the advanced block (see advancedBlockMissing).
+export const DETAIL_LINE_FIELDS = LINE_FIELDS.slice(
+  LINE_FIELDS.findIndex(([name]) => name === 'conceded')
+)
+export const DETAIL_STATS = [...DETAIL_LINE_FIELDS.map(([name]) => name), 'advancedMinutes']
+
+/** A line's values in the order of DETAIL_STATS. */
+export function detailStats(line) {
+  const values = DETAIL_LINE_FIELDS.map(([name]) => line[name] ?? 0)
+  values.push(advancedBlockMissing(line) ? 0 : line.minutes)
+  return values
+}
 
 /** Decode the fields FM-Dash uses from one 155-byte line. */
 export function decodeLine(body, offset) {
@@ -113,15 +129,19 @@ export function isSeasonStatsBody(body) {
 }
 
 /**
- * Walk the section and return each player's summed Overall line, keyed by pindex + 1.
+ * Walk the section and return each player's lines, keyed by pindex + 1:
+ *   overall        the Overall lines of all their teams, summed
+ *   stints         [{ teamId, line }], those lines apart, when they played for other teams too.
+ *                  Their present team's has no teamId
+ *   international  the internationals lines, summed
  * Every count, slot and the footer are checked, so a moved layout fails closed.
- * @returns {Map<number, object>}
+ * @returns {Map<number, { overall?: object, stints?: object[], international?: object }>}
  */
-export function readOverallLines(body) {
+export function readSeasonLines(body) {
   if (!isSeasonStatsBody(body)) {
     throw parseError('the season-statistics section does not start with its header')
   }
-  const overall = new Map()
+  const players = new Map()
   let position = SECTION_HEADER.length
   for (;;) {
     if (position >= body.length) {
@@ -133,22 +153,29 @@ export function readOverallLines(body) {
       throw parseError(`the season-statistics record at byte ${position} does not start as one`)
     }
     const key = readU32(body, position + 1)
-    if (overall.has(key)) throw parseError(`the season-statistics records repeat player key ${key}`)
+    if (players.has(key)) throw parseError(`the season-statistics records repeat player key ${key}`)
     position += 1 + 4 + RECORD_HEADER_BYTES
-    const lines = []
+    const stints = []
+    const internationals = []
+    const keep = (slot, line, teamId) => {
+      if (line === undefined) return
+      if (slot === OVERALL_SLOT) stints.push({ teamId, line: decodeLine(body, line) })
+      if (slot === INTERNATIONAL_SLOT) internationals.push(decodeLine(body, line))
+    }
     for (let slot = 0; slot < OWN_SLOTS; slot++) {
       const [line, next] = readSlot(body, position)
-      if (slot === OVERALL_SLOT && line !== undefined) lines.push(decodeLine(body, line))
+      keep(slot, line)
       position = next
     }
     position += BLOCK_BYTES
     const otherTeams = readCount(body, position, MAX_OTHER_TEAMS, 'other teams')
     position += 4
     for (let team = 0; team < otherTeams; team++) {
+      const teamId = readU32(body, position + 1)
       position += 1 + 4 // lead byte + team id
       for (let slot = 0; slot < OTHER_TEAM_SLOTS; slot++) {
         const [line, next] = readSlot(body, position)
-        if (slot === OVERALL_SLOT && line !== undefined) lines.push(decodeLine(body, line))
+        keep(slot, line, teamId)
         position = next
       }
     }
@@ -160,7 +187,11 @@ export function readOverallLines(body) {
       throw parseError(`a season-statistics form list counts ${formEntries} entries`)
     }
     position += 1 + formEntries * FORM_ENTRY_BYTES
-    overall.set(key, lines.length ? sumLines(lines) : undefined)
+    players.set(key, {
+      overall: stints.length ? sumLines(stints.map(({ line }) => line)) : undefined,
+      stints: stints.length > 1 || stints[0]?.teamId !== undefined ? stints : undefined,
+      international: internationals.length ? sumLines(internationals) : undefined,
+    })
   }
   const footerEnd = position + 1 + FOOTER_BYTES
   if (footerEnd !== body.length) {
@@ -168,7 +199,7 @@ export function readOverallLines(body) {
       `the season-statistics list ends ${body.length - footerEnd} bytes away from its footer`
     )
   }
-  return overall
+  return players
 }
 
 /**

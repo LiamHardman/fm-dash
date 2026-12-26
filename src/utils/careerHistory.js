@@ -9,7 +9,7 @@ export function seasonLabel(season) {
 
 /** What the season's club column shows. */
 export function seasonClub(season) {
-  if (season.unattributed) return 'Unknown team'
+  if (season.international) return 'International'
   if (!season.club) return 'Without club'
   return season.teamSlot > 1 ? `${season.club} (${ordinal(season.teamSlot)} team)` : season.club
 }
@@ -39,12 +39,12 @@ function totals(seasons) {
 }
 
 /**
- * Career totals for the summary pane: club seasons only (minutes without a team are left out),
+ * Career totals for the summary pane: club seasons only (internationals are left out),
  * and each club the player appeared for or was registered at, in the order they joined.
  */
 export function summariseCareer(seasons) {
   const ordered = chronological(seasons)
-  const club = ordered.filter((s) => !s.unattributed)
+  const club = ordered.filter((s) => !s.international)
   const clubs = []
   const byName = new Map()
   for (const season of club) {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -34,20 +35,23 @@ import (
 //     X-Career-History-Token.
 //
 // The document also carries the Progress of the managed club's players: their attributes each
-// month since they joined (src/utils/fmSave/attributeHistory.js).
+// month since they joined (src/utils/fmSave/attributeHistory.js); and the rest of the statistics
+// of each season (careerStats).
 //
 // It is kept, re-encoded, beside the Dataset in config storage (like the Save context) and
 // served one player at a time by GET /api/career-history/{datasetID}/{playerUID}.
 
 const (
 	careerHistoryKeyPrefix   = "career-history/"
-	careerHistoryVersion     = 1
+	careerHistoryVersion     = 2
+	careerHistoryOldVersion  = 1 // friendlies counted in the club seasons, and no careerStats
 	careerHistoryTokenTTL    = 30 * time.Minute
 	maxCareerHistoryUpload   = 48 << 20  // gzipped; under nginx's 50m client_max_body_size
 	maxCareerHistoryInflated = 512 << 20 // ~40 MB on a 22-season save
 	maxCareerHistoryClubs    = 200_000
 	maxCareerHistorySeasons  = 500 // per player
 	careerHistoryCacheSize   = 2
+	maxCareerStatFields      = 100
 	maxProgressPlayers       = 5_000
 	maxProgressAttributes    = 100
 	maxProgressSnapshots     = 1_200 // per player: a hundred years
@@ -78,7 +82,7 @@ const (
 
 const (
 	careerKindClub          = 7
-	careerKindUnattributed  = 8 // minutes without a team: shown as an unknown team
+	careerKindInternational = 8 // a year's internationals, without a club
 	careerCurrentSeasonYear = 0
 )
 
@@ -86,8 +90,10 @@ type careerSeason [careerFieldCount]int32
 
 // careerHistory is one Dataset's decoded Career history.
 type careerHistory struct {
+	Version  int
 	Clubs    []string
 	Players  map[int64][]careerSeason
+	Stats    *careerStats       // nil in documents of the old version
 	Progress *attributeProgress // nil when the save had none
 }
 
@@ -97,6 +103,63 @@ type attributeProgress struct {
 	End        string   `json:"end"`        // YYYY-MM of everyone's newest snapshot
 	// By player UID, oldest first, one snapshot a month. Values are 1-100, not 1-20.
 	Players map[int64][][]int `json:"players"`
+}
+
+// careerStats is what the save has of each season beyond the careerSeason. It stays packed,
+// because a long save has 25 million of these numbers.
+type careerStats struct {
+	Fields []string `json:"fields"`
+	// By player UID: for each of their seasons with appearances, in the order of Players, a varint
+	// per field.
+	Players map[int64][]byte `json:"players"`
+}
+
+var careerStatFieldPattern = regexp.MustCompile(`^[a-zA-Z]{1,40}$`)
+
+func (s *careerStats) validate(players map[int64][]careerSeason) error {
+	if len(s.Fields) == 0 || len(s.Fields) > maxCareerStatFields {
+		return fmt.Errorf("career history stats have %d fields", len(s.Fields))
+	}
+	for _, name := range s.Fields {
+		if !careerStatFieldPattern.MatchString(name) {
+			return errors.New("career history stats have an invalid field name")
+		}
+	}
+	for uid, packed := range s.Players {
+		want := 0
+		for _, season := range players[uid] {
+			if season.played() {
+				want += len(s.Fields)
+			}
+		}
+		for ; want > 0; want-- {
+			value, size := binary.Varint(packed)
+			if size <= 0 || value < math.MinInt32 || value > math.MaxInt32 {
+				return fmt.Errorf("career history stats of player %d are truncated or out of range", uid)
+			}
+			packed = packed[size:]
+		}
+		if len(packed) > 0 {
+			return fmt.Errorf("career history stats of player %d are longer than their seasons", uid)
+		}
+	}
+	return nil
+}
+
+func (s careerSeason) played() bool { return s[cfStarts]+s[cfSubs] > 0 }
+
+// next takes one season's stats off the front of packed.
+func (s *careerStats) next(packed []byte) (stats map[string]int, rest []byte) {
+	stats = make(map[string]int, len(s.Fields))
+	for _, name := range s.Fields {
+		value, size := binary.Varint(packed)
+		if size <= 0 {
+			return nil, nil
+		}
+		stats[name] = int(value)
+		packed = packed[size:]
+	}
+	return stats, packed
 }
 
 var (
@@ -222,6 +285,7 @@ func parseCareerHistory(data []byte) (*careerHistory, error) {
 		haveClubs bool
 		players   map[int64][]careerSeason
 		progress  *attributeProgress
+		stats     *careerStats
 	)
 	for decoder.More() {
 		keyToken, err := decoder.Token()
@@ -234,7 +298,7 @@ func parseCareerHistory(data []byte) (*careerHistory, error) {
 			if err := decoder.Decode(&version); err != nil {
 				return nil, fmt.Errorf("career history version: %w", err)
 			}
-			if version != careerHistoryVersion {
+			if version != careerHistoryVersion && version != careerHistoryOldVersion {
 				return nil, fmt.Errorf("career history version %d is not supported", version)
 			}
 		case "fields":
@@ -264,8 +328,12 @@ func parseCareerHistory(data []byte) (*careerHistory, error) {
 					return nil, err
 				}
 			}
+		case "stats":
+			if err := decoder.Decode(&stats); err != nil {
+				return nil, fmt.Errorf("career history stats: %w", err)
+			}
 		case "players":
-			if version != careerHistoryVersion || fields == nil || !haveClubs {
+			if version == 0 || fields == nil || !haveClubs {
 				return nil, errors.New("career history players come before its version, fields and clubs")
 			}
 			if players, err = decodeCareerPlayers(decoder, len(clubs)); err != nil {
@@ -287,7 +355,12 @@ func parseCareerHistory(data []byte) (*careerHistory, error) {
 	if _, err := decoder.Token(); err != io.EOF {
 		return nil, errors.New("career history has data after its document")
 	}
-	return &careerHistory{Clubs: clubs, Players: players, Progress: progress}, nil
+	if stats != nil {
+		if err := stats.validate(players); err != nil {
+			return nil, err
+		}
+	}
+	return &careerHistory{Version: version, Clubs: clubs, Players: players, Stats: stats, Progress: progress}, nil
 }
 
 func expectDelim(decoder *json.Decoder, want json.Delim) error {
@@ -360,7 +433,7 @@ func careerSeasonFrom(row []float64, clubCount int) (careerSeason, error) {
 	if year := season[cfYear]; year != careerCurrentSeasonYear && (year < 1900 || year > 2200) {
 		return season, fmt.Errorf("year %d is out of range", year)
 	}
-	if kind := season[cfKind]; kind != careerKindClub && kind != careerKindUnattributed {
+	if kind := season[cfKind]; kind != careerKindClub && kind != careerKindInternational {
 		return season, fmt.Errorf("kind %d is unknown", kind)
 	}
 	if season[cfClub] >= int32(clubCount) {
@@ -379,7 +452,8 @@ func encodeCareerHistory(h *careerHistory) ([]byte, error) {
 		Fields   []string           `json:"fields"`
 		Clubs    []string           `json:"clubs"`
 		Progress *attributeProgress `json:"progress,omitempty"`
-	}{careerHistoryVersion, careerHistoryFields, h.Clubs, h.Progress})
+		Stats    *careerStats       `json:"stats,omitempty"`
+	}{h.Version, careerHistoryFields, h.Clubs, h.Progress, h.Stats})
 	if err != nil {
 		return nil, err
 	}
@@ -523,7 +597,7 @@ func loadCareerHistory(datasetID string) (*careerHistory, error) {
 type CareerSeasonResponse struct {
 	Year          int      `json:"year"` // the season's first year; 0 for the current season
 	Current       bool     `json:"current,omitempty"`
-	Unattributed  bool     `json:"unattributed,omitempty"`
+	International bool     `json:"international,omitempty"` // the year's internationals, not a club
 	Club          string   `json:"club,omitempty"`
 	TeamSlot      int      `json:"teamSlot,omitempty"` // 1 = first team; 0 = unknown
 	Apps          int      `json:"apps"`               // starts
@@ -534,6 +608,10 @@ type CareerSeasonResponse struct {
 	RatingSum     int      `json:"ratingSum"` // tenths of a point over Rated matches
 	Rated         int      `json:"rated"`
 	AverageRating *float64 `json:"averageRating,omitempty"`
+	// The totals of DETAIL_STATS (src/utils/fmSave/seasonStats.js), for a season with appearances.
+	Stats map[string]int `json:"stats,omitempty"`
+	// From an import of before friendlies and internationals were told apart from club matches.
+	WithFriendlies bool `json:"withFriendlies,omitempty"`
 }
 
 // CareerHistoryResponse is GET /api/career-history/{datasetID}/{playerUID}.
@@ -561,21 +639,27 @@ func progressResponse(h *careerHistory, uid int64) *ProgressResponse {
 	}
 }
 
-func careerSeasonResponses(h *careerHistory, seasons []careerSeason) []CareerSeasonResponse {
+func careerSeasonResponses(h *careerHistory, uid int64) []CareerSeasonResponse {
+	seasons := h.Players[uid]
+	var packed []byte
+	if h.Stats != nil {
+		packed = h.Stats.Players[uid]
+	}
 	out := make([]CareerSeasonResponse, 0, len(seasons))
 	for _, s := range seasons {
 		row := CareerSeasonResponse{
-			Year:         int(s[cfYear]),
-			Current:      s[cfYear] == careerCurrentSeasonYear,
-			Unattributed: s[cfKind] == careerKindUnattributed,
-			TeamSlot:     int(s[cfTeamSlot]),
-			Apps:         int(s[cfStarts]),
-			Subs:         int(s[cfSubs]),
-			Goals:        int(s[cfGoals]),
-			Assists:      int(s[cfAssists]),
-			Minutes:      int(s[cfMinutes]),
-			RatingSum:    int(s[cfRatingSum]),
-			Rated:        int(s[cfRated]),
+			Year:           int(s[cfYear]),
+			Current:        s[cfYear] == careerCurrentSeasonYear,
+			International:  s[cfKind] == careerKindInternational,
+			TeamSlot:       int(s[cfTeamSlot]),
+			Apps:           int(s[cfStarts]),
+			Subs:           int(s[cfSubs]),
+			Goals:          int(s[cfGoals]),
+			Assists:        int(s[cfAssists]),
+			Minutes:        int(s[cfMinutes]),
+			RatingSum:      int(s[cfRatingSum]),
+			Rated:          int(s[cfRated]),
+			WithFriendlies: h.Version == careerHistoryOldVersion,
 		}
 		if club := s[cfClub]; club >= 0 && int(club) < len(h.Clubs) {
 			row.Club = h.Clubs[club]
@@ -583,6 +667,9 @@ func careerSeasonResponses(h *careerHistory, seasons []careerSeason) []CareerSea
 		if s[cfRated] > 0 {
 			rating := math.Round(float64(s[cfRatingSum])/10/float64(s[cfRated])*100) / 100
 			row.AverageRating = &rating
+		}
+		if s.played() && len(packed) > 0 {
+			row.Stats, packed = h.Stats.next(packed)
 		}
 		out = append(out, row)
 	}
@@ -663,7 +750,7 @@ func careerHistoryGetHandler(w http.ResponseWriter, r *http.Request, datasetID, 
 	w.Header().Set("Cache-Control", "private, max-age=300")
 	_ = json.NewEncoder(w).Encode(CareerHistoryResponse{
 		PlayerUID: uid,
-		Seasons:   careerSeasonResponses(h, h.Players[uid]),
+		Seasons:   careerSeasonResponses(h, uid),
 		Progress:  progressResponse(h, uid),
 	})
 }

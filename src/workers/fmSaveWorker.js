@@ -39,13 +39,16 @@ function stageTimer() {
   }
 }
 
+// maxCareerHistoryUpload in src/api/career_history.go.
+const MAX_CAREER_BYTES = 48 * 2 ** 20
+
 const gzip = (text) =>
   new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
 
 self.onmessage = async ({ data }) => {
   const timer = stageTimer()
   try {
-    const { csv, careerJson, summary } = await exportSave(
+    const { csv, careerJson, careerJsonWithoutStats, summary } = await exportSave(
       blobSource(data.file),
       (progress) => {
         timer.enter(progress.stage)
@@ -57,11 +60,15 @@ self.onmessage = async ({ data }) => {
     // to roughly a third, and /api/upload inflates `.csv.gz` uploads.
     timer.enter('gzip')
     const gzipped = await gzip(csv)
-    // Career history (~30 MB of JSON on a long save) goes up in its own request afterwards.
+    // Career history (~85 MB of JSON on a long save, 30-40 MB gzipped) goes up in its own request afterwards.
     let career
     if (careerJson) {
       timer.enter('careerGzip')
       career = await gzip(careerJson)
+      if (career.size > MAX_CAREER_BYTES) {
+        career = await gzip(careerJsonWithoutStats())
+        summary.warnings.push('career history is too large to keep detailed stats of past seasons')
+      }
     }
     timer.finish()
     self.postMessage({ type: 'done', csv: gzipped, career, summary, stages: timer.stages })

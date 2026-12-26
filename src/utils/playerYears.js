@@ -48,7 +48,7 @@ export function ageBefore(age, monthsAgo) {
 /** The stats that career history has of the season a month is in, by the keys of performance stats. */
 export function seasonStats(seasons, month, end) {
   const year = seasonOf(month)
-  const known = (seasons ?? []).filter((season) => !season.unattributed)
+  const known = (seasons ?? []).filter((season) => !season.international)
   let rows = known.filter((season) => season.year === year)
   // The save's own season has no year until it is over, which can be before July.
   if (rows.length === 0 && year === seasonOf(end)) rows = known.filter((season) => !season.year)

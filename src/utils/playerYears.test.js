@@ -49,7 +49,7 @@ describe('seasonStats', () => {
       season(2045, { goals: 50 }),
       season(2046),
       season(2046, { goals: 1 }),
-      season(2046, { unattributed: true, goals: 90 }),
+      season(2046, { international: true, goals: 90 }),
       season(0, { goals: 70 }),
     ]
     const stats = seasonStats(seasons, '2047-06', '2048-06')

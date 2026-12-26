@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -31,18 +33,21 @@ func TestParseCareerHistory(t *testing.T) {
 		t.Fatalf("got %d clubs and %d players", len(h.Clubs), len(h.Players))
 	}
 	seasons := h.Players[2000492730]
-	if len(seasons) != 3 || seasons[1][cfStarts] != 24 || seasons[1][cfClub] != 1 || seasons[2][cfKind] != careerKindUnattributed {
+	if len(seasons) != 3 || seasons[1][cfStarts] != 24 || seasons[1][cfClub] != 1 || seasons[2][cfKind] != careerKindInternational {
 		t.Fatalf("seasons = %v", seasons)
 	}
 
-	rows := careerSeasonResponses(h, seasons)
+	rows := careerSeasonResponses(h, 2000492730)
 	if rows[1].Club != "Belasitsa" || rows[1].Apps != 24 || rows[1].AverageRating == nil || *rows[1].AverageRating != 6.83 {
 		t.Errorf("response row = %+v", rows[1])
 	}
-	if !rows[2].Unattributed || rows[2].AverageRating != nil {
-		t.Errorf("unattributed row = %+v", rows[2])
+	if !rows[0].WithFriendlies {
+		t.Error("seasons of the old version are not said to count friendlies")
 	}
-	current := careerSeasonResponses(h, h.Players[77])[0]
+	if !rows[2].International || rows[2].AverageRating != nil {
+		t.Errorf("international row = %+v", rows[2])
+	}
+	current := careerSeasonResponses(h, 77)[0]
 	if !current.Current || current.Club != "" {
 		t.Errorf("current-season row = %+v", current)
 	}
@@ -50,7 +55,7 @@ func TestParseCareerHistory(t *testing.T) {
 
 func TestParseCareerHistoryRejects(t *testing.T) {
 	cases := map[string]string{
-		"version":          strings.Replace(careerTestDoc(careerTestPlayers), `"version":1`, `"version":2`, 1),
+		"version":          strings.Replace(careerTestDoc(careerTestPlayers), `"version":1`, `"version":3`, 1),
 		"fields":           strings.Replace(careerTestDoc(careerTestPlayers), `"rated"]`, `"rating"]`, 1),
 		"club index":       careerTestDoc(`"1":[[2046,7,3,1,0,0,0,0,0,0,0]]`),
 		"short row":        careerTestDoc(`"1":[[2046,7,0,1,0,0,0,0,0,0]]`),
@@ -145,6 +150,65 @@ func TestEncodeCareerHistoryRoundTrip(t *testing.T) {
 	}
 	if len(again.Players) != 2 || again.Players[2000492730][1] != h.Players[2000492730][1] {
 		t.Errorf("round trip lost data: %v", again.Players)
+	}
+}
+
+// Player 2000492730 has three seasons with appearances: varints of 1..6, with a -3 and a 200.
+func careerTestStatsDoc(stats string) string {
+	doc := strings.Replace(careerTestDoc(careerTestPlayers), `"version":1`, `"version":2`, 1)
+	return strings.Replace(doc, `"players":{`, `"stats":`+stats+`,"players":{`, 1)
+}
+
+func careerTestStats(values ...int64) string {
+	var packed []byte
+	for _, value := range values {
+		packed = binary.AppendVarint(packed, value)
+	}
+	return `{"fields":["shots","xgpHundredths"],"players":{"2000492730":"` + base64.StdEncoding.EncodeToString(packed) + `"}}`
+}
+
+func TestCareerHistoryStatsRoundTrip(t *testing.T) {
+	h, err := parseCareerHistory([]byte(careerTestStatsDoc(careerTestStats(1, -3, 200, 4, 5, 6))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := encodeCareerHistory(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inflated, err := inflateCareerHistory(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, err = parseCareerHistory(inflated); err != nil {
+		t.Fatal(err)
+	}
+	rows := careerSeasonResponses(h, 2000492730)
+	if rows[0].Stats["xgpHundredths"] != -3 || rows[1].Stats["shots"] != 200 || rows[2].Stats["xgpHundredths"] != 6 {
+		t.Errorf("stats = %v %v %v", rows[0].Stats, rows[1].Stats, rows[2].Stats)
+	}
+	if rows[0].WithFriendlies {
+		t.Error("seasons of the new version are said to count friendlies")
+	}
+	if other := careerSeasonResponses(h, 77)[0].Stats; other != nil {
+		t.Errorf("stats of a player without any = %v", other)
+	}
+}
+
+func TestParseCareerHistoryRejectsBadStats(t *testing.T) {
+	cases := map[string]string{
+		"too few values":  careerTestStats(1, 2, 3, 4, 5),
+		"too many values": careerTestStats(1, 2, 3, 4, 5, 6, 7),
+		"value too high":  careerTestStats(1, 2, 3, 4, 5, 1<<40),
+		"field name":      strings.Replace(careerTestStats(1, 2, 3, 4, 5, 6), "shots", "<b>", 1),
+		"no fields":       `{"fields":[],"players":{}}`,
+		"not base64":      `{"fields":["shots"],"players":{"77":"?"}}`,
+		"unknown player":  strings.Replace(careerTestStats(1, 2, 3, 4, 5, 6), "2000492730", "5", 1),
+	}
+	for name, stats := range cases {
+		if _, err := parseCareerHistory([]byte(careerTestStatsDoc(stats))); err == nil {
+			t.Errorf("%s: parseCareerHistory() accepted %s", name, stats)
+		}
 	}
 }
 

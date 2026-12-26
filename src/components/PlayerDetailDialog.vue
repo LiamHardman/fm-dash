@@ -137,7 +137,14 @@
                             </template>
                         </PerformanceView>
                         <AttributesView :details="details" :bars="bars" wide>
-                            <CareerTable v-if="!bars" :dataset-id="datasetId" :uid="details.uid" class="overview__career" />
+                            <CareerTable
+                                v-if="!bars"
+                                :dataset-id="datasetId"
+                                :uid="details.uid"
+                                :name="player.name"
+                                :goalkeeper="details.isGoalkeeper"
+                                class="overview__career"
+                            />
                             <div v-else-if="hasHidden" class="overview__hidden">
                                 <HiddenAttributes name="Personality" :player="player" :opponent="details.opponent" />
                                 <HiddenAttributes name="Hidden" :player="player" :opponent="details.opponent" />
@@ -520,8 +527,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     }
 }
 
-/* Shared by the views of the dialog, and by its card menu and tooltips, which are outside it. */
+/* Shared by the views of the dialog, and by its card menu, tooltips and career dialog, which are outside it. */
 .player-detail,
+.career-detail,
 .info-tooltip,
 .card-menu {
     // The player compared with, and the user's own club.

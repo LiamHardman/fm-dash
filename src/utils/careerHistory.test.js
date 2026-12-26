@@ -10,7 +10,7 @@ import {
 const season = (overrides) => ({
   year: 2046,
   current: false,
-  unattributed: false,
+  international: false,
   club: 'Levski Karlovo',
   teamSlot: 1,
   apps: 0,
@@ -46,7 +46,7 @@ const career = [
   }),
   season({
     year: 2045,
-    unattributed: true,
+    international: true,
     club: '',
     teamSlot: 0,
     apps: 3,
@@ -83,10 +83,10 @@ describe('career history display helpers', () => {
     expect(seasonLabel(season({ year: 0, current: true }))).toBe('Current')
   })
 
-  it('names reserve sides, unknown teams and spells without a club', () => {
+  it('names reserve sides, internationals and spells without a club', () => {
     expect(seasonClub(season({ teamSlot: 2 }))).toBe('Levski Karlovo (2nd team)')
     expect(seasonClub(season({ teamSlot: 3 }))).toBe('Levski Karlovo (3rd team)')
-    expect(seasonClub(season({ unattributed: true, club: '' }))).toBe('Unknown team')
+    expect(seasonClub(season({ international: true, club: '' }))).toBe('International')
     expect(seasonClub(season({ club: '' }))).toBe('Without club')
   })
 
@@ -95,7 +95,7 @@ describe('career history display helpers', () => {
     expect(averageRating({ ratingSum: 0, rated: 0 })).toBeNull()
   })
 
-  it('leaves unknown-team seasons out of the totals and lists clubs in joining order', () => {
+  it('leaves internationals out of the totals and lists clubs in joining order', () => {
     const summary = summariseCareer(career)
     expect(summary.club).toMatchObject({
       apps: 56,
@@ -116,7 +116,7 @@ describe('career history display helpers', () => {
       ['Current', 'CSKA 1948', 14],
       ['2046/47', 'CSKA 1948 (2nd team)', 2],
       ['2045/46', 'Levski Karlovo', 30],
-      ['2045/46', 'Unknown team', 3],
+      ['2045/46', 'International', 3],
       ['2044/45', 'Levski Karlovo', 14],
     ])
   })

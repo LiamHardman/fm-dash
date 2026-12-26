@@ -4,7 +4,7 @@ import { bufferSource, SaveFile } from './container.js'
 import {
   advancedBlockMissing,
   fixed2,
-  readOverallLines,
+  readSeasonLines,
   readSeasonStatsBody,
   SEASON_STAT_HEADERS,
   seasonStatCells,
@@ -79,7 +79,7 @@ const outfield = (extra = {}) =>
 
 const cellMap = (cells) => Object.fromEntries(SEASON_STAT_HEADERS.map((h, i) => [h, cells[i]]))
 
-describe('readOverallLines', () => {
+describe('readSeasonLines', () => {
   it('walks records, keeps the Overall slot and sums other-team Overall lines', () => {
     const body = section(
       record(11, { own: { 1: outfield(), 5: outfield() }, ratingItems: 2, form: 3 }),
@@ -91,29 +91,50 @@ describe('readOverallLines', () => {
       }),
       record(13, { own: { 1: outfield() } }) // no Overall line
     )
-    const overall = readOverallLines(body)
-    expect([...overall.keys()]).toEqual([11, 12, 13])
-    expect(overall.get(11)).toMatchObject({ minutes: 1800, goals: 4, pressuresAttempted: 60 })
-    expect(overall.get(12)).toMatchObject({ minutes: 150, goals: 3 }) // 100+50, not the slot-0 999
-    expect(overall.get(13)).toBeUndefined()
+    const lines = readSeasonLines(body)
+    expect([...lines.keys()]).toEqual([11, 12, 13])
+    expect(lines.get(11).overall).toMatchObject({ minutes: 1800, goals: 4, pressuresAttempted: 60 })
+    expect(lines.get(11).stints).toBeUndefined()
+    expect(lines.get(12).overall).toMatchObject({ minutes: 150, goals: 3 }) // 100+50, not the slot-0 999
+    expect(lines.get(12).stints.map(({ teamId, line }) => [teamId, line.minutes])).toEqual([
+      [undefined, 100],
+      [900, 50],
+    ])
+    expect(lines.get(13).overall).toBeUndefined()
+  })
+
+  it('sums the internationals lines apart from the Overall ones', () => {
+    const body = section(
+      record(1, {
+        own: { 4: line({ 4: [180, 2] }), 5: outfield() },
+        others: [{ teamId: 900, lines: { 4: line({ 4: [90, 2] }) } }],
+      })
+    )
+    const { overall, stints, international } = readSeasonLines(body).get(1)
+    expect([overall.minutes, stints, international.minutes]).toEqual([1800, undefined, 270])
+  })
+
+  it('reads pressures past 255', () => {
+    const body = section(record(1, { own: { 5: outfield({ 121: [340, 2] }) } }))
+    expect(readSeasonLines(body).get(1).overall.pressuresAttempted).toBe(340)
   })
 
   it('reads xGP as a signed word', () => {
     const body = section(record(1, { own: { 5: line({ 4: [900, 2], 113: [0xffce, 2] }) } }))
-    expect(readOverallLines(body).get(1).xgpHundredths).toBe(-50)
+    expect(readSeasonLines(body).get(1).overall.xgpHundredths).toBe(-50)
   })
 
   it('fails closed on a bad footer, a bad slot, a repeated key or a wrong header', () => {
     const good = section(record(1))
-    expect(() => readOverallLines(good.subarray(0, good.length - 1))).toThrow(/footer/)
+    expect(() => readSeasonLines(good.subarray(0, good.length - 1))).toThrow(/footer/)
     const badSlot = section(record(1, { own: { 2: [0x01, 0x09, ...new Array(153).fill(0)] } }))
-    expect(() => readOverallLines(badSlot)).toThrow(/neither absent nor a line/)
-    expect(() => readOverallLines(section(record(1), record(1)))).toThrow(/repeat player key/)
-    expect(() => readOverallLines(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 0]))).toThrow(/header/)
+    expect(() => readSeasonLines(badSlot)).toThrow(/neither absent nor a line/)
+    expect(() => readSeasonLines(section(record(1), record(1)))).toThrow(/repeat player key/)
+    expect(() => readSeasonLines(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 0]))).toThrow(/header/)
     const tooManyTeams = section(
       record(1, { others: new Array(17).fill({ teamId: 1, lines: {} }) })
     )
-    expect(() => readOverallLines(tooManyTeams)).toThrow(/other teams/)
+    expect(() => readSeasonLines(tooManyTeams)).toThrow(/other teams/)
   })
 })
 
@@ -166,7 +187,8 @@ describe('fixed2', () => {
 })
 
 describe('seasonStatCells', () => {
-  const statsLine = (bytes) => readOverallLines(section(record(1, { own: { 5: bytes } }))).get(1)
+  const statsLine = (bytes) =>
+    readSeasonLines(section(record(1, { own: { 5: bytes } }))).get(1).overall
 
   it('formats an outfield line like the in-game export', () => {
     const cells = cellMap(seasonStatCells(statsLine(outfield()), false))
@@ -261,7 +283,7 @@ describe('seasonStatCells', () => {
         ],
       })
     )
-    const cells = cellMap(seasonStatCells(readOverallLines(body).get(1), false))
+    const cells = cellMap(seasonStatCells(readSeasonLines(body).get(1).overall, false))
     expect(cells.Minutes).toBe('1800')
     expect(cells['Goals per 90 minutes']).toBe('0.20')
     expect(cells.Rating).toBe('6.70') // (700 + 640) / 10 / 20

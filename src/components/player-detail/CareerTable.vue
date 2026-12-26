@@ -1,6 +1,11 @@
 <template>
     <section>
-        <h3 class="detail-heading">Career</h3>
+        <h3 class="detail-heading career-heading">
+            Career
+            <button v-if="rows.length" type="button" class="detail-link" aria-haspopup="dialog" @click="isDetailShown = true">
+                All stats
+            </button>
+        </h3>
         <div v-if="importState === 'pending'" role="status">
             <q-skeleton height="120px" />
             <p class="detail-note">Career history is still importing…</p>
@@ -16,7 +21,8 @@
         <p v-else-if="rows.length === 0" class="detail-note">
             {{ seasons ? 'No seasons on record.' : 'This import has no career history. Save imports do.' }}
         </p>
-        <div v-else class="detail-table">
+        <!-- The button above is for the keyboard. -->
+        <div v-else class="detail-table career-table" title="Show all stats" @click="isDetailShown = true">
             <table>
                 <thead>
                     <tr>
@@ -58,20 +64,35 @@
                 </tfoot>
             </table>
             <p v-if="career.club.subs" class="detail-note">Appearances as a substitute are in brackets.</p>
+            <p v-if="withFriendlies" class="detail-note">
+                With friendlies. Import the save again to leave them out.
+            </p>
         </div>
+        <CareerDetailDialog
+            v-if="seasons && hasOpenedDetail"
+            :show="isDetailShown"
+            :name="name"
+            :goalkeeper="goalkeeper"
+            :seasons="seasons"
+            @close="isDetailShown = false"
+        />
     </section>
 </template>
 
 <script setup>
-import { computed, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, shallowRef, watch } from 'vue'
 import { fetchCareerHistory } from '../../services/careerHistoryService'
 import { useSaveImportStore } from '../../stores/saveImportStore'
 import { seasonRows, summariseCareer } from '../../utils/careerHistory'
 import { plural } from '../../utils/playerFacts'
 
+const CareerDetailDialog = defineAsyncComponent(() => import('./CareerDetailDialog.vue'))
+
 const props = defineProps({
   datasetId: { type: String, default: null },
   uid: { type: [String, Number], default: null },
+  name: { type: String, default: '' },
+  goalkeeper: { type: Boolean, default: false },
 })
 
 // Set while this browser is importing the dataset: see careerHistory in saveImportStore.js.
@@ -82,16 +103,27 @@ const importState = computed(() => saveImport.careerHistory[props.datasetId])
 const seasons = shallowRef(null)
 const isLoading = shallowRef(false)
 const failed = shallowRef(false)
-const rows = computed(() => seasonRows(seasons.value ?? []))
+// Internationals are in the dialog.
+const rows = computed(() => seasonRows((seasons.value ?? []).filter((s) => !s.international)))
+const withFriendlies = computed(() => rows.value.some((row) => row.withFriendlies))
 const career = computed(() => summariseCareer(seasons.value ?? []))
 
 const appsText = ({ apps, subs }) => (subs ? `${apps} (${subs})` : apps)
 const ratingText = ({ averageRating }) => averageRating?.toFixed(2) ?? '–'
 
+const isDetailShown = shallowRef(false)
+// It stays once opened, to animate shut.
+const hasOpenedDetail = shallowRef(false)
+watch(isDetailShown, () => {
+  hasOpenedDetail.value = true
+})
+
 let latest = 0
 async function load() {
   const request = ++latest
   seasons.value = null
+  isDetailShown.value = false
+  hasOpenedDetail.value = false
   failed.value = false
   isLoading.value = false
   // Not there yet. The watcher loads it once it is.
@@ -112,6 +144,24 @@ watch(() => [props.datasetId, props.uid, importState.value], load, { immediate: 
 </script>
 
 <style lang="scss" scoped>
+.career-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+
+    .detail-link {
+        font-size: 0.8125rem;
+    }
+}
+
+.career-table {
+    cursor: pointer;
+
+    tbody tr:hover {
+        background: var(--accent-soft);
+    }
+}
+
 .career-club {
     max-width: 260px;
     overflow: hidden;

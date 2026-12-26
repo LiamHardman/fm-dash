@@ -1,7 +1,7 @@
 <template>
     <div>
         <div class="background-columns">
-            <CareerTable :dataset-id="datasetId" :uid="details.uid" />
+            <CareerTable :dataset-id="datasetId" :uid="details.uid" :name="player.name" :goalkeeper="details.isGoalkeeper" />
             <section>
                 <h3 class="detail-heading">Person and contract</h3>
                 <table class="facts">

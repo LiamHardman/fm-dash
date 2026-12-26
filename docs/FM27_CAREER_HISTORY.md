@@ -22,13 +22,14 @@ header    03 01 74 6d 63 2e 07 00      "\x03\x01tmc." schema 7
 rows      (decompressed size - 8) / 168 rows   (2,219,322 on the reference save)
 ```
 
-A row is one person, one year, one team and (apparently) one competition. A season at one
-club is usually two or three rows; summing them gives the season line.
+A row is one person, one year, one team and one kind of competition (@31). Every season at a
+club has a league row, played or not, and rows of the other kinds when there were such matches.
+The rows of kinds 1 to 3 sum to the season line that the game shows.
 
 ```text
 @0    u8    always 0
 @1    i32   team id (same id space as the player record's TEAM_ID_OFFSET); -1 = no club
-@5    i16   competition-like id; -1 often
+@5    i16   the club's division that season; -1 often
 @7    i32   -1 or 0 (meaning unknown; 0 appears on rows around a move)
 @11   u16   year (2025..2048 on the reference save). Its high byte, @12, is 7 before 2048
             and 8 from 2048: it is not a row kind.
@@ -37,11 +38,32 @@ club is usually two or three rows; summing them gives the season line.
 @24   u8    starts
 @25   u8    sub appearances
 @26   u8    rated matches
+@17   u8    conceded
+@22   u8    clean sheets
 @27   u8    goals
 @28   u8    assists
+@31   u8    kind of competition: 0 friendly, 1 league, 2 cup, 3 continental, 4 international
 @40.. the rest of the current-season line's fields, each 13 bytes later than in that line
       (passes attempted @40, shots @58, xG hundredths @104, ...)
 ```
+
+The kinds are the numbers of the first five slots of the current-season stats frame. How they
+were told apart, on saves from 2028 and 2049:
+
+- the frame's Overall slot has exactly the minutes of slots 1 + 2 + 3, for all 134,140 players
+  with one, so 0 and 4 are what the game leaves out of a season's figures
+- kind 0 is played by whole squads: in a save from mid-August, 1,015 clubs have 22 or more
+  starts in it (24 Preston players share 90), against 8 clubs in kind 4
+- kind 4 is played by few of a club's players and by whole nations (31 Thais share 158 starts);
+  its rows still name the player's club as the team
+- no other value occurs
+
+A row can lack the "advanced" fields (distance, interceptions, key passes and so on), which
+are then all zero: a third of the rows with minutes on the reference save. Pressures attempted
+(@134) needs both bytes: it goes past 255 in a season.
+
+Of 25 goalkeepers' rows matched to a current-season line, five differ from it by one or two in
+conceded or clean sheets while every other field is equal. Why is open.
 
 The offsets from @24 on were found by matching rows against the current-season stats lines
 that `seasonStats.js` already decodes (51 players, every field equal). @18/@19/@29 look like
@@ -52,12 +74,8 @@ newest year is in progress. Whether `year` is the season's first year or a calen
 needs checking against the in-game History screen. The rows matched the current-season stats
 frame's calendar-year slot (6), and a few of them its internationals slot (4).
 
-International caps are mostly not in this table. Of 5,604 players with current-season minutes
-in the internationals slot, 118 have a row without a team (`@1` = -1) holding those minutes;
-the rest have only club rows. Rows without a team that hold minutes are 0.2% of seasons (1,973
-on the reference save; median 4 appearances, 85% beside a club season in the same year), and
-what they are is open. The importer shows them as "Unknown team" and leaves them out of club
-totals.
+Rows without a team (`@1` = -1) that hold minutes are nearly all internationals (kind 4: 1,965 of
+2,034 on the 2049 save) of players without a club; the rest are friendlies.
 
 `fzstd`'s one-shot `decompress` throws "Invalid string length" on this section, so it
 has to be read with streaming decompression.
@@ -135,33 +153,35 @@ Example (Krasimir Bakardzhiev, b. 2013): Etropole 2028 → CSKA 1948 2029–39 (
 
 ## Still unknown
 
-- Which competition each of a season's rows is (the @5 id is often -1).
+- Which cup or continental competition a row of kind 2 or 3 is.
 - The meaning of @7 and of the byte after date a (0x00, 0x10, 0x14 seen).
 - Year semantics (season start or calendar year), see above. The importer labels a season
   `2047/48` from its year, which assumes season start.
-- What the rows without a team but with minutes are, and where international caps are kept.
 
 ## Implementation
 
 - `src/utils/fmSave/careerHistory.js` reads the slot from each player's record, finds the index
   frame by peeking candidate headers, streams the history section once (4 MB reads through
   fzstd's streaming `Decompress`), and folds each player's rows into one entry per year and
-  team. It fails closed: any layout check that fails leaves every career undefined and adds a
+  team, leaving out friendlies, plus one per year for internationals. It fails closed: any layout check that fails leaves every career undefined and adds a
   `career history unavailable: ...` warning, and the rest of the import goes on. The current
-  season is added from the Overall season-statistics line when the table lacks it (seen for
-  calendar-year leagues).
+  season is added from the season-statistics lines when the table lacks it, one entry per team:
+  after a move, the table already has the spell that ended.
 - `src/utils/fmSave/careerExport.js` turns careers into a compact JSON document keyed by CSV
   UID: `{version, fields, clubs, players: {uid: [[year, kind, club, teamSlot, starts, subs,
-  goals, assists, minutes, ratingSum, rated], ...]}}`. The worker gzips it (40 MB → 9.6 MB on
-  the reference save).
+  goals, assists, minutes, ratingSum, rated], ...]}}`. `stats` has the other statistics of each
+  season with appearances, packed as varints (`packStats`). The worker gzips it: 85 MB → 32 MB on
+  a save from 2049, 41 MB on one from 2058. Over the server's limit of 48 MB it goes without
+  `stats`, and the import has a warning.
 - After the full dataset upload, the save-import store PUTs it to
   `/api/career-history/{datasetId}` with the one-time `careerHistoryToken` that the upload
   response carries when the form had `careerHistory=pending`. `src/api/career_history.go`
   validates it while stream-decoding, stores it in config storage as
-  `career-history/<id>.json.gz` and deletes it with the dataset. Parsing the reference save's
-  file takes 1.5 s and retains about 48 MB.
+  `career-history/<id>.json.gz` and deletes it with the dataset. Parsing the
+  2058 save's file takes 3.2 s and retains about 107 MB. Files of version 1, from before friendlies
+  were left out, are still read; their seasons are marked `withFriendlies`.
 - `GET /api/career-history/{datasetId}/{uid}` serves one player's seasons (404 when the dataset
-  has no career history). `player-detail/CareerTable.vue` shows the seasons and totals in
-  PlayerDetailDialog. While this browser is still importing the dataset it shows a skeleton
+  has no career history). `player-detail/CareerTable.vue` shows the club seasons and totals in
+  PlayerDetailDialog, and opens `CareerDetailDialog.vue` with all stats and the internationals. While this browser is still importing the dataset it shows a skeleton
   instead of asking, and loads the seasons once the PUT is done (`careerHistory` in
   `saveImportStore.js`).

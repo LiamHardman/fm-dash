@@ -11,7 +11,13 @@
 // without career history and the report says why.
 
 import { byteSearcher, parseError, readI32, readU16, readU32 } from './bytes.js'
-import { SEASON_STATS_REGION } from './seasonStats.js'
+import {
+  advancedBlockMissing,
+  DETAIL_LINE_FIELDS,
+  DETAIL_STATS,
+  detailStats,
+  SEASON_STATS_REGION,
+} from './seasonStats.js'
 
 export const HISTORY_SECTION = 'player_stats_hist_dt'
 export const HISTORY_HEADER = [0x03, 0x01, 0x74, 0x6d, 0x63, 0x2e, 0x07, 0x00] // "tmc." 7
@@ -36,14 +42,14 @@ export const NO_HISTORY = -1
 export const MAX_UNREADABLE_SHARE = 0.01
 export const CURRENT_SEASON = 0 // the year of the entry for the current season
 
-// A season's kind, derived when rows are folded (the row has no kind field of its own).
+// A row's competition: the same numbers as the slots of the season-statistics frame, whose
+// Overall line is the sum of 1 (league), 2 (cups) and 3 (continental).
+export const COMPETITION_FRIENDLY = 0 // left out of careers
+export const COMPETITION_INTERNATIONAL = 4
+
+// A season's kind. One without a team or minutes is a spell without a club.
 export const ROW_KIND_CLUB = 7
-// Seasons without a team that still hold minutes (0.2% of seasons on the reference save).
-// What they are is open: they look like international caps (a few games a year, beside a
-// club season) but only 118 of 5,604 current-season internationals lines appear as one, so
-// they are shown as an unknown team and kept out of club totals. Seasons without a team or
-// minutes are spells without a club.
-export const ROW_KIND_UNATTRIBUTED = 8
+export const ROW_KIND_INTERNATIONAL = 8 // a year's internationals; the row's team is the club
 
 // Row fields: [name, offset, width]. Width 1 = u8, 2 = u16, 4 = i32.
 const ROW_FIELDS = [
@@ -56,7 +62,18 @@ const ROW_FIELDS = [
   ['rated', 26, 1],
   ['goals', 27, 1],
   ['assists', 28, 1],
+  ['competition', 31, 1],
 ]
+// The fields of DETAIL_STATS that rows hold: those of a season-statistics line, moved along.
+const DETAIL_OFFSETS = { conceded: 17, cleanSheets: 22 }
+const DETAIL_SHIFT = 13
+const ROW_DETAILS = DETAIL_LINE_FIELDS.map(([name, at, width]) => [
+  name,
+  DETAIL_OFFSETS[name] ?? at + DETAIL_SHIFT,
+  width,
+])
+const DISTANCE = ROW_DETAILS.findIndex(([name]) => name === 'distanceTenths')
+const POSSESSION_LOST = ROW_DETAILS.findIndex(([name]) => name === 'possessionLost')
 
 const startsWith = (bytes, prefix) => prefix.every((byte, i) => bytes[i] === byte)
 
@@ -227,7 +244,7 @@ export function decodeRow(bytes, offset) {
 }
 
 /**
- * Stream the history section and call onRow(target, row) for each row whose
+ * Stream the history section and call onRow(target, row, bytes, offset) for each row whose
  * wanted[rowNumber] is a target (>= 0). Rows that span two decompressed chunks are joined.
  */
 export async function streamHistoryRows(save, rowCount, wanted, onRow) {
@@ -239,7 +256,7 @@ export async function streamHistoryRows(save, rowCount, wanted, onRow) {
     if (row >= rowCount)
       throw parseError('the career-history section holds more rows than it declares')
     const target = wanted[row]
-    if (target >= 0) onRow(target, decodeRow(bytes, offset))
+    if (target >= 0) onRow(target, decodeRow(bytes, offset), bytes, offset)
     row++
   }
   await save.streamSection(HISTORY_SECTION, (chunk) => {
@@ -273,9 +290,55 @@ export async function streamHistoryRows(save, rowCount, wanted, onRow) {
 
 const SUMMED = ['starts', 'subs', 'goals', 'assists', 'minutes', 'ratingSum', 'rated']
 
+const played = (season) => season.starts + season.subs > 0
+
+const DETAIL_CHUNK_ROWS = 16_384
+
+/**
+ * The DETAIL_STATS of rows, as 16-bit words in chunks: under half of the rows have matches, and
+ * how many is not known before they are read.
+ */
+class RowDetails {
+  constructor(length) {
+    this.at = new Int32Array(length).fill(-1)
+    this.chunks = []
+    this.count = 0
+  }
+
+  add(index, minutes, bytes, offset) {
+    const place = this.count % DETAIL_CHUNK_ROWS
+    if (place === 0) this.chunks.push(new Uint16Array(DETAIL_CHUNK_ROWS * DETAIL_STATS.length))
+    const chunk = this.chunks.at(-1)
+    const first = place * DETAIL_STATS.length
+    ROW_DETAILS.forEach(([, at, width], k) => {
+      const p = offset + at
+      chunk[first + k] = width === 1 ? bytes[p] : bytes[p] | (bytes[p + 1] << 8)
+    })
+    const missing = advancedBlockMissing({
+      minutes,
+      distanceTenths: chunk[first + DISTANCE],
+      possessionLost: chunk[first + POSSESSION_LOST],
+    })
+    chunk[first + ROW_DETAILS.length] = missing ? 0 : minutes
+    this.at[index] = this.count++
+  }
+
+  get(index) {
+    const row = this.at[index]
+    if (row === -1) return undefined
+    const chunk = this.chunks[Math.floor(row / DETAIL_CHUNK_ROWS)]
+    const first = (row % DETAIL_CHUNK_ROWS) * DETAIL_STATS.length
+    return DETAIL_STATS.map((_, k) => {
+      const value = chunk[first + k]
+      return ROW_DETAILS[k]?.[2] < 0 ? (value << 16) >> 16 : value
+    })
+  }
+}
+
 /** Decoded rows held as one typed array per field. */
 class RowColumns {
   constructor(length) {
+    this.details = new RowDetails(length)
     this.columns = {}
     for (const [name, , width] of ROW_FIELDS) {
       this.columns[name] =
@@ -287,8 +350,11 @@ class RowColumns {
     }
   }
 
-  set(index, row) {
+  set(index, row, bytes, offset) {
     for (const [name] of ROW_FIELDS) this.columns[name][index] = row[name]
+    if (row.competition !== COMPETITION_FRIENDLY && played(row)) {
+      this.details.add(index, row.minutes, bytes, offset)
+    }
   }
 
   rows(first, count) {
@@ -296,6 +362,7 @@ class RowColumns {
     for (let k = 0; k < count; k++) {
       const row = {}
       for (const [name] of ROW_FIELDS) row[name] = this.columns[name][first + k]
+      row.stats = this.details.get(first + k)
       out[k] = row
     }
     return out
@@ -303,26 +370,34 @@ class RowColumns {
 }
 
 /**
- * Fold a player's rows (oldest first) into one entry per season and team: a club season is
- * usually split into a row per competition.
+ * Fold a player's rows (oldest first), which are one per competition, into an entry per season
+ * and team, plus one per season for internationals. Friendlies are left out. Every spell at a
+ * club has a league row, played or not, so none is lost with them.
  */
 export function foldSeasons(rows) {
   const seasons = []
   const byKey = new Map()
   for (const row of rows) {
-    const key = `${row.year}:${row.team}`
+    if (row.competition === COMPETITION_FRIENDLY) continue
+    if (row.competition > COMPETITION_INTERNATIONAL) {
+      throw parseError(`a history row has the unknown competition kind ${row.competition}`)
+    }
+    const international = row.competition === COMPETITION_INTERNATIONAL
+    if (international && !played(row)) continue
+    const team = international ? NO_HISTORY : row.team
+    const kind = international ? ROW_KIND_INTERNATIONAL : ROW_KIND_CLUB
+    const key = `${row.year}:${kind}:${team}`
     let season = byKey.get(key)
     if (!season) {
-      season = { year: row.year, team: row.team }
+      season = { year: row.year, kind, team }
       for (const name of SUMMED) season[name] = 0
       byKey.set(key, season)
       seasons.push(season)
     }
     for (const name of SUMMED) season[name] += row[name]
-  }
-  for (const season of seasons) {
-    season.kind =
-      season.team === NO_HISTORY && season.minutes > 0 ? ROW_KIND_UNATTRIBUTED : ROW_KIND_CLUB
+    if (row.stats) {
+      season.stats = season.stats ? season.stats.map((value, k) => value + row.stats[k]) : row.stats
+    }
   }
   return seasons
 }
@@ -342,6 +417,27 @@ export function packSeasons(seasons) {
   return packed
 }
 
+/**
+ * The DETAIL_STATS of the seasons with appearances, in their order, as zigzag varints
+ * (Go's binary.Varint reads them in src/api/career_history.go).
+ */
+export function packStats(seasons) {
+  const bytes = []
+  for (const season of seasons) {
+    if (!played(season)) continue
+    for (let k = 0; k < DETAIL_STATS.length; k++) {
+      const value = season.stats?.[k] ?? 0
+      let rest = ((value << 1) ^ (value >> 31)) >>> 0
+      while (rest > 0x7f) {
+        bytes.push((rest & 0x7f) | 0x80)
+        rest >>>= 7
+      }
+      bytes.push(rest)
+    }
+  }
+  return new Uint8Array(bytes)
+}
+
 /** The inverse of packSeasons. */
 export function unpackSeasons(packed) {
   const seasons = []
@@ -356,24 +452,38 @@ export function unpackSeasons(packed) {
 }
 
 /**
- * The current season's Overall line as a career entry, when the history does not already
- * hold it: in-progress seasons of some leagues are only in the season-statistics frame.
+ * The current season's lines as career entries, one per team and one for internationals, but for
+ * those that the history already holds: a spell that ended with a move has its rows there, and so
+ * do in-progress seasons of some leagues.
  * @param {object[]} seasons the player's folded seasons
- * @param {object|null|undefined} line the player's seasonStats (seasonStats.js)
+ * @param {{ teamId?: number, seasonStats?: object|null, seasonStints?: object[],
+ *   internationalStats?: object }} player with what attachSeasonStats (parse.js) gave them
  */
-export function currentSeasonEntry(seasons, line, teamId) {
-  if (!line || line.minutes === 0) return undefined
-  const recorded = seasons.some(
-    (season) =>
-      season.kind === ROW_KIND_CLUB &&
-      season.minutes === line.minutes &&
-      season.starts === line.starts &&
-      season.subs === line.subs
-  )
-  if (recorded) return undefined
-  const entry = { year: CURRENT_SEASON, kind: ROW_KIND_CLUB, team: teamId ?? NO_HISTORY }
-  for (const name of SUMMED) entry[name] = line[name] ?? 0
-  return entry
+export function currentSeasonEntries(seasons, player) {
+  const { teamId, seasonStats, seasonStints, internationalStats } = player
+  const lines = (seasonStints ?? [{ line: seasonStats }]).map((stint) => ({
+    kind: ROW_KIND_CLUB,
+    team: stint.teamId ?? teamId ?? NO_HISTORY,
+    line: stint.line,
+  }))
+  lines.push({ kind: ROW_KIND_INTERNATIONAL, team: NO_HISTORY, line: internationalStats })
+  const entries = []
+  for (const { kind, team, line } of lines) {
+    if (!line || line.minutes === 0) continue
+    const recorded = seasons.some(
+      (season) =>
+        season.kind === kind &&
+        season.minutes === line.minutes &&
+        season.starts === line.starts &&
+        season.subs === line.subs
+    )
+    if (recorded) continue
+    const entry = { year: CURRENT_SEASON, kind, team }
+    for (const name of SUMMED) entry[name] = line[name] ?? 0
+    entry.stats = detailStats(line)
+    entries.push(entry)
+  }
+  return entries
 }
 
 /**
@@ -412,8 +522,9 @@ function readableLists(index, players) {
 
 /**
  * Give each player with history `player.career`: their seasons, oldest first, plus the
- * current season when only the season-statistics frame has it. Players need `historySlot`
- * (parse.js) and, for the current season, `seasonStats`. When the history can't be read
+ * current season when only the season-statistics frame has it; and `player.careerStats`, the
+ * rest of those seasons' statistics (packStats). Players need `historySlot` (parse.js) and, for
+ * the current season, what attachSeasonStats gives them. When the history can't be read
  * `player.career` stays undefined, a warning is added and the import goes on.
  */
 export async function attachCareerHistory(save, players, warnings, onProgress = () => {}) {
@@ -444,7 +555,9 @@ export async function attachCareerHistory(save, players, warnings, onProgress = 
 
     // Columns, not row objects: ~1.7M rows on a long career save.
     const columns = new RowColumns(targets)
-    await streamHistoryRows(save, rowCount, wanted, (target, row) => columns.set(target, row))
+    await streamHistoryRows(save, rowCount, wanted, (target, row, bytes, offset) =>
+      columns.set(target, row, bytes, offset)
+    )
     careerRowsRead = targets
     if (unreadable > 0) {
       warnings.push(
@@ -455,14 +568,17 @@ export async function attachCareerHistory(save, players, warnings, onProgress = 
     for (const player of players) {
       const span = ownerOf.get(player)
       const seasons = span ? foldSeasons(columns.rows(span[0], span[1])) : []
-      const current = currentSeasonEntry(seasons, player.seasonStats, player.teamId)
-      if (current) seasons.push(current)
+      seasons.push(...currentSeasonEntries(seasons, player))
       if (seasons.length === 0) continue
       player.career = packSeasons(seasons)
+      player.careerStats = packStats(seasons)
       withCareer++
     }
   } catch (error) {
-    for (const player of players) player.career = undefined
+    for (const player of players) {
+      player.career = undefined
+      player.careerStats = undefined
+    }
     withCareer = 0
     warnings.push(`career history unavailable: ${error.message}`)
   }

@@ -47,6 +47,7 @@ export async function exportSave(source, onProgress = () => {}, { onSquad } = {}
   return {
     csv,
     careerJson: career?.json,
+    careerJsonWithoutStats: career?.jsonWithoutStats,
     parsed,
     summary: {
       saveName: parsed.metadata.saveName,

@@ -29,7 +29,7 @@ import { NamePools } from './names.js'
 import { NationIndex } from './nations.js'
 import { PersonDecoder } from './persons.js'
 import { closingPersonHeader, locatePlayerRecords } from './playerScan.js'
-import { readOverallLines, readSeasonStatsBody } from './seasonStats.js'
+import { readSeasonLines, readSeasonStatsBody } from './seasonStats.js'
 
 const DEFAULT_CLOCK = '2026-07-01'
 
@@ -110,7 +110,8 @@ async function readInjuries(save, clock, warnings) {
 
 /**
  * Join each player's current-season Overall line. Afterwards `player.seasonStats` is the
- * summed line, or null when the player has no Overall line (all zeros). When the stats
+ * summed line, or null when the player has no Overall line (all zeros); `seasonStints` and
+ * `internationalStats` are for the career history (see readSeasonLines). When the stats
  * can't be read it stays undefined (blank cells), a warning is added, and the import goes on.
  */
 export async function attachSeasonStats(save, players, warnings, onProgress = () => {}) {
@@ -121,12 +122,14 @@ export async function attachSeasonStats(save, players, warnings, onProgress = ()
     let body = await readSeasonStatsBody(save)
     statsFrameBytes = body.length
     onProgress({ stage: 'stats', current: 1, total: 2 })
-    const overall = readOverallLines(body)
+    const lines = readSeasonLines(body)
     body = undefined
     for (const player of players) {
-      const line = overall.get(player.pindex + 1)
-      player.seasonStats = line ?? null
-      if (line) withStats++
+      const { overall, stints, international } = lines.get(player.pindex + 1) ?? {}
+      player.seasonStats = overall ?? null
+      player.seasonStints = stints
+      player.internationalStats = international
+      if (overall) withStats++
     }
   } catch (error) {
     for (const player of players) player.seasonStats = undefined

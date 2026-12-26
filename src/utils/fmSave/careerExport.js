@@ -1,13 +1,17 @@
 // The career-history upload: every player's seasons (careerHistory.js), keyed by the CSV's
 // UID column, with club names resolved and stored once. /api/career-history ingests it
 // (src/api/career_history.go, which checks the same version and fields). The monthly attributes
-// of the managed club's players (attributeHistory.js) go along as `progress`.
+// of the managed club's players (attributeHistory.js) go along as `progress`, and the rest of each
+// season's statistics as `stats`: a player's seasons with appearances, in their order, each as the
+// values of `stats.fields` (careerHistory.js packStats), in base64.
 
 import { HISTORY_ATTRIBUTE_KEYS } from './attributeHistory.js'
 import { unpackSeasons } from './careerHistory.js'
 import { clubDisplayName } from './clubs.js'
+import { DETAIL_STATS } from './seasonStats.js'
 
-export const CAREER_EXPORT_VERSION = 1
+// Version 1 had friendlies and internationals in the club seasons, and no stats.
+export const CAREER_EXPORT_VERSION = 2
 // One array per season, in this order. club indexes `clubs` (-1: no club). teamSlot is the
 // team's place in its club's list, 1 = first team (0 when unknown). year 0 = current season.
 export const CAREER_EXPORT_FIELDS = [
@@ -28,7 +32,7 @@ export const CAREER_EXPORT_FIELDS = [
  * @param {object[]} players parsed players with `career` (packed) and `uniqueId`
  * @param {import('./clubs.js').ClubIndex|undefined} clubs
  * @param {string} [gameDate] the save's ISO date, which dates the monthly attributes
- * @returns {{ json: string, players: number, seasons: number, progress: number } | undefined}
+ * @returns {{ json: string, jsonWithoutStats: () => string, players: number, seasons: number, progress: number } | undefined}
  *   undefined when no player has a career or monthly attributes
  */
 export function careerHistoryJson(players, clubs, gameDate) {
@@ -56,6 +60,7 @@ export function careerHistoryJson(players, clubs, gameDate) {
   }
 
   const entries = []
+  const statEntries = []
   let seasonCount = 0
   for (const player of players) {
     if (!player.career || player.uniqueId === undefined || !player.name) continue
@@ -76,22 +81,29 @@ export function careerHistoryJson(players, clubs, gameDate) {
       ]
     })
     seasonCount += seasons.length
-    entries.push(`${JSON.stringify(String(player.uniqueId))}:${JSON.stringify(seasons)}`)
+    const key = JSON.stringify(String(player.uniqueId))
+    entries.push(`${key}:${JSON.stringify(seasons)}`)
+    if (player.careerStats?.length) statEntries.push(`${key}:"${base64(player.careerStats)}"`)
   }
   const progress = progressOf(players, gameDate)
   if (entries.length === 0 && !progress) return undefined
-  const json =
+  const head =
     `{"version":${CAREER_EXPORT_VERSION},"fields":${JSON.stringify(CAREER_EXPORT_FIELDS)},` +
     `"clubs":${JSON.stringify(names)},` +
-    (progress ? `"progress":${JSON.stringify(progress)},` : '') +
-    `"players":{${entries.join(',')}}}`
+    (progress ? `"progress":${JSON.stringify(progress)},` : '')
+  const stats = `"stats":{"fields":${JSON.stringify(DETAIL_STATS)},"players":{${statEntries.join(',')}}},`
+  const tail = `"players":{${entries.join(',')}}}`
   return {
-    json,
+    json: head + stats + tail,
+    jsonWithoutStats: () => head + tail,
     players: entries.length,
     seasons: seasonCount,
     progress: progress ? Object.keys(progress.players).length : 0,
   }
 }
+
+// A career's stats are a few kilobytes at most, well under the limit on arguments.
+const base64 = (bytes) => btoa(String.fromCharCode(...bytes))
 
 /**
  * The monthly attributes: `players` maps a UID to snapshots, oldest first, each in the order of
