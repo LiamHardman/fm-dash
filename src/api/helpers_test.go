@@ -348,3 +348,13 @@ type datasetCacheStats struct {
 	Bytes    int64 `json:"bytes"`
 	MaxBytes int64 `json:"maxBytes"`
 }
+
+// RetrieveDataset loads a Dataset from storage (not from the cache) and returns its players,
+// private to the caller, and its currency.
+func RetrieveDataset(datasetID string) ([]Player, string, error) {
+	ds, err := OpenDataset(context.Background(), datasetID)
+	if err != nil {
+		return nil, "", err
+	}
+	return ds.Players, ds.Currency, nil
+}
