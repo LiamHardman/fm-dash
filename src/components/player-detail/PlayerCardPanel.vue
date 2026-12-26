@@ -13,6 +13,7 @@
         <ClubLogoCheck
             v-if="uiStore.showLogoCorrections && club"
             :club="club"
+            :class="{ 'card-panel__hidden': hidesLogoCheck }"
             @change="$emit('logo-change')"
         />
     </div>
@@ -30,6 +31,8 @@ const props = defineProps({
   // The props of PlayerCards.
   cardProps: { type: Object, required: true },
   club: { type: String, default: '' },
+  // Leaves its room empty.
+  hidesLogoCheck: { type: Boolean, default: false },
   // Changes when the club has another logo.
   logoVersion: { type: Number, required: true },
   // Dynamic images belong to a player of a Dataset.
@@ -73,6 +76,10 @@ async function saveCard() {
     &__generate.detail-button {
         padding: 4px 8px;
         font-size: 0.75rem;
+    }
+
+    &__hidden {
+        visibility: hidden;
     }
 
     &__tools {

@@ -240,21 +240,58 @@ describe('PlayerDetailDialog', () => {
     expect(wrapper.find(`[data-role="${MEZZALA}"]`).text()).toContain('62')
     expect(bar()).toContain('61')
     expect(bar()).toContain('20 years')
-    for (const text of ['€5M', '€20K', 'Driven', 'Serie A']) expect(bar()).not.toContain(text)
-    expect(wrapper.find('.ratings').text()).toContain('As in Jun 2047.')
-    expect(wrapper.find('.stars').exists()).toBe(false)
+    // What the save only has of today stays, faded.
+    const faded = wrapper.findAll('.player-bar .as-of-now').map((part) => part.text())
+    for (const text of ['€5M', '€20K', 'Driven', 'Serie A'])
+      expect(faded.some((part) => part.includes(text))).toBe(true)
+    expect(faded.some((part) => part.includes('20 years'))).toBe(false)
+    expect(wrapper.find('.ratings').text()).toContain('As in Jun 2047, with the 2046/47 stats.')
+    expect(wrapper.find('.ratings .as-of-now .stars').exists()).toBe(true)
     if (width === 1440) {
       const card = wrapper.findComponent({ name: 'PlayerCards' }).props('player')
       expect(card).toMatchObject({ overall: 61, pac: 58 })
       expect(stat('Gls/90').find('.stat__value').text()).toBe('0.50')
-      expect(stat('Gls/90').find('.stat__track--none').exists()).toBe(true)
-      expect(wrapper.text()).toContain('2046/47 season.')
+      expect(stat('Gls/90').find('.stat__track').exists()).toBe(true)
+      expect(stat('Gls/90').find('.stat__bar').exists()).toBe(false)
+      // Not known of then, but it keeps its row.
+      expect(stat('Poss Lost/90').find('.stat__value').text()).toBe('–')
     }
 
     await choose('Year', '')
     expect(row('Passing').find('.rating-chip').text()).toBe('10-14')
     expect(bar()).toContain('€5M')
     expect(wrapper.find('.stars').exists()).toBe(true)
+    expect(wrapper.find('.as-of-now').exists()).toBe(false)
+  })
+
+  it('has the same parts in every year', async () => {
+    career.fetchPlayerProgress.mockResolvedValue(monthly)
+    career.fetchPlayerMonth.mockResolvedValue({ ...in2047, saveCaEstimate: 120 })
+    career.fetchCareerHistory.mockResolvedValue([])
+    Object.assign(useUiStore(), { showHiddenAttributes: true, showCA: true, showPA: true })
+    await open({
+      player: listed(1, {
+        saveCa: 150,
+        pa: 160,
+        condition: 90,
+        contractEnd: '2050-06-30',
+        hiddenAttributes: { Loyalty: 9 },
+      }),
+    })
+    const ability = () => wrapper.find('.badge--ability').element.firstChild.textContent.trim()
+    const parts = () =>
+      ['.badge', '.player-bar__facts dt', '.stat', '.attribute', '.hidden-attribute', '.role'].map(
+        (part) => wrapper.findAll(part).length
+      )
+    const now = parts()
+    expect(Math.min(...now)).toBeGreaterThan(0)
+    expect(ability()).toBe('CA 150 / PA 160')
+
+    await choose('Year', '2047')
+    expect(parts()).toEqual(now)
+    expect(ability()).toBe('CA ~120 / PA 160')
+    // Room for the ages of all years: 21, 20 and that of the first month.
+    expect(wrapper.find('.badge--age').attributes('data-room').split('\n')).toHaveLength(3)
   })
 
   it('goes back to now for the scout report, another player, and after an error', async () => {

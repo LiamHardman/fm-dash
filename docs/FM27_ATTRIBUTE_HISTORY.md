@@ -56,6 +56,11 @@ had 125 (over ten years), with no sign of a limit.
 - The Year select beside Progress shows the player in an earlier year. Each year stands for the same
   month as the save's, or for the first month there is (`src/utils/playerYears.js`).
   `src/api/career_ratings.go` rates that month's attributes on today's weights and positions. The
-  season's appearances, goals, assists and average rating come from the career history. The save
-  has no value, wage, contract, personality, hidden attributes, ability or division from then, so
-  they are left out, as are stars and percentiles, which compare with today's players.
+  season's performance stats come from the career history, by the formulas of an import. Percentile
+  bars are empty, because they compare with today's players.
+- The save has no current ability from then. It is estimated: today's true value, less what the
+  attribute formula (`src/api/ca_calculation.go`) says changed. On 45 players of two saves of one
+  career, June 2048 and June 2049, that was 1.8 off on average (15 at most), and today's value 6.3.
+  It is marked with "~". Potential ability changed for 1 of 104,917 players, so today's is shown.
+- Value, wage, contract, personality, hidden attributes, condition, division, loan and stars stay as
+  of now and are faded, so that the dialog keeps its layout. Stats without a value show "–".

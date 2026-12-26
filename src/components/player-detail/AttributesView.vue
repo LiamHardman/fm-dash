@@ -98,9 +98,12 @@ const columns = computed(() =>
     { name: 'Physical', keys: PHYSICAL_ATTRIBUTES },
   ].map(({ name, keys }) => ({
     name,
-    keys: isLoading.value ? keys : keys.filter((key) => player.value.attributes[key] !== undefined),
+    keys: isLoading.value ? keys : keys.filter(isListed),
   }))
 )
+// By the player of now, so that an earlier year has the same rows.
+const isListed = (key) =>
+  (props.details.playerNow.attributes?.[key] ?? player.value.attributes[key]) !== undefined
 // Lists of some pages carry no attributes at all.
 const isLoading = computed(
   () =>

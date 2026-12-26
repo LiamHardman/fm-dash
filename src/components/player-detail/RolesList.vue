@@ -5,9 +5,10 @@
             <small v-if="hint && roles.length > 1">Pick one to highlight what it needs</small>
         </h3>
         <p v-if="roles.length === 0" class="detail-note">No role ratings.</p>
+        <!-- By place, so that another order changes the texts and moves nothing. -->
         <button
-            v-for="{ roleName, score, position, name, duty } in shownRoles"
-            :key="roleName"
+            v-for="({ roleName, score, position, name, duty }, index) in shownRoles"
+            :key="index"
             type="button"
             class="role"
             :class="{ 'role--versus': opponent }"
@@ -15,7 +16,7 @@
             :aria-pressed="roleName === modelValue"
             @click="$emit('update:modelValue', roleName)"
         >
-            <span>
+            <span class="role__name" :title="name">
                 <small v-if="hasSeveralPositions" class="role__position">{{ position }}</small>{{ name }}
                 <small v-if="!phaseInTitle">{{ duty.toLowerCase() }}</small>
             </span>
@@ -49,11 +50,14 @@ defineEmits(['update:modelValue'])
 
 const showAll = ref(false)
 const parsed = computed(() => props.roles.map((role) => ({ ...role, ...parseRole(role.roleName) })))
-const shownRoles = computed(() =>
-  parsed.value.filter(
-    ({ roleName }, index) => showAll.value || index < props.shown || roleName === props.modelValue
-  )
-)
+// The selected role takes the last place when it is not among the best, so that the list is as
+// long whichever is selected.
+const shownRoles = computed(() => {
+  if (showAll.value) return parsed.value
+  const best = parsed.value.slice(0, props.shown)
+  const selected = parsed.value.slice(props.shown).find((r) => r.roleName === props.modelValue)
+  return selected ? [...best.slice(0, -1), selected] : best
+})
 const hasSeveralPositions = computed(
   () => new Set(parsed.value.map(({ position }) => position)).size > 1
 )
@@ -75,7 +79,7 @@ const hasSeveralPositions = computed(
 
 .role {
     display: grid;
-    grid-template-columns: 1fr minmax(20px, auto);
+    grid-template-columns: minmax(0, 1fr) minmax(20px, auto);
     align-items: center;
     gap: 8px;
     width: 100%;
@@ -92,7 +96,7 @@ const hasSeveralPositions = computed(
     cursor: pointer;
 
     &--versus {
-        grid-template-columns: 1fr minmax(20px, auto) 22px;
+        grid-template-columns: minmax(0, 1fr) minmax(20px, auto) 22px;
     }
 
     &:hover {
@@ -127,6 +131,13 @@ const hasSeveralPositions = computed(
         .role__versus {
             color: inherit;
         }
+    }
+
+    // On one line, so that the rows are as high in whichever order the roles come.
+    &__name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     &__position {

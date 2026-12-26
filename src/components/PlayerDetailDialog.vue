@@ -16,6 +16,8 @@
                     :managed-club="details.managedClub?.club"
                     :currency="currencySymbol"
                     :logo-version="logoVersion"
+                    :ages="hasYears ? agesIn(details.playerNow.age, years) : []"
+                    :is-earlier="!!details.monthShown"
                 >
                     <template v-if="!isCardShown" #card>
                         <PlayerCardMenu
@@ -34,6 +36,7 @@
                             :model-value="details.opponentUid"
                             :options="opponentOptions"
                             label="Compare with"
+                            class="player-detail__opponent"
                             @update:model-value="details.selectOpponent"
                         />
                     </template>
@@ -55,9 +58,10 @@
 
                 <RatingsBar
                     :stars="details.stars"
-                    :position="details.position"
                     :managed-team-missing="details.managedTeamMissing"
+                    :has-years="hasYears"
                     :month-shown="details.monthShown"
+                    :season-shown="details.seasonShown"
                 >
                     <LabelledSelect
                         v-if="!isWide && canChooseYear"
@@ -125,7 +129,7 @@
                         class="overview"
                         :class="{ 'overview--hidden-column': hasHidden && !bars, 'overview--versus': details.opponent }"
                     >
-                        <PerformanceView :details="details" compact>
+                        <PerformanceView :details="details" :has-years="hasYears" compact>
                             <template v-if="isCardShown" #card>
                                 <PlayerCardPanel
                                     v-bind="cardPanelProps"
@@ -145,19 +149,19 @@
                                 :goalkeeper="details.isGoalkeeper"
                                 class="overview__career"
                             />
-                            <div v-else-if="hasHidden" class="overview__hidden">
+                            <div v-else-if="hasHidden" class="overview__hidden" :class="{ 'as-of-now': details.monthShown }">
                                 <HiddenAttributes name="Personality" :player="player" :opponent="details.opponent" />
                                 <HiddenAttributes name="Hidden" :player="player" :opponent="details.opponent" />
                             </div>
                         </AttributesView>
-                        <div v-if="hasHidden && !bars">
+                        <div v-if="hasHidden && !bars" :class="{ 'as-of-now': details.monthShown }">
                             <HiddenAttributes name="Personality" :player="player" :opponent="details.opponent" />
                             <HiddenAttributes name="Hidden" :player="player" :opponent="details.opponent" class="overview__next" />
                         </div>
                     </div>
 
                     <AttributesView v-else-if="view === 'attributes'" :details="details" :bars="bars" :wide="$q.screen.width >= 1000" />
-                    <PerformanceView v-else-if="view === 'performance'" :details="details" />
+                    <PerformanceView v-else-if="view === 'performance'" :details="details" :has-years="hasYears" />
                     <BackgroundView v-else :details="details" :dataset-id="datasetId" />
                 </div>
 
@@ -208,7 +212,7 @@
     <CardGeneratorDialog
         v-if="player && showCardGenerator"
         :show="showCardGenerator"
-        :player="details.monthShown ? player : props.player"
+        :player="details.monthShown ? cardPlayer : props.player"
         :dataset-id="datasetId"
         :dynamic-image-url="dynamicImage.imageUrl"
         @generate-image="showDynamicImage = true"
@@ -218,7 +222,7 @@
     <DynamicImageDialog
         v-if="player && showDynamicImage"
         :show="showDynamicImage"
-        :player="player"
+        :player="details.monthShown ? cardPlayer : player"
         :card-props="cardPanelProps.cardProps"
         :state="dynamicImage"
         @close="showDynamicImage = false"
@@ -260,6 +264,7 @@ import { hasHiddenAttributes } from '../utils/hiddenAttributes'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import { uidOf, valueText, wageText } from '../utils/playerFacts'
 import { roleScore } from '../utils/playerRoles'
+import { agesIn } from '../utils/playerYears'
 import EmptyState from './layout/EmptyState.vue'
 import AttributesView from './player-detail/AttributesView.vue'
 import BackgroundView from './player-detail/BackgroundView.vue'
@@ -339,7 +344,9 @@ const { years, year, then, selectYear } = usePlayerYear(
       timeout: 2500,
     })
 )
-const canChooseYear = computed(() => years.value.length > 1 && view.value !== 'scoutReport')
+// Everything then keeps its place from one year to another: see playerInYear.
+const hasYears = computed(() => years.value.length > 1)
+const canChooseYear = computed(() => hasYears.value && view.value !== 'scoutReport')
 watch(view, (shown) => {
   if (shown === 'scoutReport') selectYear('')
 })
@@ -383,7 +390,11 @@ watch(
 
 // A team of the season has the player on a special card, with a rating and position of its own.
 const cardPlayer = computed(() => {
-  if (!props.player.totsDisplayPosition || details.monthShown) return player.value
+  // The save has the attributes of then because the player was the club's, on loan or not.
+  if (details.monthShown) {
+    return { ...player.value, club: player.value.parentClub || player.value.club }
+  }
+  if (!props.player.totsDisplayPosition) return player.value
   const { attributes, numericAttributes } = player.value
   return { ...player.value, ...props.player, attributes, numericAttributes }
 })
@@ -400,6 +411,8 @@ const cardPanelProps = computed(() => ({
   },
   canGenerateImage: !!props.datasetId,
   club: details.club,
+  // The check is of today's club.
+  hidesLogoCheck: !!details.monthShown && cardPlayer.value.club !== player.value.club,
   logoVersion: logoVersion.value,
 }))
 
@@ -564,6 +577,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         font-weight: 650;
         line-height: 1.4;
         letter-spacing: normal;
+    }
+
+    // What the save only has of today, while an earlier year is on show.
+    .as-of-now {
+        opacity: 0.5;
     }
 
     .detail-note {
@@ -737,6 +755,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
     &__error {
         margin-bottom: 14px;
+    }
+
+    // Its options are other players and ratings in each year, which would change its width.
+    @media (min-width: 561px) {
+        &__opponent :deep(.labelled-select__input) {
+            width: 190px;
+        }
     }
 
     &__lone-close {

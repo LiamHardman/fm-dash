@@ -1,19 +1,20 @@
 <template>
     <div class="ratings">
-        <span v-if="monthShown" class="ratings__note">
-            <b>As in {{ monthShown }}.</b> The save has no value, wage, personality or star ratings from then.
-        </span>
-        <template v-else-if="stars">
-            <div class="ratings__item">
+        <template v-if="stars">
+            <div class="ratings__item" :class="{ 'as-of-now': monthShown }">
                 Against your squad <StarRating tiered :stars="stars.squadStars" />
             </div>
-            <div class="ratings__item">
+            <div class="ratings__item" :class="{ 'as-of-now': monthShown }">
                 Against their division <StarRating tiered :stars="stars.divisionStars" />
             </div>
-            <span class="ratings__note">as {{ position }}</span>
+            <span class="ratings__note" :class="{ 'as-of-now': monthShown }">as {{ stars.position }}</span>
         </template>
         <span v-else-if="managedTeamMissing" class="ratings__note">
             Set your managed team on the dataset's page to see star ratings.
+        </span>
+        <!-- There for every year, so that it takes the same room in each. -->
+        <span v-if="hasYears" class="ratings__note ratings__year" role="status" :title="yearText || undefined">
+            {{ yearText }}
         </span>
         <div class="ratings__end">
             <slot />
@@ -22,17 +23,25 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import StarRating from '../StarRating.vue'
 
-defineProps({
-  // { squadStars, divisionStars }; null while loading, or without a managed team.
+const props = defineProps({
+  // { squadStars, divisionStars, position }, the position being what they are for; null while loading, or without a managed team.
   stars: { type: Object, default: null },
-  // The position that the stars are for.
-  position: { type: String, default: '' },
   managedTeamMissing: { type: Boolean, required: true },
-  // The month of an earlier year on show, which has no stars.
+  // The player can be shown in earlier years.
+  hasYears: { type: Boolean, default: false },
+  // The month and the season of an earlier year on show.
   monthShown: { type: String, default: '' },
+  seasonShown: { type: String, default: '' },
 })
+
+const yearText = computed(() =>
+  props.monthShown
+    ? `As in ${props.monthShown}, with the ${props.seasonShown} stats. Faded: as of now.`
+    : ''
+)
 </script>
 
 <style lang="scss" scoped>
@@ -60,6 +69,15 @@ defineProps({
     &__note {
         color: var(--text-secondary);
         font-size: 0.8125rem;
+    }
+
+    &__year {
+        flex: 1 1 160px;
+        min-width: 0;
+        min-height: 1.5em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     &__end {

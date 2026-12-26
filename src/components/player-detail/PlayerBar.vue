@@ -15,9 +15,18 @@
                 </q-icon>
             </h2>
             <p class="player-bar__line">
-                <TeamLogo v-if="club" :key="`${club} ${logoVersion}`" :team-name="club" :size="24" />
-                <span>
-                    <b :class="{ 'player-bar__own': club && club === managedClub }">{{ club || 'No club' }}</b>{{ division }}
+                <!-- One on loan now was at their own club or another one then. -->
+                <TeamLogo
+                    v-if="club"
+                    :key="`${club} ${logoVersion}`"
+                    :team-name="club"
+                    :size="24"
+                    :class="{ 'as-of-now': isEarlier && player.parentClub }"
+                />
+                <span :class="{ 'as-of-now': isEarlier && player.parentClub }">
+                    <b :class="{ 'player-bar__own': club && club === managedClub }">{{ club || 'No club' }}</b><span
+                        :class="{ 'as-of-now': isEarlier && !player.parentClub }"
+                    >{{ division }}</span>
                 </span>
                 <img
                     v-if="flagUrl && flagUrl !== missingFlag"
@@ -31,7 +40,13 @@
                 <b>{{ player.nationality || 'Unknown nationality' }}</b>
             </p>
             <ul class="player-bar__badges" aria-label="About the player">
-                <li v-for="badge in badges" :key="badge.label" class="badge" :class="`badge--${badge.kind}`">
+                <li
+                    v-for="badge in badges"
+                    :key="badge.name"
+                    class="badge"
+                    :class="[`badge--${badge.kind}`, { 'as-of-now': isEarlier && badge.ofNow }]"
+                    :data-room="badge.room?.join('\n')"
+                >
                     {{ badge.label }}
                     <InfoTooltip v-if="badge.hint" :text="badge.hint" />
                 </li>
@@ -39,7 +54,12 @@
         </div>
 
         <dl class="player-bar__facts">
-            <div v-for="fact in facts" :key="fact.name">
+            <div
+                v-for="fact in facts"
+                :key="fact.name"
+                :class="{ 'as-of-now': isEarlier && fact.ofNow }"
+                :title="isEarlier && fact.ofNow ? OF_NOW : undefined"
+            >
                 <dt>{{ fact.name }}</dt>
                 <dd>{{ fact.value }}</dd>
             </div>
@@ -60,7 +80,7 @@ import { getPlayablePositions } from '../../utils/comparisonGroups'
 import { copyText } from '../../utils/copyText'
 import { getFlagUrl } from '../../utils/flagUrl'
 import { monthText, valueText, wageText } from '../../utils/playerFacts'
-import { getBestPlaystyle } from '../../utils/playstyle'
+import { getBestPlaystyle, getPlaystyleNames } from '../../utils/playstyle'
 import TeamLogo from '../TeamLogo.vue'
 import InfoTooltip from './InfoTooltip.vue'
 
@@ -72,6 +92,10 @@ const props = defineProps({
   currency: { type: String, required: true },
   // Changes when the club has another logo.
   logoVersion: { type: Number, required: true },
+  // The ages in the years that the player can be shown in. Badges then have room for any year.
+  ages: { type: Array, default: () => [] },
+  // An earlier year is on show.
+  isEarlier: { type: Boolean, default: false },
 })
 
 const $q = useQuasar()
@@ -84,8 +108,11 @@ const division = computed(() => {
   return name && name !== '-' ? `, ${name}` : ''
 })
 
+const OF_NOW = 'As of now: the save has none from then'
 const percentText = (value, name) => (value > 0 ? `${name} ${value}%` : '')
-// Each has a kind, which is its colour.
+const hasYears = computed(() => props.ages.length > 0)
+// Each has a kind, which is its colour. Those that the save only has of today are `ofNow`, and
+// `room` is all that a badge has to be wide enough for.
 const badges = computed(() => {
   const { player } = props
   const playstyle = getBestPlaystyle(player)
@@ -94,15 +121,34 @@ const badges = computed(() => {
   const joined = monthText(player.clubJoinDate)
   const loanEnd = monthText(player.loanEnd)
   const [left, right] = [player.attributes?.['Left Foot'], player.attributes?.['Right Foot']]
-  return [
+  const all = [
     ...getPlayablePositions(player).map((label) => ({ kind: 'position', label })),
-    { kind: 'age', label: player.age && `${player.age} years` },
-    { kind: 'playstyle', label: playstyle?.playstyle, hint: playstyle?.significance },
-    { kind: 'personality', label: player.personality, hint: 'Personality' },
-    { kind: 'media', label: player.media_handling, hint: 'Media handling' },
-    { kind: 'ability', label: ability?.label, hint: ability?.tooltip },
+    {
+      kind: 'age',
+      label: player.age && `${player.age} years`,
+      room: hasYears.value && props.ages.map((age) => `${age} years`),
+    },
+    {
+      kind: 'playstyle',
+      label: playstyle?.playstyle,
+      hint: playstyle?.significance,
+      room: hasYears.value && getPlaystyleNames(player),
+    },
+    { kind: 'personality', label: player.personality, hint: 'Personality', ofNow: true },
+    { kind: 'media', label: player.media_handling, hint: 'Media handling', ofNow: true },
+    {
+      kind: 'ability',
+      label: ability?.label,
+      hint: ability?.tooltip,
+      room: hasYears.value &&
+        ability && [
+          saveAbilityBadgeFor({ ...player, saveCa: 100, caIsEstimate: true }, uiStore).label,
+        ],
+      ofNow: !player.caIsEstimate,
+    },
     {
       kind: 'loan',
+      ofNow: true,
       label: player.parentClub && `On loan from ${player.parentClub}`,
       hint: loanEnd && `Until ${loanEnd}`,
     },
@@ -110,6 +156,7 @@ const badges = computed(() => {
       kind: 'plain',
       label: left && right && `Feet ${left} / ${right}`,
       hint: 'Left and right foot, out of 20',
+      ofNow: true,
     },
     {
       kind: 'plain',
@@ -117,18 +164,26 @@ const badges = computed(() => {
       hint: 'Other nationalities',
     },
     { kind: 'plain', label: joined && `Joined ${joined}` },
-    { kind: 'plain', label: percentText(player.condition, 'Condition') },
-    { kind: 'plain', label: percentText(player.sharpness, 'Sharpness') },
-  ].filter(({ label }) => label)
+    { kind: 'plain', label: percentText(player.condition, 'Condition'), ofNow: true },
+    { kind: 'plain', label: percentText(player.sharpness, 'Sharpness'), ofNow: true },
+  ]
+  return all
+    .filter(({ label }) => label)
+    .map((badge, index) => ({
+      ...badge,
+      name: `${badge.kind} ${index}`,
+      room: badge.room || undefined,
+      hint: props.isEarlier && badge.ofNow ? [badge.hint, OF_NOW].filter(Boolean) : badge.hint,
+    }))
 })
 
 const facts = computed(() => {
   const { player, currency } = props
   return [
     { name: 'Overall', value: player.overall ?? player.Overall ?? '–' },
-    { name: 'Value', value: valueText(player, currency) },
-    { name: 'Weekly wage', value: wageText(player, currency) },
-    player.contractEnd && { name: 'Contract', value: monthText(player.contractEnd) },
+    { name: 'Value', value: valueText(player, currency), ofNow: true },
+    { name: 'Weekly wage', value: wageText(player, currency), ofNow: true },
+    player.contractEnd && { name: 'Contract', value: monthText(player.contractEnd), ofNow: true },
   ].filter(Boolean)
 })
 
@@ -301,6 +356,8 @@ async function copyName() {
 .badge {
     --hue: var(--text-secondary);
 
+    display: inline-grid;
+    justify-items: center;
     padding: 2px 8px;
     border: 1px solid color-mix(in srgb, var(--hue) 65%, transparent);
     border-radius: 5px;
@@ -310,6 +367,15 @@ async function copyName() {
     font-weight: 550;
     line-height: 1.35;
     white-space: nowrap;
+
+    // As wide as its text can get in any year, one text on each line.
+    &[data-room]::after {
+        content: attr(data-room);
+        height: 0;
+        overflow: hidden;
+        visibility: hidden;
+        white-space: pre;
+    }
 
     &--position { --hue: #3f51b5; }
     &--age { --hue: #1565c0; }

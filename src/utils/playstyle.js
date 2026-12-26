@@ -1,4 +1,4 @@
-import { getMainPosition } from './comparisonGroups'
+import { getMainPosition, getPlayablePositions } from './comparisonGroups'
 import { hasPhaseRoles } from './playerRoles'
 import { ATTRIBUTE_NAME_TO_KEY, FM27_PLAYSTYLES, PLAYSTYLE_TAGLINES } from './playstyleTaglines'
 
@@ -20,6 +20,14 @@ export function getBestPlaystyle(player) {
     const fit = getFit(player, playstyle.fm_attributes)
     if (fit > bestFit) [best, bestFit] = [playstyle, fit]
   }
-  const fm27Name = hasPhaseRoles(player) && FM27_PLAYSTYLES[best?.playstyle]
-  return fm27Name ? { ...best, playstyle: fm27Name } : best
+  return best && { ...best, playstyle: nameFor(player, best) }
 }
+
+const nameFor = (player, { playstyle }) =>
+  (hasPhaseRoles(player) && FM27_PLAYSTYLES[playstyle]) || playstyle
+
+/** Every playstyle that could suit a player best, whatever their attributes. */
+export const getPlaystyleNames = (player) =>
+  getPlayablePositions(player)
+    .flatMap((position) => PLAYSTYLE_TAGLINES[position] || [])
+    .map((playstyle) => nameFor(player, playstyle))

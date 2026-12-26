@@ -158,9 +158,11 @@ export function usePlayerDetails(props, then = () => null) {
   // The managed club. The dialog works without one.
   const squad = useLatest(() => fetchManagedSquad(props.datasetId))
   const managedClub = computed(() => squad.value.value)
-  const stars = useLatest(() =>
-    fetchScoutStars(props.datasetId, uidOf(props.player), position.value)
-  )
+  const stars = useLatest(async () => {
+    const [uid, starsPosition] = [uidOf(props.player), position.value]
+    const found = await fetchScoutStars(props.datasetId, uid, starsPosition)
+    return found && { ...found, uid, position: starsPosition }
+  })
 
   // The player to compare with: nobody until the user picks one.
   const opponentUid = ref('')
@@ -273,9 +275,10 @@ export function usePlayerDetails(props, then = () => null) {
     },
     { immediate: true }
   )
-  watch([managedClub, position], ([club, pos]) => {
-    if (club && pos) stars.load()
-    else stars.clear()
+  // They are against today's squad and division, so those of today stay for an earlier year.
+  watch([managedClub, position, () => !then()], ([club, pos, isNow]) => {
+    if (!club || !pos) stars.clear()
+    else if (isNow) stars.load({ keepOld: stars.value.value?.uid === uidOf(props.player) })
   })
 
   return {
@@ -328,8 +331,8 @@ export function usePlayerDetails(props, then = () => null) {
 
     positions,
     position,
-    // Against today's squad and division, so not for an earlier year.
-    stars: computed(() => ofNow(stars.value.value)),
+    /** { squadStars, divisionStars, position }, always as of now. */
+    stars: stars.value,
     managedClub,
     managedTeamMissing: computed(
       () => !managedClub.value && !squad.isLoading.value && !squad.error.value

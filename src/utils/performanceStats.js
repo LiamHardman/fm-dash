@@ -123,22 +123,27 @@ export function formatStat(key, value) {
 
 /**
  * The performance stats that a player has, as columns of categories.
+ * @param {Object} player
+ * @param {boolean} isGoalkeeper
+ * @param {(key: string) => boolean} [isShown] which stats to list, also those without a value
  * @returns {{ name: string, stats: { key, name, value, lowerIsBetter }[] }[][]}
  */
-export function getPerformanceColumns(player, isGoalkeeper) {
+export function getPerformanceColumns(
+  player,
+  isGoalkeeper,
+  isShown = (key) => getStat(player, key) !== null
+) {
   return (isGoalkeeper ? GOALKEEPER_COLUMNS : OUTFIELD_COLUMNS)
     .map((categories) =>
       categories
         .map(([name, keys]) => ({
           name,
-          stats: keys
-            .map((key) => ({
-              key,
-              name: STATS[key],
-              value: getStat(player, key),
-              lowerIsBetter: LOWER_IS_BETTER.has(key),
-            }))
-            .filter(({ value }) => value !== null),
+          stats: keys.filter(isShown).map((key) => ({
+            key,
+            name: STATS[key],
+            value: getStat(player, key),
+            lowerIsBetter: LOWER_IS_BETTER.has(key),
+          })),
         }))
         .filter(({ stats }) => stats.length > 0)
     )

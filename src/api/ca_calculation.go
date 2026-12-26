@@ -149,9 +149,24 @@ var casPositionWeights = map[string][]float64{
 //
 // Returns 0 if the position is unknown or no valid attribute data is available.
 func calculateCASForPosition(playerNumericAttributes map[string]int, shortPositionKey string) int {
+	ca, ok := casForPosition(func(attrKey string) float64 {
+		return float64(playerNumericAttributes[attrKey])
+	}, shortPositionKey)
+	if !ok {
+		return 0
+	}
+	return boundedAbility(ca)
+}
+
+// boundedAbility rounds an ability to the 1-200 scale.
+func boundedAbility(ca float64) int { return max(1, min(200, int(math.Round(ca)))) }
+
+// casForPosition is calculateCASForPosition before rounding. attribute gives values on the 1-20
+// scale, which can have decimals, and 0 for one that is absent.
+func casForPosition(attribute func(string) float64, shortPositionKey string) (float64, bool) {
 	weights, ok := casPositionWeights[shortPositionKey]
 	if !ok || len(weights) != len(casAttrOrder) {
-		return 0
+		return 0, false
 	}
 
 	// Compute the weighted average over attributes that have a non-zero position weight.
@@ -163,39 +178,20 @@ func calculateCASForPosition(playerNumericAttributes map[string]int, shortPositi
 			continue
 		}
 
-		attrValue := 1 // default to minimum if attribute is absent
-		if v, exists := playerNumericAttributes[attrKey]; exists && v > 0 {
-			attrValue = v
-		}
-		// Clamp to valid FM range [1, 20]
-		if attrValue < 1 {
-			attrValue = 1
-		} else if attrValue > 20 {
-			attrValue = 20
-		}
-
-		sumWeightedAttrs += float64(attrValue) * w
+		// Clamp to valid FM range [1, 20], which also takes an absent attribute as the minimum.
+		sumWeightedAttrs += max(1, min(20, attribute(attrKey))) * w
 		sumWeights += w
 	}
 
 	if sumWeights == 0 {
-		return 0
+		return 0, false
 	}
 
 	weightedAvg := sumWeightedAttrs / sumWeights
 
 	// Linear equation: CA = 19.8 × weightedAvg − 117.8
 	// Derived from: attr=6 → CA=1, attr=16 → CA=199 (slope = 198/10 = 19.8)
-	ca := 19.8*weightedAvg - 117.8
-
-	result := int(math.Round(ca))
-	if result < 1 {
-		return 1
-	}
-	if result > 200 {
-		return 200
-	}
-	return result
+	return 19.8*weightedAvg - 117.8, true
 }
 
 // CalculateCAS computes the Current Ability (CA) estimate for a player using the fm21-cas

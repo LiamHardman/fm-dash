@@ -1,26 +1,19 @@
 <template>
     <div>
         <!-- Without stats, the card has the space to itself. -->
-        <slot v-if="minutes === 0 || !hasStats" name="card" />
-        <div v-if="minutes === 0" class="detail-empty">
-            <template v-if="details.seasonShown">
-                <b>No minutes that season</b>
-                {{ player.name }} did not play in the {{ details.seasonShown }} season.
-            </template>
-            <template v-else>
-                <b>No minutes this season</b>
-                {{ player.name }} has not played in the current season, so there is nothing to compare.
-            </template>
+        <slot v-if="hasNoMinutes || !hasStats" name="card" />
+        <div v-if="hasNoMinutes" class="detail-empty">
+            <b>No minutes this season</b>
+            {{ player.name }} has not played in the current season, so there is nothing to compare.
         </div>
         <div v-else-if="!hasStats" class="detail-empty">
             <b>No performance stats</b>
-            This import has none for {{ player.name }}{{ details.seasonShown && ` in the ${details.seasonShown} season` }}.
+            This import has none for {{ player.name }}.
         </div>
         <template v-else>
-            <p v-if="details.seasonShown" class="detail-note">
-                {{ details.seasonShown }} season. The save keeps only these stats of past seasons.
+            <p v-if="noteNow" class="detail-note stat-note">
+                {{ details.seasonShown ? `${details.seasonShown} season` : noteNow }}
             </p>
-            <p v-else-if="tooFewMinutes" class="detail-note">Only {{ minutesText }}: bars need {{ details.minMinutes }}.</p>
             <div class="stat-columns" :class="{ 'stat-columns--compact': compact }">
                 <div v-for="(categories, index) in columns" :key="index">
                     <slot v-if="index === 0" name="card" />
@@ -35,8 +28,8 @@
                         >
                             <span class="stat__name">{{ stat.name }}</span>
                             <span class="stat__value">{{ formatStat(stat.key, stat.value) }}</span>
-                            <!-- An earlier year has nothing to compare with, and an empty bar looks like a bad score. -->
-                            <span class="stat__track" :class="{ 'stat__track--none': details.seasonShown }" aria-hidden="true">
+                            <!-- Empty for an earlier year, which has nothing to compare with. -->
+                            <span class="stat__track" aria-hidden="true">
                                 <i
                                     v-if="details.statPercentile(stat.key) !== null"
                                     class="stat__bar"
@@ -69,6 +62,7 @@
 <script setup>
 import { computed, useSlots } from 'vue'
 import { formatStat, getPerformanceColumns, getStat } from '../../utils/performanceStats'
+import { SEASON_STAT_KEYS } from '../../utils/playerYears'
 import InfoTooltip from './InfoTooltip.vue'
 
 const props = defineProps({
@@ -76,13 +70,22 @@ const props = defineProps({
   details: { type: Object, required: true },
   // Two narrow columns, the first of which starts with the player's card if there is one.
   compact: { type: Boolean, default: false },
+  // The player can be shown in earlier years. The same stats are then listed in each, with or
+  // without a value.
+  hasYears: { type: Boolean, default: false },
 })
 
 const player = computed(() => props.details.player)
 const opponent = computed(() => props.details.opponent)
-const minutes = computed(() => getStat(player.value, 'Mins'))
-const minutesText = computed(() => `${formatStat('Mins', minutes.value)} minutes`)
-const tooFewMinutes = computed(() => minutes.value && minutes.value < props.details.minMinutes)
+const minutesNow = computed(() => getStat(props.details.playerNow, 'Mins'))
+const hasNoMinutes = computed(() => minutesNow.value === 0 && !props.hasYears)
+// About the current season. An earlier one has a note of its own in the same place.
+const noteNow = computed(() => {
+  const { minMinutes } = props.details
+  if (props.hasYears && !minutesNow.value) return 'No minutes this season'
+  if (!minutesNow.value || minutesNow.value >= minMinutes) return ''
+  return `Only ${formatStat('Mins', minutesNow.value)} minutes: bars need ${minMinutes}.`
+})
 
 // The categories of both compact columns, about as long as each other.
 const COMPACT = {
@@ -98,7 +101,11 @@ const COMPACT = {
   goalkeeperWithCard: [['General'], ['Shot stopping', 'Passing']],
 }
 const slots = useSlots()
-const wideColumns = computed(() => getPerformanceColumns(player.value, props.details.isGoalkeeper))
+const isListed = (key) =>
+  (props.hasYears && SEASON_STAT_KEYS.has(key)) || getStat(props.details.playerNow, key) !== null
+const wideColumns = computed(() =>
+  getPerformanceColumns(player.value, props.details.isGoalkeeper, isListed)
+)
 const hasStats = computed(() => wideColumns.value.length > 0)
 const columns = computed(() => {
   if (!props.compact) return wideColumns.value
@@ -147,6 +154,12 @@ function hintsFor({ key, lowerIsBetter }) {
 </script>
 
 <style lang="scss" scoped>
+.stat-note {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .stat-columns {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
@@ -217,10 +230,6 @@ function hintsFor({ key, lowerIsBetter }) {
         height: 6px;
         border-radius: 3px;
         background: var(--track);
-
-        &--none {
-            visibility: hidden;
-        }
     }
 
     &__bar {

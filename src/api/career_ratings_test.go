@@ -43,6 +43,7 @@ func TestCareerHistoryMonth(t *testing.T) {
 				raw[code] = value
 			}
 			player := Player{UID: 77, Name: "Career player", Position: position}.WithMaps(PlayerMaps{Raw: raw})
+			player.SaveCA, player.PA = 150, 170
 			EnhancePlayerWithCalculations(&player, RoleSetFM27)
 			return player
 		}
@@ -56,6 +57,8 @@ func TestCareerHistoryMonth(t *testing.T) {
 			careerHistoryHandler(rec, httptest.NewRequest(http.MethodGet, "/api/career-history/"+careerTestDataset+"/"+path, nil))
 			return rec
 		}
+		// 5 less on all attributes is 99 less ability (casForPosition), and today's is the save's own.
+		abilities := map[string]int{"2047-06": 51, "2048-06": 150}
 		for at, value := range map[string]string{"2047-06": "10", "2048-06": "15"} {
 			rec := get("77/" + at)
 			if rec.Code != http.StatusOK {
@@ -66,6 +69,9 @@ func TestCareerHistoryMonth(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := imported(value)
+			if got.SaveCAEstimate != abilities[at] {
+				t.Errorf("%s in %s: ability = %d, want %d", position, at, got.SaveCAEstimate, abilities[at])
+			}
 			if got.Overall != want.Overall || got.Overall == 0 || got.BestRoleOverall != want.BestRoleOverall ||
 				got.TotalStats != want.TotalStats || got.PAC != want.PAC || got.PHY != want.PHY || got.DIV != want.DIV {
 				t.Errorf("%s in %s = %+v, want the ratings of %+v", position, at, got, want)
