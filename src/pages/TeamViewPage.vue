@@ -2,22 +2,21 @@
     <q-page class="team-view-page">
         <div class="page-container">
             <PageHeader
+                v-if="!selectedTeamName || pageLoadingError"
                 title="Team View"
-                subtitle="Tactical analysis, formation optimization, and squad insights for any team."
+                subtitle="A team's best XI, squad depth and players."
                 icon="groups"
             >
                 <template #actions>
                     <q-btn
                         v-if="!pageLoadingError && currentDatasetId"
-                        unelevated
-                        icon-right="share"
-                        label="Share Dataset"
+                        outline
+                        no-caps
                         color="primary"
+                        icon="share"
+                        label="Share dataset"
                         @click="shareDataset"
-                        class="share-btn-modern"
-                    >
-                        <q-tooltip>Share this dataset with others</q-tooltip>
-                    </q-btn>
+                    />
                 </template>
             </PageHeader>
 
@@ -65,144 +64,132 @@
             <!-- Main Team Content -->
             <div v-if="!pageLoading && !pageLoadingError && selectedTeamName && !loadingTeam" class="team-dashboard">
                 
-                <!-- Team Header Section (replaces hero) -->
-                <GradientBackground
-                    :image-url="teamLogoUrl"
-                    :fallback-gradient="'var(--brand-gradient)'"
-                    :intensity="0.4"
-                    class="team-hero-section"
-                >
-                    <div class="team-hero-content">
-                        <div class="team-primary-info">
-                            <div class="team-name-section">
-                                <div class="team-title-with-logo">
-                                    <TeamLogo 
-                                        :team-name="selectedTeamName"
-                                        :size="48"
-                                        class="team-logo-header"
-                                    />
-                                    <h1 class="team-name-hero">{{ selectedTeamName }}</h1>
-                                </div>
-                                <div v-if="teamDivision" class="team-division-hero">
-                                    <q-icon name="military_tech" size="1.2rem" />
-                                    <span>{{ teamDivision }}</span>
-                                </div>
-                            </div>
-                            
-                            <!-- Star Rating Display -->
-                            <div v-if="bestTeamAverageOverall !== null" class="star-rating-display">
-                                <div class="overall-score">{{ bestTeamAverageOverall }}</div>
-                                <div class="star-container">
-                                    <span
-                                        v-for="star in 5"
-                                        :key="star"
-                                        class="star-modern"
-                                        :class="getStarClass(bestTeamAverageOverall, star)"
-                                    >
-                                        ★
-                                    </span>
-                                </div>
-                                <div class="rating-label">Overall Rating</div>
+                <SectionCard class="team-pane">
+                    <div class="team-pane__top">
+                        <div class="team-identity">
+                            <TeamLogo :team-name="selectedTeamName" :size="72" />
+                            <div class="team-identity__text">
+                                <h1 class="team-name">{{ selectedTeamName }}</h1>
+                                <div v-if="teamDivision" class="team-division">{{ teamDivision }}</div>
                             </div>
                         </div>
-                        
-                        <!-- Performance Metrics -->
-                        <div v-if="currentTeamSectionRatings.attRating > 0 || currentTeamSectionRatings.midRating > 0 || currentTeamSectionRatings.defRating > 0" class="performance-metrics">
-                            <div class="metrics-grid">
-                                <div v-if="currentTeamSectionRatings.attRating > 0" class="metric-card attack">
-                                    <div class="metric-icon">⚔️</div>
-                                    <div class="metric-value" :class="getOverallClass(currentTeamSectionRatings.attRating)">
-                                        {{ currentTeamSectionRatings.attRating }}
-                                    </div>
-                                    <div class="metric-label">Attack</div>
-                                </div>
-                                <div v-if="currentTeamSectionRatings.midRating > 0" class="metric-card midfield">
-                                    <div class="metric-icon">⚽</div>
-                                    <div class="metric-value" :class="getOverallClass(currentTeamSectionRatings.midRating)">
-                                        {{ currentTeamSectionRatings.midRating }}
-                                    </div>
-                                    <div class="metric-label">Midfield</div>
-                                </div>
-                                <div v-if="currentTeamSectionRatings.defRating > 0" class="metric-card defense">
-                                    <div class="metric-icon">🛡️</div>
-                                    <div class="metric-value" :class="getOverallClass(currentTeamSectionRatings.defRating)">
-                                        {{ currentTeamSectionRatings.defRating }}
-                                    </div>
-                                    <div class="metric-label">Defense</div>
-                                </div>
+
+                        <div v-if="ratings.length" class="team-ratings">
+                            <div v-for="rating in ratings" :key="rating.label" class="team-rating">
+                                <div class="team-rating__label">{{ rating.label }}</div>
+                                <div class="team-rating__value" :class="getOverallClass(rating.value)">{{ rating.value }}</div>
+                                <StarRating :stars="getStarRating(rating.value)" :show-label="false" />
                             </div>
                         </div>
+
+                        <q-btn
+                            v-if="currentDatasetId"
+                            outline
+                            no-caps
+                            color="primary"
+                            icon="share"
+                            label="Share dataset"
+                            @click="shareDataset"
+                        />
                     </div>
-                </GradientBackground>
+                </SectionCard>
 
-                <!-- Prestige Player Cards -->
-                <div v-if="teamPlayers.length > 0" class="prestige-cards-section">
-                    <div class="prestige-cards-row">
-                        <div v-if="iconCardPlayer" class="prestige-card-wrapper">
-                            <PlayerCards
-                                :player="iconCardPlayer"
-                                edition="icon"
-                                :positionOverride="getDisplayPosition(iconCardPlayer)"
-                                :datasetId="currentDatasetId"
-                                :currency-symbol="detectedCurrencySymbol"
-                            />
-                            <div class="prestige-card-label icon-label">Highest Rating: {{ iconCardPlayer.originalOverall }}</div>
-                        </div>
-                        <div v-if="heroCardPlayer" class="prestige-card-wrapper">
-                            <PlayerCards
-                                :player="heroCardPlayer"
-                                edition="hero"
-                                :positionOverride="getDisplayPosition(heroCardPlayer)"
-                                :datasetId="currentDatasetId"
-                                :currency-symbol="detectedCurrencySymbol"
-                            />
-                            <div class="prestige-card-label hero-label">Old but gold, {{ heroCardPlayer.originalOverall }} rating and {{ heroCardPlayer.originalAge }} age</div>
-                        </div>
-                        <div v-if="motmCardPlayer" class="prestige-card-wrapper">
-                            <PlayerCards
-                                :player="motmCardPlayer"
-                                edition="motm"
-                                :positionOverride="getDisplayPosition(motmCardPlayer)"
-                                :datasetId="currentDatasetId"
-                                :currency-symbol="detectedCurrencySymbol"
-                            />
-                            <div class="prestige-card-label motm-label">Top Performer: {{ motmCardPlayer.originalAvgRating }}</div>
-                        </div>
-                    </div>
-                </div>
+                <EmptyState
+                    v-if="!teamPlayers.length"
+                    icon="person_off"
+                    title="No Players Found"
+                    :description="calculationMessage"
+                />
 
-                <!-- Formation & Tactics Section -->
-                <div class="formation-tactics-layout">
-                    <SectionCard title="Tactical Setup" icon="grid_view" class="formation-card">
-                        <p class="card-subtitle">Optimize your formation and lineup</p>
+                <template v-else>
+                    <q-tabs v-model="view" class="view-tabs" align="left" no-caps active-color="primary" indicator-color="primary">
+                        <q-tab name="overview" icon="dashboard" label="Overview" />
+                        <q-tab name="lineup" icon="stadium" label="Lineup and depth" />
+                        <q-tab name="squad" icon="groups" :label="`Squad (${teamPlayers.length})`" />
+                    </q-tabs>
 
+                    <template v-if="view === 'overview'">
+                        <div class="overview">
+                            <SectionCard title="Best XI" icon="stadium">
+                                <template #actions>
+                                    <q-btn outline dense no-caps color="primary" class="q-px-sm" label="Edit lineup" @click="view = 'lineup'" />
+                                </template>
+                                <p class="card-note">{{ selectedFormationKey ? formationName : calculationMessage }}</p>
+                                <PitchDisplay
+                                    v-if="selectedFormationKey"
+                                    class="overview-pitch"
+                                    :formation="currentFormationLayout"
+                                    :players="bestTeamPlayersForPitch"
+                                    disable-drag
+                                    @player-click="handlePlayerSelectedFromTeam"
+                                />
+                            </SectionCard>
+
+                            <SectionCard title="Standout players" icon="star">
+                                <div class="standouts">
+                                    <figure v-for="standout in standouts" :key="standout.edition" class="standout">
+                                        <PlayerCards
+                                            interactive
+                                            :player="standout.card"
+                                            :edition="standout.edition"
+                                            :position-override="getDisplayPosition(standout.card)"
+                                            :dataset-id="currentDatasetId"
+                                            :currency-symbol="detectedCurrencySymbol"
+                                            :aria-label="`${standout.label}: ${standout.player.name}`"
+                                            @click="handlePlayerSelectedFromTeam(standout.player)"
+                                        />
+                                        <figcaption>
+                                            <div class="standout__label">{{ standout.label }}</div>
+                                            <div class="standout__value">{{ standout.value }}</div>
+                                            <div class="standout__detail">{{ standout.detail }}</div>
+                                        </figcaption>
+                                    </figure>
+                                </div>
+                            </SectionCard>
+                        </div>
+
+                        <SectionCard v-if="depth.length" title="Depth by position" icon="groups_3">
+                            <p class="card-note">The starter's rating, then the next best option's.</p>
+                            <div class="cover-grid">
+                                <div v-for="slot in depth" :key="slot.id" class="cover" :class="slot.alert">
+                                    <div class="depth-header">
+                                        <span class="depth-name">{{ slot.name }}</span>
+                                        <span class="depth-count" :class="slot.alert">{{ slot.countLabel }}</span>
+                                    </div>
+                                    <div class="cover__ratings">
+                                        <template v-if="slot.entries.length">
+                                            <span class="rating-chip" :class="getOverallClass(slot.entries[0].overallInRole)">{{ slot.entries[0].overallInRole }}</span>
+                                            then
+                                            <span v-if="slot.entries[1]" class="rating-chip" :class="getOverallClass(slot.entries[1].overallInRole)">{{ slot.entries[1].overallInRole }}</span>
+                                            <template v-else>nobody</template>
+                                        </template>
+                                        <template v-else>No suitable players</template>
+                                    </div>
+                                    <q-btn v-if="slot.alert" outline dense no-caps size="sm" icon="person_add" label="Recommend signing" @click="openRecommendSigning(slot)" />
+                                </div>
+                            </div>
+                        </SectionCard>
+                    </template>
+
+                    <SectionCard v-else-if="view === 'lineup'">
                         <div class="formation-controls">
                             <q-select
                                 v-model="selectedFormationKey"
                                 :options="formationOptions"
-                                label="Select Formation"
+                                label="Formation"
                                 outlined
+                                dense
                                 emit-value
                                 map-options
                                 class="formation-select"
-                                :label-color="quasarInstance.dark.isActive ? 'grey-4' : ''"
                             />
-
-                            <q-banner
-                                v-if="calculationMessage"
-                                class="calculation-banner"
-                                :class="calculationMessageClass"
-                            >
-                                {{ calculationMessage }}
-                            </q-banner>
+                            <p class="formation-message" role="status">{{ calculationMessage }}</p>
+                            <q-btn v-if="lineupMoved" outline no-caps color="primary" icon="restart_alt" label="Reset to best XI" @click="resetLineup" />
                         </div>
-                    </SectionCard>
 
-                    <SectionCard v-if="selectedFormationKey" title="Formation View" icon="stadium" class="pitch-card">
-                        <p class="card-subtitle">Interactive pitch with your starting XI</p>
-
-                        <div class="pitch-stage">
+                        <div v-if="selectedFormationKey" class="lineup">
                             <PitchDisplay
+                                class="lineup-pitch"
                                 :formation="currentFormationLayout"
                                 :players="bestTeamPlayersForPitch"
                                 display-mode="cards"
@@ -211,123 +198,45 @@
                                 @player-click="handlePlayerSelectedFromTeam"
                                 @player-moved="handlePlayerMovedOnPitch"
                             />
+
+                            <div class="depth-grid">
+                                <section v-for="slot in depth" :key="slot.id" class="depth-slot" :class="slot.alert">
+                                    <header class="depth-header">
+                                        <h3 class="depth-name">{{ slot.name }}</h3>
+                                        <span class="depth-count" :class="slot.alert">{{ slot.countLabel }}</span>
+                                    </header>
+                                    <ol v-if="slot.entries.length" class="depth-players">
+                                        <li v-for="(entry, index) in slot.entries" :key="entry.player.uid ?? entry.player.name">
+                                            <button type="button" class="depth-player" @click="handlePlayerSelectedFromTeam(entry.player)">
+                                                <span class="depth-player__rank">{{ index + 1 }}</span>
+                                                <span class="depth-player__text">
+                                                    <span class="depth-player__name">{{ entry.player.name }}</span>
+                                                    <span class="depth-player__positions">{{ entry.player.shortPositions?.slice(0, 2).join(', ') || 'N/A' }}</span>
+                                                </span>
+                                                <span class="rating-chip" :class="getOverallClass(entry.overallInRole)">{{ entry.overallInRole }}</span>
+                                            </button>
+                                        </li>
+                                    </ol>
+                                    <p v-else class="card-note">No suitable players</p>
+                                    <q-btn v-if="slot.alert" outline dense no-caps size="sm" icon="person_add" label="Recommend signing" class="full-width" @click="openRecommendSigning(slot)" />
+                                </section>
+                            </div>
                         </div>
                     </SectionCard>
 
-                    <SectionCard
-                        v-if="selectedFormationKey && Object.keys(squadComposition).length > 0"
-                        title="Squad Depth"
-                        icon="groups_3"
-                        class="squad-depth-card"
-                    >
-                        <p class="card-subtitle">Player availability by position — positions with thin coverage are flagged</p>
-
-                        <div class="squad-depth-grid">
-                                <div
-                                    v-for="slot in currentFormationLayout.flatMap(row => row.positions)"
-                                    :key="slot.id"
-                                    class="depth-position-modern"
-                                    :class="getDepthAlertClass(slot.id)"
-                                >
-                                    <div class="position-header">
-                                        <span class="position-name">
-                                            {{ getSlotDisplayName(slot, currentFormationLayout.flatMap(r => r.positions)) }}
-                                        </span>
-                                        <div class="position-header-right">
-                                            <span class="player-count">
-                                                {{ squadComposition[slot.id]?.length || 0 }} players
-                                            </span>
-                                            <q-icon
-                                                v-if="(squadComposition[slot.id]?.length || 0) === 0"
-                                                name="warning"
-                                                color="negative"
-                                                size="xs"
-                                                class="q-ml-xs"
-                                            />
-                                            <q-icon
-                                                v-else-if="(squadComposition[slot.id]?.length || 0) === 1"
-                                                name="warning"
-                                                color="warning"
-                                                size="xs"
-                                                class="q-ml-xs"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div v-if="squadComposition[slot.id] && squadComposition[slot.id].length > 0" class="depth-players-modern">
-                                        <div
-                                            v-for="(playerEntry, index) in squadComposition[slot.id].slice(0, 3)"
-                                            :key="playerEntry.player.name + '-' + slot.id + '-' + index"
-                                            class="player-card-mini"
-                                            :class="{ 'is-starter': index === 0 }"
-                                            @click="handlePlayerSelectedFromTeam(playerEntry.player)"
-                                        >
-                                            <div class="player-rank">{{ index + 1 }}</div>
-                                            <div class="player-info">
-                                                <div class="player-name">{{ playerEntry.player.name }}</div>
-                                                <div class="player-positions">
-                                                    {{ playerEntry.player.shortPositions?.slice(0, 2).join(', ') || 'N/A' }}
-                                                </div>
-                                            </div>
-                                            <div class="player-rating" :class="getOverallClass(playerEntry.overallInRole)">
-                                                {{ playerEntry.overallInRole }}
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div v-else class="no-players-state">
-                                        <q-icon name="person_off" size="1.5rem" />
-                                        <span>No suitable players</span>
-                                    </div>
-
-                                    <!-- Recommend Signing button for thin positions -->
-                                    <div
-                                        v-if="(squadComposition[slot.id]?.length || 0) < 2"
-                                        class="recommend-signing-row"
-                                    >
-                                        <q-btn
-                                            flat
-                                            dense
-                                            :color="(squadComposition[slot.id]?.length || 0) === 0 ? 'negative' : 'warning'"
-                                            icon="person_add"
-                                            label="Recommend Signing"
-                                            size="sm"
-                                            class="recommend-btn full-width"
-                                            @click="openRecommendSigning(slot)"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                    </SectionCard>
-                </div>
-
-                <!-- Players Table -->
-                <SectionCard title="Squad Overview" icon="group" class="players-table-card">
-                    <p class="card-subtitle">
-                        All {{ teamPlayers.length }} players in {{ selectedTeamName }}
-                    </p>
-
-                    <div class="table-container">
+                    <SectionCard v-else :title="`Squad (${teamPlayers.length})`" icon="groups">
                         <PlayerDataTable
                             ref="playerTable"
-                            v-if="teamPlayers.length > 0"
                             :players="teamPlayers"
-                            :loading="false"
-                            @player-selected="handlePlayerSelectedFromTeam"
-                            @team-selected="handleTeamSelected"
+                            :exclude-columns="['club']"
                             :is-goalkeeper-view="teamIsGoalkeeperView"
                             :currency-symbol="detectedCurrencySymbol"
                             :dataset-id="currentDatasetId"
-                            class="modern-table"
+                            @player-selected="handlePlayerSelectedFromTeam"
+                            @team-selected="handleTeamSelected"
                         />
-                        <EmptyState
-                            v-else
-                            icon="person_off"
-                            title="No Players Found"
-                            description="No players found for this team with the current data filters."
-                        />
-                    </div>
-                </SectionCard>
+                    </SectionCard>
+                </template>
             </div>
 
             <!-- Additional Banners -->
@@ -353,7 +262,7 @@
         <!-- Player Detail Dialog -->
         <PlayerDetailDialog
             :player="playerForDetailView"
-            :open-beside="(step) => $refs.playerTable?.openBeside(playerForDetailView, step)"
+            :open-beside="openBeside"
             :show="showPlayerDetailDialog"
             @close="showPlayerDetailDialog = false"
             :currency-symbol="detectedCurrencySymbol"
@@ -362,16 +271,15 @@
 </template>
 
 <script>
-import { useQuasar } from 'quasar'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import GradientBackground from '../components/GradientBackground.vue'
 import EmptyState from '../components/layout/EmptyState.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
 import SectionCard from '../components/layout/SectionCard.vue'
 import PitchDisplay from '../components/PitchDisplay.vue'
 import PlayerCards from '../components/PlayerCards.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
+import StarRating from '../components/StarRating.vue'
 import TeamLogo from '../components/TeamLogo.vue'
 import { getSlotDisplayName, getSlotExactPositions } from '../composables/useBestXI'
 import { useLineup } from '../composables/useLineup'
@@ -382,7 +290,7 @@ import { boostPlayer, getOverallValue } from '../utils/cardBoost'
 import { getUnifiedRatingClass as ratingColourClass } from '../utils/colourSets'
 import { debounce } from '../utils/debounce'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
-import { getStarFill } from '../utils/starRating'
+import { getStarRating } from '../utils/starRating'
 
 // Currency utils are not directly used here for formatting,
 // but PlayerDataTable and PlayerDetailDialog will use them with the passed symbol.
@@ -394,14 +302,13 @@ export default {
     PlayerDetailDialog,
     PitchDisplay,
     PlayerCards,
+    StarRating,
     TeamLogo,
-    GradientBackground,
     PageHeader,
     SectionCard,
     EmptyState,
   },
   setup() {
-    const quasarInstance = useQuasar()
     const router = useRouter()
     const route = useRoute()
     const playerStore = usePlayerStore()
@@ -416,12 +323,8 @@ export default {
     const detectedCurrencySymbol = computed(() => playerStore.detectedCurrencySymbol)
     const currentDatasetId = computed(() => playerStore.currentDatasetId)
 
-    // Computed property for team logo URL for gradient background
-    const teamLogoUrl = computed(() => {
-      if (!selectedTeamName.value) return null
-      // We'll use the same API endpoint that TeamLogo component uses
-      return `/api/logos?teamId=${encodeURIComponent(selectedTeamName.value)}&size=256`
-    })
+    const view = ref('overview') // or 'lineup' or 'squad'
+    const playerTable = ref(null)
 
     const playerForDetailView = ref(null)
     const showPlayerDetailDialog = ref(false)
@@ -498,19 +401,57 @@ export default {
       return null
     })
 
-    const getStarClass = (overall, position) => `star-${getStarFill(overall, position)}`
+    const ratings = computed(() => {
+      const { attRating, midRating, defRating } = lineup.lineRatings.value
+      return [
+        { label: 'Overall', value: lineup.averageOverall.value },
+        { label: 'Attack', value: attRating },
+        { label: 'Midfield', value: midRating },
+        { label: 'Defence', value: defRating },
+      ].filter(({ value }) => value > 0)
+    })
+
+    const formationName = computed(
+      () =>
+        lineup.formationOptions.find(({ value }) => value === lineup.selectedFormationKey.value)
+          ?.label
+    )
 
     const handlePlayerSelectedFromTeam = (player) => {
       playerForDetailView.value = player
       showPlayerDetailDialog.value = true
     }
 
-    const getDepthAlertClass = (slotId) => {
-      const count = lineup.squadComposition.value[slotId]?.length || 0
-      if (count === 0) return 'depth-alert-critical'
-      if (count === 1) return 'depth-alert-thin'
-      return ''
+    // For the arrow keys of the player dialog: the squad table's own order while it is shown,
+    // and otherwise the squad from best to worst.
+    const openBeside = (step) => {
+      const current = playerForDetailView.value
+      if (playerTable.value) {
+        playerTable.value.openBeside(current, step)
+        return
+      }
+      const uidOf = (player) => String(player.uid ?? player.UID ?? player.name)
+      const squad = [...teamPlayers.value].sort((a, b) => getOverallValue(b) - getOverallValue(a))
+      const index = squad.findIndex((player) => uidOf(player) === uidOf(current))
+      const beside = index === -1 ? null : squad[index + step]
+      if (beside) playerForDetailView.value = beside
     }
+
+    // The options in each slot of the formation, flagged when fewer than two can play there.
+    const depth = computed(() => {
+      const slots = lineup.currentFormationLayout.value.flatMap((row) => row.positions)
+      return slots.map((slot) => {
+        const entries = lineup.squadComposition.value[slot.id] ?? []
+        const count = entries.length
+        return {
+          ...slot,
+          name: getSlotDisplayName(slot, slots),
+          entries,
+          countLabel: count === 0 ? 'No cover' : count === 1 ? '1 player' : `${count} players`,
+          alert: { 0: 'is-critical', 1: 'is-thin' }[count] ?? '',
+        }
+      })
+    })
 
     // The Scouting page compares the market with this team in the thin position.
     const openRecommendSigning = (slot) => {
@@ -604,64 +545,64 @@ export default {
       })
     }
 
-    const iconCardPlayer = computed(() => {
-      if (!teamPlayers.value.length) return null
-      const best = teamPlayers.value.reduce((prev, curr) =>
-        getOverallValue(curr) > getOverallValue(prev) ? curr : prev
-      )
-      return {
-        ...createPrestigePlayer(best, 10, 85),
-        isIcon: true,
-        originalOverall: getOverallValue(best),
-      }
-    })
+    // Three special cards. A card shows a boosted player, and its caption the real figures.
+    const standouts = computed(() => {
+      const squad = teamPlayers.value
+      if (!squad.length) return []
+      const best = (players, scoreOf) =>
+        players.reduce((prev, curr) => (scoreOf(curr) > scoreOf(prev) ? curr : prev))
+      const ageOf = (player) => Number(player.age ?? player.Age ?? 0)
+      const averageRatingOf = (player) => Number(player['Av Rat'] ?? player.avRat ?? 0) || 0
 
-    const heroCardPlayer = computed(() => {
-      if (!teamPlayers.value.length) return null
-      const withApps = teamPlayers.value.filter((p) => {
-        const apps = Number(p.Apps ?? p.apps ?? p.Ap ?? 0)
-        return !Number.isNaN(apps) && apps >= 10
-      })
-      const pool = withApps.length > 0 ? withApps : teamPlayers.value
-      const oldest = pool.reduce((prev, curr) => {
-        const prevAge = Number(prev.age ?? prev.Age ?? 0)
-        const currAge = Number(curr.age ?? curr.Age ?? 0)
-        return currAge > prevAge ? curr : prev
-      })
-      return {
-        ...createPrestigePlayer(oldest, 8),
-        originalOverall: getOverallValue(oldest),
-        originalAge: Number(oldest.age ?? oldest.Age ?? 0),
-      }
-    })
+      const highest = best(squad, getOverallValue)
 
-    const motmCardPlayer = computed(() => {
-      if (!teamPlayers.value.length) return null
-      const withRating = teamPlayers.value.filter((p) => {
-        const rating = Number(p['Av Rat'] ?? p.avRat ?? 0)
-        return !Number.isNaN(rating) && rating > 0
-      })
-      let chosen
-      if (withRating.length > 0) {
-        chosen = withRating.reduce((prev, curr) => {
-          const prevRat = Number(prev['Av Rat'] ?? prev.avRat ?? 0)
-          const currRat = Number(curr['Av Rat'] ?? curr.avRat ?? 0)
-          return currRat > prevRat ? curr : prev
-        })
-      } else {
-        const sorted = [...teamPlayers.value].sort(
-          (a, b) => getOverallValue(b) - getOverallValue(a)
-        )
-        chosen = sorted[1] ?? sorted[0]
-      }
-      const avRat = Number(chosen['Av Rat'] ?? chosen.avRat ?? 0)
-      return {
-        ...createPrestigePlayer(chosen, 5),
-        originalAvgRating: avRat > 0 ? avRat : getOverallValue(chosen),
-      }
+      const regulars = squad.filter((p) => Number(p.Apps ?? p.apps ?? p.Ap ?? 0) >= 10)
+      const oldest = best(regulars.length ? regulars : squad, ageOf)
+
+      const rated = squad.filter((p) => averageRatingOf(p) > 0)
+      const byOverall = [...squad].sort((a, b) => getOverallValue(b) - getOverallValue(a))
+      const performer = rated.length ? best(rated, averageRatingOf) : (byOverall[1] ?? byOverall[0])
+      const averageRating = averageRatingOf(performer)
+
+      return [
+        {
+          edition: 'icon',
+          label: 'Highest rating',
+          player: highest,
+          card: { ...createPrestigePlayer(highest, 10, 85), isIcon: true },
+          value: getOverallValue(highest),
+          detail: 'overall',
+        },
+        {
+          edition: 'hero',
+          label: 'Old but gold',
+          player: oldest,
+          card: createPrestigePlayer(oldest, 8),
+          value: getOverallValue(oldest),
+          detail: `overall at age ${ageOf(oldest)}`,
+        },
+        {
+          edition: 'motm',
+          label: 'Top performer',
+          player: performer,
+          card: createPrestigePlayer(performer, 5),
+          value: averageRating > 0 ? averageRating.toFixed(2) : getOverallValue(performer),
+          detail: averageRating > 0 ? 'average rating' : 'overall',
+        },
+      ]
     })
 
     return {
+      view,
+      playerTable,
+      ratings,
+      formationName,
+      depth,
+      standouts,
+      openBeside,
+      lineupMoved: lineup.isMoved,
+      resetLineup: lineup.reset,
+      getStarRating,
       selectedTeamName,
       teamPlayers,
       loadingTeam,
@@ -670,33 +611,21 @@ export default {
       selectedFormationKey: lineup.selectedFormationKey,
       formationOptions: lineup.formationOptions,
       currentFormationLayout: lineup.currentFormationLayout,
-      squadComposition: lineup.squadComposition,
       bestTeamPlayersForPitch: lineup.starters,
-      bestTeamAverageOverall: lineup.averageOverall,
-      currentTeamSectionRatings: lineup.lineRatings,
       calculationMessage: lineup.calculationMessage,
-      calculationMessageClass: lineup.calculationMessageClass,
       playerForDetailView,
       showPlayerDetailDialog,
       handlePlayerSelectedFromTeam,
       handleTeamSelected,
-      getDepthAlertClass,
       openRecommendSigning,
       teamIsGoalkeeperView: lineup.isGoalkeeperView,
       teamDivision,
-      getStarClass,
       getOverallClass,
-      getSlotDisplayName,
       handlePlayerMovedOnPitch: lineup.movePlayer,
-      quasarInstance,
       router,
       detectedCurrencySymbol, // Expose currency symbol
       currentDatasetId,
       shareDataset,
-      teamLogoUrl,
-      iconCardPlayer,
-      heroCardPlayer,
-      motmCardPlayer,
       getDisplayPosition,
     }
   },
@@ -704,19 +633,13 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-// Local aliases onto the shared token system: geometry/elevation follow
-// --radius-*/--shadow-* so they track density/theme without per-component
-// dark-mode overrides. Decorative gradients (hero, prestige cards, pitch
-// turf) are intentionally left as bespoke hardcoded values — see the
-// tokens.scss precedent notes for why decorative/semantic colors stay put.
-$card-shadow: var(--shadow-2);
-$card-shadow-hover: var(--shadow-3);
-$border-radius: var(--radius-lg);
-$border-radius-small: var(--radius-sm);
+.team-view-page {
+    background: var(--surface-page);
+}
 
-// Page Layout
 .page-container {
-    max-width: var(--content-max-width);
+    // As wide as My Team: the squad table has as many columns as the Players page.
+    max-width: max(var(--content-max-width), 1600px);
     margin: 0 auto;
     padding: var(--page-gutter);
 
@@ -725,657 +648,339 @@ $border-radius-small: var(--radius-sm);
     }
 }
 
-// Loading States
 .loading-state {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 4rem 2rem;
+    gap: 1rem;
+    min-height: 40vh;
+    color: var(--text-secondary);
+}
 
-    .loading-text {
-        margin-top: 1.5rem;
-        font-size: 1.1rem;
+.team-dashboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--section-gap);
+}
+
+.team-pane__top {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1.5rem 3rem;
+}
+
+.team-identity {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex: 1 1 280px;
+    min-width: 0;
+
+    &__text {
+        min-width: 0;
+    }
+}
+
+.team-name {
+    margin: 0;
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: normal;
+    overflow-wrap: anywhere;
+}
+
+.team-division {
+    color: var(--text-secondary);
+}
+
+.team-ratings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 1.5rem;
+}
+
+.team-rating {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+
+    &__label {
+        font-size: 0.8rem;
         color: var(--text-secondary);
     }
-}
 
-// Team Dashboard
-.team-dashboard {
-    display: flex;
-    flex-direction: column;
-    gap: 2rem;
-}
-
-// Team Hero Section (replaces the hero section)
-.team-hero-section {
-    color: white;
-    border-radius: $border-radius;
-    padding: 3rem;
-    margin-bottom: 2rem;
-    position: relative;
-    overflow: hidden;
-    
-    .team-hero-content {
-        position: relative;
-        z-index: 2;
-        display: grid;
-        grid-template-columns: 1fr auto;
-        gap: 3rem;
-        align-items: center;
-        
-        @media (max-width: 1024px) {
-            grid-template-columns: 1fr;
-            gap: 2rem;
-            text-align: center;
-        }
-        
-        .team-primary-info {
-            display: flex;
-            flex-direction: column;
-            gap: 1.5rem;
-            
-            .team-name-section {
-                .team-title-with-logo {
-                    display: flex;
-                    align-items: center;
-                    gap: 1rem;
-                    justify-content: center;
-                    
-                    @media (max-width: 768px) {
-                        gap: 0.75rem;
-                    }
-                    
-                    .team-logo-header {
-                        width: 48px;
-                        height: 48px;
-                        flex-shrink: 0;
-                        
-                        @media (max-width: 768px) {
-                            width: 36px;
-                            height: 36px;
-                        }
-                    }
-                }
-                
-                .team-name-hero {
-                    font-size: 3.5rem;
-                    font-weight: 800;
-                    margin: 0;
-                    color: white;
-                    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-                    
-                    @media (max-width: 768px) {
-                        font-size: 2.5rem;
-                    }
-                }
-                
-                .team-division-hero {
-                    display: flex;
-                    align-items: center;
-                    gap: 0.75rem;
-                    font-size: 1.2rem;
-                    font-weight: 500;
-                    color: rgba(255, 255, 255, 0.9);
-                    
-                    .q-icon {
-                        color: #ffd700;
-                    }
-                    
-                    @media (max-width: 1024px) {
-                        justify-content: center;
-                    }
-                }
-            }
-            
-            .star-rating-display {
-                display: flex;
-                align-items: center;
-                gap: 1rem;
-                
-                @media (max-width: 1024px) {
-                    justify-content: center;
-                }
-                
-                .overall-score {
-                    font-size: 3rem;
-                    font-weight: 800;
-                    color: #ffd700;
-                    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-                }
-                
-                .star-container {
-                    display: flex;
-                    gap: 4px;
-                    
-                    .star-modern {
-                        font-size: 2rem;
-                        transition: all 0.2s ease;
-                        
-                        &.star-full {
-                            color: #ffd700;
-                            text-shadow: 0 0 8px rgba(255, 215, 0, 0.6);
-                        }
-                        
-                        &.star-half {
-                            color: #ffd700;
-                            opacity: 0.6;
-                        }
-                        
-                        &.star-empty {
-                            color: rgba(255, 255, 255, 0.3);
-                        }
-                    }
-                }
-                
-                .rating-label {
-                    font-size: 0.9rem;
-                    color: rgba(255, 255, 255, 0.8);
-                    font-weight: 500;
-                }
-            }
-        }
-        
-        .performance-metrics {
-            .metrics-grid {
-                display: grid;
-                grid-template-columns: repeat(3, 1fr);
-                gap: 1rem;
-                
-                @media (max-width: 768px) {
-                    grid-template-columns: repeat(3, 1fr);
-                    gap: 0.75rem;
-                }
-                
-                .metric-card {
-                    display: flex;
-                    flex-direction: column;
-                    align-items: center;
-                    gap: 0.5rem;
-                    padding: 1.5rem 1rem;
-                    border-radius: $border-radius-small;
-                    background: rgba(255, 255, 255, 0.15);
-                    border: 2px solid rgba(255, 255, 255, 0.2);
-                    transition: all 0.3s ease;
-                    backdrop-filter: blur(10px);
-                    
-                    &:hover {
-                        transform: translateY(-2px);
-                        background: rgba(255, 255, 255, 0.2);
-                    }
-                    
-                    .metric-icon {
-                        font-size: 2rem;
-                        margin-bottom: 0.25rem;
-                    }
-                    
-                    .metric-value {
-                        font-size: 2rem;
-                        font-weight: 800;
-                        margin: 0.25rem 0;
-                        color: white;
-                        text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-                    }
-                    
-                    .metric-label {
-                        font-size: 0.85rem;
-                        font-weight: 600;
-                        text-transform: uppercase;
-                        letter-spacing: 0.5px;
-                        color: rgba(255, 255, 255, 0.9);
-                    }
-                    
-                    @media (max-width: 768px) {
-                        padding: 1rem 0.75rem;
-                        
-                        .metric-icon {
-                            font-size: 1.5rem;
-                        }
-                        
-                        .metric-value {
-                            font-size: 1.5rem;
-                        }
-                        
-                        .metric-label {
-                            font-size: 0.75rem;
-                        }
-                    }
-                }
-            }
-        }
+    &__value {
+        min-width: 3.25rem;
+        padding: 0.3rem 0.6rem;
+        border-radius: var(--radius-sm);
+        font-size: 1.4rem;
+        font-weight: 700;
+        line-height: 1.2;
+        text-align: center;
     }
 }
 
-@keyframes float {
-    0%, 100% { transform: translateY(0px) rotate(0deg); }
-    33% { transform: translateY(-20px) rotate(1deg); }
-    66% { transform: translateY(-10px) rotate(-1deg); }
+.view-tabs {
+    border-bottom: 1px solid var(--surface-border);
 }
 
-.formation-tactics-layout {
-    display: flex;
-    flex-direction: column;
-    gap: 2rem;
-    margin-bottom: 2rem;
-}
-
-.formation-controls-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 2rem;
-}
-
-.formation-display-panel {
-    display: flex;
-    flex-direction: column;
-}
-
-// Card hover-lift — background/border/shadow/padding/title come from
-// SectionCard itself; this just layers a subtle hover affordance on top.
-.formation-card,
-.squad-depth-card,
-.pitch-card,
-.players-table-card {
-    transition:
-        box-shadow 0.3s ease,
-        transform 0.3s ease;
-
-    &:hover {
-        box-shadow: $card-shadow-hover;
-        transform: translateY(-2px);
-    }
-}
-
-.card-subtitle {
-    font-size: 1rem;
+.card-note {
+    margin: 0 0 0.75rem;
     color: var(--text-secondary);
-    margin: 0 0 var(--section-gap) 0;
 }
 
-// Formation Controls
-.formation-controls {
+.overview {
     display: grid;
-    grid-template-columns: minmax(260px, 380px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    gap: var(--section-gap);
+
+    @media (max-width: 1100px) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.overview-pitch {
+    max-width: none;
+    aspect-ratio: auto;
+    min-height: 520px;
+    margin: 0;
+    // The turf of the lineup pitch, which is dark in both themes, so its text is always light.
+    border-color: rgba(255, 255, 255, 0.36);
+    background: linear-gradient(120deg, #073b3d 0%, #0b5a4f 54%, #456236 100%);
+
+    :deep(.position-label),
+    :deep(.player-name-label),
+    :deep(.player-best-role-label) {
+        color: #fff;
+    }
+
+    :deep(.player-name-label) {
+        font-size: 0.75rem;
+    }
+}
+
+.standouts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.standout {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    margin: 0;
+    text-align: center;
+
+    :deep(.fm-player-card) {
+        width: 100%;
+        max-width: 250px;
+    }
+
+    &__label,
+    &__detail {
+        font-size: 0.8rem;
+        color: var(--text-secondary);
+    }
+
+    &__value {
+        font-size: 1.6rem;
+        font-weight: 700;
+        line-height: 1.2;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.rating-chip {
+    display: inline-block;
+    min-width: 2rem;
+    padding: 0.1rem 0.35rem;
+    border-radius: 6px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.cover-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+    gap: 0.5rem;
+}
+
+.cover,
+.depth-slot {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-width: 0;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-md);
+
+    &.is-thin {
+        border-color: var(--q-warning);
+    }
+
+    &.is-critical {
+        border-color: var(--q-negative);
+    }
+}
+
+.cover__ratings {
+    color: var(--text-secondary);
+}
+
+.depth-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.depth-name {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.4;
+    letter-spacing: normal;
+}
+
+.depth-count {
+    padding: 0.05rem 0.5rem;
+    border-radius: 999px;
+    background: var(--surface-raised);
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+
+    &.is-thin {
+        background: color-mix(in srgb, var(--q-warning) 24%, transparent);
+    }
+
+    &.is-critical {
+        background: color-mix(in srgb, var(--q-negative) 24%, transparent);
+    }
+}
+
+.formation-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    margin-bottom: 1rem;
+}
+
+.formation-select {
+    flex: 0 1 320px;
+    min-width: min(240px, 100%);
+}
+
+.formation-message {
+    flex: 1 1 240px;
+    margin: 0;
+    color: var(--text-secondary);
+}
+
+.lineup {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
     gap: 1rem;
     align-items: start;
 
-    .formation-select {
-        margin-bottom: 0;
-    }
-    
-    .calculation-banner {
-        border-radius: $border-radius-small;
-        font-weight: 500;
-    }
-
-    @media (max-width: 768px) {
-        grid-template-columns: 1fr;
+    @media (max-width: 1300px) {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 
-.squad-depth-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 1rem;
-    
-    @media (max-width: 768px) {
-        grid-template-columns: 1fr;
-        gap: 0.75rem;
-    }
-    
-    .depth-position-modern {
-        background: var(--surface-raised);
-        border-radius: $border-radius-small;
-        padding: 1rem;
-        border: 1px solid var(--surface-border);
-        transition: all 0.3s ease;
+.lineup-pitch {
+    // A card is 1.7 times as tall as it is wide, and a row a little taller than a card.
+    --card-width: 112px;
 
-        &:hover {
-            transform: translateY(-1px);
-            box-shadow: var(--shadow-2);
-        }
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 12px 6px;
 
-        // Alert-state colors are semantic (red = critical, amber = thin
-        // coverage) — kept as bespoke colors, same precedent as the
-        // rating-tier palette, rather than tokenized.
-        &.depth-alert-critical {
-            border-color: rgba(239, 68, 68, 0.4);
-            background: rgba(239, 68, 68, 0.05);
-
-            .body--dark & {
-                border-color: rgba(239, 68, 68, 0.3);
-                background: rgba(239, 68, 68, 0.08);
-            }
-        }
-
-        &.depth-alert-thin {
-            border-color: rgba(245, 158, 11, 0.4);
-            background: rgba(245, 158, 11, 0.05);
-
-            .body--dark & {
-                border-color: rgba(245, 158, 11, 0.3);
-                background: rgba(245, 158, 11, 0.08);
-            }
-        }
-
-        .position-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 0.75rem;
-
-            .position-name {
-                font-weight: 700;
-                font-size: 0.9rem;
-                color: var(--text-primary);
-            }
-
-            .position-header-right {
-                display: flex;
-                align-items: center;
-                gap: 0.25rem;
-            }
-
-            .player-count {
-                font-size: 0.75rem;
-                color: var(--text-secondary);
-                background: var(--surface-border);
-                padding: 0.2rem 0.5rem;
-                border-radius: 12px;
-            }
-        }
-
-        .recommend-signing-row {
-            margin-top: 0.5rem;
-
-            .recommend-btn {
-                border-radius: $border-radius-small;
-                font-size: 0.75rem;
-                font-weight: 600;
-                text-transform: none;
-                opacity: 0.85;
-                transition: opacity 0.2s ease;
-
-                &:hover {
-                    opacity: 1;
-                }
-            }
-        }
-
-        .depth-players-modern {
-            display: flex;
-            flex-direction: column;
-            gap: var(--density-gap);
-
-            .player-card-mini {
-                display: grid;
-                grid-template-columns: auto 1fr auto;
-                gap: var(--density-gap);
-                align-items: center;
-                padding: var(--density-cell-padding);
-                background: var(--surface-card);
-                border-radius: $border-radius-small;
-                cursor: pointer;
-                transition: all 0.2s ease;
-                border: 1px solid var(--surface-border);
-
-                // "Starter" indicator is a semantic success color, kept
-                // hardcoded like the rating-tier/alert palettes above.
-                &.is-starter {
-                    background: linear-gradient(135deg, rgba(0, 184, 148, 0.1) 0%, rgba(0, 206, 201, 0.05) 100%);
-                    border-color: rgba(0, 184, 148, 0.2);
-                    font-weight: 600;
-                }
-
-                &:hover {
-                    transform: translateX(4px);
-                    box-shadow: var(--shadow-1);
-                    background: var(--accent-soft);
-                }
-
-                .player-rank {
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    width: 20px;
-                    height: 20px;
-                    background: var(--accent-soft);
-                    color: var(--accent);
-                    border-radius: 50%;
-                    font-size: 0.7rem;
-                    font-weight: 700;
-                }
-
-                .player-info {
-                    min-width: 0;
-
-                    .player-name {
-                        font-size: 0.8rem;
-                        font-weight: 600;
-                        white-space: nowrap;
-                        overflow: hidden;
-                        text-overflow: ellipsis;
-                        color: var(--text-primary);
-                    }
-
-                    .player-positions {
-                        font-size: 0.65rem;
-                        color: var(--text-secondary);
-                        margin-top: 0.2rem;
-                    }
-                }
-
-                .player-rating {
-                    font-size: 0.75rem;
-                    font-weight: 700;
-                    padding: 0.2rem 0.4rem;
-                    border-radius: 4px;
-                    min-width: 28px;
-                    text-align: center;
-                    border: 1px solid var(--surface-border-strong);
-                }
-            }
-        }
-
-        .no-players-state {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 0.3rem;
-            padding: 1rem;
-            color: var(--text-muted);
-            font-style: italic;
-            font-size: 0.8rem;
-
-            .q-icon {
-                font-size: 1.2rem;
-            }
-        }
-    }
-}
-
-// Pitch Container — decorative turf gradient kept hardcoded, same
-// precedent as the Team-of-the-Season pitch palette in LeaguesPage.vue.
-.pitch-stage {
-    background: linear-gradient(135deg, #00b894 0%, #00cec9 100%);
-    border-radius: $border-radius;
-    padding: 0.75rem;
-    margin-top: 1rem;
-    position: relative;
-    overflow: hidden;
-    
-    &::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background-image: 
-            linear-gradient(90deg, rgba(255, 255, 255, 0.1) 50%, transparent 50%),
-            linear-gradient(0deg, rgba(255, 255, 255, 0.1) 50%, transparent 50%);
-        background-size: 20px 20px;
-        opacity: 0.3;
-    }
-
-    :deep(.pitch-container--cards) {
-        max-width: min(1280px, 100%);
-        min-height: max(820px, calc(var(--formation-rows) * 176px));
-        margin: 0 auto;
-        padding: 16px 10px;
-    }
-
-    :deep(.pitch-container--cards .formation-row) {
-        min-height: 166px;
-    }
-
-    :deep(.pitch-container--cards .player-slot) {
-        min-height: 166px;
+    :deep(.formation-row),
+    :deep(.player-slot) {
+        min-height: calc(var(--card-width) * 1.75);
     }
 
     :deep(.player-card-slot) {
-        width: 122px;
-        aspect-ratio: 1100 / 1870;
-    }
-
-    :deep(.pitch-player-card) {
-        width: 100%;
+        width: min(var(--card-width), 100%);
     }
 
     :deep(.empty-card-slot) {
-        width: 122px;
-        height: 170px;
+        width: min(var(--card-width), 100%);
+        height: calc(var(--card-width) * 1.4);
     }
 
-    @media (max-width: 900px) {
-        padding: 0.5rem;
+    @media (max-width: 700px) {
+        --card-width: 72px;
 
-        :deep(.pitch-container--cards) {
-            min-height: max(700px, calc(var(--formation-rows) * 146px));
-            padding: 12px 6px;
-        }
-
-        :deep(.pitch-container--cards .formation-row),
-        :deep(.pitch-container--cards .player-slot) {
-            min-height: 140px;
-        }
-
-        :deep(.player-card-slot) {
-            width: 102px;
-            aspect-ratio: 1100 / 1870;
-        }
-
-        :deep(.pitch-player-card) {
-            width: 100%;
-        }
-
-        :deep(.empty-card-slot) {
-            width: 102px;
-            height: 142px;
-        }
+        padding: 8px 2px;
     }
 }
 
-// Table Container
-.table-container {
-    .modern-table {
-        border-radius: $border-radius-small;
-        overflow: hidden;
-        box-shadow: var(--shadow-1);
-    }
+.depth-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+    gap: 0.75rem;
 }
 
-// Responsive Design
-@media (max-width: 1200px) {
-    .formation-tactics-layout {
-        gap: 1.5rem;
-    }
-
-    .formation-controls-panel {
-        gap: 1.5rem;
-    }
+.depth-players {
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
-@media (max-width: 768px) {
-    .team-dashboard {
-        gap: 1.5rem;
+.depth-player {
+    display: grid;
+    grid-template-columns: 1rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.4rem;
+    width: 100%;
+    padding: 0.3rem 0.25rem;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--accent-soft);
     }
 
-    .team-hero-section {
-        padding: 2rem;
+    &:focus-visible {
+        outline: 2px solid var(--accent);
     }
 
-    .formation-tactics-layout {
-        gap: 1rem;
+    &__rank,
+    &__positions {
+        font-size: 0.75rem;
+        color: var(--text-secondary);
     }
 
-    .formation-controls-panel {
-        gap: 1rem;
-    }
-}
-
-// Utility classes for rating colors — intentionally hardcoded (decorative
-// semantic tier palette, same precedent as TeamsPage/LeaguesPage). Note:
-// this local palette diverges from the shared .rating-tier-* palette in
-// src/css/app.scss (translucent tints here vs. solid fills there) — a
-// pre-existing inconsistency, flagged for ticket 13 rather than changed
-// here since fixing it would alter visuals beyond this reskin's scope.
-.rating-tier-6 { color: #8e24aa; background-color: rgba(142, 36, 170, 0.1); }
-.rating-tier-5 { color: #1976d2; background-color: rgba(25, 118, 210, 0.1); }
-.rating-tier-4 { color: #388e3c; background-color: rgba(56, 142, 60, 0.1); }
-.rating-tier-3 { color: #f57c00; background-color: rgba(245, 124, 0, 0.1); }
-.rating-tier-2 { color: #d32f2f; background-color: rgba(211, 47, 47, 0.1); }
-.rating-tier-1 { color: #616161; background-color: rgba(97, 97, 97, 0.1); }
-
-// Prestige Player Cards Section
-.prestige-cards-section {
-    margin: 2.5rem 0;
-
-    .prestige-cards-row {
-        display: flex;
-        justify-content: center;
-        align-items: flex-start;
-        gap: 3rem;
-        flex-wrap: wrap;
-    }
-
-    .prestige-card-wrapper {
+    &__text {
         display: flex;
         flex-direction: column;
-        align-items: center;
-        gap: 0.75rem;
+        min-width: 0;
+        line-height: 1.3;
     }
 
-    .prestige-card-label {
-        font-size: 0.75rem;
-        font-weight: 700;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        padding: 0.3rem 1rem;
-        border-radius: 20px;
-
-        &.icon-label {
-            background: linear-gradient(135deg, #e9d8b4 0%, #ad8432 100%);
-            color: #35240f;
-        }
-
-        &.hero-label {
-            background: linear-gradient(135deg, #26204b 0%, #f2bf4d 100%);
-            color: #fff2df;
-        }
-
-        &.motm-label {
-            background: linear-gradient(135deg, #2d0d08 0%, #ff7f26 100%);
-            color: #fff2e8;
-        }
-    }
-
-    @media (max-width: 768px) {
-        margin: 1.5rem 0;
-
-        .prestige-cards-row {
-            gap: 1.5rem;
-        }
+    &__name {
+        overflow: hidden;
+        font-size: 0.85rem;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 }
 </style>

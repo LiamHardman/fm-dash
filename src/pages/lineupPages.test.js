@@ -195,6 +195,61 @@ describe('TeamViewPage', () => {
     expect(pitchPlayers(wrapper).every((name) => name.startsWith('Milan-other '))).toBe(true)
   })
 
+  it('shows real player cards for the standout players, with their real figures', async () => {
+    const { wrapper } = await mountPage(TeamViewPage, '/team-view?datasetId=ds&team=Roma')
+    await settle()
+    const cards = wrapper.findAllComponents({ name: 'PlayerCards' }).map((c) => c.props())
+    expect(cards.map((c) => c.edition)).toEqual(['icon', 'hero', 'motm'])
+    expect(cards[0].player).toMatchObject({ name: 'Roma-ds GK 0', Overall: 90 })
+    expect(wrapper.find('.standout__value').text()).toBe('80')
+  })
+
+  it('undoes moves on the pitch, and leaves the club out of the squad table', async () => {
+    const { wrapper } = await mountPage(TeamViewPage, '/team-view?datasetId=ds&team=Roma')
+    await settle()
+    wrapper.vm.view = 'lineup'
+    await flushPromises()
+    const pitch = wrapper.findComponent({ name: 'PitchDisplay' })
+    const slots = pitch.props('formation').flatMap((row) => row.positions)
+    const before = pitch.props('players')
+    pitch.vm.$emit('player-moved', {
+      player: before[slots.at(-1).id],
+      fromSlotId: slots.at(-1).id,
+      toSlotId: slots[0].id,
+      toSlotRole: slots[0].role,
+    })
+    await flushPromises()
+    expect(wrapper.vm.lineupMoved).toBe(true)
+    wrapper.vm.resetLineup()
+    await flushPromises()
+    expect(wrapper.vm.lineupMoved).toBe(false)
+    expect(pitch.props('players')).toEqual(before)
+
+    wrapper.vm.view = 'squad'
+    await flushPromises()
+    const table = wrapper.findComponent({ name: 'PlayerDataTable' })
+    expect(table.props('excludeColumns')).toEqual(['club'])
+    expect(table.props('players')).toHaveLength(13)
+  })
+
+  it('steps through the squad, best first, while the table is not shown', async () => {
+    const { wrapper } = await mountPage(TeamViewPage, '/team-view?datasetId=ds&team=Roma')
+    await settle()
+    wrapper.vm.handlePlayerSelectedFromTeam(wrapper.vm.teamPlayers[0])
+    wrapper.vm.openBeside(-1)
+    expect(wrapper.vm.playerForDetailView.uid).toBe(1)
+    wrapper.vm.openBeside(1)
+    expect(wrapper.vm.playerForDetailView.uid).toBe(2)
+  })
+
+  it('says why there are no players when a team cannot be loaded', async () => {
+    api.fetchTeamData.mockRejectedValueOnce(new Error('HTTP 503'))
+    const { wrapper } = await mountPage(TeamViewPage, '/team-view?datasetId=ds&team=Roma')
+    await settle()
+    expect(wrapper.find('.empty').text()).toBe('No Players Found')
+    expect(wrapper.vm.calculationMessage).toContain('HTTP 503')
+  })
+
   it('looks for a signing in a thin position on the Scouting page', async () => {
     const { wrapper, router } = await mountPage(TeamViewPage, '/team-view?datasetId=ds&team=Roma')
     await settle()

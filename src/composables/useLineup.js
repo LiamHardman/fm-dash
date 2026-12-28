@@ -160,6 +160,11 @@ export function useLineup({ subject, minStarters }) {
     movedStarters.value = next
   }
 
+  /** Undoes every move, back to the calculated best XI. */
+  function reset() {
+    movedStarters.value = null
+  }
+
   return {
     players,
     formationOptions,
@@ -176,5 +181,7 @@ export function useLineup({ subject, minStarters }) {
     setSquad,
     clearSquad,
     movePlayer,
+    isMoved: computed(() => movedStarters.value !== null),
+    reset,
   }
 }
