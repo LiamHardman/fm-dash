@@ -32,13 +32,17 @@ type SaveContext struct {
 	Build    string `json:"build,omitempty"`
 	GameDate string `json:"gameDate,omitempty"` // ISO in-game date the save was made on
 	// Coverage: how many of Players have each optional column (from the parser's summary).
-	Players      int      `json:"players,omitempty"`
-	WithClub     int      `json:"withClub,omitempty"`
-	WithDivision int      `json:"withDivision,omitempty"`
-	WithWage     int      `json:"withWage,omitempty"`
-	WithValue    int      `json:"withValue,omitempty"`
-	WithStats    int      `json:"withStats,omitempty"`
-	Warnings     []string `json:"warnings,omitempty"`
+	Players      int `json:"players,omitempty"`
+	WithClub     int `json:"withClub,omitempty"`
+	WithDivision int `json:"withDivision,omitempty"`
+	WithWage     int `json:"withWage,omitempty"`
+	WithValue    int `json:"withValue,omitempty"`
+	WithStats    int `json:"withStats,omitempty"`
+	// TopPercent is set when the user imported only that share of the save's PlayersInSave
+	// players, the best ones, besides their own club's.
+	TopPercent    int      `json:"topPercent,omitempty"`
+	PlayersInSave int      `json:"playersInSave,omitempty"`
+	Warnings      []string `json:"warnings,omitempty"`
 	// Leagues are the save's leagues of highest reputation, best first (top_leagues.go).
 	Leagues []SaveLeague `json:"leagues,omitempty"`
 }
@@ -88,6 +92,9 @@ func parseSaveContext(raw string) (*SaveContext, error) {
 		if *n < 0 || *n > c.Players {
 			return nil, errors.New("saveContext coverage counts must be between 0 and players")
 		}
+	}
+	if c.TopPercent <= 0 || c.TopPercent >= 100 || c.PlayersInSave <= 0 {
+		c.TopPercent, c.PlayersInSave = 0, 0
 	}
 	warnings := c.Warnings[:0]
 	for _, w := range c.Warnings {
@@ -187,6 +194,9 @@ func renderSaveContextPrompt(saveCtx *SaveContext, gameDate string, partial bool
 	}
 	if partial {
 		b.WriteString("- IMPORTANT: the save is still importing. Only the manager's own squad has loaded so far, so any search outside their club returns nothing useful yet. Answer questions about their own squad, and tell the manager to ask again in a minute for anything about other clubs or the transfer market.\n")
+	}
+	if saveCtx != nil && saveCtx.TopPercent > 0 && !partial {
+		fmt.Fprintf(&b, "- The manager imported only the best %d%% of the save's %d players, and everyone at their own club. Other clubs' squads are incomplete, and comparisons and percentiles are among the imported players only. A player who cannot be found may have been left out: say so rather than that they do not exist.\n", saveCtx.TopPercent, saveCtx.PlayersInSave)
 	}
 	if saveCtx != nil && saveCtx.Players > 0 && !partial {
 		var gaps []string

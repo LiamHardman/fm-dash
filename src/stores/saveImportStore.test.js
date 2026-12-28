@@ -15,6 +15,7 @@ describe('career history state of a save import', () => {
   let store
   let worker
   let finishPut
+  let posted
   const router = { currentRoute: { value: { name: 'my-team', params: {} } }, push: vi.fn() }
 
   beforeEach(async () => {
@@ -25,7 +26,9 @@ describe('career history state of a save import', () => {
         constructor() {
           worker = this
         }
-        postMessage() {}
+        postMessage(message) {
+          posted = message
+        }
         terminate() {}
       }
     )
@@ -53,12 +56,18 @@ describe('career history state of a save import', () => {
     vi.unstubAllGlobals()
   })
 
-  const finishParsing = async (career) => {
-    worker.onmessage({
-      data: { type: 'done', csv: new Blob(['x']), career, summary: { players: 2 }, stages: {} },
-    })
+  const send = async (data) => {
+    worker.onmessage({ data })
     await flushPromises()
   }
+  const finishPlayers = () =>
+    send({ type: 'players', csv: new Blob(['x']), summary: { players: 2 }, stages: {} })
+  const finishParsing = async (career) => {
+    await finishPlayers()
+    if (career) await send({ type: 'career', teamOnly: false, career })
+    await send({ type: 'end', warnings: [] })
+  }
+  const puts = () => fetch.mock.calls.filter(([, options]) => options?.method === 'PUT')
 
   const warnsOnLeaving = () =>
     !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
@@ -90,6 +99,46 @@ describe('career history state of a save import', () => {
   it('fails when the import is cancelled after the squad', () => {
     store.cancel()
     expect(store.careerHistory.ds).toBe('failed')
+  })
+
+  it("has the team's careers first, then everyone's with the token of the first answer", async () => {
+    expect(posted).toMatchObject({ topPercent: 100, careerScope: 'all' })
+    // The team's careers can be read before the table is uploaded: they wait for it.
+    await send({ type: 'career', teamOnly: true, career: new Blob(['t']) })
+    expect(puts()).toHaveLength(0)
+    await finishPlayers()
+    expect(store.status).toBe('done')
+    expect(puts()).toHaveLength(1)
+    await send({ type: 'career', teamOnly: false, career: new Blob(['a']) })
+    await send({ type: 'end', warnings: [] })
+    expect(puts()).toHaveLength(1)
+
+    finishPut(json({ players: 1, careerHistoryToken: 't2' }, 201))
+    await flushPromises()
+    expect(store.careerHistory.ds).toBe('team')
+    expect(warnsOnLeaving()).toBe(true)
+    expect(puts()[1][1].headers['X-Career-History-Token']).toBe('t2')
+    finishPut(json({ players: 2 }, 201))
+    await flushPromises()
+    expect(store.careerHistory.ds).toBe('ready')
+    expect(warnsOnLeaving()).toBe(false)
+  })
+
+  it('keeps the players when the worker breaks while reading careers', async () => {
+    await finishPlayers()
+    await send({ type: 'error', message: 'out of memory' })
+    expect(store.status).toBe('done')
+    expect(store.careerHistory.ds).toBe('failed')
+    expect(warnsOnLeaving()).toBe(false)
+  })
+
+  it('gives up on the careers of one import when another starts', async () => {
+    await finishPlayers()
+    expect(store.careerHistory.ds).toBe('pending')
+    await store.start(new File(['x'], 'b.fm'), router, { topPercent: 10, careerScope: 'team' })
+    await flushPromises()
+    expect(store.careerHistory.ds).toBe('failed')
+    expect(posted).toMatchObject({ topPercent: 10, careerScope: 'team' })
   })
 
   it('is no longer pending when the save has none', async () => {

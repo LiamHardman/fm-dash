@@ -2,6 +2,7 @@
 // Times the save import a browser runs (src/utils/fmSave/exportSave.js) on a real save.
 //
 //   node scripts/bench-save-parse.mjs <save.fm> [--runs 3] [--src <repo>/src] [--csv out.csv]
+//        [--top 10] [--career team]
 //
 // --src points at another checkout's src directory, to compare two versions of the parser. Prints
 // the median milliseconds of each stage and a hash of the CSV, career and summary, which must not
@@ -39,6 +40,8 @@ if (rest.includes('--child')) {
   }
   let squadMs
   const result = await exportSave(source, (p) => enter(p.stage), {
+    topPercent: Number(option('--top', 100)),
+    careerTeamOnly: option('--career') === 'team',
     onSquad: () => {
       squadMs = performance.now() - started
     },

@@ -9,6 +9,8 @@
 //    (replaceDatasetId + replaceToken, see src/api/save_import.go). My Team reloads.
 // Without a squad (no managed club detected, or its upload failed) the whole table is
 // uploaded as a new dataset and the user is taken to My Team afterwards, as before.
+// 4. The worker goes on to read the career history, which nothing else waits for. Each part it
+//    sends (the managed club's players, then everyone) goes up once the whole table is there.
 //
 // Stage and milestone timings of every import are reported to /api/save-import/timings.
 
@@ -30,6 +32,7 @@ export const STAGE_LABELS = {
   scanning: 'Finding player records…',
   clubs: 'Reading clubs and leagues…',
   squad: 'Reading your squad…',
+  ranking: 'Finding the best players…',
   decoding: 'Decoding players…',
   stats: 'Reading season statistics…',
   exporting: 'Building the player table…',
@@ -52,9 +55,9 @@ class UploadError extends Error {
   }
 }
 
-// The career history goes up after the dataset, in its own request: it is large and
+// The career history goes up after the dataset, in its own requests: it is large and
 // optional, so it neither counts against the upload limit nor holds the import up. A failure
-// only loses the career pane. Resolves to whether the server has the history.
+// only loses the career pane. Resolves to the server's answer, or null when it has not stored it.
 async function uploadCareerHistory(datasetId, token, blob) {
   try {
     const response = await fetch(apiUrl(`/api/career-history/${encodeURIComponent(datasetId)}`), {
@@ -62,15 +65,13 @@ async function uploadCareerHistory(datasetId, token, blob) {
       body: blob,
       headers: { 'Content-Type': 'application/gzip', 'X-Career-History-Token': token },
     })
-    if (!response.ok) {
-      const body = await response.json().catch(() => null)
-      console.warn('[SaveImport] career history upload failed', response.status, body?.message)
-    }
-    return response.ok
+    const body = await response.json().catch(() => null)
+    if (response.ok) return body ?? {}
+    console.warn('[SaveImport] career history upload failed', response.status, body?.message)
   } catch (error) {
     console.warn('[SaveImport] career history upload failed', error)
-    return false
   }
+  return null
 }
 
 async function upload(formData) {
@@ -109,7 +110,8 @@ export const useSaveImportStore = defineStore('saveImport', () => {
   const completedVersion = ref(0)
   const error = ref('')
   // Career history of the datasets imported here, by id: 'pending' until its own upload lands
-  // (from the squad on), then 'ready' or 'failed'. Datasets not listed have to be asked for.
+  // (from the squad on), 'team' while only the managed club's players have theirs and the rest
+  // is on its way, then 'ready' or 'failed'. Datasets not listed have to be asked for.
   const careerHistory = ref({})
 
   const running = computed(() => status.value === 'running')
@@ -175,8 +177,55 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     if (partial.value) careerHistory.value[datasetId.value] = 'failed'
   }
 
+  // Upload a part of the career history, after the parts before it and the dataset itself.
+  function queueCareers(run, { teamOnly, career }) {
+    run.careerUploads = run.careerUploads.then(async () => {
+      const target = await run.dataset
+      if (!target?.token) return
+      const stored = await uploadCareerHistory(target.id, target.token, career)
+      target.token = stored?.careerHistoryToken
+      if (!stored) {
+        run.careersFailed = true
+        return
+      }
+      run.hasCareers = true
+      if (teamOnly && run.careerScope !== 'team') careerHistory.value[target.id] = 'team'
+    })
+  }
+
+  // The worker has sent all careers that it will: settle their state once they are uploaded.
+  function endCareers(run, { complete, warnings = [] }) {
+    if (run.careersEnded) return
+    run.careersEnded = true
+    run.careerUploads.then(async () => {
+      const target = await run.dataset
+      if (!target) return
+      if (!complete || run.careersFailed) careerHistory.value[target.id] = 'failed'
+      else if (run.hasCareers) careerHistory.value[target.id] = 'ready'
+      else delete careerHistory.value[target.id]
+      if (run !== currentRun) return
+      setRunning(false)
+      notifyWarnings(warnings)
+      if (run.hasCareers && run.careerScope !== 'team' && !run.careersFailed && complete) {
+        Notify.create({ type: 'positive', message: 'Career history imported.', position: 'top' })
+      }
+    })
+  }
+
+  function notifyWarnings(warnings) {
+    if (!warnings?.length) return
+    Notify.create({
+      type: 'warning',
+      message: `Parts of this save could not be read: ${warnings.join('; ')}`,
+      position: 'top',
+      timeout: 10_000,
+      actions: [{ label: 'Dismiss', color: 'dark' }],
+    })
+  }
+
   function fail(run, message, stages) {
     if (run !== currentRun) return
+    run.settleDataset(null)
     abandonCareerHistory()
     stopWorker()
     setRunning(false)
@@ -262,7 +311,7 @@ export const useSaveImportStore = defineStore('saveImport', () => {
       new File([data.csv], `${run.baseName}.csv.gz`, { type: 'application/gzip' })
     )
     // Asks the server for a token to PUT the career history with (uploadCareerHistory).
-    if (data.career) formData.append('careerHistory', 'pending')
+    formData.append('careerHistory', 'pending')
     if (squad) {
       formData.append('replaceDatasetId', squad.datasetId)
       formData.append('replaceToken', squad.replaceToken)
@@ -283,15 +332,8 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     const id = response.datasetId
     const replaced = squad?.datasetId === id
     if (squad && !replaced) careerHistory.value[squad.datasetId] = 'failed'
-    if (data.career && response.careerHistoryToken) {
-      careerHistory.value[id] = 'pending'
-      uploadCareerHistory(id, response.careerHistoryToken, data.career).then((stored) => {
-        careerHistory.value[id] = stored ? 'ready' : 'failed'
-        if (run === currentRun) setRunning(false)
-      })
-    } else {
-      delete careerHistory.value[id]
-    }
+    if (response.careerHistoryToken) careerHistory.value[id] = 'pending'
+    else delete careerHistory.value[id]
     if (!replaced) await setManagedClubIfAbsent(id, data.summary.managedClub)
     if (run !== currentRun) return
 
@@ -316,9 +358,9 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     run.milestones.fullUploaded = elapsed(run)
     run.players = response.playerCount || data.summary.players
     run.finished = true
-    stopWorker()
-    // Leaving the page would lose a career history that is still uploading: keep warning.
-    if (careerHistory.value[id] !== 'pending') setRunning(false)
+    // Leaving the page would lose the career history that is still to come: endCareers stops
+    // the warning.
+    run.settleDataset({ id, token: response.careerHistoryToken })
     datasetId.value = id
     partial.value = false
     status.value = 'done'
@@ -333,17 +375,13 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     Notify.create({
       type: 'positive',
       message: `Save imported: ${run.players.toLocaleString()} players.`,
+      caption:
+        careerHistory.value[id] === 'pending' && run.careerScope !== 'team'
+          ? 'Career history is still importing. Keep this tab open until it finishes.'
+          : undefined,
       position: 'top',
     })
-    if (data.summary.warnings?.length) {
-      Notify.create({
-        type: 'warning',
-        message: `Parts of this save could not be read: ${data.summary.warnings.join('; ')}`,
-        position: 'top',
-        timeout: 10_000,
-        actions: [{ label: 'Dismiss', color: 'dark' }],
-      })
-    }
+    notifyWarnings(data.summary.warnings)
 
     run.reportTimer = setTimeout(() => {
       run.graceOver = true
@@ -360,9 +398,19 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     return 15 * 1024 * 1024
   }
 
-  /** Start importing a save, abandoning any import in progress. */
-  async function start(file, router) {
+  /**
+   * Start importing a save, abandoning any import in progress.
+   * @param {File} file
+   * @param {import('vue-router').Router} router
+   * @param {{topPercent?: number, careerScope?: 'all'|'team'}} [options] import only that share
+   *   of the players, the best ones, besides the managed club's; and whose career history
+   */
+  async function start(file, router, { topPercent = 100, careerScope = 'all' } = {}) {
     cancel()
+    let settleDataset
+    const dataset = new Promise((resolve) => {
+      settleDataset = resolve
+    })
     const run = {
       started: performance.now(),
       baseName: file.name.replace(/\.fm$/i, ''),
@@ -372,7 +420,16 @@ export const useSaveImportStore = defineStore('saveImport', () => {
       stages: {},
       milestones: {},
       squadFirst: false,
+      parsed: false,
       finished: false,
+      // The whole table's { id, token } once uploaded, or null when it never will be.
+      dataset,
+      settleDataset,
+      careerScope,
+      careerUploads: Promise.resolve(),
+      hasCareers: false,
+      careersFailed: false,
+      careersEnded: false,
     }
     currentRun = run
     status.value = 'running'
@@ -388,25 +445,38 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     if (run !== currentRun) return
 
     let squadUpload = Promise.resolve(null)
+    // The players are safe: only what the worker had still to send is lost.
+    const loseCareers = (message) => {
+      console.warn('[SaveImport] career history could not be read', message)
+      stopWorker()
+      endCareers(run, { complete: false })
+    }
     worker = new Worker(new URL('../workers/fmSaveWorker.js', import.meta.url), {
       type: 'module',
     })
     worker.onmessage = ({ data }) => {
       if (run !== currentRun) return
       if (data.type === 'progress') {
-        progress.value = data
+        if (!run.parsed) progress.value = data
       } else if (data.type === 'squad') {
         run.milestones.squadParsed = elapsed(run)
         if (data.saveName) run.label = data.saveName
         squadUpload = uploadSquad(run, data, router)
-      } else if (data.type === 'done') {
+      } else if (data.type === 'players') {
+        run.parsed = true
         run.milestones.fullParsed = elapsed(run)
         run.stages = data.stages ?? {}
         if (data.summary?.saveName) run.label = data.summary.saveName
-        stopWorker()
         uploadFull(run, data, squadUpload, router, maxUploadBytes).catch((uploadError) =>
           fail(run, uploadError.message || 'The import failed.')
         )
+      } else if (data.type === 'career') {
+        queueCareers(run, data)
+      } else if (data.type === 'end') {
+        stopWorker()
+        endCareers(run, { complete: true, warnings: data.warnings })
+      } else if (run.parsed) {
+        loseCareers(data.message)
       } else {
         fail(
           run,
@@ -416,12 +486,16 @@ export const useSaveImportStore = defineStore('saveImport', () => {
       }
     }
     worker.onerror = (event) => {
+      if (run.parsed) {
+        loseCareers(event.message)
+        return
+      }
       fail(
         run,
         `The save could not be read: ${event.message || 'the browser ran out of memory or stopped the reader'}`
       )
     }
-    worker.postMessage({ file })
+    worker.postMessage({ file, topPercent, careerScope })
   }
 
   /** My Team calls this once it shows the squad of dataset `id`. */
@@ -438,6 +512,11 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     if (currentRun && status.value === 'running') {
       abandonCareerHistory()
       report(currentRun, 'cancelled')
+    }
+    if (currentRun) {
+      // Nothing comes after this: what is uploaded stays, the rest is lost.
+      if (!currentRun.finished) currentRun.settleDataset(null)
+      endCareers(currentRun, { complete: false })
     }
     currentRun = null
     if (status.value === 'running') status.value = 'idle'

@@ -6,7 +6,7 @@
                 All stats
             </button>
         </h3>
-        <div v-if="importState === 'pending'" role="status">
+        <div v-if="isImporting" role="status">
             <q-skeleton height="120px" />
             <p class="detail-note">Career history is still importing…</p>
         </div>
@@ -15,8 +15,12 @@
             Could not load the career history.
             <button type="button" class="detail-link" @click="load">Try again</button>
         </div>
-        <p v-else-if="!seasons && importState === 'failed'" class="detail-note">
+        <p v-else-if="(!seasons || isLeftOut) && importState === 'failed'" class="detail-note">
             The career history didn't finish importing. Import the save again to get it.
+        </p>
+        <p v-else-if="isLeftOut" class="detail-note">
+            Career history was only imported for your team. Import the save again with career
+            history for all players to see it.
         </p>
         <p v-else-if="rows.length === 0" class="detail-note">
             {{ seasons ? 'No seasons on record.' : 'This import has no career history. Save imports do.' }}
@@ -81,7 +85,7 @@
 
 <script setup>
 import { computed, defineAsyncComponent, shallowRef, watch } from 'vue'
-import { fetchCareerHistory } from '../../services/careerHistoryService'
+import { fetchCareer } from '../../services/careerHistoryService'
 import { useSaveImportStore } from '../../stores/saveImportStore'
 import { seasonRows, summariseCareer } from '../../utils/careerHistory'
 import { plural } from '../../utils/playerFacts'
@@ -101,8 +105,13 @@ const importState = computed(() => saveImport.careerHistory[props.datasetId])
 
 // null when the dataset has no career history.
 const seasons = shallowRef(null)
+// The dataset has careers for the managed club's players only, and this is not one.
+const isLeftOut = shallowRef(false)
 const isLoading = shallowRef(false)
 const failed = shallowRef(false)
+const isImporting = computed(
+  () => importState.value === 'pending' || (importState.value === 'team' && isLeftOut.value)
+)
 // Internationals are in the dialog.
 const rows = computed(() => seasonRows((seasons.value ?? []).filter((s) => !s.international)))
 const withFriendlies = computed(() => rows.value.some((row) => row.withFriendlies))
@@ -122,6 +131,7 @@ let latest = 0
 async function load() {
   const request = ++latest
   seasons.value = null
+  isLeftOut.value = false
   isDetailShown.value = false
   hasOpenedDetail.value = false
   failed.value = false
@@ -130,8 +140,10 @@ async function load() {
   if (importState.value === 'pending') return
   isLoading.value = true
   try {
-    const loaded = await fetchCareerHistory(props.datasetId, props.uid)
-    if (request === latest) seasons.value = loaded
+    const loaded = await fetchCareer(props.datasetId, props.uid)
+    if (request !== latest) return
+    seasons.value = loaded?.seasons ?? null
+    isLeftOut.value = loaded?.teamOnly ?? false
   } catch (error) {
     if (request !== latest) return
     console.error('Error fetching the career history:', error)
@@ -140,7 +152,11 @@ async function load() {
     if (request === latest) isLoading.value = false
   }
 }
-watch(() => [props.datasetId, props.uid, importState.value], load, { immediate: true })
+watch(() => [props.datasetId, props.uid], load, { immediate: true })
+watch(importState, () => {
+  // A player of the managed club has theirs before everyone else's land.
+  if (!seasons.value || isLeftOut.value) load()
+})
 </script>
 
 <style lang="scss" scoped>

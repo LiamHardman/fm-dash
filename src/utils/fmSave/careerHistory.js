@@ -526,11 +526,21 @@ function readableLists(index, players) {
  * rest of those seasons' statistics (packStats). Players need `historySlot` (parse.js) and, for
  * the current season, what attachSeasonStats gives them. When the history can't be read
  * `player.career` stays undefined, a warning is added and the import goes on.
+ *
+ * With teamOnly, only the managed club's players get theirs. Everyone is still checked, since a
+ * share of unreadable players says little about a few dozen.
  */
-export async function attachCareerHistory(save, players, warnings, onProgress = () => {}) {
+export async function attachCareerHistory(
+  save,
+  players,
+  warnings,
+  onProgress = () => {},
+  { teamOnly = false } = {}
+) {
   const started = performance.now()
   let withCareer = 0
   let careerRowsRead = 0
+  const readers = teamOnly ? players.filter((player) => player.managed) : players
   try {
     const rowCount = historyRowCount(save)
     let index = await readCareerIndex(save, rowCount)
@@ -543,7 +553,7 @@ export async function attachCareerHistory(save, players, warnings, onProgress = 
     let targets = 0
     const { lists, unreadable } = readableLists(index, players)
     for (const [player, rows] of lists) {
-      if (rows.length === 0) continue
+      if (rows.length === 0 || (teamOnly && !player.managed)) continue
       owners.push([player, targets, rows.length])
       for (const row of rows) {
         if (wanted[row] !== -1) throw parseError(`two players claim history row ${row}`)
@@ -565,7 +575,7 @@ export async function attachCareerHistory(save, players, warnings, onProgress = 
       )
     }
     const ownerOf = new Map(owners.map(([player, first, count]) => [player, [first, count]]))
-    for (const player of players) {
+    for (const player of readers) {
       const span = ownerOf.get(player)
       const seasons = span ? foldSeasons(columns.rows(span[0], span[1])) : []
       seasons.push(...currentSeasonEntries(seasons, player))
@@ -575,7 +585,7 @@ export async function attachCareerHistory(save, players, warnings, onProgress = 
       withCareer++
     }
   } catch (error) {
-    for (const player of players) {
+    for (const player of readers) {
       player.career = undefined
       player.careerStats = undefined
     }

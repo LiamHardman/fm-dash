@@ -173,6 +173,10 @@ Example (Krasimir Bakardzhiev, b. 2013): Etropole 2028 → CSKA 1948 2029–39 (
   season with appearances, packed as varints (`packStats`). The worker gzips it: 85 MB → 32 MB on
   a save from 2049, 41 MB on one from 2058. Over the server's limit of 48 MB it goes without
   `stats`, and the import has a warning.
+- Careers are read after the player table has been sent, which needs none of them: first those
+  of the managed club's players (`teamOnly`, a document with `"scope":"team"`), then everyone's,
+  unless the user chose their team only on the Save Import page. The answer to the first PUT has
+  the token for the second. A `team` document never replaces everyone's.
 - After the full dataset upload, the save-import store PUTs it to
   `/api/career-history/{datasetId}` with the one-time `careerHistoryToken` that the upload
   response carries when the form had `careerHistory=pending`. `src/api/career_history.go`

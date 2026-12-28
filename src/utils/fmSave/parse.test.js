@@ -244,6 +244,67 @@ describe('parseGameDb squad first', () => {
   })
 })
 
+describe('parseGameDb topPercent', () => {
+  const MANAGED_CLUB = 353
+  const TEAM_ID = 9001
+  const CLOCK = '2036-07-01'
+
+  afterEach(() => vi.restoreAllMocks())
+
+  /** A game_db of players like buildGameDb's, with their own potential and team. */
+  // Indexes apart from each other: one record's index must not look like the last one's header.
+  const gameDbOf = (players) => {
+    const parts = players.map(({ pa, teamId, flags }, i) => {
+      const { gameDb, recordOffset: R } = buildGameDb({ teamId, flags })
+      const view = new DataView(gameDb.buffer)
+      view.setUint32(R - 19, 100 + 10 * i, true)
+      view.setUint32(R - 15, 1000 + i, true)
+      view.setUint32(R - 11, 1000 + i, true)
+      view.setInt16(R + 2, pa, true)
+      view.setUint32(R + 220, 101 + 10 * i, true)
+      view.setUint32(R + 224, 5000 + i, true)
+      view.setUint32(R + 228, 5000 + i, true)
+      return i === 0 ? gameDb : gameDb.subarray(R - 64)
+    })
+    const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
+    let at = 0
+    for (const part of parts) {
+      out.set(part, at)
+      at += part.length
+    }
+    return out
+  }
+  const withClubTable = () => {
+    const clubs = new ClubIndex()
+    clubs.clubs = [{ uid: MANAGED_CLUB, name: 'Managed FC', gender: MALE, teams: [] }]
+    clubs.clubByUid = new Map(clubs.clubs.map((club) => [club.uid, club]))
+    clubs.teamToClub.set(TEAM_ID, [MANAGED_CLUB, 0])
+    vi.spyOn(ClubIndex, 'read').mockReturnValue(clubs)
+  }
+  const parse = (players, topPercent) =>
+    parseGameDb(gameDbOf(players), CLOCK, undefined, MANAGED_CLUB, undefined, topPercent)
+
+  it("keeps the players of highest potential and all of the managed club's, unchanged", () => {
+    withClubTable()
+    const save = [{ pa: 120 }, { pa: 180 }, { pa: 60, teamId: TEAM_ID }, { pa: 90 }]
+    const all = parse(save)
+    expect(all.players).toHaveLength(4)
+    expect(all.report.topPercent).toBeUndefined()
+
+    const best = parse(save, 25)
+    expect(best.players).toEqual([all.players[1], all.players[2]])
+    expect(best.players.map((p) => p.managed)).toEqual([false, true])
+    expect(best.report).toMatchObject({ topPercent: 25, playersInSave: 4, players: 2 })
+  })
+
+  it('takes the share of the players of the right gender only', () => {
+    withClubTable()
+    const best = parse([{ pa: 199, flags: 0x12 }, { pa: 100 }, { pa: 150 }], 50)
+    expect(best.players.map((p) => p.pa)).toEqual([150])
+    expect(best.report).toMatchObject({ playersInSave: 2, excludedByGender: 1 })
+  })
+})
+
 describe('closingPersonHeader', () => {
   it('only searches inside its window', () => {
     const { gameDb, recordOffset } = buildGameDb()

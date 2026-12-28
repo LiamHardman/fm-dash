@@ -288,6 +288,77 @@ func TestCareerHistoryHandlerPutGetDelete(t *testing.T) {
 	}
 }
 
+func TestCareerHistoryOfTheTeamThenEveryone(t *testing.T) {
+	withTempConfigStorage(t)
+	cacheCareerHistory(careerTestDataset, nil)
+	t.Cleanup(func() { cacheCareerHistory(careerTestDataset, nil) })
+
+	everyone := careerTestDoc(careerTestPlayers)
+	team := strings.Replace(careerTestDoc(`"501":[]`), `"version":1,`, `"version":1,"scope":"team",`, 1)
+	if !strings.Contains(team, "scope") {
+		t.Fatal("the test document has no scope")
+	}
+	token, _ := registerCareerHistoryUpload(careerTestDataset)
+	put := func(doc string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPut, "/api/career-history/"+careerTestDataset, bytes.NewReader(gzipBytes(t, []byte(doc))))
+		req.Header.Set(careerHistoryTokenHeader, token)
+		rec := httptest.NewRecorder()
+		careerHistoryHandler(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("PUT = %d: %s", rec.Code, rec.Body.String())
+		}
+		var response CareerHistoryStoredResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		token = response.CareerHistoryToken
+	}
+	get := func(uid string) (CareerHistoryResponse, string) {
+		t.Helper()
+		cacheCareerHistory(careerTestDataset, nil) // from storage
+		rec := httptest.NewRecorder()
+		careerHistoryHandler(rec, httptest.NewRequest(http.MethodGet, "/api/career-history/"+careerTestDataset+"/"+uid, nil))
+		var response CareerHistoryResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		return response, rec.Header().Get("Cache-Control")
+	}
+
+	put(team)
+	if hasFullCareerHistory(careerTestDataset) {
+		t.Error("the team's careers count as everyone's")
+	}
+	if got, _ := get("501"); got.TeamOnly {
+		t.Error("a player of the team is left out")
+	}
+	if got, cache := get("2000492730"); !got.TeamOnly || cache != "no-store" {
+		t.Errorf("another player: teamOnly %v, Cache-Control %q", got.TeamOnly, cache)
+	}
+	if token == "" {
+		t.Fatal("no token for everyone's careers")
+	}
+
+	put(everyone)
+	if token != "" {
+		t.Error("everyone's careers got yet another token")
+	}
+	if got, _ := get("2000492730"); got.TeamOnly || len(got.Seasons) != 3 {
+		t.Errorf("after everyone's careers: %+v", got)
+	}
+
+	// The save again, for the team alone: everyone's careers stay.
+	token, _ = registerCareerHistoryUpload(careerTestDataset)
+	put(team)
+	if !hasFullCareerHistory(careerTestDataset) {
+		t.Error("the team's careers replaced everyone's")
+	}
+	if got, _ := get("2000492730"); len(got.Seasons) != 3 {
+		t.Errorf("after importing the team again: %+v", got)
+	}
+}
+
 func TestUploadIssuesCareerHistoryTokenOnlyForFullImports(t *testing.T) {
 	originalStorage := storage
 	backend := newWaitableStorage()

@@ -107,6 +107,44 @@
                             @click="importSave"
                         />
                     </div>
+                    <div class="import-options">
+                        <div class="import-option">
+                            <span id="import-players-label" class="import-option__label">Players to import</span>
+                            <q-btn-toggle
+                                v-model="topPercent"
+                                :options="playerOptions"
+                                role="group"
+                                aria-labelledby="import-players-label"
+                                no-caps
+                                unelevated
+                                dense
+                                padding="xs md"
+                                toggle-color="primary"
+                            />
+                        </div>
+                        <div class="import-option">
+                            <span id="import-careers-label" class="import-option__label">Career history for</span>
+                            <q-btn-toggle
+                                v-model="careerScope"
+                                :options="careerOptions"
+                                role="group"
+                                aria-labelledby="import-careers-label"
+                                no-caps
+                                unelevated
+                                dense
+                                padding="xs md"
+                                toggle-color="primary"
+                            />
+                        </div>
+                        <p v-if="topPercent < 100" class="import-options__note">
+                            Faster, and uses less memory. Everyone at your club is always imported, but other
+                            clubs will be missing players, and teams, leagues and percentiles will only count
+                            the players you import.
+                        </p>
+                        <p v-if="careerScope === 'team'" class="import-options__note">
+                            Players at other clubs won't have past seasons on their profiles.
+                        </p>
+                    </div>
                 </div>
 
                 <!-- Nothing chosen yet -->
@@ -300,8 +338,24 @@ const PHASES = [
     label: 'Reading the game database',
     stages: ['injuries', 'names', 'scanning', 'clubs', 'stats'],
   },
-  { id: 'players', label: 'Reading your squad and every player', stages: ['squad', 'decoding'] },
+  {
+    id: 'players',
+    label: 'Reading your squad and every player',
+    stages: ['squad', 'ranking', 'decoding'],
+  },
   { id: 'upload', label: 'Building your dataset', stages: ['exporting', 'gzip', 'uploading'] },
+]
+
+// The share of the save's players to import, best first (parseGameDb).
+const PLAYER_OPTIONS = [
+  { label: 'All', value: 100 },
+  { label: 'Best 50%', value: 50 },
+  { label: 'Best 25%', value: 25 },
+  { label: 'Best 10%', value: 10 },
+]
+const CAREER_OPTIONS = [
+  { label: 'All players', value: 'all' },
+  { label: 'My team only', value: 'team' },
 ]
 
 // Written so they paste straight into the OS file picker: Windows expands the
@@ -343,6 +397,8 @@ export default defineComponent({
     const saveImport = useSaveImportStore()
     const saveFile = ref(null)
     const fileError = ref(null)
+    const topPercent = ref(100)
+    const careerScope = ref('all')
     const retentionDays = ref(30)
 
     // The user's own OS paths come first and are tagged.
@@ -415,7 +471,10 @@ export default defineComponent({
       if (!saveFile.value) return
       fileError.value = null
       const file = saveFile.value
-      saveImport.start(file, router)
+      saveImport.start(file, router, {
+        topPercent: topPercent.value,
+        careerScope: careerScope.value,
+      })
       // Once it's running the progress panel replaces the file card; clearing the
       // selection means the dropzone (not a stale file) shows when it ends,
       // unless it fails, in which case keep the file for a one-click retry.
@@ -450,6 +509,10 @@ export default defineComponent({
       saveImport,
       saveFile,
       fileError,
+      topPercent,
+      careerScope,
+      playerOptions: PLAYER_OPTIONS,
+      careerOptions: CAREER_OPTIONS,
       retentionDays,
       steps: STEPS,
       phases: PHASES,
@@ -623,6 +686,31 @@ export default defineComponent({
         border-radius: var(--radius-sm);
         padding: 0.4rem 1.25rem;
         font-weight: 600;
+    }
+}
+
+.import-options {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 2rem;
+
+    &__note {
+        flex-basis: 100%;
+        margin: 0;
+        font-size: 0.85rem;
+        color: var(--text-secondary);
+    }
+}
+
+.import-option {
+    display: grid;
+    gap: 0.35rem;
+
+    &__label {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--text-primary);
     }
 }
 

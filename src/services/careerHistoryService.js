@@ -35,7 +35,8 @@ async function fetchPlayer(datasetId, playerUid) {
   const forget = () => cache.get(key) === request && cache.delete(key)
   try {
     const body = await request
-    if (!body) forget()
+    // Everyone's careers may land after the managed club's: ask again next time.
+    if (!body || body.teamOnly) forget()
     return body
   } catch (error) {
     forget()
@@ -44,13 +45,25 @@ async function fetchPlayer(datasetId, playerUid) {
 }
 
 /**
+ * @returns {Promise<{seasons: object[], teamOnly: boolean}|null>} the player's seasons, or null
+ *   when the Dataset has no career history. teamOnly: it has only those of the managed club's
+ *   players, and this is not one
+ */
+export async function fetchCareer(datasetId, playerUid) {
+  const body = await fetchPlayer(datasetId, playerUid)
+  if (!body) return null
+  return {
+    seasons: Array.isArray(body.seasons) ? body.seasons : [],
+    teamOnly: body.teamOnly === true,
+  }
+}
+
+/**
  * @returns {Promise<object[]|null>} the player's seasons, or null when the Dataset has no
  *   career history
  */
 export async function fetchCareerHistory(datasetId, playerUid) {
-  const body = await fetchPlayer(datasetId, playerUid)
-  if (!body) return null
-  return Array.isArray(body.seasons) ? body.seasons : []
+  return (await fetchCareer(datasetId, playerUid))?.seasons ?? null
 }
 
 /**

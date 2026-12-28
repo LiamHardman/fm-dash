@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { Quasar } from 'quasar'
+import { QBtnToggle, Quasar } from 'quasar'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import FileDropzone from '../components/layout/FileDropzone.vue'
@@ -22,6 +22,7 @@ async function mountPage() {
   const wrapper = mount(SaveImportPage, {
     global: {
       plugins: [[Quasar, {}], router],
+      components: { QBtnToggle },
       stubs: { QPage: { template: '<div><slot /></div>' } },
     },
   })
@@ -71,7 +72,35 @@ describe('SaveImportPage', () => {
     await flushPromises()
 
     await wrapper.find('.selected-file__import').trigger('click')
-    expect(store.start).toHaveBeenCalledWith(save, expect.anything())
+    expect(store.start).toHaveBeenCalledWith(save, expect.anything(), {
+      topPercent: 100,
+      careerScope: 'all',
+    })
+  })
+
+  it('imports the chosen share of players and careers, without naming potential', async () => {
+    const wrapper = await mountPage()
+    const store = useSaveImportStore()
+    store.start = vi.fn()
+    wrapper.findComponent(FileDropzone).vm.$emit('select', file('Career.fm'))
+    await flushPromises()
+    expect(wrapper.find('.import-options__note').exists()).toBe(false)
+
+    const choose = (label) =>
+      wrapper
+        .findAll('.import-options [label]')
+        .find((button) => button.attributes('label') === label)
+        .trigger('click')
+    await choose('Best 25%')
+    await choose('My team only')
+    expect(wrapper.findAll('.import-options__note')).toHaveLength(2)
+    expect(wrapper.text()).not.toMatch(/potential/i)
+
+    await wrapper.find('.selected-file__import').trigger('click')
+    expect(store.start).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+      topPercent: 25,
+      careerScope: 'team',
+    })
   })
 
   it('shows the retention period from the server config', async () => {

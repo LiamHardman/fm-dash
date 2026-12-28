@@ -72,6 +72,32 @@ describe('CareerTable during a save import', () => {
     expect(wrapper.text()).toContain("didn't finish importing")
   })
 
+  it("shows the team's careers at once, and waits for those of other players", async () => {
+    const teamOnly = { ok: true, status: 200, json: async () => ({ seasons: [], teamOnly: true }) }
+    saveImport.careerHistory.ds = 'team'
+    await show()
+    expect(wrapper.findAll('[data-row="season"]')).toHaveLength(1)
+
+    fetch.mockResolvedValueOnce(teamOnly)
+    await wrapper.setProps({ uid: 8 })
+    await flushPromises()
+    expect(wrapper.text()).toContain('still importing')
+    saveImport.careerHistory.ds = 'ready'
+    await flushPromises()
+    expect(wrapper.findAll('[data-row="season"]')).toHaveLength(1)
+  })
+
+  it("says when only the team's careers were imported", async () => {
+    fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ seasons: [], teamOnly: true }),
+    })
+    await show()
+    expect(wrapper.text()).toContain('only imported for your team')
+    expect(wrapper.text()).not.toContain('No seasons on record')
+  })
+
   it('still says when a dataset has no history', async () => {
     fetch.mockResolvedValue({ ok: false, status: 404 })
     await show()

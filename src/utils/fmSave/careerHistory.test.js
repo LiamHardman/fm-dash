@@ -444,6 +444,37 @@ describe('attachCareerHistory', () => {
     expect(warnings).toEqual(['career history unavailable for 3 players'])
   })
 
+  it("reads only the managed club's careers with teamOnly, but checks everyone's", async () => {
+    // One bad slot in 100 is acceptable, though it is half of the managed club's.
+    const count = 200
+    const many = Array.from({ length: count }, (_, i) =>
+      historyRow({ team: 10, year: 2040, starts: i % 30, minutes: 90 })
+    )
+    const save = await openSave(many, indexFrame({ lists: many.map((_, i) => [i]) }))
+    const players = many.map((_, i) => ({
+      name: `P${i}`,
+      uniqueId: i + 1,
+      historySlot: i,
+      managed: i < 2,
+    }))
+    players[1].historySlot = 124518401
+    const warnings = []
+    const report = await attachCareerHistory(save, players, warnings, undefined, { teamOnly: true })
+    expect(report.withCareer).toBe(1)
+    expect(players.filter((p) => p.career)).toEqual([players[0]])
+
+    const team = JSON.parse(
+      careerHistoryJson(players, undefined, undefined, { teamOnly: true }).json
+    )
+    expect(team.scope).toBe('team')
+    expect(Object.keys(team.players)).toEqual(['1'])
+
+    await attachCareerHistory(save, players, warnings)
+    const all = JSON.parse(careerHistoryJson(players, undefined).json)
+    expect(all.scope).toBeUndefined()
+    expect(Object.keys(all.players)).toHaveLength(count - 1)
+  })
+
   it('leaves careers undefined with a warning when two players claim one row', async () => {
     const save = await openSave(rows, indexFrame({ lists: [[0], [0]] }))
     const players = [{ historySlot: 0 }, { historySlot: 1 }]

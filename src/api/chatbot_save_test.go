@@ -517,3 +517,23 @@ func cliExitCode(err error) int {
 	}
 	return 0
 }
+
+func TestSaveContextOfTheBestPlayers(t *testing.T) {
+	c, err := parseSaveContext(`{"players":12,"topPercent":10,"playersInSave":100}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt := renderSaveContextPrompt(c, "", false)
+	if !strings.Contains(prompt, "best 10% of the save's 100 players") {
+		t.Errorf("the prompt does not say who was imported:\n%s", prompt)
+	}
+	// Potential is hidden unless the user asks for it, so nor is it told how they were chosen.
+	if strings.Contains(strings.ToLower(prompt), "potential") {
+		t.Errorf("the prompt gives away how players were chosen:\n%s", prompt)
+	}
+	for _, all := range []string{`{"players":12}`, `{"players":12,"topPercent":100,"playersInSave":12}`, `{"players":12,"topPercent":-5,"playersInSave":12}`} {
+		if c, err = parseSaveContext(all); err != nil || c.TopPercent != 0 || c.PlayersInSave != 0 {
+			t.Errorf("%s = %+v, %v", all, c, err)
+		}
+	}
+}

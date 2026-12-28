@@ -18,7 +18,10 @@ export function usePlayerProgress(datasetId, uid) {
   let latest = 0
   watch(
     [datasetId, uid, importState],
-    async () => {
+    async (_now, [previousDataset, previousUid] = []) => {
+      // They come with the managed club's careers, and stay as they are when everyone else's land.
+      const isSamePlayer = previousDataset === datasetId() && previousUid === uid()
+      if (isSamePlayer && progress.value && importState.value !== 'pending') return
       const request = ++latest
       progress.value = null
       if (importState.value === 'pending') return

@@ -33,7 +33,13 @@ const career = vi.hoisted(() => ({
   fetchPlayerProgress: vi.fn(),
   fetchPlayerMonth: vi.fn(),
 }))
-vi.mock('../services/careerHistoryService', () => career)
+vi.mock('../services/careerHistoryService', () => ({
+  ...career,
+  fetchCareer: async (...args) => {
+    const seasons = await career.fetchCareerHistory(...args)
+    return seasons && { seasons, teamOnly: false }
+  },
+}))
 
 const slot = { template: '<div><slot /></div>' }
 const stubs = {

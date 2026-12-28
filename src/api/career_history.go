@@ -34,6 +34,9 @@ import (
 //  2. the client PUTs the gzipped JSON to /api/career-history/{datasetID} with the token in
 //     X-Career-History-Token.
 //
+// The client may first, or only, send the managed club's players, in a document marked with
+// scope "team". The answer to one has another token, for the document with everyone.
+//
 // The document also carries the Progress of the managed club's players: their attributes each
 // month since they joined (src/utils/fmSave/attributeHistory.js); and the rest of the statistics
 // of each season (careerStats).
@@ -57,6 +60,7 @@ const (
 	maxProgressSnapshots     = 1_200 // per player: a hundred years
 	maxProgressValue         = 125   // edited players go over 100
 	careerHistoryTokenHeader = "X-Career-History-Token"
+	careerHistoryScopeTeam   = "team" // only the managed club's players; "" is everyone
 )
 
 // careerHistoryFields is the order of each season's numbers; it must match
@@ -91,6 +95,7 @@ type careerSeason [careerFieldCount]int32
 // careerHistory is one Dataset's decoded Career history.
 type careerHistory struct {
 	Version  int
+	Scope    string
 	Clubs    []string
 	Players  map[int64][]careerSeason
 	Stats    *careerStats       // nil in documents of the old version
@@ -112,6 +117,16 @@ type careerStats struct {
 	// By player UID: for each of their seasons with appearances, in the order of Players, a varint
 	// per field.
 	Players map[int64][]byte `json:"players"`
+}
+
+// leavesOut reports whether h says nothing about a player because only the managed club's
+// careers were imported. The club's own players have Progress even without a career.
+func (h *careerHistory) leavesOut(uid int64) bool {
+	if h.Scope != careerHistoryScopeTeam {
+		return false
+	}
+	_, hasCareer := h.Players[uid]
+	return !hasCareer && (h.Progress == nil || len(h.Progress.Players[uid]) == 0)
 }
 
 var careerStatFieldPattern = regexp.MustCompile(`^[a-zA-Z]{1,40}$`)
@@ -280,6 +295,7 @@ func parseCareerHistory(data []byte) (*careerHistory, error) {
 	}
 	var (
 		version   int
+		scope     string
 		fields    []string
 		clubs     []string
 		haveClubs bool
@@ -300,6 +316,13 @@ func parseCareerHistory(data []byte) (*careerHistory, error) {
 			}
 			if version != careerHistoryVersion && version != careerHistoryOldVersion {
 				return nil, fmt.Errorf("career history version %d is not supported", version)
+			}
+		case "scope":
+			if err := decoder.Decode(&scope); err != nil {
+				return nil, fmt.Errorf("career history scope: %w", err)
+			}
+			if scope != "" && scope != careerHistoryScopeTeam {
+				return nil, errors.New("career history scope is not a known one")
 			}
 		case "fields":
 			if err := decoder.Decode(&fields); err != nil {
@@ -360,7 +383,7 @@ func parseCareerHistory(data []byte) (*careerHistory, error) {
 			return nil, err
 		}
 	}
-	return &careerHistory{Version: version, Clubs: clubs, Players: players, Stats: stats, Progress: progress}, nil
+	return &careerHistory{Version: version, Scope: scope, Clubs: clubs, Players: players, Stats: stats, Progress: progress}, nil
 }
 
 func expectDelim(decoder *json.Decoder, want json.Delim) error {
@@ -449,11 +472,12 @@ func encodeCareerHistory(h *careerHistory) ([]byte, error) {
 	write := func(s string) { _, _ = gz.Write([]byte(s)) }
 	head, err := json.Marshal(struct {
 		Version  int                `json:"version"`
+		Scope    string             `json:"scope,omitempty"`
 		Fields   []string           `json:"fields"`
 		Clubs    []string           `json:"clubs"`
 		Progress *attributeProgress `json:"progress,omitempty"`
 		Stats    *careerStats       `json:"stats,omitempty"`
-	}{h.Version, careerHistoryFields, h.Clubs, h.Progress, h.Stats})
+	}{h.Version, h.Scope, careerHistoryFields, h.Clubs, h.Progress, h.Stats})
 	if err != nil {
 		return nil, err
 	}
@@ -591,6 +615,44 @@ func loadCareerHistory(datasetID string) (*careerHistory, error) {
 	return h, nil
 }
 
+// hasFullCareerHistory reports whether everyone's careers are stored for datasetID. It reads only
+// the start of the document, where encodeCareerHistory puts the scope: the rest can be 85 MB.
+func hasFullCareerHistory(datasetID string) bool {
+	if configStorage == nil {
+		return false
+	}
+	compressed, err := configStorage.RetrieveConfig(careerHistoryStorageKey(datasetID))
+	if err != nil {
+		return false
+	}
+	reader, err := gzip.NewReader(bytes.NewReader(compressed))
+	if err != nil {
+		return false
+	}
+	defer func() { _ = reader.Close() }()
+	decoder := json.NewDecoder(io.LimitReader(reader, 4096))
+	if expectDelim(decoder, '{') != nil {
+		return false
+	}
+	for {
+		key, err := decoder.Token()
+		if err != nil {
+			return false
+		}
+		switch key {
+		case "version":
+			if _, err := decoder.Token(); err != nil {
+				return false
+			}
+		case "scope":
+			scope, err := decoder.Token()
+			return err == nil && scope != careerHistoryScopeTeam
+		default:
+			return true // past where a scope would be
+		}
+	}
+}
+
 // --- HTTP ---
 
 // CareerSeasonResponse is one season of GET /api/career-history/{datasetID}/{playerUID}.
@@ -619,6 +681,15 @@ type CareerHistoryResponse struct {
 	PlayerUID int64                  `json:"playerUid"`
 	Seasons   []CareerSeasonResponse `json:"seasons"`
 	Progress  *ProgressResponse      `json:"progress,omitempty"`
+	// The import has only the careers of the managed club's players, and this is not one.
+	TeamOnly bool `json:"teamOnly,omitempty"`
+}
+
+// CareerHistoryStoredResponse is PUT /api/career-history/{datasetID}.
+type CareerHistoryStoredResponse struct {
+	Players int `json:"players"`
+	// For everyone's careers, after those of the managed club's players.
+	CareerHistoryToken string `json:"careerHistoryToken,omitempty"`
 }
 
 // ProgressResponse is one player's attributes each month, for those of the managed club.
@@ -720,14 +791,22 @@ func careerHistoryPutHandler(w http.ResponseWriter, r *http.Request, datasetID s
 		WriteErrorResponse(w, r, "career_history_invalid", err.Error(), nil, http.StatusBadRequest)
 		return
 	}
-	if err := storeCareerHistory(datasetID, h); err != nil {
+	// Importing a save again for the team alone must not take everyone else's careers away.
+	teamOnly := h.Scope == careerHistoryScopeTeam
+	if teamOnly && hasFullCareerHistory(datasetID) {
+		LogInfo("career-history: dataset %s keeps everyone's careers", sanitizeForLogging(datasetID))
+	} else if err := storeCareerHistory(datasetID, h); err != nil {
 		LogWarn("career-history: store for dataset %s: %v", sanitizeForLogging(datasetID), err)
 		WriteErrorResponse(w, r, "career_history_store_failed", "Could not store the career history", nil, http.StatusInternalServerError)
 		return
 	}
+	response := CareerHistoryStoredResponse{Players: len(h.Players)}
+	if teamOnly {
+		response.CareerHistoryToken = careerHistoryTokenFor(r.Context(), datasetID)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(map[string]int{"players": len(h.Players)})
+	_ = json.NewEncoder(w).Encode(response)
 }
 
 func careerHistoryGetHandler(w http.ResponseWriter, r *http.Request, datasetID, uidText string) {
@@ -747,10 +826,16 @@ func careerHistoryGetHandler(w http.ResponseWriter, r *http.Request, datasetID, 
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "private, max-age=300")
+	teamOnly := h.leavesOut(uid)
+	if teamOnly {
+		w.Header().Set("Cache-Control", "no-store") // everyone's careers may be on their way
+	} else {
+		w.Header().Set("Cache-Control", "private, max-age=300")
+	}
 	_ = json.NewEncoder(w).Encode(CareerHistoryResponse{
 		PlayerUID: uid,
 		Seasons:   careerSeasonResponses(h, uid),
 		Progress:  progressResponse(h, uid),
+		TeamOnly:  teamOnly,
 	})
 }

@@ -16,6 +16,10 @@ export function saveContextFromSummary(summary) {
   for (const key of COVERAGE_KEYS) {
     if (Number.isInteger(summary?.[key]) && summary[key] >= 0) context[key] = summary[key]
   }
+  if (summary?.topPercent < 100) {
+    context.topPercent = summary.topPercent
+    context.playersInSave = summary.playersInSave
+  }
   if (summary?.warnings?.length) context.warnings = summary.warnings.map(String)
   if (summary?.leagues?.length) context.leagues = summary.leagues.slice(0, MAX_LEAGUES)
   return context

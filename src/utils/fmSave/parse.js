@@ -5,7 +5,7 @@
 
 import { readAttributeHistory } from './attributeHistory.js'
 import { MISSING_U32, parseError, readI16, readU8, readU16, readU32 } from './bytes.js'
-import { attachCareerHistory, readHistorySlot } from './careerHistory.js'
+import { readHistorySlot } from './careerHistory.js'
 import { ClubIndex, clubDisplayName } from './clubs.js'
 import { SaveFile } from './container.js'
 import { ContractDecoder } from './contracts.js'
@@ -37,11 +37,13 @@ const DEFAULT_CLOCK = '2026-07-01'
  * Parse a save from a container source (see container.js bufferSource/blobSource).
  * @param {{size:number, read(offset:number, length:number):Promise<Uint8Array>}} source
  * @param {(progress: {stage: string, current?: number, total?: number}) => void} [onProgress]
- * @param {{onSquad?: (players: object[], clubs: ClubIndex, metadata: object) => void}} [options]
+ * @param {{onSquad?: (players: object[], clubs: ClubIndex, metadata: object) => void,
+ *   topPercent?: number}} [options]
  *   onSquad receives the managed club's players (without season stats) before the rest of
- *   the database is decoded; see parseGameDb.
+ *   the database is decoded; topPercent leaves out all but the best players. See parseGameDb.
+ * @returns the players without their careers, which attachCareerHistory reads from `save`
  */
-export async function parseSave(source, onProgress = () => {}, { onSquad } = {}) {
+export async function parseSave(source, onProgress = () => {}, { onSquad, topPercent } = {}) {
   const started = performance.now()
   onProgress({ stage: 'opening' })
   const save = await SaveFile.open(source)
@@ -65,7 +67,8 @@ export async function parseSave(source, onProgress = () => {}, { onSquad } = {})
       ((squad, clubs) => {
         markInjuries(squad)
         onSquad(squad, clubs, { ...metadata, saveName: save.saveName })
-      })
+      }),
+    topPercent
   )
   markInjuries(result.players)
   result.report.warnings.push(...injuryWarnings)
@@ -76,13 +79,8 @@ export async function parseSave(source, onProgress = () => {}, { onSquad } = {})
     result.report,
     await attachSeasonStats(save, result.players, result.report.warnings, onProgress)
   )
-  // After the season stats: a current season that only they hold joins the career.
-  onProgress({ stage: 'career' })
-  Object.assign(
-    result.report,
-    await attachCareerHistory(save, result.players, result.report.warnings, onProgress)
-  )
   return {
+    save,
     metadata: { ...metadata, saveName: save.saveName },
     ...result,
     report: { ...result.report, elapsedMs: Math.round(performance.now() - started) },
@@ -150,13 +148,18 @@ export async function attachSeasonStats(save, players, warnings, onProgress = ()
  * With onSquad and a managed club in the club table, the club's players are decoded first and
  * handed to onSquad(squad, clubs) before everyone else is, so a caller can show the user's
  * own team while the rest decodes. They are decoded again, unchanged, in the full pass.
+ *
+ * With a topPercent under 100, only that share of the players is decoded: those of highest
+ * potential ability, and the managed club's whatever theirs is, on loan or not. The app hides
+ * potential unless asked to show it, so it calls them the best players and no more.
  */
 export function parseGameDb(
   gameDb,
   clock,
   onProgress = () => {},
   managedClubUid = undefined,
-  onSquad = undefined
+  onSquad = undefined,
+  topPercent = 100
 ) {
   const warnings = []
   onProgress({ stage: 'names' })
@@ -198,9 +201,8 @@ export function parseGameDb(
     return raw === MISSING_U32 ? undefined : raw
   }
 
-  // One record: { excluded: true } for a player of the other gender, else the player and
-  // whether its club and person were found.
-  const decodeRecord = (position) => {
+  // What a record needs to be decoded, and whether its player is of the other gender.
+  const locateRecord = (position) => {
     const record = index.records[position]
     const offset = record.offset
     const windowEnd = index.windowEnd(position, gameDb.length)
@@ -209,20 +211,21 @@ export function parseGameDb(
     const club = teamId === undefined ? undefined : clubs?.teamFields(teamId)
     const closing = closingPersonHeader(gameDb, record.pindex, offset + L.DECODE_EXTENT, windowEnd)
     const gender = personGender(gameDb, closing?.[0]) ?? club?.gender
-    if (keepGender !== undefined && gender !== undefined && gender !== keepGender) {
-      return { excluded: true }
-    }
+    const excluded = keepGender !== undefined && gender !== undefined && gender !== keepGender
+    return { position, record, offset, windowEnd, teamId, club, closing, gender, excluded }
+  }
+  const decodeContract = ({ position, record, offset, windowEnd, club }) =>
+    contracts.decode(gameDb, offset, windowEnd, position + 1 === total, record.pindex, club?.uid)
+  const isManagedClub = (uid) => managedClubUid !== undefined && uid === managedClubUid
+
+  // One record: { excluded: true } for a player of the other gender, else the player and
+  // whether its club and person were found.
+  const decodeRecord = (position) => {
+    const located = locateRecord(position)
+    if (located.excluded) return { excluded: true }
+    const { record, offset, windowEnd, teamId, club, closing, gender } = located
     const person = personDecoder.decode(gameDb, offset + 100, closing ? closing[0] : windowEnd)
-
-    const contract = contracts.decode(
-      gameDb,
-      offset,
-      windowEnd,
-      position + 1 === total,
-      record.pindex,
-      club?.uid
-    )
-
+    const contract = decodeContract(located)
     const parentClub = clubs?.clubByUid.get(contract?.loan?.parentClubUid)
 
     const attributeStart = offset + L.ATTRIBUTES_OFFSET
@@ -245,6 +248,7 @@ export function parseGameDb(
         ? undefined
         : transferValueRaw
     const rawPa = readI16(gameDb, offset + L.PA_OFFSET) ?? -1
+    const managed = isManagedClub(club?.uid) || isManagedClub(parentClub?.uid)
 
     const player = {
       uid: record.uid,
@@ -304,11 +308,10 @@ export function parseGameDb(
         ? readHistorySlot(gameDb, offset + L.DECODE_EXTENT, closing[0])
         : undefined,
       // internal: monthly attributes, which the game keeps for the user's own players only
-      attributeHistory:
-        managedClubUid !== undefined &&
-        (club?.uid === managedClubUid || parentClub?.uid === managedClubUid)
-          ? readAttributeHistory(gameDb, offset, closing ? closing[0] : windowEnd)
-          : undefined,
+      attributeHistory: managed
+        ? readAttributeHistory(gameDb, offset, closing ? closing[0] : windowEnd)
+        : undefined,
+      managed, // internal: of the managed club, on loan or not
     }
     return { player, hasClub: Boolean(club), hasPerson: Boolean(person) }
   }
@@ -325,12 +328,45 @@ export function parseGameDb(
     if (squad.length > 0) onSquad(squad, clubs)
   }
 
+  // The positions to decode for topPercent.
+  const chooseBest = () => {
+    onProgress({ stage: 'ranking' })
+    const ranked = []
+    const chosen = new Set()
+    let excluded = 0
+    for (let position = 0; position < total; position++) {
+      const located = locateRecord(position)
+      if (located.excluded) {
+        excluded++
+        continue
+      }
+      ranked.push({
+        position,
+        pa: readI16(gameDb, located.offset + L.PA_OFFSET) ?? -1,
+        ca: readU16(gameDb, located.offset + L.CA_OFFSET) ?? 0,
+      })
+      if (
+        isManagedClub(located.club?.uid) ||
+        (managedClubUid !== undefined &&
+          isManagedClub(decodeContract(located)?.loan?.parentClubUid))
+      ) {
+        chosen.add(position)
+      }
+    }
+    ranked.sort((a, b) => b.pa - a.pa || b.ca - a.ca)
+    const count = Math.ceil((ranked.length * topPercent) / 100)
+    for (const { position } of ranked.slice(0, count)) chosen.add(position)
+    return { chosen, excluded, eligible: ranked.length }
+  }
+  const best = topPercent < 100 ? chooseBest() : undefined
+
   const players = []
   let withPerson = 0
   let withClub = 0
-  let excludedByGender = 0
+  let excludedByGender = best?.excluded ?? 0
   for (let position = 0; position < total; position++) {
     if (position % 5000 === 0) onProgress({ stage: 'decoding', current: position, total })
+    if (best && !best.chosen.has(position)) continue
     const decoded = decodeRecord(position)
     if (decoded.excluded) {
       excludedByGender++
@@ -351,6 +387,8 @@ export function parseGameDb(
       markerless: index.markerless,
       keptGender: keepGender,
       excludedByGender,
+      // How many there were to choose from, when topPercent left some out.
+      ...(best ? { topPercent, playersInSave: best.eligible } : {}),
       withPerson,
       withClub,
       withContract: players.filter((player) => player.wage !== undefined).length,

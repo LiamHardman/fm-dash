@@ -39,6 +39,14 @@ describe('saveContextFromSummary', () => {
     expect(saveContextFromSummary({ leagues }).leagues).toEqual(leagues.slice(0, 20))
   })
 
+  it('says when only the best players were imported', () => {
+    expect(saveContextFromSummary({ players: 12, topPercent: 10, playersInSave: 100 })).toEqual({
+      players: 12,
+      topPercent: 10,
+      playersInSave: 100,
+    })
+  })
+
   it('leaves out what the summary lacks', () => {
     expect(saveContextFromSummary({ players: 3, withClub: -1, warnings: [] })).toEqual({
       players: 3,

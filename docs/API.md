@@ -75,7 +75,7 @@ An upload answers before the dataset has been stored. Poll `/api/dataset-status/
 | GET | `/api/nations-summary/{datasetId}` | Nations with ratings |
 | GET | `/api/nation-top-players/{datasetId}/{nation}?limit=` | Best players of a nation |
 | GET | `/api/performance/{datasetId}` | Data for the performance page |
-| GET | `/api/career-history/{datasetId}` | Career histories, and the monthly attributes of the managed club's players. `PUT` stores them during a save import |
+| GET | `/api/career-history/{datasetId}` | Career histories, and the monthly attributes of the managed club's players. `PUT` stores them during a save import: for everyone, or with `"scope": "team"` for the managed club's players only, which answers with a `careerHistoryToken` for everyone's. Other players of such a Dataset have `teamOnly` |
 | GET | `/api/career-history/{datasetId}/{playerUid}/{YYYY-MM}` | A managed club's player as rated on the attributes of an earlier month |
 | GET | `/api/export/{datasetId}?format=` | Download the dataset |
 
@@ -160,7 +160,7 @@ Returns a Dataset's players as **JSON**, streamed one player at a time. An `Acce
 
 A browser FM27 save import (and `fmdash datasets upload --save-context`) adds form fields to `POST /api/upload`:
 
-- `saveContext` (optional): JSON describing the save — `saveName`, `build`, `gameDate` (ISO in-game date), `players` and the coverage counts `withClub`, `withDivision`, `withWage`, `withValue`, `withStats`, plus parser `warnings` and `leagues` (up to 20, `{name, reputation}`, highest reputation first). It is kept beside the Dataset (like the Managed club) and deleted with it. A `build` starting `27.` rates the players on the FM27 roles, otherwise they are rated on the FM24 roles (see [fm27.md](fm27.md)). An invalid value is logged and ignored; it never fails the import.
+- `saveContext` (optional): JSON describing the save — `saveName`, `build`, `gameDate` (ISO in-game date), `players` and the coverage counts `withClub`, `withDivision`, `withWage`, `withValue`, `withStats`, `topPercent` and `playersInSave` when only that share of the save's players was imported, plus parser `warnings` and `leagues` (up to 20, `{name, reputation}`, highest reputation first). It is kept beside the Dataset (like the Managed club) and deleted with it. A `build` starting `27.` rates the players on the FM27 roles, otherwise they are rated on the FM24 roles (see [fm27.md](fm27.md)). An invalid value is logged and ignored; it never fails the import.
 - `previousDatasets` (optional): comma-separated IDs of up to 20 datasets the client already has, newest first. When one is an earlier version of the same save (same `saveName`, ignoring a `(v02)` suffix, and a `gameDate` no later than this one's), its players' dynamic images carry over. Only the IDs sent are considered, because a save has no ID of its own.
 - `importPhase=squad`, then `replaceDatasetId` + `replaceToken`: the two-phase squad-first import (see `src/api/save_import.go`).
 

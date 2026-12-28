@@ -24,6 +24,7 @@ Both scripts hash what they produce: compare the hashes as well as the times. Ru
 ```bash
 node scripts/bench-save-parse.mjs save.fm                     # the browser's save import
 node scripts/bench-save-parse.mjs save.fm --src ../old/src    # the same, for another checkout
+node scripts/bench-save-parse.mjs save.fm --top 10 --career team   # with the Save Import page's options
 node scripts/fm-save-export.mjs save.fm --out /tmp/export     # makes the players.csv.gz used below
 cd src/api && GOEXPERIMENT=jsonv2 go build -o /tmp/server . && cd ../..
 node scripts/bench-api.mjs /tmp/server /tmp/export/players.csv.gz   # the requests behind each page
@@ -49,6 +50,8 @@ curl http://localhost:8092/api/debug/memory/analysis
 - **File names contain a hash**, so browsers keep them for a year. `index.html` and `config.js` are always revalidated.
 - **Pages share one player list.** Use `playerStore.ensurePlayers`, which only downloads it when another Dataset is loaded.
 - **Save files are decompressed by WebAssembly** (`src/utils/fmSave/zstd.js`), with fzstd as the fallback.
+- **Career history comes after the players.** A save import is usable once the player table is uploaded; the worker then reads careers, the user's own team first.
+- **A save import can be a part of the save.** The user can import only the best 50%, 25% or 10% of players besides their own club, and careers for their team only. On a save with 324,000 players, the best 10% took 8 s to import in Chromium, and everyone 31 s.
 - **Large tables are virtualised**, and save files are read in a web worker.
 
 To see what is in each chunk:

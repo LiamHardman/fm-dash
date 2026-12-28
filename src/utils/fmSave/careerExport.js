@@ -32,10 +32,12 @@ export const CAREER_EXPORT_FIELDS = [
  * @param {object[]} players parsed players with `career` (packed) and `uniqueId`
  * @param {import('./clubs.js').ClubIndex|undefined} clubs
  * @param {string} [gameDate] the save's ISO date, which dates the monthly attributes
+ * @param {{ teamOnly?: boolean }} [options] teamOnly: leave out all but the managed club's
+ *   players, and mark the document so, for other players not to seem to have no career
  * @returns {{ json: string, jsonWithoutStats: () => string, players: number, seasons: number, progress: number } | undefined}
  *   undefined when no player has a career or monthly attributes
  */
-export function careerHistoryJson(players, clubs, gameDate) {
+export function careerHistoryJson(players, clubs, gameDate, { teamOnly = false } = {}) {
   const names = []
   const nameIndex = new Map()
   const indexOf = (name) => {
@@ -63,6 +65,7 @@ export function careerHistoryJson(players, clubs, gameDate) {
   const statEntries = []
   let seasonCount = 0
   for (const player of players) {
+    if (teamOnly && !player.managed) continue
     if (!player.career || player.uniqueId === undefined || !player.name) continue
     const seasons = unpackSeasons(player.career).map((season) => {
       const [club, teamSlot] = team(season.team)
@@ -88,7 +91,7 @@ export function careerHistoryJson(players, clubs, gameDate) {
   const progress = progressOf(players, gameDate)
   if (entries.length === 0 && !progress) return undefined
   const head =
-    `{"version":${CAREER_EXPORT_VERSION},"fields":${JSON.stringify(CAREER_EXPORT_FIELDS)},` +
+    `{"version":${CAREER_EXPORT_VERSION},${teamOnly ? '"scope":"team",' : ''}"fields":${JSON.stringify(CAREER_EXPORT_FIELDS)},` +
     `"clubs":${JSON.stringify(names)},` +
     (progress ? `"progress":${JSON.stringify(progress)},` : '')
   const stats = `"stats":{"fields":${JSON.stringify(DETAIL_STATS)},"players":{${statEntries.join(',')}}},`
