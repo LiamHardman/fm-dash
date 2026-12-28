@@ -1,4 +1,5 @@
-FROM node:26-alpine AS vue-builder
+# The built site is the same for every platform, so build it once, without emulation
+FROM --platform=$BUILDPLATFORM node:26-alpine AS vue-builder
 LABEL stage=vue-builder
 WORKDIR /app-vue
 
@@ -18,7 +19,8 @@ COPY index.html vite.config.js ./
 # Build the Vue application
 RUN npm run build
 
-FROM golang:1.26-alpine AS go-builder
+# Go cross-compiles, so the compiler always runs natively, without emulation
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS go-builder
 LABEL stage=go-builder
 WORKDIR /app-go
 RUN apk add --no-cache ca-certificates git
@@ -32,10 +34,11 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 COPY src/api/ ./
 
-# Build with cache mounts for faster compilation
+# Build for the image's platform, with cache mounts for faster compilation
+ARG TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOEXPERIMENT=jsonv2 go build -ldflags="-w -s" -o /app-go/v2fmdash-server .
+    CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH GOEXPERIMENT=jsonv2 go build -ldflags="-w -s" -o /app-go/v2fmdash-server .
 
 # Use Alpine for the final image instead of Debian
 FROM alpine:3.23
