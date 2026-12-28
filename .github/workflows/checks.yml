@@ -1,7 +1,7 @@
 name: Checks
 
-# The one definition of "this commit is good": CI runs it for every push and pull request, and
-# the deploy (dev-build.yml) and release (release-please.yml) workflows depend on it.
+# The one definition of "this commit is good": CI (ci.yml) runs it for every pull request, and
+# the deploy (dev-build.yml, every push) and release (release-please.yml) workflows depend on it.
 on:
   workflow_call:
 
@@ -82,7 +82,11 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26.x"
-          cache-dependency-path: src/api/go.sum
+          # The second file only gives this job its own cache key. With the key the other Go jobs
+          # use, it restores their cache, which has no -race builds, and compiles everything.
+          cache-dependency-path: |
+            src/api/go.sum
+            .github/workflows/checks.yml
       - working-directory: src/api
         env:
           CGO_ENABLED: "1"

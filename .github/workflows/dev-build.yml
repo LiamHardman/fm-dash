@@ -121,11 +121,11 @@ jobs:
             fm-dash-source-dev.tar.gz
           retention-days: 30
 
-  # Docker Build and Push
+  # The image the cluster runs. It builds everything itself, so it doesn't wait for `build`.
   docker:
-    name: Build and Push Docker Images
+    name: Build and Push Docker Image
     runs-on: [self-hosted, kubernetes, my-repo-runner]
-    needs: [build]
+    needs: [checks]
 
     steps:
       - name: Checkout code
@@ -137,6 +137,10 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+        with:
+          # This runner is persistent: keep the builder's layers and its Go and npm caches
+          name: fm-dash
+          keep-state: true
 
       - name: Log in to Container Registry
         uses: docker/login-action@v3
@@ -153,26 +157,6 @@ jobs:
           tags: |
             ghcr.io/liamhardman/fm-dash:dev
             ghcr.io/liamhardman/fm-dash:${{ steps.vars.outputs.sha_short }}
-
-      - name: Build and push frontend Docker image
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: Dockerfile.frontend
-          push: true
-          tags: |
-            ghcr.io/liamhardman/fm-dash-frontend:dev
-            ghcr.io/liamhardman/fm-dash-frontend:${{ steps.vars.outputs.sha_short }}
-
-      - name: Build and push backend Docker image
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: Dockerfile.backend
-          push: true
-          tags: |
-            ghcr.io/liamhardman/fm-dash-backend:dev
-            ghcr.io/liamhardman/fm-dash-backend:${{ steps.vars.outputs.sha_short }}
 
   # Deploy to Kubernetes
   deploy:
@@ -269,3 +253,48 @@ jobs:
           echo "🎉 All deployments successfully rolled out!"
         env:
           KUBECONFIG: kubeconfig.yaml
+
+  # The separate frontend and backend images. The cluster doesn't run them, so the deploy
+  # doesn't wait for them, and they stay off the one self-hosted runner.
+  docker-split:
+    name: Build and Push Frontend and Backend Images
+    runs-on: ubuntu-latest
+    needs: [checks]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Get commit SHA
+        id: vars
+        run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push frontend Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.frontend
+          push: true
+          tags: |
+            ghcr.io/liamhardman/fm-dash-frontend:dev
+            ghcr.io/liamhardman/fm-dash-frontend:${{ steps.vars.outputs.sha_short }}
+
+      - name: Build and push backend Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.backend
+          push: true
+          tags: |
+            ghcr.io/liamhardman/fm-dash-backend:dev
+            ghcr.io/liamhardman/fm-dash-backend:${{ steps.vars.outputs.sha_short }}

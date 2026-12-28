@@ -1,11 +1,15 @@
 name: CI
 
+# Pushes to main and dev run the same checks in dev-build.yml, before the deploy.
 on:
-  push:
-    branches: [main, dev]
   pull_request:
     branches: [main, dev]
   workflow_dispatch:
+
+# A new push to a pull request replaces the run in progress
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   checks:

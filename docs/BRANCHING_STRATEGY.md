@@ -118,8 +118,8 @@ git commit -m "chore: release 2.0.0"
 ## GitHub Actions
 
 ### CI Pipeline (`ci.yml`)
-- Runs on `dev` and `main` branches
 - Runs on all PRs
+- Pushes to `dev` and `main` run the same checks (`checks.yml`) in `dev-build.yml`, before the deploy
 - Includes:
   - Frontend linting (Biome)
   - Backend linting (golangci-lint)
