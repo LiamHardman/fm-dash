@@ -34,6 +34,10 @@ import { readSeasonLines, readSeasonStatsBody } from './seasonStats.js'
 
 const DEFAULT_CLOCK = '2026-07-01'
 
+// Copied for each player and then filled in. Added one by one to an empty object, this many keys
+// make V8 keep it as a hash table: 1 GB for 320,000 players, against 140 MB for these copies.
+const BLANK_ATTRIBUTES = Object.fromEntries(ATTRIBUTE_KEYS.map((key) => [key, 0]))
+
 /**
  * Parse a save from a container source (see container.js bufferSource/blobSource).
  * @param {{size:number, read(offset:number, length:number):Promise<Uint8Array>}} source
@@ -244,7 +248,7 @@ export function parseGameDb(
     const parentClub = clubs?.clubByUid.get(contract?.loan?.parentClubUid)
 
     const attributeStart = offset + L.ATTRIBUTES_OFFSET
-    const attributes = {}
+    const attributes = { ...BLANK_ATTRIBUTES }
     ATTRIBUTE_KEYS.forEach((key, i) => {
       attributes[key] = scaleAttribute(
         readU8(gameDb, attributeStart + storedAttributeIndex(i)) ?? 0

@@ -17,7 +17,7 @@
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { exportSave } from '../src/utils/fmSave/exportSave.js'
+import { exportPlayers } from '../src/utils/fmSave/exportSave.js'
 import { saveContextFromSummary } from '../src/utils/fmSave/saveContext.js'
 
 const USAGE = 'usage: node scripts/fm-save-export.mjs <save.fm> [--out <dir>] [--overwrite]'
@@ -86,7 +86,9 @@ async function main() {
   let result
   let lastStage
   try {
-    result = await exportSave(fileSource(fd), ({ stage, current, total }) => {
+    // Not exportSave: the careers aren't written here, and building them runs a large save out
+    // of Node's default heap.
+    result = await exportPlayers(fileSource(fd), ({ stage, current, total }) => {
       if (stage !== lastStage) console.error(`[fm-save-export] ${stage}`)
       else if (total) console.error(`[fm-save-export] ${stage} ${current}/${total}`)
       lastStage = stage
@@ -105,7 +107,9 @@ async function main() {
   if (result.leagueTables) writeFileSync(tablesPath, `${JSON.stringify(result.leagueTables)}\n`)
   else rmSync(tablesPath, { force: true }) // of the save that --overwrite replaces
   const leagueTables = result.leagueTables ? tablesPath : undefined
-  console.log(JSON.stringify({ csv: csvPath, saveContext: contextPath, leagueTables, summary: result.summary }, null, 2))
+  // The careers weren't read, so their counts would say 0 whatever the save holds.
+  const { withCareer: _careers, withProgress: _progress, ...summary } = result.summary
+  console.log(JSON.stringify({ csv: csvPath, saveContext: contextPath, leagueTables, summary }, null, 2))
   return 0
 }
 
