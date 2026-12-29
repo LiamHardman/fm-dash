@@ -136,6 +136,12 @@
                             <div>
                                 <div class="tots-lineup__kicker">Team of the Season</div>
                                 <h2>{{ selectedLeagueName }} XI</h2>
+                                <LineupImagesButton
+                                    class="q-mt-sm"
+                                    :players="teamOfSeasonPlayers"
+                                    :dataset-id="currentDatasetId"
+                                    :title="`the ${selectedLeagueName} XI`"
+                                />
                             </div>
                             <p>Top rated eligible players by position group, minimum 5 appearances.</p>
                         </div>
@@ -252,6 +258,7 @@
 import { useQuasar } from 'quasar'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import LineupImagesButton from '../components/LineupImagesButton.vue'
 import EmptyState from '../components/layout/EmptyState.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
 import SectionCard from '../components/layout/SectionCard.vue'
@@ -264,7 +271,14 @@ import { buildTeamOfTheSeason } from '../utils/teamOfTheSeason'
 
 export default {
   name: 'LeaguesPage',
-  components: { PageHeader, SectionCard, EmptyState, PlayerDetailDialog, PlayerCards },
+  components: {
+    PageHeader,
+    SectionCard,
+    EmptyState,
+    LineupImagesButton,
+    PlayerDetailDialog,
+    PlayerCards,
+  },
   setup() {
     const quasarInstance = useQuasar()
     const router = useRouter()
@@ -311,6 +325,12 @@ export default {
         leagueTeams.value,
         selectedLeagueRaw.value?.name || selectedLeagueName.value
       )
+    )
+
+    const teamOfSeasonPlayers = computed(() =>
+      teamOfSeasonLineup.value.rows
+        .flatMap((row) => row.slots.map((slot) => slot.player))
+        .filter(Boolean)
     )
 
     const fetchLeaguesAndCurrency = async (datasetId) => {
@@ -511,6 +531,7 @@ export default {
       handleTeamSelected,
       openPlayerDetail,
       teamOfSeasonLineup,
+      teamOfSeasonPlayers,
       getStarClass,
       quasarInstance,
       router,

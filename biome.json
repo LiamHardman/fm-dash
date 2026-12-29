@@ -82,6 +82,7 @@
         "src/components/upgrade-finder/**/*.vue",
         "src/components/PlayerDetailDialog.vue",
         "src/components/DynamicImageDialog.vue",
+        "src/components/LineupImagesButton.vue",
         "src/components/player-detail/**/*.vue",
         "src/components/shortlist/**/*.vue",
         "src/components/layout/DialogHeader.vue",

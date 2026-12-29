@@ -12,6 +12,11 @@
                 map-options
                 class="world-xi__formation"
             />
+            <LineupImagesButton
+                :players="loading || problem ? [] : Object.values(picks)"
+                :dataset-id="datasetId"
+                title="the World XI"
+            />
         </template>
 
         <p class="world-xi__summary">{{ summary }}</p>
@@ -62,6 +67,7 @@ import { usePlayerStore } from '@/stores/playerStore'
 import { getFormationLayout } from '@/utils/formations'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '@/utils/lazyDialog'
 import { averageRatingOf, pickWorldXi, ratePerformance, regularsOf } from '@/utils/worldXi'
+import LineupImagesButton from '../LineupImagesButton.vue'
 import EmptyState from '../layout/EmptyState.vue'
 import SectionCard from '../layout/SectionCard.vue'
 import PitchDisplay from '../PitchDisplay.vue'
@@ -73,7 +79,14 @@ const MODES = [
 
 export default defineComponent({
   name: 'WorldXiWidget',
-  components: { EmptyState, PitchDisplay, PlayerDetailDialog, SectionCard, SegmentedControl },
+  components: {
+    EmptyState,
+    LineupImagesButton,
+    PitchDisplay,
+    PlayerDetailDialog,
+    SectionCard,
+    SegmentedControl,
+  },
   setup() {
     const playerStore = usePlayerStore()
     const datasetId = computed(() => playerStore.currentDatasetId)
@@ -166,6 +179,7 @@ export default defineComponent({
       mode,
       openPlayer,
       openedPlayer,
+      picks,
       playerStore,
       problem,
       showPlayer,
