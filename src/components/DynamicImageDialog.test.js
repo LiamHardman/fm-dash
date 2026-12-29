@@ -11,6 +11,12 @@ const stubs = {
   QCard: slot,
   QSpinner: true,
   QSkeleton: true,
+  QToggle: {
+    props: ['modelValue', 'label', 'disable'],
+    emits: ['update:modelValue'],
+    template:
+      '<input type="checkbox" :checked="modelValue" :disabled="disable" @change="$emit(`update:modelValue`, $event.target.checked)" />',
+  },
   PlayerCards: { props: ['playerFaceUrl'], template: '<i class="card">{{ playerFaceUrl }}</i>' },
   QBtn: {
     props: ['label', 'disable'],
@@ -52,10 +58,10 @@ async function open(first) {
             () => uid.value
           )
         )
-        return { state }
+        return { state, uid }
       },
       template:
-        '<DynamicImageDialog show :player="{ name: `Seven`, age: `20` }" :card-props="{}" :state="state" />',
+        '<DynamicImageDialog show :player="{ uid, name: `Seven`, age: `20`, nationality_fifa_code: `BRA` }" :card-props="{}" :state="state" />',
     },
     { global: { stubs, directives: { closePopup: {} } } }
   )
@@ -111,6 +117,33 @@ describe('DynamicImageDialog', () => {
     await press('Generate again')
     expect(wrapper.text()).toContain('earlier version of this save')
     expect(wrapper.text()).not.toContain("can't be brought back")
+  })
+
+  it('draws from the player face only when that is turned on', async () => {
+    const { wrapper, press } = await open(answer(stored('t1')))
+    const toggle = wrapper.find('input[type=checkbox]')
+    expect(toggle.element.checked).toBe(false)
+    expect(wrapper.find('img').attributes('src')).toContain('/api/faces?uid=7&nationality=BRA')
+    await toggle.setValue(true)
+    expect(wrapper.text()).not.toContain('Mixed Race')
+    expect(wrapper.text()).not.toContain('Keep this face')
+    await press('Generate again')
+    fetch.mockResolvedValueOnce(ok(answer(stored('t2'))))
+    await press('Replace image')
+    expect(bodies()).toEqual([{ pose: 'side-on', mode: 'face', replace: true }])
+
+    // Another player starts with it off again.
+    fetch.mockResolvedValueOnce(ok(answer()))
+    uid.value = 8
+    await flushPromises()
+    expect(wrapper.find('input[type=checkbox]').element.checked).toBe(false)
+  })
+
+  it('does not offer the face of a player without a picture', async () => {
+    const { wrapper } = await open(answer())
+    await wrapper.find('img').trigger('error')
+    expect(wrapper.find('input[type=checkbox]').element.disabled).toBe(true)
+    expect(wrapper.text()).toContain('no face picture')
   })
 
   it('starts from a pose on offer when the image has one that no longer is', async () => {

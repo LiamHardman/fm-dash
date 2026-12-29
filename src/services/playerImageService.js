@@ -32,7 +32,8 @@ export async function fetchPlayerImageList(datasetId) {
 
 /**
  * Generate an image. This is billed to the user's API key, so call it only on their request.
- * @param {{pose: string, mode: 'new'|'edit', replace: boolean}} options
+ * @param {{pose: string, mode: 'new'|'edit'|'face', replace: boolean}} options `face` draws from
+ *   the player's face picture instead of describing them
  * @param {object} headers llmRequestHeaders()
  */
 export async function generatePlayerImage(datasetId, uid, options, headers) {
@@ -43,6 +44,13 @@ export async function generatePlayerImage(datasetId, uid, options, headers) {
       body: JSON.stringify(options),
     })
   )
+}
+
+/** The player's face picture, which the `face` mode draws from (src/api/player_image_face.go). */
+export function playerFaceUrl(player) {
+  const uid = encodeURIComponent(player.uid || player.UID)
+  const nationality = encodeURIComponent(player.nationality_fifa_code || '')
+  return apiUrl(`/api/faces?uid=${uid}&nationality=${nationality}`)
 }
 
 /** The picture's URL, which changes with every new image so that no old one stays cached. */

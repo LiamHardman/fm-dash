@@ -28,8 +28,9 @@ import (
 // (POST), never on a read, and an existing one is replaced only when the request says so. The
 // model draws the player alone on a transparent background; the card draws everything else.
 //
-// The prompt never carries the player's name: the picture is of an invented person who fits what
-// the save says (player_appearance.go), not of the real footballer.
+// The prompt never carries the player's name. By default the picture is of an invented person who
+// fits what the save says (player_appearance.go), not of the real footballer. Only when the user
+// asks for it (mode "face") is it drawn from the player's face picture (player_image_face.go).
 //
 // Each image is two config-storage entries: <uid>.png and <uid>.json, its PlayerImage.
 
@@ -47,6 +48,7 @@ const (
 
 	playerImageModeNew  = "new"
 	playerImageModeEdit = "edit"
+	playerImageModeFace = "face"
 )
 
 // PlayerImagePose is one of the fixed poses. Users pick one rather than write a prompt.
@@ -127,7 +129,7 @@ type PlayerImage struct {
 	PlayerName  string           `json:"playerName"`
 	Age         int              `json:"age,omitempty"` // the age they were drawn at
 	Pose        string           `json:"pose"`
-	Mode        string           `json:"mode"` // "new", or "edit" when made from the image before it
+	Mode        string           `json:"mode"` // "new", "edit" when made from the image before it, or "face" when made from the player's face picture
 	Model       string           `json:"model"`
 	Quality     string           `json:"quality"`
 	Width       int              `json:"width"`
@@ -165,7 +167,7 @@ type PlayerImageListResponse struct {
 // PlayerImageRequest is the body of a POST.
 type PlayerImageRequest struct {
 	Pose    string `json:"pose"`
-	Mode    string `json:"mode"`    // "new" (default) or "edit", which keeps the current face
+	Mode    string `json:"mode"`    // "new" (default), "edit", which keeps the current image's face, or "face", which uses the player's face picture
 	Replace bool   `json:"replace"` // required when the player already has an image
 }
 
@@ -207,27 +209,31 @@ func storePlayerImage(img *PlayerImage, picture []byte) error {
 	return configStorage.StoreConfig(playerImageKey(img.DatasetID, img.PlayerUID, "json"), meta)
 }
 
+const playerImageFraming = "Framing: from the waist up, centred, body running off the bottom edge of the image. " +
+	"The whole head, both shoulders and both elbows are inside the frame, with a small gap above the hair and at both sides. " +
+	"Raised hands and any ball are inside the frame too. " +
+	"Background: fully transparent. No frame, card, text, number, logo, badge, sponsor, shadow or scenery."
+
 // playerImagePrompt describes the player from the save, without their name. edited is the image to
 // edit, nil for a new one.
 func playerImagePrompt(p *Player, pose PlayerImagePose, edited *PlayerImage) string {
-	const framing = "Framing: from the waist up, centred, body running off the bottom edge of the image. " +
-		"The whole head, both shoulders and both elbows are inside the frame, with a small gap above the hair and at both sides. " +
-		"Raised hands and any ball are inside the frame too. " +
-		"Background: fully transparent. No frame, card, text, number, logo, badge, sponsor, shadow or scenery."
 	if edited != nil {
 		return editedPerson(edited.Age, playerAge(p)) + "\n" +
-			"New pose: " + pose.prompt + ".\n" + framing
+			"New pose: " + pose.prompt + ".\n" + playerImageFraming
 	}
-	person := appearancePerson(p)
+	return "Photorealistic studio cut-out of one invented professional footballer for a collectible player card.\n" +
+		"Person: " + appearancePerson(p) + ".\n" + pose.scene()
+}
+
+// scene is the part of a prompt that is the same whoever is drawn.
+func (pose *PlayerImagePose) scene() string {
 	kit := "a plain, unbranded navy football shirt"
 	if pose.goalkeeper() {
 		kit = "a plain, unbranded long-sleeved green goalkeeper shirt"
 	}
-	return "Photorealistic studio cut-out of one invented professional footballer for a collectible player card.\n" +
-		"Person: " + person + ".\n" +
-		"Clothing: " + kit + ".\n" +
+	return "Clothing: " + kit + ".\n" +
 		"Pose: " + pose.prompt + ".\n" +
-		"Lighting: soft, even studio light, sharp focus, natural skin texture.\n" + framing
+		"Lighting: soft, even studio light, sharp focus, natural skin texture.\n" + playerImageFraming
 }
 
 // editedPerson says what an edit keeps. A carried-over image can be years old, so the face ages
@@ -327,8 +333,10 @@ func requestPlayerImage(ctx context.Context, client *openai.Client, prompt strin
 	var resp *openai.ImagesResponse
 	var err error
 	if current != nil {
+		contentType := http.DetectContentType(current)
+		filename := "player." + strings.TrimPrefix(contentType, "image/")
 		resp, err = client.Images.Edit(ctx, openai.ImageEditParams{
-			Image:        openai.ImageEditParamsImageUnion{OfFile: openai.File(bytes.NewReader(current), "player.png", "image/png")},
+			Image:        openai.ImageEditParamsImageUnion{OfFile: openai.File(bytes.NewReader(current), filename, contentType)},
 			Prompt:       prompt,
 			Model:        playerImageModel,
 			Quality:      openai.ImageEditParamsQuality(playerImageQuality),
@@ -611,7 +619,7 @@ func playerImagePostHandler(w http.ResponseWriter, r *http.Request, datasetID st
 	if req.Mode == "" {
 		req.Mode = playerImageModeNew
 	}
-	if req.Mode != playerImageModeNew && req.Mode != playerImageModeEdit {
+	if !slices.Contains([]string{playerImageModeNew, playerImageModeEdit, playerImageModeFace}, req.Mode) {
 		WriteErrorResponse(w, r, "invalid_mode", "Unknown mode", nil, http.StatusBadRequest)
 		return
 	}
@@ -651,17 +659,27 @@ func playerImagePostHandler(w http.ResponseWriter, r *http.Request, datasetID st
 		return
 	}
 	var current []byte
-	var edited *PlayerImage
-	if req.Mode == playerImageModeEdit {
+	var prompt string
+	switch req.Mode {
+	case playerImageModeFace:
+		if current, err = playerFacePicture(ctx, player); err != nil {
+			logWarn(ctx, "player face is not usable", "dataset_id", datasetID, "player_uid", uid, "error", err)
+			WriteErrorResponse(w, r, "player_face_unavailable", "This player's face picture could not be read. Turn off the current player face to generate without it.", nil, http.StatusBadRequest)
+			return
+		}
+		prompt = playerFacePrompt(pose)
+	case playerImageModeEdit:
 		if existing == nil {
 			WriteErrorResponse(w, r, "player_image_not_found", "There is no image to edit yet", nil, http.StatusBadRequest)
 			return
 		}
-		edited = existing
 		if current, err = configStorage.RetrieveConfig(playerImageKey(existing.DatasetID, uid, "png")); err != nil {
 			WriteErrorResponse(w, r, "player_image_unavailable", "The current image could not be read", nil, http.StatusInternalServerError)
 			return
 		}
+		prompt = playerImagePrompt(player, pose, existing)
+	default:
+		prompt = playerImagePrompt(player, pose, nil)
 	}
 
 	client, err := newImageClient(apiKey, readLLMRequestConfig(r))
@@ -669,7 +687,6 @@ func playerImagePostHandler(w http.ResponseWriter, r *http.Request, datasetID st
 		WriteErrorResponse(w, r, "invalid_llm_endpoint", err.Error(), nil, http.StatusBadRequest)
 		return
 	}
-	prompt := playerImagePrompt(player, pose, edited)
 	logInfo(ctx, "Generating player image", "dataset_id", datasetID, "player_uid", uid, "pose", pose.ID, "mode", req.Mode)
 	resp, raw, genErr := requestPlayerImage(ctx, client, prompt, current)
 	if genErr != nil {

@@ -25,6 +25,24 @@
                     </p>
                     <template v-else-if="state.info">
                         <section>
+                            <div class="dynamic-image__face">
+                                <img v-if="!faceMissing" :src="faceUrl" alt="" @load="onFaceLoad" @error="onFaceError" />
+                                <q-toggle
+                                    v-model="useFace"
+                                    label="Use current player face"
+                                    :disable="faceMissing || state.isGenerating"
+                                />
+                            </div>
+                            <p class="dynamic-image__note">
+                                <template v-if="faceMissing">This player has no face picture to use.</template>
+                                <template v-else-if="useFace">
+                                    This picture is sent to OpenAI instead of the player's age, nationality and looks.
+                                </template>
+                                <template v-else>Draw from the player's picture instead of the details below.</template>
+                            </p>
+                        </section>
+
+                        <section v-if="!useFace">
                             <h3>From the save</h3>
                             <dl class="dynamic-image__facts">
                                 <div v-for="[name, value] in facts" :key="name">
@@ -48,7 +66,7 @@
                             </div>
                         </section>
 
-                        <section v-if="state.image">
+                        <section v-if="state.image && !useFace">
                             <h3 id="dynamic-image-mode">Face</h3>
                             <div class="dynamic-image__choices" role="radiogroup" aria-labelledby="dynamic-image-mode">
                                 <label v-for="option in MODES" :key="option.value">
@@ -101,6 +119,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { playerFaceUrl } from '../services/playerImageService'
 import { useUiStore } from '../stores/uiStore'
 import PlayerCards from './PlayerCards.vue'
 
@@ -123,6 +142,24 @@ const uiStore = useUiStore()
 const pose = ref('')
 const mode = ref('edit')
 const isConfirming = ref(false)
+// Draw from the player's face picture, rather than from what the save says of them.
+const useFace = ref(false)
+const faceMissing = ref(false)
+const faceUrl = computed(() => playerFaceUrl(props.player))
+watch(faceUrl, () => {
+  useFace.value = false
+  faceMissing.value = false
+})
+
+// The external image service answers with a single pixel for a player it has no face of.
+function onFaceLoad({ target }) {
+  if (target.naturalWidth === 1) onFaceError()
+}
+
+function onFaceError() {
+  useFace.value = false
+  faceMissing.value = true
+}
 
 const costNote = computed(() =>
   uiStore.openaiApiKey
@@ -172,7 +209,8 @@ watch(
 
 function generate(replace) {
   isConfirming.value = false
-  props.state.generate({ pose: pose.value, mode: replace ? mode.value : 'new', replace })
+  const drawFrom = replace ? mode.value : 'new'
+  props.state.generate({ pose: pose.value, mode: useFace.value ? 'face' : drawFrom, replace })
 }
 </script>
 
@@ -250,6 +288,24 @@ function generate(replace) {
             flex-wrap: wrap;
             align-items: center;
             gap: 12px;
+        }
+    }
+
+    &__face {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+
+        img {
+            width: 48px;
+            height: 48px;
+            border-radius: 6px;
+            object-fit: contain;
+            background: var(--surface-border);
+        }
+
+        & + p {
+            margin-top: 4px;
         }
     }
 
