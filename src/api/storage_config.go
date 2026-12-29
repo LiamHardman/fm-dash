@@ -22,6 +22,8 @@ type ConfigStorage interface {
 	StoreConfig(name string, data []byte) error
 	RetrieveConfig(name string) ([]byte, error)
 	DeleteConfig(name string) error
+	// ListConfig returns the base names of the files directly in dir, none if it doesn't exist.
+	ListConfig(dir string) ([]string, error)
 }
 
 var configStorage ConfigStorage
@@ -126,6 +128,29 @@ func (s *localConfigStorage) DeleteConfig(name string) error {
 	return err
 }
 
+func (s *localConfigStorage) ListConfig(dir string) ([]string, error) {
+	path, err := s.configPath(dir)
+	if err != nil {
+		return nil, err
+	}
+	s.mutex.RLock()
+	defer s.mutex.RUnlock()
+	entries, err := os.ReadDir(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			names = append(names, entry.Name())
+		}
+	}
+	return names, nil
+}
+
 // ---- S3 backend ----
 
 type s3ConfigStorage struct {
@@ -181,4 +206,25 @@ func (s *s3ConfigStorage) DeleteConfig(name string) error {
 	}
 	ctx := context.Background()
 	return s.client.RemoveObject(ctx, s.bucketName, name, minio.RemoveObjectOptions{})
+}
+
+func (s *s3ConfigStorage) ListConfig(dir string) ([]string, error) {
+	if err := validateConfigName(dir); err != nil {
+		return nil, err
+	}
+	// Cancelling stops the listing's goroutine when an error ends the loop early.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	prefix := dir + "/"
+	var names []string
+	for object := range s.client.ListObjects(ctx, s.bucketName, minio.ListObjectsOptions{Prefix: prefix}) {
+		if object.Err != nil {
+			return nil, object.Err
+		}
+		// Not recursive, so a subdirectory comes as one name with a slash at its end.
+		if name := strings.TrimPrefix(object.Key, prefix); name != "" && !strings.HasSuffix(name, "/") {
+			names = append(names, name)
+		}
+	}
+	return names, nil
 }

@@ -216,6 +216,20 @@ func TestPlayerImagesHandler(t *testing.T) {
 	expect("editing nothing", call(http.MethodPost, "7", `{"pose":"arms-folded","mode":"edit"}`, "k"), http.StatusBadRequest, 0)
 	expect("unknown player", call(http.MethodPost, "8", pose, "k"), http.StatusNotFound, 0)
 
+	listed := func(path string) []PlayerImageRef {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		playerImagesHandler(rec, httptest.NewRequest(http.MethodGet, "/api/player-images/"+path, nil))
+		var got PlayerImageListResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || got.Images == nil {
+			t.Fatalf("list: %d %v %s", rec.Code, err, rec.Body)
+		}
+		return got.Images
+	}
+	if got := listed(datasetID); len(got) != 0 {
+		t.Errorf("listed %v before one was generated", got)
+	}
+
 	expect("first image", call(http.MethodPost, "7", pose, "k"), http.StatusCreated, 1)
 	first := stored()
 	if first == nil || first.DatasetID != datasetID || first.PlayerUID != 7 || first.Pose != "arms-folded" || first.OutputTokens != 400 {
@@ -224,6 +238,14 @@ func TestPlayerImagesHandler(t *testing.T) {
 	picture := call(http.MethodGet, "7/image", "", "")
 	if picture.Code != http.StatusOK || picture.Header().Get("Content-Type") != "image/png" {
 		t.Fatalf("picture: %d %s", picture.Code, picture.Header().Get("Content-Type"))
+	}
+
+	if got := listed(datasetID); len(got) != 1 || got[0].PlayerUID != 7 || got[0].DatasetID != datasetID || !got[0].GeneratedAt.Equal(first.GeneratedAt) {
+		t.Errorf("listed %+v", got)
+	}
+	// The same player UID in another Dataset is another player's.
+	if got := listed(uuid.NewString()); len(got) != 0 {
+		t.Errorf("another dataset listed %+v", got)
 	}
 
 	expect("unconfirmed replacement", call(http.MethodPost, "7", `{"pose":"side-on"}`, "k"), http.StatusConflict, 1)
@@ -322,6 +344,26 @@ func TestPlayerImagesCarryOver(t *testing.T) {
 		}
 	}
 
+	// The list for all players gives each the image that asking for them alone does.
+	listed := func(datasetID string, p *Player) string {
+		t.Helper()
+		SetPlayerData(datasetID, []Player{*p}, "£")
+		images, err := listPlayerImages(datasetID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(images) == 0 {
+			return ""
+		}
+		return images[0].DatasetID
+	}
+	if got := listed(second, regen); got != first {
+		t.Errorf("listed the carried image from %q", got)
+	}
+	if listed(second, player("Someone Else", "23", "Mixed Race")) != "" || listed(other, regen) != "" {
+		t.Error("the list gave a player another person's image")
+	}
+
 	// Long after, when the browser has forgotten every import but the last.
 	latest := second
 	for range 2 * maxPreviousDatasets {
@@ -336,6 +378,9 @@ func TestPlayerImagesCarryOver(t *testing.T) {
 	draw(latest)
 	if from(latest, regen) != latest || from(second, regen) != first {
 		t.Error("a new image should replace the carried one in its own dataset only")
+	}
+	if listed(latest, regen) != latest {
+		t.Error("the list prefers a carried image to the dataset's own")
 	}
 }
 

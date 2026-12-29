@@ -7,6 +7,7 @@ import {
   generatePlayerImage,
   playerImageUrl,
 } from '../services/playerImageService'
+import { usePlayerImageStore } from '../stores/playerImageStore'
 import { useUiStore } from '../stores/uiStore'
 import { llmRequestHeaders } from '../utils/llmHeaders'
 
@@ -16,6 +17,7 @@ import { llmRequestHeaders } from '../utils/llmHeaders'
  */
 export function usePlayerImage(datasetId, uid) {
   const uiStore = useUiStore()
+  const imageStore = usePlayerImageStore()
   const info = ref(null) // the server's answer: image, nationality, appearance, poses
   const loadError = ref('')
   const generateError = ref('')
@@ -31,7 +33,9 @@ export function usePlayerImage(datasetId, uid) {
     loadError.value = ''
     if (!wanted) return
     try {
-      const result = await fetchPlayerImage(datasetId(), uid())
+      const dataset = datasetId()
+      const result = await fetchPlayerImage(dataset, uid())
+      imageStore.add(dataset, result.image)
       if (wanted === key.value) info.value = result
     } catch (error) {
       if (wanted === key.value) loadError.value = error.message
@@ -55,12 +59,10 @@ export function usePlayerImage(datasetId, uid) {
     generatingKey.value = wanted
     generateError.value = ''
     try {
-      const result = await generatePlayerImage(
-        datasetId(),
-        uid(),
-        options,
-        llmRequestHeaders(uiStore)
-      )
+      const dataset = datasetId()
+      const result = await generatePlayerImage(dataset, uid(), options, llmRequestHeaders(uiStore))
+      // Every card of the player shows it, not only this dialog's.
+      imageStore.add(dataset, result.image)
       // The user may have moved on to another player, whose image this is not.
       if (wanted === key.value) info.value = result
       return true

@@ -4,11 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { h, nextTick } from 'vue'
 import { cardPngBlob } from '../cards/export-png.mjs'
 import { prepareCardImages } from '../cards/images.mjs'
+import { fetchPlayerImageList } from '../services/playerImageService'
 import { fetchFullPlayerStats } from '../services/playerService'
 import { useUiStore } from '../stores/uiStore'
 import PlayerCards from './PlayerCards.vue'
 
 vi.mock('../services/playerService', () => ({ fetchFullPlayerStats: vi.fn() }))
+vi.mock('../services/playerImageService', async (original) => ({
+  ...(await original()),
+  fetchPlayerImageList: vi.fn(async () => []),
+}))
 vi.mock('../cards/images.mjs', () => ({ prepareCardImages: vi.fn(async (images) => images) }))
 vi.mock('../cards/export-png.mjs', () => ({ cardPngBlob: vi.fn(async () => new Blob(['png'])) }))
 
@@ -123,5 +128,37 @@ describe('shared player card adapter', () => {
     expect(cardPngBlob).toHaveBeenCalledWith(expect.any(SVGElement), 2)
     expect(wrapper.get('svg title').text()).toContain(', 95,')
     wrapper.unmount()
+  })
+
+  it("exports with the Dataset's dynamic image, asked for once and waited for", async () => {
+    let resolveList
+    fetchPlayerImageList.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveList = resolve
+      })
+    )
+    fetchFullPlayerStats.mockResolvedValue({ data: { player: {} } })
+    const parent = mount(
+      {
+        render: () =>
+          h('div', [
+            h(PlayerCards, { player, datasetId: 'shared' }),
+            h(PlayerCards, { player: { ...player, uid: '2' }, datasetId: 'shared' }),
+          ]),
+      },
+      { global: { plugins: [createPinia()] } }
+    )
+    const [withImage, without] = parent.findAllComponents(PlayerCards)
+    const pending = withImage.vm.exportPng()
+    await settle()
+    expect(cardPngBlob).not.toHaveBeenCalled()
+    resolveList([{ datasetId: 'shared', playerUid: '1', generatedAt: '2026-12-29T10:00:00Z' }])
+    await pending
+    expect(fetchPlayerImageList).toHaveBeenCalledTimes(1)
+    const portraitOf = (wrapper) => wrapper.findComponent({ name: 'PlayerCard' }).props('portrait')
+    expect(portraitOf(withImage)).toContain('/api/player-images/shared/1/image?v=2026')
+    expect(portraitOf(without)).toContain('/api/faces?uid=2')
+    expect(cardPngBlob.mock.calls[0][0].outerHTML).toContain('/api/player-images/shared/1/image')
+    parent.unmount()
   })
 })

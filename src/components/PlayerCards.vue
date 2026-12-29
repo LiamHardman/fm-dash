@@ -3,6 +3,7 @@ import { computed, nextTick, ref, useId, watch } from 'vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import PlayerCard from '../cards/PlayerCard.vue'
 import { fetchFullPlayerStats } from '../services/playerService'
+import { usePlayerImageStore } from '../stores/playerImageStore'
 import { useUiStore } from '../stores/uiStore'
 import { mapPlayerCard, selectPlayerCardEdition } from '../utils/playerCardMapper'
 
@@ -27,6 +28,7 @@ const props = defineProps({
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const emit = defineEmits(['click', 'loaded', 'error'])
 const uiStore = useUiStore()
+const imageStore = usePlayerImageStore()
 const card = ref(null)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const idPrefix = `fm-card-${useId().replace(/[^a-z0-9_-]/gi, '-')}`
@@ -102,6 +104,18 @@ watch(
   },
   { immediate: true }
 )
+// Which players have a dynamic image. Asked once for the whole Dataset, whatever the number of cards.
+watch(
+  () => props.datasetId,
+  async (datasetId) => {
+    if (!datasetId) return
+    const request = imageStore.load(datasetId)
+    pendingData.add(request)
+    await request
+    pendingData.delete(request)
+  },
+  { immediate: true }
+)
 const mappedPlayer = computed(() =>
   mapPlayerCard(
     {
@@ -127,8 +141,10 @@ const appearance = computed(() => selectPlayerCardEdition(props.player, mappedPl
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const portrait = computed(() => {
   if (props.playerFaceUrl) return props.playerFaceUrl
-  if (!uiStore.showFaces) return ''
   const uid = props.player.UID || props.player.uid
+  const dynamicImage = props.datasetId && uid && imageStore.urlOf(props.datasetId, uid)
+  if (dynamicImage) return dynamicImage
+  if (!uiStore.showFaces) return ''
   return uid
     ? `/api/faces?uid=${encodeURIComponent(uid)}&nationality=${encodeURIComponent(props.player.nationality_fifa_code || '')}`
     : ''

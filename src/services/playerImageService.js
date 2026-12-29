@@ -20,6 +20,16 @@ export async function fetchPlayerImage(datasetId, uid) {
   )
 }
 
+/** Which players of the Dataset have an image: `[{datasetId, playerUid, generatedAt}]`. */
+export async function fetchPlayerImageList(datasetId) {
+  const body = await readResponse(
+    await fetch(apiUrl(`/api/player-images/${encodeURIComponent(datasetId)}`), {
+      headers: { Accept: 'application/json' },
+    })
+  )
+  return body?.images ?? []
+}
+
 /**
  * Generate an image. This is billed to the user's API key, so call it only on their request.
  * @param {{pose: string, mode: 'new'|'edit', replace: boolean}} options

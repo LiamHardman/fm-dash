@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -147,6 +148,18 @@ type PlayerImageResponse struct {
 	Nationality string            `json:"nationality"`
 	Appearance  AppearanceLabels  `json:"appearance"` // empty when the dataset has none
 	Poses       []PlayerImagePose `json:"poses"`
+}
+
+// PlayerImageRef is what a client needs to show an image: enough for its URL.
+type PlayerImageRef struct {
+	DatasetID   string    `json:"datasetId"` // an earlier version of the save's, when carried over
+	PlayerUID   int64     `json:"playerUid,string"`
+	GeneratedAt time.Time `json:"generatedAt"`
+}
+
+// PlayerImageListResponse is GET /api/player-images/{datasetID}.
+type PlayerImageListResponse struct {
+	Images []PlayerImageRef `json:"images"`
 }
 
 // PlayerImageRequest is the body of a POST.
@@ -370,16 +383,25 @@ var playerImagesInProgress sync.Map
 
 // --- HTTP handlers ---
 
-// playerImagesHandler serves /api/player-images/{datasetID}/{playerUID} (GET its metadata, POST to
-// generate) and /api/player-images/{datasetID}/{playerUID}/image (GET the PNG).
+// playerImagesHandler serves /api/player-images/{datasetID} (GET which players have an image),
+// /api/player-images/{datasetID}/{playerUID} (GET its metadata, POST to generate) and
+// /api/player-images/{datasetID}/{playerUID}/image (GET the PNG).
 func playerImagesHandler(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/player-images/"), "/"), "/")
-	if len(parts) < 2 || len(parts) > 3 || (len(parts) == 3 && parts[2] != "image") {
+	if len(parts) > 3 || (len(parts) == 3 && parts[2] != "image") {
 		WriteErrorResponse(w, r, "invalid_url", "Expected /api/player-images/{datasetID}/{playerUID}", nil, http.StatusBadRequest)
 		return
 	}
 	if _, err := uuid.Parse(parts[0]); err != nil {
 		WriteErrorResponse(w, r, "invalid_dataset_id", "Invalid dataset ID format", nil, http.StatusBadRequest)
+		return
+	}
+	if len(parts) == 1 {
+		if r.Method != http.MethodGet {
+			WriteErrorResponse(w, r, "method_not_allowed", "Method not allowed", nil, http.StatusMethodNotAllowed)
+			return
+		}
+		playerImageListHandler(w, r, parts[0])
 		return
 	}
 	uid, err := strconv.ParseInt(parts[1], 10, 64)
@@ -397,6 +419,116 @@ func playerImagesHandler(w http.ResponseWriter, r *http.Request) {
 	default:
 		WriteErrorResponse(w, r, "method_not_allowed", "Method not allowed", nil, http.StatusMethodNotAllowed)
 	}
+}
+
+// playerImageUIDs returns the players with an image generated in this Dataset itself.
+func playerImageUIDs(datasetID string) ([]int64, error) {
+	names, err := configStorage.ListConfig(playerImageKeyPrefix + datasetID)
+	if err != nil {
+		return nil, err
+	}
+	var uids []int64
+	for _, name := range names {
+		// The metadata is written last, so its presence means that the picture is there too.
+		// used.json and sources.json are not numbers.
+		if id, ok := strings.CutSuffix(name, ".json"); ok {
+			if uid, err := strconv.ParseInt(id, 10, 64); err == nil {
+				uids = append(uids, uid)
+			}
+		}
+	}
+	return uids, nil
+}
+
+// How many images' metadata a listing reads at once.
+const playerImageListReads = 16
+
+// listPlayerImages returns every image that findPlayerImage would, for all players of a Dataset.
+func listPlayerImages(datasetID string) ([]PlayerImageRef, error) {
+	if configStorage == nil {
+		return nil, http.ErrNoLocation
+	}
+	own, err := playerImageUIDs(datasetID)
+	if err != nil {
+		return nil, err
+	}
+	sources, err := playerImageSources(datasetID)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[int64]bool{}
+	for _, uid := range own {
+		seen[uid] = true
+	}
+	// Which sources may have an image of each player this Dataset has none of, newest first.
+	carried := map[int64][]string{}
+	for _, source := range sources {
+		uids, err := playerImageUIDs(source)
+		if err != nil {
+			return nil, err
+		}
+		for _, uid := range uids {
+			if !seen[uid] {
+				carried[uid] = append(carried[uid], source)
+			}
+		}
+	}
+
+	var (
+		mu     sync.Mutex
+		wg     sync.WaitGroup
+		images = []PlayerImageRef{}
+		slots  = make(chan struct{}, playerImageListReads)
+	)
+	read := func(uid int64, find func() (*PlayerImage, error)) {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			img, err := find()
+			if err != nil {
+				// One unreadable image must not hide the others.
+				LogWarn("player-images: load player %d for dataset %s: %v", uid, sanitizeForLogging(datasetID), err)
+				return
+			}
+			if img != nil {
+				mu.Lock()
+				defer mu.Unlock()
+				images = append(images, PlayerImageRef{DatasetID: img.DatasetID, PlayerUID: uid, GeneratedAt: img.GeneratedAt})
+			}
+		})
+	}
+	for _, uid := range own {
+		read(uid, func() (*PlayerImage, error) { return loadPlayerImage(datasetID, uid) })
+	}
+	if len(carried) > 0 {
+		// Only a carried image has to be compared with the player.
+		players, _, err := GetPlayerData(datasetID)
+		if err != nil {
+			wg.Wait()
+			return nil, err
+		}
+		for i := range players {
+			p := &players[i]
+			if from := carried[p.UID]; from != nil {
+				read(p.UID, func() (*PlayerImage, error) { return findCarriedPlayerImage(from, p) })
+			}
+		}
+	}
+	wg.Wait()
+	slices.SortFunc(images, func(a, b PlayerImageRef) int { return cmp.Compare(a.PlayerUID, b.PlayerUID) })
+	return images, nil
+}
+
+func playerImageListHandler(w http.ResponseWriter, r *http.Request, datasetID string) {
+	images, err := listPlayerImages(datasetID)
+	if err != nil {
+		LogWarn("player-images: list for dataset %s: %v", sanitizeForLogging(datasetID), err)
+		WriteErrorResponse(w, r, "player_image_unavailable", "The images could not be listed", nil, http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(PlayerImageListResponse{Images: images})
 }
 
 func servePlayerImagePicture(w http.ResponseWriter, r *http.Request, datasetID string, uid int64) {

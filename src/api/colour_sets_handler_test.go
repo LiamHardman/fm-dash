@@ -130,7 +130,8 @@ func (s failingColourStorage) RetrieveConfig(_ string) ([]byte, error) {
 func (s failingColourStorage) StoreConfig(_ string, _ []byte) error {
 	return fmt.Errorf("storage offline")
 }
-func (s failingColourStorage) DeleteConfig(_ string) error { return nil }
+func (s failingColourStorage) DeleteConfig(_ string) error       { return nil }
+func (failingColourStorage) ListConfig(string) ([]string, error) { return nil, nil }
 
 func TestColourSetsStorageFailuresAndInvalidRequests(t *testing.T) {
 	previous := configStorage

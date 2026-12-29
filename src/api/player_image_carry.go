@@ -129,6 +129,11 @@ func findPlayerImage(datasetID string, p *Player) (*PlayerImage, error) {
 	if err != nil {
 		return nil, err
 	}
+	return findCarriedPlayerImage(sources, p)
+}
+
+// findCarriedPlayerImage returns the player's image in the first of the sources that has one.
+func findCarriedPlayerImage(sources []string, p *Player) (*PlayerImage, error) {
 	images, errs := make([]*PlayerImage, len(sources)), make([]error, len(sources))
 	var wg sync.WaitGroup
 	for i, id := range sources {
