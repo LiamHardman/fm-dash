@@ -109,7 +109,7 @@ describe('Card Generator integration', () => {
   it('surfaces exporter errors and always clears the loading state', async () => {
     const { state, wrapper } = studio()
     const exporter = vi.fn().mockRejectedValue(new Error('Image server denied export'))
-    await state.exportAsPng({ exportPng: exporter }, 'Test Player')
+    await state.downloadCard({ exportCard: exporter }, 'Test Player')
     expect(exporter).toHaveBeenCalledWith()
     expect(state.exportError.value).toBe('Image server denied export')
     expect(state.exporting.value).toBe(false)

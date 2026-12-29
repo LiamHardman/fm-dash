@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
-import { cardFileName, inferGameYear, squadZipName, zipPngs } from './squadCardExport'
+import { cardFileName, inferGameYear, squadZipName, zipCardImages } from './squadCardExport'
 
 describe('squadCardExport', () => {
   it('infers the in-game year from contract end minus days remaining', () => {
@@ -29,14 +29,18 @@ describe('squadCardExport', () => {
     expect(cardFileName({ name: 'Bukayo Saka', age: '-' })).toBe('Bukayo Saka')
   })
 
-  it('stores one PNG per player and numbers repeated names', () => {
-    const zip = zipPngs([
-      { name: 'Bukayo Saka', data: new Uint8Array([1]) },
-      { name: 'John Smith', data: new Uint8Array([2]) },
-      { name: 'John Smith', data: new Uint8Array([3]) },
+  it('stores one image per player and numbers repeated names', () => {
+    const zip = zipCardImages([
+      { name: 'Bukayo Saka', data: new Uint8Array([1]), extension: 'webp' },
+      { name: 'John Smith', data: new Uint8Array([2]), extension: 'webp' },
+      { name: 'John Smith', data: new Uint8Array([3]), extension: 'png' },
     ])
     const files = unzipSync(zip)
-    expect(Object.keys(files)).toEqual(['Bukayo Saka.png', 'John Smith.png', 'John Smith (2).png'])
+    expect(Object.keys(files)).toEqual([
+      'Bukayo Saka.webp',
+      'John Smith.webp',
+      'John Smith (2).png',
+    ])
     expect(files['John Smith (2).png']).toEqual(new Uint8Array([3]))
   })
 })

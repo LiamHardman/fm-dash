@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cardPngBlob, takeLayers } from './export-png.mjs'
+import { cardBlob, takeLayers } from './export-card.mjs'
 import { runExportJob } from './export-pool.mjs'
 import { renderPlayerCard } from './forged-crest.mjs'
 
@@ -35,7 +35,7 @@ describe('takeLayers', () => {
   })
 })
 
-describe('cardPngBlob', () => {
+describe('cardBlob', () => {
   const overlay = { close: vi.fn() }
   let svg
 
@@ -61,15 +61,24 @@ describe('cardPngBlob', () => {
 
   it('sends the worker the scene at the requested scale', async () => {
     runExportJob.mockResolvedValueOnce('worker')
-    expect(await cardPngBlob(svg, 2)).toBe('worker')
+    expect(await cardBlob(svg, { scale: 2, format: 'png' })).toBe('worker')
     const [job, transfer] = runExportJob.mock.calls.at(-1)
-    expect(job).toMatchObject({ type: 'card', scene: { width: 2200, height: 3072, scale: 2 } })
+    expect(job).toMatchObject({
+      type: 'card',
+      format: 'png',
+      scene: { width: 2200, height: 3072, scale: 2 },
+    })
     expect(transfer).toEqual([overlay])
     expect(svg.querySelector('[data-layer="artwork"]')).not.toBeNull()
   })
 
   it('draws the whole card here when the worker fails', async () => {
     runExportJob.mockRejectedValueOnce(new Error('no workers'))
-    expect(await cardPngBlob(svg)).toBe('native')
+    expect(await cardBlob(svg, { quality: 80 })).toBe('native')
+    expect(HTMLCanvasElement.prototype.toBlob).toHaveBeenCalledWith(
+      expect.any(Function),
+      'image/webp',
+      0.8
+    )
   })
 })

@@ -245,7 +245,7 @@
                                 :disable="!squadShown.length || cardExport.active"
                                 @click="downloadSquadCards"
                             >
-                                <q-tooltip>{{ cardExport.active ? 'A card export is already running' : 'Save every player shown in the table as a PNG card, in one ZIP' }}</q-tooltip>
+                                <q-tooltip>{{ cardExport.active ? 'A card export is already running' : 'Save every player shown in the table as a card image, in one ZIP' }}</q-tooltip>
                             </q-btn>
                             <q-btn-toggle
                                 v-if="squadViews.length > 1"
@@ -521,7 +521,7 @@ export default {
       showPlayer.value = true
     }
 
-    // "Download cards": every player the table shows, as PNG cards in one ZIP.
+    // "Download cards": every player the table shows, as card images in one ZIP.
     // It runs app-wide (CardExportBar in App.vue), so the user can carry on elsewhere meanwhile.
     const cardExport = useCardExportStore()
     const downloadSquadCards = () => {

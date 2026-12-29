@@ -1,7 +1,7 @@
 const standardLayout = { nameOffset: 0, nameMaxSize: 84, statLabelY: 1095, statValueY: 1165, identityY: 1245 };
 const iconLayout = { ...standardLayout, nameOffset: 44, nameMaxSize: 76, statLabelY: 1157, statValueY: 1221, identityY: 1285, portraitCenterX: 610 };
 const theme = (ink, rail, edge, tabInk, accentSurface) => ({ ink, rail, edge, tabInk, accentSurface });
-// `artwork` is the light copy shown on the page; `master` is the lossless one used for PNG downloads.
+// `artwork` is the light copy shown on the page; `master` is the lossless one used for downloads.
 const presentation = (id, artwork, master, palette, material, layout = standardLayout) => ({ id, artwork, master, theme: palette, material, layout });
 
 /** Single source of truth for public identifiers, variants, art, layout and colour tokens. */

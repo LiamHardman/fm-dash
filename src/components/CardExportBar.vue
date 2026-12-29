@@ -171,7 +171,7 @@ async function start({ players, zipName: name }) {
       await nextTick()
       try {
         if (!cards[slot]) throw new Error('The card did not render.')
-        const blob = await cards[slot].exportPng()
+        const blob = await cards[slot].exportCard()
         if (!isCurrent()) return
         files.push({ index, name: cardFileName(player), blob })
         setPreview(blob)

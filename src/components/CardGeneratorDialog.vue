@@ -2,7 +2,7 @@
      same stat-boost formula TeamViewPage.vue uses for its Icon/Hero/MOTM
      cards, override any individual stat/Overall on top, optionally upload a
      custom player photo/club logo (client-side only, never persisted), and
-     export the result as a PNG. Layout/behavior decided via a live prototype
+     download the result as an image. Layout/behavior decided via a live prototype
      walkthrough — see .scratch/card-generator/issues/03-card-generator-dialog-ux-layout.md.
 
      Renders as a plain fixed-position overlay rather than a nested q-dialog
@@ -146,9 +146,9 @@
               color="primary"
               unelevated
               icon="download"
-              label="Export as PNG"
+              label="Download Card"
               :loading="state.exporting.value"
-              @click="state.exportAsPng(cardRef, props.player?.name)"
+              @click="state.downloadCard(cardRef, props.player?.name)"
             />
           </section>
         </div>

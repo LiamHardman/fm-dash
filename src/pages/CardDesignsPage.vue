@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import { FAMILY_PRESENTATIONS, resolveEdition } from '../cards/editions.mjs'
+import { cardExtension } from '../cards/image-format.mjs'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import CardGeneratorDialog from '../components/CardGeneratorDialog.vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
@@ -11,6 +12,7 @@ import SectionCard from '../components/layout/SectionCard.vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import PlayerCards from '../components/PlayerCards.vue'
 import { CARD_STUDIO_PLAYER } from '../utils/cardStudioPlayer'
+import { downloadBlob } from '../utils/downloadBlob'
 
 const goalkeeper = ref(false)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -41,13 +43,8 @@ async function download(presentation) {
   exporting.value = key
   exportError.value = ''
   try {
-    const blob = await cards.get(key).exportPng()
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `${key}.png`
-    anchor.click()
-    setTimeout(() => URL.revokeObjectURL(url), 10000)
+    const blob = await cards.get(key).exportCard()
+    downloadBlob(blob, `${key}.${cardExtension(blob)}`)
   } catch (error) {
     exportError.value = error.message
   } finally {
@@ -73,7 +70,7 @@ async function download(presentation) {
         <h2>{{ resolveEdition(presentation).label }}</h2>
         <PlayerCards :ref="card => card ? cards.set(keyFor(presentation), card) : cards.delete(keyFor(presentation))"
           :player="player" v-bind="presentation" :show-supporting-info="showSupportingInfo" />
-        <q-btn outline icon="download" label="Download PNG" :loading="exporting === keyFor(presentation)" @click="download(presentation)" />
+        <q-btn outline icon="download" label="Download Card" :loading="exporting === keyFor(presentation)" @click="download(presentation)" />
       </article>
     </div>
     <CardGeneratorDialog v-if="showGenerator" :show="showGenerator" :player="player" @close="showGenerator = false" />

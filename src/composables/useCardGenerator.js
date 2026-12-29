@@ -7,7 +7,9 @@
 // URLs, never sent to the backend. See .scratch/card-generator/map.md for
 // the full set of decisions this implements.
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { cardExtension } from '../cards/image-format.mjs'
 import { applyTierBoost, CARD_TIERS, statKeysFor, statLabelsFor } from '../utils/cardGeneratorTiers'
+import { downloadBlob } from '../utils/downloadBlob'
 import { mapPlayerCard } from '../utils/playerCardMapper'
 
 export function useCardGenerator(player) {
@@ -78,20 +80,14 @@ export function useCardGenerator(player) {
     ...editableStats,
   }))
 
-  async function exportAsPng(card, filenameHint) {
+  async function downloadCard(card, filenameHint) {
     exportError.value = ''
     exporting.value = true
     try {
-      if (!card?.exportPng) throw new Error('The card is not ready to export.')
-      const blob = await card.exportPng()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${(filenameHint || 'card').replace(/[^a-z0-9-_]+/gi, '_')}.png`
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 10000)
+      if (!card?.exportCard) throw new Error('The card is not ready to export.')
+      const blob = await card.exportCard()
+      const name = (filenameHint || 'card').replace(/[^a-z0-9-_]+/gi, '_')
+      downloadBlob(blob, `${name}.${cardExtension(blob)}`)
     } catch (error) {
       exportError.value = error.message || 'Unable to export this card.'
     } finally {
@@ -121,6 +117,6 @@ export function useCardGenerator(player) {
     portraitMode,
     exportError,
     exporting,
-    exportAsPng,
+    downloadCard,
   }
 }

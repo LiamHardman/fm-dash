@@ -70,7 +70,7 @@ function supportingInfo(player, theme) {
 }
 
 // The nodes marked data-layer are drawn separately, on a worker, when a card is exported
-// (export-png.mjs). They must stay at the bottom, below everything else.
+// (export-card.mjs). They must stay at the bottom, below everything else.
 /** Pure SVG renderer. Ratings, attribute values and positions are supplied by the host. */
 export function renderPlayerCard({ player, edition = 'squad-player', rare = false, baseEdition = 'gold', artwork, portrait, portraitMode = 'cutout', showSupportingInfo = false, idPrefix = 'crest' }) {
   if (!player || typeof player !== 'object') throw new TypeError('player is required.');

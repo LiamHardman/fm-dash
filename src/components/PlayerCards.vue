@@ -149,16 +149,21 @@ const portrait = computed(() => {
     ? `/api/faces?uid=${encodeURIComponent(uid)}&nationality=${encodeURIComponent(props.player.nationality_fifa_code || '')}`
     : ''
 })
-async function exportPng(scale = 1) {
+/** The card as an image Blob, in the format and quality chosen in the settings. */
+async function exportCard({ scale = 1 } = {}) {
   await nextTick()
   while (pendingData.size) {
     await Promise.allSettled([...pendingData])
     await nextTick()
   }
   if (!card.value) throw new Error('The card is not ready to export.')
-  return card.value.exportPng(scale)
+  return card.value.exportCard({
+    scale,
+    format: uiStore.cardFormat,
+    quality: uiStore.cardQuality,
+  })
 }
-defineExpose({ exportPng })
+defineExpose({ exportCard })
 </script>
 
 <template>

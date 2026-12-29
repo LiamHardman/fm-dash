@@ -34,7 +34,7 @@ function context2d(width, height, scale) {
   return context;
 }
 
-/** Returns the card's ImageData. `scene` is described in export-png.mjs. */
+/** Returns the canvas context the card is drawn on. `scene` is described in export-card.mjs. */
 export async function drawCard({ width, height, scale, backdrop, artwork, portrait, overlay }) {
   const [art, face] = await Promise.all([loadArtwork(artwork.href), portrait && loadBitmap(portrait.href)]);
   const context = context2d(width, height, scale);
@@ -65,5 +65,5 @@ export async function drawCard({ width, height, scale, backdrop, artwork, portra
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.drawImage(overlay, 0, 0);
   overlay.close();
-  return context.getImageData(0, 0, width, height);
+  return context;
 }

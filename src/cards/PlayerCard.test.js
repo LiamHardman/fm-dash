@@ -1,10 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { FAMILY_PRESENTATIONS, resolveEdition } from './editions.mjs'
-import { cardPngBlob } from './export-png.mjs'
+import { cardBlob } from './export-card.mjs'
 import PlayerCard from './PlayerCard.vue'
 
-vi.mock('./export-png.mjs', () => ({ cardPngBlob: vi.fn(async () => 'png') }))
+vi.mock('./export-card.mjs', () => ({ cardBlob: vi.fn(async () => 'image') }))
 vi.mock('./images.mjs', () => ({ prepareCardImages: vi.fn(async (images) => images) }))
 
 const show = async (props) => {
@@ -16,7 +16,7 @@ const show = async (props) => {
 }
 const artworkOf = (root) => root.querySelector('[data-layer="artwork"]').getAttribute('href')
 
-beforeEach(() => cardPngBlob.mockClear())
+beforeEach(() => cardBlob.mockClear())
 
 it.each(FAMILY_PRESENTATIONS)(
   'shows the light $edition artwork (rare: $rare) and downloads the master',
@@ -26,16 +26,16 @@ it.each(FAMILY_PRESENTATIONS)(
     expect(master).toMatch(/\.png$/)
     const card = await show(props)
     expect(artworkOf(card.element)).toBe(artwork)
-    await card.vm.exportPng()
-    expect(artworkOf(cardPngBlob.mock.calls[0][0])).toBe(master)
+    await card.vm.exportCard()
+    expect(artworkOf(cardBlob.mock.calls[0][0])).toBe(master)
   }
 )
 
 it('uses the master when the card is only exported, and custom artwork as it is', async () => {
   const hidden = await show({ edition: 'icon', exportOnly: true })
-  await hidden.vm.exportPng()
-  expect(artworkOf(cardPngBlob.mock.calls[0][0])).toBe(resolveEdition({ edition: 'icon' }).master)
+  await hidden.vm.exportCard()
+  expect(artworkOf(cardBlob.mock.calls[0][0])).toBe(resolveEdition({ edition: 'icon' }).master)
   const custom = await show({ edition: 'icon', artwork: '/mine.png' })
-  await custom.vm.exportPng()
-  expect(artworkOf(cardPngBlob.mock.calls[1][0])).toBe('/mine.png')
+  await custom.vm.exportCard()
+  expect(artworkOf(cardBlob.mock.calls[1][0])).toBe('/mine.png')
 })

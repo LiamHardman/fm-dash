@@ -95,8 +95,8 @@
                                         no-caps
                                         unelevated
                                         toggle-color="primary"
-                                        color="grey-3"
-                                        text-color="grey-8"
+                                        :color="$q.dark.isActive ? 'grey-9' : 'grey-3'"
+                                        :text-color="$q.dark.isActive ? 'grey-3' : 'grey-8'"
                                         :options="[
                                             { label: 'Comfortable', value: 'comfortable' },
                                             { label: 'Compact', value: 'compact' },
@@ -559,7 +559,62 @@
                         </q-card>
                     </q-expansion-item>
 
+                    <!-- Card Downloads Section -->
+                    <q-expansion-item
+                        expand-separator
+                        icon="download"
+                        label="Card Downloads"
+                        caption="File format and compression of downloaded player cards"
+                        header-class="settings-expansion-header"
+                        class="settings-expansion"
+                        :default-opened="false"
+                    >
+                        <q-card flat class="expansion-content">
+                            <q-card-section>
+                                <div class="appearance-block">
+                                    <div class="appearance-block__label">File format</div>
+                                    <q-btn-toggle
+                                        v-model="cardFormat"
+                                        no-caps
+                                        unelevated
+                                        toggle-color="primary"
+                                        :color="$q.dark.isActive ? 'grey-9' : 'grey-3'"
+                                        :text-color="$q.dark.isActive ? 'grey-3' : 'grey-8'"
+                                        :options="CARD_FORMATS"
+                                    />
+                                    <div class="table-size__hint">
+                                        {{ cardFormat === 'webp'
+                                            ? 'Much smaller files. Browsers that cannot create WebP save a PNG instead.'
+                                            : 'Lossless and opens in every app, but the files are much larger.' }}
+                                    </div>
+                                </div>
 
+                                <div v-if="cardFormat === 'webp'" class="appearance-block">
+                                    <div class="appearance-block__label">Quality</div>
+                                    <div class="table-size">
+                                        <q-slider
+                                            v-model="cardQuality"
+                                            :min="MIN_CARD_QUALITY"
+                                            :max="MAX_CARD_QUALITY"
+                                            :step="5"
+                                            class="table-size__slider"
+                                            aria-label="Card image quality, in percent"
+                                        />
+                                        <span class="table-size__value">{{ cardQuality }}%</span>
+                                        <q-btn
+                                            flat
+                                            dense
+                                            no-caps
+                                            label="Reset"
+                                            :disable="cardQuality === DEFAULT_CARD_QUALITY"
+                                            @click="cardQuality = DEFAULT_CARD_QUALITY"
+                                        />
+                                    </div>
+                                    <div class="table-size__hint">Lower quality compresses more, for smaller files. 100% makes files several times larger than 95%.</div>
+                                </div>
+                            </q-card-section>
+                        </q-card>
+                    </q-expansion-item>
 
                     <q-expansion-item
                         expand-separator
@@ -731,6 +786,12 @@ import { useQuasar } from 'quasar'
 import { computed, defineComponent, onMounted, ref, watch } from 'vue'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useUiStore } from '@/stores/uiStore'
+import {
+  CARD_FORMATS,
+  DEFAULT_CARD_QUALITY,
+  MAX_CARD_QUALITY,
+  MIN_CARD_QUALITY,
+} from '../cards/image-format.mjs'
 import playerService from '../services/playerService'
 import { caSourceOf } from '../utils/caSource.js'
 import { hasHiddenAttributes } from '../utils/hiddenAttributes.js'
@@ -911,6 +972,16 @@ export default defineComponent({
       set: (value) => uiStore.setPlayerTableSize(value),
     })
 
+    const cardFormat = computed({
+      get: () => uiStore.cardFormat,
+      set: (value) => uiStore.setCardFormat(value),
+    })
+
+    const cardQuality = computed({
+      get: () => uiStore.cardQuality,
+      set: (value) => uiStore.setCardQuality(value),
+    })
+
     const isLoading = ref(false)
     const activeTab = ref('general')
     const showWeightsDialog = ref(false)
@@ -1025,6 +1096,12 @@ export default defineComponent({
       DEFAULT_TABLE_SIZE,
       MIN_TABLE_SIZE,
       MAX_TABLE_SIZE,
+      cardFormat,
+      cardQuality,
+      CARD_FORMATS,
+      DEFAULT_CARD_QUALITY,
+      MIN_CARD_QUALITY,
+      MAX_CARD_QUALITY,
       isLoading,
       activeTab,
       showTutorial,

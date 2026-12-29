@@ -1,5 +1,11 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import {
+  clampCardQuality,
+  DEFAULT_CARD_FORMAT,
+  DEFAULT_CARD_QUALITY,
+  cardFormat as knownCardFormat,
+} from '../cards/image-format.mjs'
 import { clampTableSize, DEFAULT_TABLE_SIZE } from '../utils/tableScale'
 
 export const useUiStore = defineStore('ui', () => {
@@ -39,6 +45,10 @@ export const useUiStore = defineStore('ui', () => {
 
   // Player table size, as a percentage of the size chosen for the screen (utils/tableScale.js).
   const playerTableSize = ref(DEFAULT_TABLE_SIZE)
+
+  // Downloaded card images: file format, and WebP quality in percent (cards/image-format.mjs).
+  const cardFormat = ref(DEFAULT_CARD_FORMAT)
+  const cardQuality = ref(DEFAULT_CARD_QUALITY)
 
   // Sidebar nav customization: hidden route names and a custom order.
   // Empty arrays mean "show everything, default order".
@@ -341,6 +351,27 @@ export const useUiStore = defineStore('ui', () => {
     } catch (_e) {}
   }
 
+  function setCardFormat(format) {
+    cardFormat.value = knownCardFormat(format)
+    try {
+      localStorage.setItem('cardFormat', cardFormat.value)
+    } catch (_e) {}
+  }
+
+  function setCardQuality(percent) {
+    cardQuality.value = clampCardQuality(percent)
+    try {
+      localStorage.setItem('cardQuality', String(cardQuality.value))
+    } catch (_e) {}
+  }
+
+  function initCardDownloads() {
+    try {
+      cardFormat.value = knownCardFormat(localStorage.getItem('cardFormat'))
+      cardQuality.value = clampCardQuality(localStorage.getItem('cardQuality'))
+    } catch (_e) {}
+  }
+
   // Generic persisted-list helpers backing sidebar and dashboard-widget
   // customization (tickets 02 and 03 of the UI redesign map). Each pair
   // stores a hidden-id array and an explicit order array as JSON.
@@ -570,6 +601,7 @@ export const useUiStore = defineStore('ui', () => {
     initAccentColor()
     initDensity()
     initPlayerTableSize()
+    initCardDownloads()
     initSidebarCustomization()
     initDashboardCustomization()
     initPlayerTableColumnCustomization()
@@ -649,6 +681,11 @@ export const useUiStore = defineStore('ui', () => {
     playerTableSize,
     setPlayerTableSize,
     initPlayerTableSize,
+    cardFormat,
+    setCardFormat,
+    cardQuality,
+    setCardQuality,
+    initCardDownloads,
     sidebarHiddenItems,
     setSidebarHiddenItems,
     sidebarItemOrder,

@@ -4,7 +4,7 @@
         <div class="card-panel__tools">
             <button type="button" class="detail-button" @click="$emit('open-card-generator')">Card generator</button>
             <button type="button" class="detail-button" :disabled="isSaving" @click="saveCard">
-                {{ isSaving ? 'Saving…' : 'Save as PNG' }}
+                {{ isSaving ? 'Saving…' : 'Download Card' }}
             </button>
         </div>
         <button v-if="canGenerateImage" type="button" class="detail-button card-panel__generate" @click="$emit('generate-image')">
@@ -22,6 +22,7 @@
 <script setup>
 import { useQuasar } from 'quasar'
 import { ref } from 'vue'
+import { cardExtension } from '../../cards/image-format.mjs'
 import { useUiStore } from '../../stores/uiStore'
 import { downloadBlob } from '../../utils/downloadBlob'
 import PlayerCards from '../PlayerCards.vue'
@@ -49,12 +50,13 @@ async function saveCard() {
   isSaving.value = true
   try {
     const name = props.cardProps.player.name.replace(/[^a-z0-9-_]+/gi, '_')
-    downloadBlob(await card.value.exportPng(), `${name}.png`)
+    const blob = await card.value.exportCard()
+    downloadBlob(blob, `${name}.${cardExtension(blob)}`)
   } catch (error) {
-    console.error('Error saving the card:', error)
+    console.error('Error downloading the card:', error)
     $q.notify({
       type: 'negative',
-      message: error.message || 'Unable to save this card as PNG.',
+      message: error.message || 'Unable to download this card.',
       timeout: 2500,
     })
   } finally {

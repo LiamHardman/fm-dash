@@ -43,16 +43,16 @@ export function cardFileName(player) {
   return Number.isFinite(age) && age > 0 ? `${name} (${age})` : name
 }
 
-/** Zips [{ name, data: Uint8Array }] as "<name>.png" (repeated names numbered); returns the ZIP bytes. */
-export function zipPngs(files) {
+/** Zips [{ name, data: Uint8Array, extension }] (repeated names numbered); returns the ZIP bytes. */
+export function zipCardImages(files) {
   const used = new Map()
   const entries = {}
-  for (const { name, data } of files) {
+  for (const { name, data, extension } of files) {
     const base = unsafeFileName(name) || 'Player'
     const count = (used.get(base.toLowerCase()) ?? 0) + 1
     used.set(base.toLowerCase(), count)
-    // PNGs are already deflated: storing them is as small and far quicker.
-    entries[`${count > 1 ? `${base} (${count})` : base}.png`] = [data, { level: 0 }]
+    // The images are already compressed: storing them is as small and far quicker.
+    entries[`${count > 1 ? `${base} (${count})` : base}.${extension}`] = [data, { level: 0 }]
   }
   return zipSync(entries)
 }

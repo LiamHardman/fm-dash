@@ -5,15 +5,15 @@ import { defineComponent, h } from 'vue'
 import { useCardExportStore } from '../stores/cardExportStore'
 import CardExportBar from './CardExportBar.vue'
 
-const exportPng = vi.hoisted(() => vi.fn())
+const exportCard = vi.hoisted(() => vi.fn())
 const zipped = vi.hoisted(() => [])
 vi.mock('../utils/squadCardExport', async (importOriginal) => {
   const actual = await importOriginal()
   return {
     ...actual,
-    zipPngs: (files) => {
+    zipCardImages: (files) => {
       zipped.push(files.map((file) => file.name))
-      return actual.zipPngs(files)
+      return actual.zipCardImages(files)
     },
   }
 })
@@ -21,14 +21,14 @@ vi.mock('./PlayerCards.vue', () => ({
   default: defineComponent({
     props: { player: Object },
     setup(props, { expose }) {
-      expose({ exportPng: () => exportPng(props.player) })
+      expose({ exportCard: () => exportCard(props.player) })
       return () => h('div')
     },
   }),
 }))
 
 // jsdom's Blob has no arrayBuffer(); the bar only needs the bytes back.
-const pngOf = (name) => ({ arrayBuffer: async () => new TextEncoder().encode(name).buffer })
+const imageOf = (name) => ({ arrayBuffer: async () => new TextEncoder().encode(name).buffer })
 const stubs = {
   QPageSticky: { template: '<div><slot /></div>' },
   QBtn: {
@@ -58,7 +58,7 @@ describe('CardExportBar', () => {
     store = useCardExportStore()
     zips = []
     zipped.length = 0
-    exportPng.mockReset()
+    exportCard.mockReset()
     URL.createObjectURL = vi.fn((blob) => {
       if (blob.type === 'application/zip') zips.push(blob)
       return 'blob:test'
@@ -73,11 +73,11 @@ describe('CardExportBar', () => {
   it('exports every player in parallel and zips them in table order, named with age', async () => {
     let active = 0
     let peak = 0
-    exportPng.mockImplementation(async (player) => {
+    exportCard.mockImplementation(async (player) => {
       peak = Math.max(peak, ++active)
       await new Promise((resolve) => setTimeout(resolve, (5 - player.uid) * 3))
       active--
-      return pngOf(player.name)
+      return imageOf(player.name)
     })
     const wrapper = mountBar()
     store.start({ players, zipName: 'Everton 2026 All.zip', datasetId: 'd1' })
@@ -101,9 +101,9 @@ describe('CardExportBar', () => {
   })
 
   it('reports cards that fail and still downloads the rest', async () => {
-    exportPng.mockImplementation(async (player) => {
+    exportCard.mockImplementation(async (player) => {
       if (player.name === 'Cy') throw new Error('no image')
-      return pngOf(player.name)
+      return imageOf(player.name)
     })
     const wrapper = mountBar()
     store.start({ players, zipName: 'x.zip' })
@@ -113,9 +113,9 @@ describe('CardExportBar', () => {
   })
 
   it('stops without downloading when cancelled, and clears the export', async () => {
-    exportPng.mockImplementation(async (player) => {
+    exportCard.mockImplementation(async (player) => {
       await new Promise((resolve) => setTimeout(resolve, 5))
-      return pngOf(player.name)
+      return imageOf(player.name)
     })
     const wrapper = mountBar()
     store.start({ players, zipName: 'x.zip' })
@@ -124,6 +124,6 @@ describe('CardExportBar', () => {
     await settle()
     expect(zips).toHaveLength(0)
     expect(store.active).toBe(false)
-    expect(exportPng.mock.calls.length).toBeLessThan(players.length)
+    expect(exportCard.mock.calls.length).toBeLessThan(players.length)
   })
 })

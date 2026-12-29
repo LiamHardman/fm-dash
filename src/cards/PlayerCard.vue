@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { resolveEdition } from './editions.mjs'
-import { cardPngBlob } from './export-png.mjs'
+import { cardBlob } from './export-card.mjs'
 import { renderPlayerCard } from './forged-crest.mjs'
 import { prepareCardImages } from './images.mjs'
 
@@ -15,7 +15,7 @@ const props = defineProps({
   portraitMode: { type: String, default: 'cutout' },
   showSupportingInfo: { type: Boolean, default: false },
   interactive: { type: Boolean, default: false },
-  // Loads the card for exportPng() without drawing it on the page.
+  // Loads the card for exportCard() without drawing it on the page.
   exportOnly: { type: Boolean, default: false },
   idPrefix: { type: String, required: true },
 })
@@ -78,7 +78,7 @@ function cardMarkup(overrides = {}) {
 }
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const svg = computed(() => (props.exportOnly ? '' : cardMarkup()))
-async function exportPng(scale = 1) {
+async function exportCard(options) {
   let pending
   do {
     pending = readyPromise
@@ -94,7 +94,7 @@ async function exportPng(scale = 1) {
     showSupportingInfo: false,
     idPrefix: `${props.idPrefix}-export`,
   })
-  return cardPngBlob(holder.querySelector('svg'), scale)
+  return cardBlob(holder.querySelector('svg'), options)
 }
 function activate() {
   if (props.interactive) emit('activate', props.player)
@@ -106,7 +106,7 @@ function onKey(event) {
     activate()
   }
 }
-defineExpose({ exportPng })
+defineExpose({ exportCard })
 </script>
 
 <template>

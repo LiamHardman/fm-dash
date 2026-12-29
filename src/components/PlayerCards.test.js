@@ -2,7 +2,8 @@ import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { h, nextTick } from 'vue'
-import { cardPngBlob } from '../cards/export-png.mjs'
+import { cardBlob } from '../cards/export-card.mjs'
+import { DEFAULT_CARD_QUALITY } from '../cards/image-format.mjs'
 import { prepareCardImages } from '../cards/images.mjs'
 import { fetchPlayerImageList } from '../services/playerImageService'
 import { fetchFullPlayerStats } from '../services/playerService'
@@ -15,7 +16,7 @@ vi.mock('../services/playerImageService', async (original) => ({
   fetchPlayerImageList: vi.fn(async () => []),
 }))
 vi.mock('../cards/images.mjs', () => ({ prepareCardImages: vi.fn(async (images) => images) }))
-vi.mock('../cards/export-png.mjs', () => ({ cardPngBlob: vi.fn(async () => new Blob(['png'])) }))
+vi.mock('../cards/export-card.mjs', () => ({ cardBlob: vi.fn(async () => new Blob(['png'])) }))
 
 const player = {
   uid: '1',
@@ -51,13 +52,13 @@ describe('shared player card adapter', () => {
     await settle()
     expect(fetchFullPlayerStats).toHaveBeenCalledWith('dataset-1', '1')
     expect(wrapper.get('[data-playstyle-plus="dead-ball"]').exists()).toBe(true)
-    await wrapper.vm.exportPng(2)
+    await wrapper.vm.exportCard({ scale: 2 })
     expect(
-      cardPngBlob.mock.calls[0][0].querySelector('[data-playstyle-plus="dead-ball"]')
+      cardBlob.mock.calls[0][0].querySelector('[data-playstyle-plus="dead-ball"]')
     ).not.toBeNull()
     // The on-screen card shows age, value and wage; the exported image is the card alone.
     expect(wrapper.find('[aria-label="Supporting information"]').exists()).toBe(true)
-    const exported = cardPngBlob.mock.calls[0][0]
+    const exported = cardBlob.mock.calls[0][0]
     expect(exported.querySelector('[aria-label="Supporting information"]')).toBeNull()
     expect(exported.getAttribute('viewBox')).toBe('0 0 1100 1536')
     await wrapper.setProps({ playstylePlus: '' })
@@ -118,14 +119,18 @@ describe('shared player card adapter', () => {
     )
     const wrapper = card({ datasetId: 'dataset-1', selectedRole: 'AMR - Winger' })
     await settle()
-    const pending = wrapper.vm.exportPng(2)
+    const pending = wrapper.vm.exportCard({ scale: 2 })
     await settle()
-    expect(cardPngBlob).not.toHaveBeenCalled()
+    expect(cardBlob).not.toHaveBeenCalled()
     resolveDetail({
       data: { player: { roleSpecificOveralls: { 'AMR - Winger': 95 }, nationalityIso: 'pt' } },
     })
     await pending
-    expect(cardPngBlob).toHaveBeenCalledWith(expect.any(SVGElement), 2)
+    expect(cardBlob).toHaveBeenCalledWith(expect.any(SVGElement), {
+      scale: 2,
+      format: 'webp',
+      quality: DEFAULT_CARD_QUALITY,
+    })
     expect(wrapper.get('svg title').text()).toContain(', 95,')
     wrapper.unmount()
   })
@@ -149,16 +154,16 @@ describe('shared player card adapter', () => {
       { global: { plugins: [createPinia()] } }
     )
     const [withImage, without] = parent.findAllComponents(PlayerCards)
-    const pending = withImage.vm.exportPng()
+    const pending = withImage.vm.exportCard()
     await settle()
-    expect(cardPngBlob).not.toHaveBeenCalled()
+    expect(cardBlob).not.toHaveBeenCalled()
     resolveList([{ datasetId: 'shared', playerUid: '1', generatedAt: '2026-12-29T10:00:00Z' }])
     await pending
     expect(fetchPlayerImageList).toHaveBeenCalledTimes(1)
     const portraitOf = (wrapper) => wrapper.findComponent({ name: 'PlayerCard' }).props('portrait')
     expect(portraitOf(withImage)).toContain('/api/player-images/shared/1/image?v=2026')
     expect(portraitOf(without)).toContain('/api/faces?uid=2')
-    expect(cardPngBlob.mock.calls[0][0].outerHTML).toContain('/api/player-images/shared/1/image')
+    expect(cardBlob.mock.calls[0][0].outerHTML).toContain('/api/player-images/shared/1/image')
     parent.unmount()
   })
 })

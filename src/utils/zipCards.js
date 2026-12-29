@@ -1,5 +1,6 @@
 import { runExportJob } from '../cards/export-pool.mjs'
-import { zipPngs } from './squadCardExport'
+import { cardExtension } from '../cards/image-format.mjs'
+import { zipCardImages } from './squadCardExport'
 
 /** Zips [{ name, blob }] into a ZIP Blob, on a worker if there is one. */
 export async function zipCards(files) {
@@ -10,8 +11,9 @@ export async function zipCards(files) {
       files.map(async ({ name, blob }) => ({
         name,
         data: new Uint8Array(await blob.arrayBuffer()),
+        extension: cardExtension(blob),
       }))
     )
-    return new Blob([zipPngs(entries)], { type: 'application/zip' })
+    return new Blob([zipCardImages(entries)], { type: 'application/zip' })
   }
 }

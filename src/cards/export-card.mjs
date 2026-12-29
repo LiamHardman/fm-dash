@@ -1,5 +1,6 @@
 import { runExportJob } from './export-pool.mjs';
 import { PORTRAIT_FADE } from './forged-crest.mjs';
+import { cardFormat, clampCardQuality } from './image-format.mjs';
 
 const DATA_URI_CACHE_SIZE = 24;
 const dataUris = new Map();
@@ -79,35 +80,38 @@ export function takeLayers(svg) {
   };
 }
 
-async function exportOnWorker(svg, width, height, scale) {
+async function exportOnWorker(svg, width, height, scale, output) {
   const layers = takeLayers(svg);
   const overlay = await createImageBitmap(await decodeSvg(svg, width, height));
-  return runExportJob({ type: 'card', scene: { width, height, scale, ...layers, overlay } }, [overlay]);
+  return runExportJob({ type: 'card', scene: { width, height, scale, ...layers, overlay }, ...output }, [overlay]);
 }
 
 /** Slower, and larger files, but works in every browser and for every kind of image. */
-async function exportHere(svg, width, height) {
+async function exportHere(svg, width, height, { format, quality }) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   canvas.getContext('2d').drawImage(await decodeSvg(svg, width, height), 0, 0, width, height);
-  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-  if (!blob) throw new Error('PNG encoding failed.');
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, `image/${format}`, quality / 100));
+  if (!blob) throw new Error('Unable to encode the card image.');
   return blob;
 }
 
 /**
- * Export a rendered card as a PNG Blob. The main thread only rasterises the text and badges.
+ * Export a rendered card as an image Blob. The main thread only rasterises the text and badges.
  * Scale 1 is the card artwork's native resolution: higher scales only upsample it.
+ * `format` and `quality` are described in image-format.mjs. The blob is a PNG if the browser cannot
+ * write the format asked for, so name the file by the blob's type (cardExtension).
  */
-export async function cardPngBlob(svgElement, scale = 1) {
+export async function cardBlob(svgElement, { scale = 1, format, quality } = {}) {
   if (!Number.isFinite(scale) || scale <= 0 || scale > 4) throw new RangeError('Export scale must be between 0 and 4.');
+  const output = { format: cardFormat(format), quality: clampCardQuality(quality) };
   await document.fonts.ready;
   const width = Math.round(svgElement.viewBox.baseVal.width * scale);
   const height = Math.round(svgElement.viewBox.baseVal.height * scale);
   try {
-    return await exportOnWorker(svgElement.cloneNode(true), width, height, scale);
+    return await exportOnWorker(svgElement.cloneNode(true), width, height, scale, output);
   } catch {
-    return exportHere(svgElement.cloneNode(true), width, height);
+    return exportHere(svgElement.cloneNode(true), width, height, output);
   }
 }
