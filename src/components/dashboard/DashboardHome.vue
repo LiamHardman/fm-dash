@@ -41,6 +41,7 @@ import QuickStatsWidget from './QuickStatsWidget.vue'
 import RecentDatasetsWidget from './RecentDatasetsWidget.vue'
 import ShortcutsWidget from './ShortcutsWidget.vue'
 import WishlistWidget from './WishlistWidget.vue'
+import WorldXiWidget from './WorldXiWidget.vue'
 
 const WIDGETS = [
   {
@@ -57,6 +58,7 @@ const WIDGETS = [
     icon: 'history',
     component: RecentDatasetsWidget,
   },
+  { id: 'world-xi', label: 'World XI', icon: 'public', component: WorldXiWidget },
 ]
 
 export default defineComponent({

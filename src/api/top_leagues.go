@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -22,8 +24,8 @@ type SaveLeague struct {
 
 // topLeague names a league by its players' Division, and by country where leagues share the name.
 type topLeague struct {
-	Name    string
-	Country string // empty when the name says enough
+	Name    string `json:"name"`
+	Country string `json:"country,omitempty"` // empty when the name says enough
 }
 
 type topLeagues []topLeague
@@ -102,4 +104,40 @@ func strongestLeagues(ctx context.Context, players []Player) topLeagues {
 		}
 	}
 	return top
+}
+
+// topLeaguesResponse is the JSON of GET /api/top-leagues/{datasetId}.
+type topLeaguesResponse struct {
+	Leagues topLeagues `json:"leagues"`
+}
+
+// topLeaguesHandler serves GET /api/top-leagues/{datasetId}: the top five leagues, best first.
+func topLeaguesHandler(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if r.Method != http.MethodGet {
+		WriteErrorResponse(w, r, "method_not_allowed", "Only GET method is allowed", nil, http.StatusMethodNotAllowed)
+		return
+	}
+	datasetID := strings.TrimPrefix(r.URL.Path, "/api/top-leagues/")
+	if datasetID == "" || strings.Contains(datasetID, "/") {
+		WriteErrorResponse(w, r, "invalid_url", "Expected /api/top-leagues/{datasetId}", nil, http.StatusBadRequest)
+		return
+	}
+	if derivedNotModified(w, r, datasetID) {
+		return
+	}
+	players, _, err := GetPlayerDataContext(ctx, datasetID)
+	if err != nil {
+		writeDatasetError(w, r, err, "dataset_not_found", "Player data not found for the given ID.")
+		return
+	}
+	leagues := topLeaguesOf(ctx, datasetID, players)
+	if leagues == nil {
+		leagues = topLeagues{} // [] rather than null
+	}
+	w.Header().Set("Content-Type", "application/json")
+	setCORSHeaders(w, r)
+	if err := json.NewEncoder(w).Encode(topLeaguesResponse{Leagues: leagues}); err != nil {
+		logError(ctx, "Error encoding top leagues", "dataset_id", sanitizeForLogging(datasetID), "error", err)
+	}
 }

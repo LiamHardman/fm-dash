@@ -64,9 +64,32 @@ func TestTopLeaguesFollowTheSavesReputations(t *testing.T) {
 			t.Errorf("top leagues %v, want %v", got.names(), want)
 		}
 	}
+	w := httptest.NewRecorder()
+	topLeaguesHandler(w, httptest.NewRequest(http.MethodGet, "/api/top-leagues/"+id, nil))
+	var got topLeaguesResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || !slices.Equal(got.Leagues.names(), want) {
+		t.Errorf("the endpoint answers %d %s", w.Code, w.Body)
+	}
 	scope := divisionScopeFor(t.Context(), id, players, "top5", "")
 	if !scope.includes(&players[0]) || scope.includes(&players[3]) || scope.includes(&players[6]) {
 		t.Error("the top5 scope does not follow the top leagues")
+	}
+}
+
+func TestTopLeaguesHandlerErrors(t *testing.T) {
+	for _, c := range []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodGet, "/api/top-leagues/", http.StatusBadRequest},
+		{http.MethodPost, "/api/top-leagues/x", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/api/top-leagues/no-such-dataset", http.StatusNotFound},
+	} {
+		w := httptest.NewRecorder()
+		topLeaguesHandler(w, httptest.NewRequest(c.method, c.path, nil))
+		if w.Code != c.want {
+			t.Errorf("%s %s: status %d, want %d", c.method, c.path, w.Code, c.want)
+		}
 	}
 }
 

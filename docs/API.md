@@ -68,6 +68,7 @@ An upload answers before the dataset has been stored. Poll `/api/dataset-status/
 | GET | `/api/fullplayerstats/{datasetId}/{playerUid}` | Every attribute and statistic of one player. For FM27 saves it includes `outOfPossessionRoles`, which player lists leave out |
 | GET | `/api/search/{datasetId}?q=` | Search players (with their `uid`), teams, leagues and nations |
 | GET | `/api/leagues/{datasetId}` | Divisions with team counts and ratings |
+| GET | `/api/top-leagues/{datasetId}` | The top five leagues (see below), best first: `leagues` of `{name, country}`, where `country` is only there for leagues that may share their name |
 | GET | `/api/divisions/{datasetId}` | Division names |
 | GET | `/api/teams/{datasetId}/{division}?country=` | Teams of a division |
 | GET | `/api/top-teams/{datasetId}?limit=` | Best teams |

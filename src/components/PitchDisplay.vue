@@ -70,6 +70,7 @@
                             :class="players[pos.id].exactPositionMatch ? 'exact-match' : 'off-position'"
                             :title="players[pos.id].exactPositionMatch ? 'Natural position' : 'Off position'"
                         ></span>
+                        <slot name="card-note" :player="players[pos.id]" />
                     </div>
                     <div v-else class="empty-card-slot">
                         <q-icon name="add_circle_outline" size="28px" />

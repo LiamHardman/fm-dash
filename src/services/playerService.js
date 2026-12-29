@@ -341,6 +341,17 @@ export async function fetchPlayerStanding(datasetID, playerUID, divisions) {
 }
 
 /**
+ * The top five leagues of a dataset by reputation, best first (docs/API.md, "Percentiles and the
+ * top five leagues").
+ * @param {string} datasetID
+ * @returns {Promise<{name: string, country?: string}[]>}
+ */
+export async function fetchTopLeagues(datasetID) {
+  const { leagues } = await fetchJsonResponse(`/api/top-leagues/${encodeURIComponent(datasetID)}`)
+  return leagues
+}
+
+/**
  * The club that the user manages in a dataset, with its players.
  * @param {string} datasetID
  * @returns {Promise<{club: string, division: string, players: Object[]} | null>} null without one

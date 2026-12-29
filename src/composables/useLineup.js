@@ -18,7 +18,7 @@ const TONES = {
   muted: ['text-grey-7', 'text-grey-5'],
 }
 
-const formationOptions = Object.entries(formations).map(([value, { name }]) => ({
+export const formationOptions = Object.entries(formations).map(([value, { name }]) => ({
   label: name,
   value,
 }))

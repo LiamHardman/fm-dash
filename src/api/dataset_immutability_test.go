@@ -142,6 +142,7 @@ func TestReadersNeverMutateTheSharedDataset(t *testing.T) {
 		{"players percentiles same", playerDataHandler, http.MethodGet, "/api/players/" + id + "?include=percentiles&divisionFilter=same&targetDivision=" + url.QueryEscape(subject.Division), nil, "application/json"},
 		{"players percentiles top5", playerDataHandler, http.MethodGet, "/api/players/" + id + "?include=percentiles&divisionFilter=top5&role=" + url.QueryEscape("Ball Playing Defender - Defend"), nil, "application/json"},
 		{"leagues", leaguesHandler, http.MethodGet, "/api/leagues/" + id, nil, ""},
+		{"top leagues", topLeaguesHandler, http.MethodGet, "/api/top-leagues/" + id, nil, ""},
 		{"divisions", divisionsHandler, http.MethodGet, "/api/divisions/" + id, nil, ""},
 		{"teams", teamsHandler, http.MethodGet, "/api/teams/" + id + "/" + esc(subject.Division), nil, ""},
 		{"top teams", topTeamsHandler, http.MethodGet, "/api/top-teams/" + id + "?limit=20", nil, ""},
