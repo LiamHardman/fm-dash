@@ -221,6 +221,18 @@ describe.skipIf(!savePath)('real FM27 save', () => {
     })
   })
 
+  it('reads the league tables', () => {
+    const { leagues } = result.leagueTables
+    console.log(
+      'league tables',
+      leagues.map(({ name, phases }) => `${name} ${phases.length}`)
+    )
+    expect(leagues.length).toBeGreaterThan(0)
+    for (const { name, phases } of leagues) {
+      for (const row of phases[0].flat()) expect(row.club, name).toBeTruthy()
+    }
+  })
+
   it('detects the managed club', () => {
     console.log(
       'managedClub',

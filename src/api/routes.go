@@ -25,6 +25,7 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.Handle("/api/roles", wrapHandler(http.HandlerFunc(cachedRolesHandler), "roles"))
 	mux.Handle("/api/leagues/", wrapHandler(http.HandlerFunc(leaguesHandler), "leagues"))
 	mux.Handle("/api/top-leagues/", wrapHandler(http.HandlerFunc(topLeaguesHandler), "top-leagues"))
+	mux.Handle("/api/league-tables/", wrapHandler(http.HandlerFunc(leagueTablesHandler), "league-tables"))
 	mux.Handle("/api/divisions/", wrapHandler(http.HandlerFunc(divisionsHandler), "divisions"))
 	mux.Handle("/api/teams/", wrapHandler(http.HandlerFunc(teamsHandler), "teams"))
 	mux.Handle("/api/top-teams/", wrapHandler(http.HandlerFunc(topTeamsHandler), "top-teams"))

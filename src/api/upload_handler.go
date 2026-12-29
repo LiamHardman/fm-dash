@@ -140,6 +140,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		attribute.Int("dataset.player_count", len(playersList)),
 		attribute.String("dataset.currency", finalDatasetCurrencySymbol),
 	)
+	keepLeagueTables(ctx, datasetID, options)
 	keepSaveContext(ctx, datasetID, options) // first, so that nothing derived misses it
 	linkPlayerImages(ctx, datasetID, options)
 	// The parsed array becomes the published Dataset's (no copy): from here on it is read-only.
@@ -328,6 +329,7 @@ type uploadOptions struct {
 	echoPlayers      bool // false (echo=none) answers without the player rows
 	careerHistory    bool // a Career history follows, and needs an upload token
 	saveContext      *SaveContext
+	leagueTables     *LeagueTablesDocument
 	previousDatasets []string // the browser's earlier imports (player_image_carry.go)
 }
 
@@ -360,6 +362,15 @@ func readUploadOptions(ctx context.Context, w http.ResponseWriter, r *http.Reque
 			logWarn(ctx, "Ignoring invalid save context", "error", err.Error())
 		} else {
 			o.saveContext = saveContext
+		}
+	}
+	// So are the league tables (league_tables.go).
+	if raw := r.FormValue("leagueTables"); raw != "" {
+		leagueTables, err := parseLeagueTables(raw)
+		if err != nil {
+			logWarn(ctx, "Ignoring invalid league tables", "error", err.Error())
+		} else {
+			o.leagueTables = leagueTables
 		}
 	}
 	SetSpanAttributes(ctx,
@@ -430,6 +441,7 @@ func answerDuplicateUpload(ctx context.Context, w http.ResponseWriter, r *http.R
 		keepSaveContext(ctx, datasetID, options)
 		invalidateDatasetCache(datasetID)
 	}
+	keepLeagueTables(ctx, datasetID, options) // likewise
 	linkPlayerImages(ctx, datasetID, options)
 	// Answer with the existing Dataset's echo, in the normal upload shape, so the client needs
 	// no load afterwards. A duplicate mapping exists only once the Dataset has been persisted,

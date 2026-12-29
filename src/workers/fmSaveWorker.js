@@ -6,7 +6,7 @@
 //      { type: 'squad', csv: string, rows, managedClub, saveName?, build, gameDate? }
 //        the managed club's players (no season stats), before the rest is decoded; not sent
 //        when the save's managed club can't be resolved
-//      { type: 'players', csv: Blob (gzipped CSV), summary, stages }
+//      { type: 'players', csv: Blob (gzipped CSV), leagueTables?, summary, stages }
 //        every player that was asked for. The import is usable from here on
 //      { type: 'career', teamOnly, career: Blob (gzipped career-history JSON) }
 //        the managed club's careers, then a second one with everyone's if careerScope is 'all'
@@ -59,7 +59,7 @@ async function gzipCareer({ json, jsonWithoutStats }, warnings) {
 self.onmessage = async ({ data }) => {
   const timer = stageTimer()
   try {
-    let { csv, summary, hasTeam, readCareers } = await exportPlayers(
+    let { csv, leagueTables, summary, hasTeam, readCareers } = await exportPlayers(
       blobSource(data.file),
       (progress) => {
         timer.enter(progress.stage)
@@ -76,7 +76,7 @@ self.onmessage = async ({ data }) => {
     const gzipped = await gzip(csv)
     csv = undefined // ~100 MB that the careers can use
     timer.finish()
-    self.postMessage({ type: 'players', csv: gzipped, summary, stages: timer.stages })
+    self.postMessage({ type: 'players', csv: gzipped, leagueTables, summary, stages: timer.stages })
 
     // Careers take as long again, and no other page waits for them. The managed club's come
     // first: the user looks at those players first, and there are few enough to be quick.

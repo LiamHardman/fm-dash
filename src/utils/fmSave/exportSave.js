@@ -5,6 +5,7 @@ import { careerHistoryJson } from './careerExport.js'
 import { attachCareerHistory } from './careerHistory.js'
 import { playersToCsv } from './exportCsv.js'
 import { leaguesByReputation } from './leagues.js'
+import { leagueTablesDocument } from './leagueTables.js'
 import { resolveManagedClub } from './managedClub.js'
 import { parseSave } from './parse.js'
 
@@ -65,6 +66,7 @@ export async function exportPlayers(source, onProgress = () => {}, { onSquad, to
   return {
     csv,
     parsed,
+    leagueTables: leagueTablesDocument(parsed.leagueTables),
     hasTeam: players.some((player) => player.managed),
     readCareers,
     summary: {
@@ -97,13 +99,18 @@ export async function exportPlayers(source, onProgress = () => {}, { onSquad, to
 
 /** The whole export at once, careers included, for scripts and tests. Options as exportPlayers. */
 export async function exportSave(source, onProgress, { careerTeamOnly = false, ...options } = {}) {
-  const { readCareers, summary, csv, parsed } = await exportPlayers(source, onProgress, options)
+  const { readCareers, summary, csv, parsed, leagueTables } = await exportPlayers(
+    source,
+    onProgress,
+    options
+  )
   const { career, warnings } = await readCareers({ teamOnly: careerTeamOnly })
   summary.withCareer = career?.players ?? 0
   summary.withProgress = career?.progress ?? 0
   summary.warnings.push(...warnings)
   return {
     csv,
+    leagueTables,
     careerJson: career?.json,
     careerJsonWithoutStats: career?.jsonWithoutStats,
     parsed,

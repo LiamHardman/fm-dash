@@ -299,13 +299,18 @@ describe('LeaguesPage', () => {
     },
   ]
   let fetched
+  let leagueTables
 
   beforeEach(() => {
     fetched = []
+    leagueTables = []
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url) => {
         fetched.push(url)
+        if (url.startsWith('/api/league-tables/')) {
+          return { ok: true, json: async () => ({ leagues: leagueTables }) }
+        }
         return { ok: true, json: async () => (url.startsWith('/api/leagues/') ? leagues : teams) }
       })
     )
@@ -320,8 +325,35 @@ describe('LeaguesPage', () => {
     ])
     await rows[1].trigger('click')
     await flushPromises()
-    expect(fetched).toEqual(['/api/leagues/ds', '/api/teams/ds/Serie%20A?country=Brazil'])
+    expect(fetched).toEqual([
+      '/api/league-tables/ds',
+      '/api/leagues/ds',
+      '/api/teams/ds/Serie%20A?country=Brazil',
+    ])
     expect(wrapper.find('.team-row').text()).toContain('Roma')
+    expect(wrapper.find('.league-table').exists()).toBe(false)
+  })
+
+  it('shows the table of the league in the right country', async () => {
+    const record = [0, 0, 0, 0, 0, 0, 0]
+    const table = (country, club) => ({
+      name: 'Serie A',
+      country,
+      phases: [[[{ club, all: record, home: record, away: record }]]],
+    })
+    leagueTables = [table('Italy', 'Roma'), table('Brazil', 'Santos')]
+    const { wrapper } = await mountPage(LeaguesPage, '/leagues/ds?datasetId=ds')
+    await wrapper.findAll('.league-row')[1].trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.league-table').text()).toContain('Santos')
+    expect(wrapper.find('.league-table').text()).not.toContain('Roma')
+
+    // Only the other country's league is active in the save.
+    leagueTables = [table('Italy', 'Roma')]
+    const inactive = await mountPage(LeaguesPage, '/leagues/ds?datasetId=ds')
+    await inactive.wrapper.findAll('.league-row')[1].trigger('click')
+    await flushPromises()
+    expect(inactive.wrapper.find('.league-table').exists()).toBe(false)
   })
 
   it('builds the team of the season from regular players of the division', async () => {

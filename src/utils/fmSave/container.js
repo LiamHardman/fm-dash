@@ -119,7 +119,19 @@ export class SaveFile {
   }
 
   async readSection(name) {
-    const entry = this.sectionEntry(name)
+    return this.readEntry(this.sectionEntry(name))
+  }
+
+  /** The sections of a directory group, in directory order; none when there is no such group. */
+  groupEntries(name) {
+    return this.directory.groups
+      .filter((group) => group.name === name)
+      .flatMap((group) => group.entries.filter(isSection))
+  }
+
+  /** Decompress the section of a directory entry, of a group or not. */
+  async readEntry(entry) {
+    const { name } = entry
     if (entry.decompressedSize > DEFAULT_FRAME_CAP) {
       throw corrupt(`section "${name}" is larger than the per-frame cap`)
     }

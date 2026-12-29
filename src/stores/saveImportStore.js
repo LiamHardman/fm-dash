@@ -34,6 +34,7 @@ export const STAGE_LABELS = {
   squad: 'Reading your squad…',
   ranking: 'Finding the best players…',
   decoding: 'Decoding players…',
+  tables: 'Reading league tables…',
   stats: 'Reading season statistics…',
   exporting: 'Building the player table…',
   gzip: 'Compressing the player table…',
@@ -305,6 +306,9 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     formData.append('echo', 'none')
     // The save's name, in-game date and decode coverage, for the AI features.
     formData.append('saveContext', JSON.stringify(saveContextFromSummary(data.summary)))
+    if (data.leagueTables) {
+      formData.append('leagueTables', JSON.stringify(data.leagueTables))
+    }
     formData.append('previousDatasets', previousDatasets())
     formData.append(
       'playerFile',

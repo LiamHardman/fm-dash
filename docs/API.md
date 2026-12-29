@@ -69,6 +69,7 @@ An upload answers before the dataset has been stored. Poll `/api/dataset-status/
 | GET | `/api/search/{datasetId}?q=` | Search players (with their `uid`), teams, leagues and nations |
 | GET | `/api/leagues/{datasetId}` | Divisions with team counts and ratings |
 | GET | `/api/top-leagues/{datasetId}` | The top five leagues (see below), best first: `leagues` of `{name, country}`, where `country` is only there for leagues that may share their name |
+| GET | `/api/league-tables/{datasetId}` | The tables of the save's active leagues ([FM27_LEAGUE_TABLES.md](FM27_LEAGUE_TABLES.md)): `leagues` of `{id, name, country, women, phases}`, empty for a Dataset without them. A phase is a list of tables, a table a list of `{club, reserves, all, home, away}` from the top down, and the last three are `[played, won, drawn, lost, goals for, goals against, points]` |
 | GET | `/api/divisions/{datasetId}` | Division names |
 | GET | `/api/teams/{datasetId}/{division}?country=` | Teams of a division |
 | GET | `/api/top-teams/{datasetId}?limit=` | Best teams |
@@ -163,6 +164,7 @@ Returns a Dataset's players as **JSON**, streamed one player at a time. An `Acce
 A browser FM27 save import (and `fmdash datasets upload --save-context`) adds form fields to `POST /api/upload`:
 
 - `saveContext` (optional): JSON describing the save — `saveName`, `build`, `gameDate` (ISO in-game date), `players` and the coverage counts `withClub`, `withDivision`, `withWage`, `withValue`, `withStats`, `topPercent` and `playersInSave` when only that share of the save's players was imported, plus parser `warnings` and `leagues` (up to 20, `{name, reputation}`, highest reputation first). It is kept beside the Dataset (like the Managed club) and deleted with it. A `build` starting `27.` rates the players on the FM27 roles, otherwise they are rated on the FM24 roles (see [fm27.md](fm27.md)). An invalid value is logged and ignored; it never fails the import.
+- `leagueTables` (optional): the document that `GET /api/league-tables/{datasetId}` serves. An invalid one is logged and ignored.
 - `previousDatasets` (optional): comma-separated IDs of up to 20 datasets the client already has, newest first. When one is an earlier version of the same save (same `saveName`, ignoring a `(v02)` suffix, and a `gameDate` no later than this one's), its players' dynamic images carry over. Only the IDs sent are considered, because a save has no ID of its own.
 - `importPhase=squad`, then `replaceDatasetId` + `replaceToken`: the two-phase squad-first import (see `src/api/save_import.go`).
 

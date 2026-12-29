@@ -9,10 +9,12 @@
 // read) and <dir>/save-context.json (the Save context to pass as --save-context), then prints
 // the import summary as JSON on stdout. Progress goes to stderr. The save is only read.
 //
+// It also writes <dir>/league-tables.json, the active leagues' tables, when the save has any.
+//
 //   fmdash datasets import <dir>/players.csv.gz --save-context <dir>/save-context.json
 //   fmdash datasets upload <dir>/players.csv.gz --save-context <dir>/save-context.json
 
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { exportSave } from '../src/utils/fmSave/exportSave.js'
@@ -66,7 +68,8 @@ async function main() {
   const outDir = resolve(args.out)
   const csvPath = join(outDir, 'players.csv.gz')
   const contextPath = join(outDir, 'save-context.json')
-  for (const path of [csvPath, contextPath]) {
+  const tablesPath = join(outDir, 'league-tables.json')
+  for (const path of [csvPath, contextPath, tablesPath]) {
     if (existsSync(path) && !args.overwrite) {
       console.error(`${path} exists; pass --overwrite to replace it`)
       return 6
@@ -99,7 +102,10 @@ async function main() {
   writeFileSync(csvPath, gzipSync(Buffer.from(result.csv)))
   const context = saveContextFromSummary(result.summary)
   writeFileSync(contextPath, `${JSON.stringify(context, null, 2)}\n`)
-  console.log(JSON.stringify({ csv: csvPath, saveContext: contextPath, summary: result.summary }, null, 2))
+  if (result.leagueTables) writeFileSync(tablesPath, `${JSON.stringify(result.leagueTables)}\n`)
+  else rmSync(tablesPath, { force: true }) // of the save that --overwrite replaces
+  const leagueTables = result.leagueTables ? tablesPath : undefined
+  console.log(JSON.stringify({ csv: csvPath, saveContext: contextPath, leagueTables, summary: result.summary }, null, 2))
   return 0
 }
 

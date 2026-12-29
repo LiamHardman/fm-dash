@@ -72,6 +72,17 @@ describe('career history state of a save import', () => {
   const warnsOnLeaving = () =>
     !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
 
+  it('uploads the league tables with the players', async () => {
+    const leagueTables = { version: 1, leagues: [] }
+    const data = { summary: { players: 2 }, stages: {}, leagueTables }
+    await send({ type: 'players', csv: new Blob(['x']), ...data })
+    const uploads = fetch.mock.calls.filter(([url]) => String(url).endsWith('/api/upload'))
+    expect(uploads.map(([, { body }]) => body.get('leagueTables'))).toEqual([
+      null,
+      JSON.stringify(leagueTables),
+    ])
+  })
+
   it('is pending from the squad until its own upload lands', async () => {
     expect(store.careerHistory.ds).toBe('pending')
     await finishParsing(new Blob(['c']))

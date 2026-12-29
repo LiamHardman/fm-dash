@@ -24,6 +24,7 @@ import {
   storedAttributeIndex,
 } from './layout.js'
 import { resolveClubLeagues } from './leagues.js'
+import { readLeagueTables } from './leagueTables.js'
 import { readMetadata } from './metadata.js'
 import { NamePools } from './names.js'
 import { NationIndex } from './nations.js'
@@ -74,6 +75,8 @@ export async function parseSave(source, onProgress = () => {}, { onSquad, topPer
   result.report.warnings.push(...injuryWarnings)
   // Drop game_db (~227 MB) before the stats frame (~73 MB) is decompressed.
   gameDb = undefined
+  onProgress({ stage: 'tables' })
+  const leagueTables = await attemptLeagueTables(save, result, result.report.warnings)
   onProgress({ stage: 'stats' })
   Object.assign(
     result.report,
@@ -83,6 +86,7 @@ export async function parseSave(source, onProgress = () => {}, { onSquad, topPer
     save,
     metadata: { ...metadata, saveName: save.saveName },
     ...result,
+    leagueTables,
     report: { ...result.report, elapsedMs: Math.round(performance.now() - started) },
   }
 }
@@ -94,6 +98,17 @@ export async function parseSave(source, onProgress = () => {}, { onSquad, topPer
 export async function attachInjuries(save, players, clock, warnings) {
   const injured = await readInjuries(save, clock, warnings)
   if (injured) for (const player of players) player.injured = injured.has(player.pindex)
+}
+
+/** The active leagues' tables; none, and a warning, when they can't be read. */
+async function attemptLeagueTables(save, { clubs, nations }, warnings) {
+  if (!clubs) return [] // its own warning says so
+  try {
+    return await readLeagueTables(save, clubs, nations, warnings)
+  } catch (error) {
+    warnings.push(`league tables unavailable: ${error.message}`)
+    return []
+  }
 }
 
 /** The pindexes injured on the game date, or undefined (and a warning) when unreadable. */
@@ -382,6 +397,7 @@ export function parseGameDb(
   return {
     players,
     clubs, // the ClubIndex (undefined when unreadable), for the managed-club lookup
+    nations, // the NationIndex, for the league tables
     report: {
       players: players.length,
       markerless: index.markerless,

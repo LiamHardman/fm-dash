@@ -128,6 +128,18 @@
 
                 <!-- Selected League Teams -->
                 <div v-if="selectedLeagueName && !loadingLeague && leagueTeams.length > 0">
+                    <SectionCard
+                        v-if="selectedLeagueTable"
+                        :title="`${selectedLeagueName} - Table`"
+                        icon="format_list_numbered"
+                        class="q-mb-md"
+                    >
+                        <LeagueTable
+                            :league="selectedLeagueTable"
+                            @select-team="handleTeamSelected"
+                        />
+                    </SectionCard>
+
                     <section
                         class="tots-lineup q-mb-md"
                         :class="quasarInstance.dark.isActive ? 'tots-lineup--dark' : 'tots-lineup--light'"
@@ -258,6 +270,7 @@
 import { useQuasar } from 'quasar'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import LeagueTable from '../components/LeagueTable.vue'
 import LineupImagesButton from '../components/LineupImagesButton.vue'
 import EmptyState from '../components/layout/EmptyState.vue'
 import PageHeader from '../components/layout/PageHeader.vue'
@@ -275,6 +288,7 @@ export default {
     PageHeader,
     SectionCard,
     EmptyState,
+    LeagueTable,
     LineupImagesButton,
     PlayerDetailDialog,
     PlayerCards,
@@ -333,11 +347,33 @@ export default {
         .filter(Boolean)
     )
 
+    // The tables that came with a save import; other datasets have none.
+    const leagueTables = ref([])
+    const selectedLeagueTable = computed(() => {
+      const league = selectedLeagueRaw.value
+      const name = league?.name || selectedLeagueName.value
+      // A league has a country here only when another one shares its name.
+      return leagueTables.value.find(
+        (table) => table.name === name && (!league?.country || table.country === league.country)
+      )
+    })
+
+    // The page is complete without the tables, so a failure only leaves them out.
+    const fetchLeagueTables = async (datasetId) => {
+      leagueTables.value = []
+      try {
+        const response = await fetch(`/api/league-tables/${encodeURIComponent(datasetId)}`)
+        const body = response.ok ? await response.json() : null
+        if (datasetId === currentDatasetId.value) leagueTables.value = body?.leagues ?? []
+      } catch (_err) {}
+    }
+
     const fetchLeaguesAndCurrency = async (datasetId) => {
       pageLoading.value = true
       pageLoadingError.value = ''
       try {
         playerStore.setCurrentDatasetId(datasetId)
+        fetchLeagueTables(datasetId)
         const response = await fetch(`/api/leagues/${encodeURIComponent(datasetId)}`)
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}: ${response.statusText}`)
@@ -523,6 +559,7 @@ export default {
       clearLeagueSelection,
       selectLeague,
       leagueTeams,
+      selectedLeagueTable,
       loadingLeague,
       pageLoading,
       pageLoadingError,

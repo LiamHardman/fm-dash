@@ -27,7 +27,11 @@ describe('pages that load a whole-dataset summary', () => {
     vi.clearAllMocks()
     setActivePinia(createPinia())
     fetchLeagues = vi.fn(async () => ({ ok: true, json: async () => [] }))
-    vi.stubGlobal('fetch', fetchLeagues)
+    // The league tables are a small request of their own.
+    const noTables = { ok: true, json: async () => ({ leagues: [] }) }
+    vi.stubGlobal('fetch', async (url) =>
+      url.startsWith('/api/league-tables/') ? noTables : fetchLeagues(url)
+    )
   })
 
   // The summary of a save import is expensive: the mount handler adding ?datasetId= to the
