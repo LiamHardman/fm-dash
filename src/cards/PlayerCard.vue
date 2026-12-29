@@ -66,8 +66,8 @@ function cardMarkup(overrides = {}) {
   if (!images.value) return ''
   return renderPlayerCard({
     ...props,
-    ...overrides,
     artwork: images.value.artwork || props.artwork,
+    ...overrides,
     portrait: images.value.portrait,
     player: {
       ...props.player,
@@ -89,7 +89,11 @@ async function exportPng(scale = 1) {
   if (!images.value) throw new Error('The card is not ready to export.')
   // The export is the card alone: the age / value / wage panel is for on-screen use only.
   const holder = document.createElement('div')
-  holder.innerHTML = cardMarkup({ showSupportingInfo: false, idPrefix: `${props.idPrefix}-export` })
+  holder.innerHTML = cardMarkup({
+    artwork: props.artwork || resolveEdition(props).master,
+    showSupportingInfo: false,
+    idPrefix: `${props.idPrefix}-export`,
+  })
   return cardPngBlob(holder.querySelector('svg'), scale)
 }
 function activate() {

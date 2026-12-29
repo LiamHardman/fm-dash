@@ -1,0 +1,6 @@
+# Renders and the gallery are rebuilt from the scripts; the chosen cards live in assets/cards.
+__pycache__/
+editions/
+gallery/
+gold-rare-*/
+/gold-rare.png

@@ -126,7 +126,7 @@ export default defineConfig({
         assetFileNames: (assetInfo) => {
           const info = assetInfo.name.split('.')
           const ext = info[info.length - 1]
-          if (/png|jpe?g|svg|gif|tiff|bmp|ico/i.test(ext)) {
+          if (/png|jpe?g|webp|svg|gif|tiff|bmp|ico/i.test(ext)) {
             return 'images/[name]-[hash][extname]'
           }
           if (/css/i.test(ext)) {
