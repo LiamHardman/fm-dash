@@ -964,7 +964,7 @@ func runChatbotLoop(ctx context.Context, s *chatSession, systemPrompt string, hi
 			outputText := dispatchChatbotTool(ctx, s, toolCall.Name, toolCall.Arguments, &st)
 			outputItems[i] = responses.ResponseInputItemUnionParam{
 				OfFunctionCallOutput: &responses.ResponseInputItemFunctionCallOutputParam{
-					CallID: toolCall.CallID,
+					CallID: openai.String(toolCall.CallID),
 					Output: responses.ResponseInputItemFunctionCallOutputOutputUnionParam{
 						OfString: openai.String(outputText),
 					},

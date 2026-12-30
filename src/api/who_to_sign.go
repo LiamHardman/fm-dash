@@ -869,7 +869,7 @@ func runWhoToSignLoop(ctx context.Context, client *openai.Client, datasetID, mod
 
 			outputItems[i] = responses.ResponseInputItemUnionParam{
 				OfFunctionCallOutput: &responses.ResponseInputItemFunctionCallOutputParam{
-					CallID: toolCall.CallID,
+					CallID: openai.String(toolCall.CallID),
 					Output: responses.ResponseInputItemFunctionCallOutputOutputUnionParam{
 						OfString: openai.String(toolResultsTable),
 					},

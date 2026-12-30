@@ -609,7 +609,7 @@ func runScoutReportLoop(ctx context.Context, client *openai.Client, datasetID, m
 
 			outputItems[i] = responses.ResponseInputItemUnionParam{
 				OfFunctionCallOutput: &responses.ResponseInputItemFunctionCallOutputParam{
-					CallID: toolCall.CallID,
+					CallID: openai.String(toolCall.CallID),
 					Output: responses.ResponseInputItemFunctionCallOutputOutputUnionParam{
 						OfString: openai.String(toolResultsTable),
 					},
