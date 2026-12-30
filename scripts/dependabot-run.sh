@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs the /dependabot skill unattended (from cron). Logs to ~/.local/state/fm-dash-dependabot.
+# Runs the /dependabot skill (Dependabot PRs and code scanning alerts) unattended, from cron.
+# Logs to ~/.local/state/fm-dash-dependabot.
 set -euo pipefail
 
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
@@ -29,8 +30,9 @@ find "$state" -name '*.log' -mtime +180 -delete
 
 # Don't start Claude when there is nothing to do.
 count="$(gh pr list --author app/dependabot --state open --base main --json number --jq length)"
-echo "$(date -Is) open Dependabot PRs: $count"
-[ "$count" -gt 0 ] || exit 0
+alerts="$(node scripts/code-scanning.mjs count)"
+echo "$(date -Is) open Dependabot PRs: $count, code scanning alerts: $alerts"
+[ "$((count + alerts))" -gt 0 ] || exit 0
 
 # dontAsk refuses anything not listed here instead of waiting for an answer.
 timeout 3h claude -p "/dependabot" \
