@@ -478,7 +478,7 @@ func TestCalculateOverallForRoleGoLinear(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := CalculateOverallForRoleGoLinear(attrMap(tt.attributes), tt.roleWeights)
+			result := CalculateOverallForRoleGoLinear(attrMap(tt.attributes), tt.roleWeights, overallScalingFactor)
 			if result != tt.expected {
 				t.Errorf("CalculateOverallForRoleGoLinear(attrMap(%v), %v) = %d; want %d", tt.attributes, tt.roleWeights, result, tt.expected)
 			}
@@ -490,19 +490,19 @@ func TestCalculateOverallForRoleGoLinear(t *testing.T) {
 func TestCalculateOverallForRoleExtensive(t *testing.T) {
 	t.Run("nil_inputs", func(t *testing.T) {
 		// Test nil attributes
-		result1 := CalculateOverallForRoleGoLinear(attrMap(nil), map[string]int{"Fin": 10})
+		result1 := CalculateOverallForRoleGoLinear(attrMap(nil), map[string]int{"Fin": 10}, overallScalingFactor)
 		if result1 != 0 {
 			t.Errorf("CalculateOverallForRoleGoLinear with nil attributes should return 0, got %d", result1)
 		}
 
 		// Test nil role weights
-		result2 := CalculateOverallForRoleGoLinear(attrMap(map[string]int{"Fin": 15}), nil)
+		result2 := CalculateOverallForRoleGoLinear(attrMap(map[string]int{"Fin": 15}), nil, overallScalingFactor)
 		if result2 != 0 {
 			t.Errorf("CalculateOverallForRoleGoLinear with nil role weights should return 0, got %d", result2)
 		}
 
 		// Test both nil
-		result3 := CalculateOverallForRoleGoLinear(attrMap(nil), nil)
+		result3 := CalculateOverallForRoleGoLinear(attrMap(nil), nil, overallScalingFactor)
 		if result3 != 0 {
 			t.Errorf("CalculateOverallForRoleGoLinear with both nil should return 0, got %d", result3)
 		}
@@ -512,7 +512,7 @@ func TestCalculateOverallForRoleExtensive(t *testing.T) {
 		attributes := map[string]int{"Fin": 15}
 		roleWeights := map[string]int{"Fin": 100}
 
-		result := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights)
+		result := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights, overallScalingFactor)
 		expected := int(math.Round(15.0 * overallScalingFactor)) // Should be close to this
 
 		if absInt(result-expected) > 2 { // Allow small variance
@@ -524,7 +524,7 @@ func TestCalculateOverallForRoleExtensive(t *testing.T) {
 		attributes := map[string]int{"Fin": 15, "Pac": 20, "Dri": 10}
 		roleWeights := map[string]int{"Fin": 0, "Pac": 10, "Dri": 0}
 
-		result := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights)
+		result := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights, overallScalingFactor)
 		expected := 99 // The function clamps values to a maximum of 99
 
 		if result != expected {
@@ -536,7 +536,7 @@ func TestCalculateOverallForRoleExtensive(t *testing.T) {
 		attributes := map[string]int{"Fin": -5, "Pac": 15, "Dri": 20}
 		roleWeights := map[string]int{"Fin": 10, "Pac": 10, "Dri": 10}
 
-		result := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights)
+		result := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights, overallScalingFactor)
 		// Negative values should be ignored, so only Pac and Dri should count
 		if result <= 0 {
 			t.Errorf("Calculation with negative attributes should still return positive value, got %d", result)
@@ -547,7 +547,7 @@ func TestCalculateOverallForRoleExtensive(t *testing.T) {
 		attributes := map[string]int{"Fin": 1000, "Pac": 500}
 		roleWeights := map[string]int{"Fin": 10, "Pac": 10}
 
-		result := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights)
+		result := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights, overallScalingFactor)
 		// Should be clamped to reasonable range
 		if result < 0 || result > 99 {
 			t.Errorf("Large attribute values should be handled gracefully, got %d", result)
@@ -604,7 +604,7 @@ func TestCalculateOverallForRoleGo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := CalculateOverallForRoleGo(attrMap(tt.attributes), tt.roleWeights)
+			result := CalculateOverallForRoleGo(attrMap(tt.attributes), tt.roleWeights, overallScalingFactor)
 			if result < tt.minExpected || result > tt.maxExpected {
 				t.Errorf("CalculateOverallForRoleGo(attrMap(%v), %v) = %d; want between %d and %d", tt.attributes, tt.roleWeights, result, tt.minExpected, tt.maxExpected)
 			}
@@ -729,8 +729,8 @@ func TestCalculationMathematicalProperties(t *testing.T) {
 				for dri := 1; dri <= 20; dri += 5 {
 					attributes := map[string]int{"Fin": fin, "Pac": pac, "Dri": dri}
 
-					linearResult := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights)
-					nonLinearResult := CalculateOverallForRoleGo(attrMap(attributes), roleWeights)
+					linearResult := CalculateOverallForRoleGoLinear(attrMap(attributes), roleWeights, overallScalingFactor)
+					nonLinearResult := CalculateOverallForRoleGo(attrMap(attributes), roleWeights, overallScalingFactor)
 
 					if linearResult < 0 || linearResult > 99 {
 						t.Errorf("Linear result %d out of bounds for %v", linearResult, attributes)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -61,7 +62,11 @@ func checkRoleSet(t *testing.T, where string, players []Player, set RoleSet) {
 		if p.BestRoleOverall() != in[0].RoleName {
 			t.Errorf("%s: %s: best role %q, want %q", where, p.Name, p.BestRoleOverall(), in[0].RoleName)
 		}
-		if want := CalculateMeanCategoryOverall(in); p.Overall() != want {
+		want := CalculateMeanCategoryOverall(in)
+		if set == RoleSetFM27 {
+			want = bestPositionOverall(in)
+		}
+		if p.Overall() != want {
 			t.Errorf("%s: %s: Overall %d, want %d", where, p.Name, p.Overall(), want)
 		}
 	}
@@ -369,5 +374,55 @@ func TestCLIRoleSets(t *testing.T) {
 			t.Fatalf("recalculate: %+v", e)
 		}
 		checkRoleSet(t, "recalculated", read(e).Result.Players, tc.want)
+	}
+}
+
+func TestFM27OverallOfAnEliteForward(t *testing.T) {
+	if err := EnsureConfigInitialized(configLoadTimeout); err != nil {
+		t.Fatal(err)
+	}
+	forward := map[string]int{
+		"Cor": 14, "Cro": 15, "Dri": 17, "Fin": 19, "Fir": 18, "Fre": 12, "Hea": 10, "Lon": 15, "Mar": 4, "Pas": 16,
+		"Pen": 18, "Tck": 4, "Tec": 17, "Agg": 6, "Ant": 16, "Bra": 12, "Cmp": 17, "Cnt": 15, "Dec": 15, "Det": 18,
+		"Fla": 18, "Ldr": 13, "OtB": 16, "Pos": 4, "Tea": 8, "Vis": 15, "Wor": 13, "Acc": 20, "Agi": 16, "Bal": 17,
+		"Jum": 8, "Nat": 15, "Pac": 19, "Sta": 15, "Str": 12,
+	}
+	overall := func(positions []string, changed string, by int) int {
+		attrs := maps.Clone(forward)
+		attrs[changed] += by
+		player := newPlayer(PlayerFields{ShortPositions: positions})
+		setRoleRatings(&player, attrMap(attrs), RoleSetFM27)
+		return player.Overall()
+	}
+	if got := overall([]string{"AML", "ST"}, "Fin", 0); got < 88 || got > 92 {
+		t.Errorf("Overall %d, want about 90", got)
+	}
+	striker := overall([]string{"ST"}, "Fin", 0)
+	if got := overall([]string{"ST"}, "Tck", 10); got-striker > 1 {
+		t.Errorf("10 more Tackling moves a striker from %d to %d", striker, got)
+	}
+	if got := overall([]string{"ST"}, "Fin", -8); striker-got < 3 {
+		t.Errorf("8 less Finishing moves a striker from %d to %d", striker, got)
+	}
+	if got := overall([]string{"ST", "DC"}, "Fin", 0); got != striker {
+		t.Errorf("also playing in defence moves a striker from %d to %d", striker, got)
+	}
+	for position := range roleIndexOf(RoleSetFM27) {
+		if fm27PositionScales[position] == 0 {
+			t.Errorf("%s has no scale", position)
+		}
+	}
+}
+
+func TestBestPositionOverall(t *testing.T) {
+	roles := []RoleOverallScore{
+		{RoleName: "ST - Poacher - In Possession", Score: 81}, {RoleName: "ST - Target Forward - In Possession", Score: 78},
+		{RoleName: "DC - Centre-Back - In Possession", Score: 40},
+	}
+	if got := bestPositionOverall(roles); got != 80 { // 79.5, rounded
+		t.Errorf("got %d, want 80", got)
+	}
+	if got := bestPositionOverall(nil); got != 0 {
+		t.Errorf("without roles: %d, want 0", got)
 	}
 }

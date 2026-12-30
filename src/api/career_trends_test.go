@@ -12,17 +12,17 @@ import (
 	"testing"
 )
 
-// unroundedOverall is the Overall of setRoleRatings but for the rounding, which can take off up to
-// half a point per role and the decimals of the mean.
+// unroundedOverall is the Overall of setRoleRatings but for the rounding: up to half a point per role, and
+// then the decimals of the mean (FM24) or up to half a point more (FM27).
 func TestUnroundedOverallMatchesOverall(t *testing.T) {
 	previous := GetUseScaledRatings()
 	t.Cleanup(func() { SetUseScaledRatings(previous) })
 	for _, scaled := range []bool{true, false} {
 		SetUseScaledRatings(scaled)
 		for _, set := range []RoleSet{RoleSetFM24, RoleSetFM27} {
-			for _, position := range []string{"GK", "DC", "MC", "ST"} {
+			for _, positions := range [][]string{{"GK"}, {"DC"}, {"MC"}, {"ST"}, {"DR", "AMR"}} {
 				for base := 4; base <= 20; base++ {
-					player := new(newPlayer(PlayerFields{ShortPositions: []string{position}}))
+					player := new(newPlayer(PlayerFields{ShortPositions: positions}))
 					stored := map[string]int{}
 					i := 0
 					for _, code := range slices.Sorted(maps.Values(progressAttributeCodes)) {
@@ -33,8 +33,12 @@ func TestUnroundedOverallMatchesOverall(t *testing.T) {
 					}
 					setRoleRatings(player, player, set)
 					got := unroundedOverall(stored, player.ShortPositions(), set)
-					if diff := got - float64(player.Overall()); diff < -0.5 || diff >= 1.5 {
-						t.Errorf("scaled %t, %s %s at %d: unrounded %.2f, Overall %d", scaled, set, position, base, got, player.Overall())
+					low, high := -0.5, 1.5
+					if set == RoleSetFM27 {
+						low, high = -1, 1
+					}
+					if diff := got - float64(player.Overall()); diff < low || diff > high {
+						t.Errorf("scaled %t, %s %v at %d: unrounded %.2f, Overall %d", scaled, set, positions, base, got, player.Overall())
 					}
 				}
 			}

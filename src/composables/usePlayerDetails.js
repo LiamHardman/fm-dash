@@ -26,8 +26,8 @@ import { useLatest } from './useLatest'
 
 const TOP_LEAGUES = 'top5'
 const ALL_LEAGUES = 'all'
-// An attribute that counts this much in a role (of 100) is a key one.
-const KEY_WEIGHT = 60
+// An attribute that counts this many times as much in a role as the average one is a key one.
+const KEY_SHARE = 1.1
 
 const leagueOption = (name) => ({ value: name, label: name })
 
@@ -118,6 +118,11 @@ export function usePlayerDetails(props, then = () => null) {
   const standing = useLatest(() =>
     fetchPlayerStanding(props.datasetId, uidOf(props.player), divisions.value)
   )
+  const keyWeight = computed(() => {
+    const weights = Object.values(standing.value.value?.roleWeights[role.value] ?? {})
+    const total = weights.reduce((sum, weight) => sum + weight, 0)
+    return weights.length > 0 ? (KEY_SHARE * total) / weights.length : Number.POSITIVE_INFINITY
+  })
 
   // The managed club. The dialog works without one.
   const squad = useLatest(() => fetchManagedSquad(props.datasetId))
@@ -279,7 +284,7 @@ export function usePlayerDetails(props, then = () => null) {
     },
     roleWeight: (key) => standing.value.value?.roleWeights[role.value]?.[key] ?? 0,
     isKeyAttribute: (key) =>
-      (standing.value.value?.roleWeights[role.value]?.[key] ?? 0) >= KEY_WEIGHT,
+      (standing.value.value?.roleWeights[role.value]?.[key] ?? 0) >= keyWeight.value,
     statPercentile: (key) => ofNow(percentileOf(standing.value.value, group.value, key)),
     /** { min, low, high, max } of a stat in the group. */
     statRange: (key) => standing.value.value?.ranges?.[group.value]?.[key] ?? null,

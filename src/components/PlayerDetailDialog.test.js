@@ -486,7 +486,7 @@ describe('PlayerDetailDialog', () => {
       },
     }))
     api.fetchPlayerStanding.mockResolvedValue(
-      standing({ roleWeights: { [WITH]: { Pas: 85 }, [WITHOUT]: { Agg: 85 } } })
+      standing({ roleWeights: { [WITH]: { Pas: 85, Agg: 20 }, [WITHOUT]: { Agg: 85, Pas: 20 } } })
     )
     useComparisonStore().addToComparison('ds', compared)
     await open({ player })

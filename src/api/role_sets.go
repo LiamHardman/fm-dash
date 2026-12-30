@@ -20,6 +20,18 @@ const (
 	RoleSetFM27 RoleSet = "fm27"
 )
 
+// fm27PositionScales turn the average attribute (1-20) of an in-possession FM27 role into its rating
+// before the curve, like overallScalingFactor does for all other roles. They differ by position
+// so that players with the same Current Ability get about the same Overall in each.
+var fm27PositionScales = map[string]float64{
+	"GK": 5.61, "DC": 5.6, "DR": 5.71, "DL": 5.71, "WBR": 5.76, "WBL": 5.76, "DM": 5.66, "MC": 5.63,
+	"MR": 5.66, "ML": 5.66, "AMC": 5.6, "AMR": 5.68, "AML": 5.68, "ST": 5.64,
+}
+
+// overallFormulaVersion is part of currentRatingsVersion. Bump it whenever the scales above, or how
+// Overall follows from the role ratings, change, so stored Datasets are re-rated.
+const overallFormulaVersion = 2
+
 const outOfPossessionSuffix = " - Out of Possession"
 
 // roleSetOfSave is the RoleSet of a Dataset with this Save context (nil when it has none). Only
@@ -50,6 +62,14 @@ type weightedRole struct {
 // and the best role. FM24 roles cover both phases, and are all listed as in possession.
 type positionRoles struct {
 	inPossession, outOfPossession []weightedRole
+}
+
+// inPossessionScale is the scale of the position's roles that count towards Overall.
+func inPossessionScale(set RoleSet, position string) float64 {
+	if scale, ok := fm27PositionScales[position]; ok && set == RoleSetFM27 {
+		return scale
+	}
+	return overallScalingFactor
 }
 
 // roleIndex holds the roles of a RoleSet by short position ("DC").
@@ -131,11 +151,12 @@ func rateRoles(attrs attrSource, shortPositions []string, set RoleSet) (inPosses
 		if roles == nil || slices.Contains(shortPositions[:i], position) {
 			continue
 		}
+		scale := inPossessionScale(set, position)
 		for _, role := range roles.inPossession {
-			inPossession = append(inPossession, RoleOverallScore{RoleName: role.name, Score: score(attrs, role.weights)})
+			inPossession = append(inPossession, RoleOverallScore{RoleName: role.name, Score: score(attrs, role.weights, scale)})
 		}
 		for _, role := range roles.outOfPossession {
-			outOfPossession = append(outOfPossession, RoleOverallScore{RoleName: role.name, Score: score(attrs, role.weights)})
+			outOfPossession = append(outOfPossession, RoleOverallScore{RoleName: role.name, Score: score(attrs, role.weights, overallScalingFactor)})
 		}
 	}
 	sortRoleScores(inPossession)
@@ -153,8 +174,9 @@ func sortRoleScores(roles []RoleOverallScore) {
 }
 
 // setRoleRatings rates the player's roles, and sets the best role and Overall from those in
-// possession. Overall is the mean of every distinct role-style category, duty variants like
-// Cover/Defend/Stopper collapsed to their best score (see CalculateMeanCategoryOverall).
+// possession. On the FM27 roles, Overall is the mean of the player's best position (see
+// bestPositionOverall). On the FM24 ones it is the mean of every distinct role-style category, duty
+// variants like Cover/Defend/Stopper collapsed to their best score (see CalculateMeanCategoryOverall).
 func setRoleRatings(player *Player, attrs attrSource, set RoleSet) {
 	inPossession, outOfPossession := rateRoles(attrs, player.ShortPositions(), set)
 	player.SetRoleOveralls(inPossession)
@@ -164,8 +186,14 @@ func setRoleRatings(player *Player, attrs attrSource, set RoleSet) {
 		player.SetBestRoleOverall(inPossession[0].RoleName)
 	}
 	// Preserve imported/precomputed overalls for sparse test or cached records.
-	if mean := CalculateMeanCategoryOverall(inPossession); mean > 0 || player.Overall() == 0 {
-		player.SetOverall(mean)
+	overall := 0
+	if set == RoleSetFM27 {
+		overall = bestPositionOverall(inPossession)
+	} else {
+		overall = CalculateMeanCategoryOverall(inPossession)
+	}
+	if overall > 0 || player.Overall() == 0 {
+		player.SetOverall(overall)
 	}
 }
 

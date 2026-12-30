@@ -251,7 +251,7 @@ func CalculateFifaStatGoLinear(playerNumericAttributes attrSource, categoryName 
 }
 
 // CalculateOverallForRoleGoLinear calculates a player's suitability for a specific role using linear scaling (legacy method)
-func CalculateOverallForRoleGoLinear(playerNumericAttributes attrSource, roleSpecificAttrWeights map[string]int) (result int) {
+func CalculateOverallForRoleGoLinear(playerNumericAttributes attrSource, roleSpecificAttrWeights map[string]int, scale float64) (result int) {
 	if len(roleSpecificAttrWeights) == 0 || playerNumericAttributes.AttrCount() == 0 {
 		return 0
 	}
@@ -281,7 +281,7 @@ func CalculateOverallForRoleGoLinear(playerNumericAttributes attrSource, roleSpe
 		return 0
 	}
 
-	scaledScore := (weightedAttributeSum / totalApplicableWeightsSum) * overallScalingFactor
+	scaledScore := (weightedAttributeSum / totalApplicableWeightsSum) * scale
 	finalScore := int(scaledScore + 0.5)
 
 	if finalScore > 99 {
@@ -294,8 +294,8 @@ func CalculateOverallForRoleGoLinear(playerNumericAttributes attrSource, roleSpe
 
 // CalculateOverallForRoleGo calculates a player's suitability for a specific role.
 // playerNumericAttributes are 1-20. roleSpecificAttrWeights define importance.
-// The result is scaled using non-linear scaling and clamped to 0-99.
-func CalculateOverallForRoleGo(playerNumericAttributes attrSource, roleSpecificAttrWeights map[string]int) (result int) {
+// Their weighted average times scale goes through non-linear scaling and is clamped to 0-99.
+func CalculateOverallForRoleGo(playerNumericAttributes attrSource, roleSpecificAttrWeights map[string]int, scale float64) (result int) {
 	if len(roleSpecificAttrWeights) == 0 || playerNumericAttributes.AttrCount() == 0 {
 		return 0
 	}
@@ -326,7 +326,7 @@ func CalculateOverallForRoleGo(playerNumericAttributes attrSource, roleSpecificA
 	}
 
 	// Apply original linear scaling first
-	linearScore := (weightedAttributeSum / totalApplicableWeightsSum) * overallScalingFactor
+	linearScore := (weightedAttributeSum / totalApplicableWeightsSum) * scale
 
 	// Apply non-linear scaling to compress lower ratings
 	finalScore := applyNonLinearScaling(linearScore)
@@ -376,6 +376,23 @@ func CalculateMeanCategoryOverall(roleScores []RoleOverallScore) int {
 		total += score
 	}
 	return total / len(bestByCategory)
+}
+
+// bestPositionOverall is the Overall of a player on the FM27 roles: the mean of their roles in the
+// position where that is highest. Being able to play elsewhere as well does not lower it.
+func bestPositionOverall(roleScores []RoleOverallScore) int {
+	type tally struct{ total, roles int }
+	byPosition := make(map[string]tally, 4)
+	for _, r := range roleScores {
+		position := GetShortPositionKeyFromRoleName(r.RoleName)
+		t := byPosition[position]
+		byPosition[position] = tally{t.total + r.Score, t.roles + 1}
+	}
+	best := 0.0
+	for _, t := range byPosition {
+		best = max(best, float64(t.total)/float64(t.roles))
+	}
+	return int(math.Round(best))
 }
 
 // CalculateTotalStats calculates the sum of all physical, mental, and technical attributes

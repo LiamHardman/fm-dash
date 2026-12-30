@@ -31,11 +31,14 @@ func unroundedOverall(stored map[string]int, shortPositions []string, set RoleSe
 	index := roleIndexOf(set)
 	scaled := GetUseScaledRatings()
 	bestByCategory := map[string]float64{}
+	best := 0.0 // of the positions, by the mean of their roles
 	for _, position := range shortPositions {
 		roles := index[position]
 		if roles == nil {
 			continue
 		}
+		scale := inPossessionScale(set, position)
+		total, rated := 0.0, 0
 		for _, role := range roles.inPossession {
 			sum, weights := 0, 0
 			for code, weight := range role.weights {
@@ -48,13 +51,22 @@ func unroundedOverall(stored map[string]int, shortPositions []string, set RoleSe
 				continue
 			}
 			// Stored values have five steps to each one shown.
-			score := float64(sum) / float64(weights) / 5 * overallScalingFactor
+			score := float64(sum) / float64(weights) / 5 * scale
 			if scaled {
 				score = nonLinearScale(score)
 			}
+			score = min(score, 99)
+			total += score
+			rated++
 			category := roleStyleCategory(role.name)
-			bestByCategory[category] = max(bestByCategory[category], min(score, 99))
+			bestByCategory[category] = max(bestByCategory[category], score)
 		}
+		if rated > 0 {
+			best = max(best, total/float64(rated))
+		}
+	}
+	if set == RoleSetFM27 {
+		return best
 	}
 	if len(bestByCategory) == 0 {
 		return 0

@@ -54,7 +54,7 @@ func parseLogLevel(level string) int {
 const (
 	defaultAttributeCapacity = 120 // Increased from 80 for FM attributes + extras
 
-	overallScalingFactor = 5.9 // Used for scaling role-specific attribute averages (1-20) to 0-99; recalibrated for the mean-of-categories Overall aggregation (rating-algorithm ticket 02)
+	overallScalingFactor = 5.9 // Scales role-specific attribute averages (1-20) to 0-99, but for the in-possession FM27 roles (fm27PositionScales); recalibrated for the mean-of-categories Overall aggregation (rating-algorithm ticket 02)
 
 	// General limits
 	// maxFileSize           = 50 * 1024 * 1024 // 50MB file size limit
