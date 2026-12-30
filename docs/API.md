@@ -79,6 +79,7 @@ An upload answers before the dataset has been stored. Poll `/api/dataset-status/
 | GET | `/api/performance/{datasetId}` | Data for the performance page |
 | GET | `/api/career-history/{datasetId}` | Career histories, and the monthly attributes of the managed club's players. `PUT` stores them during a save import: for everyone, or with `"scope": "team"` for the managed club's players only, which answers with a `careerHistoryToken` for everyone's. Other players of such a Dataset have `teamOnly` |
 | GET | `/api/career-history/{datasetId}/{playerUid}/{YYYY-MM}` | A managed club's player as rated on the attributes of an earlier month |
+| GET | `/api/career-history/{datasetId}/overall-trends` | How the Overall of all the managed club's players moved over the last 6 months: `{"end": "2048-06", "players": {"<uid>": [71.4, 72, 73.1, 73.1, 73.6, 74]}}`, oldest first. Players without monthly attributes are left out; `404` without a career history |
 | GET | `/api/export/{datasetId}?format=` | Download the dataset |
 
 ### Analysis

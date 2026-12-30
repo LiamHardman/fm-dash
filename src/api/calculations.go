@@ -63,6 +63,11 @@ func init() {
 
 // computeNonLinearScaling is the original function used to build the lookup table
 func computeNonLinearScaling(linearRating float64) int {
+	return int(math.Round(nonLinearScale(linearRating)))
+}
+
+// nonLinearScale is the curve of applyNonLinearScaling, before rounding.
+func nonLinearScale(linearRating float64) float64 {
 	// Clamp input to reasonable bounds
 	if linearRating <= 0 {
 		return 0
@@ -78,7 +83,7 @@ func computeNonLinearScaling(linearRating float64) int {
 		// For ratings 75+, apply minimal compression (keep them roughly the same)
 		// Use a gentle curve that preserves most of the original rating
 		scaledRating := inflectionPoint + (linearRating-inflectionPoint)*0.95
-		return int(math.Round(scaledRating))
+		return scaledRating
 	}
 
 	// For ratings below 75, apply progressive compression
@@ -99,7 +104,7 @@ func computeNonLinearScaling(linearRating float64) int {
 		scaledRating = 10 + (linearRating-20)*0.15
 	}
 
-	return int(math.Round(scaledRating))
+	return scaledRating
 }
 
 // applyNonLinearScaling applies a non-linear scaling curve to compress lower ratings

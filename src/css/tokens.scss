@@ -40,6 +40,9 @@
     --text-muted: #94a3b8;
     --text-on-brand: #ffffff;
 
+    // ── Data marks ───────────────────────────────────────────────────────
+    --trend-point: #ea580c; // months of the player table's Progress graph
+
     // ── Elevation ────────────────────────────────────────────────────────
     --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.08); // rows, chips
     --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.08); // cards
@@ -103,6 +106,8 @@ body.body--dark {
     --text-secondary: rgba(255, 255, 255, 0.7);
     --text-muted: rgba(255, 255, 255, 0.5);
     --text-on-brand: #ffffff;
+
+    --trend-point: #fb923c;
 
     --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.3);
     --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.35);

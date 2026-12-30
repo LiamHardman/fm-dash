@@ -82,7 +82,7 @@ export function positionRank(value) {
 // The comparable form of a player's sort value. Building it once per player, rather than inside
 // the comparator, is what keeps sorting a whole Dataset within a frame or two.
 function playerSortKey(player, spec) {
-  const value = playerSortValue(player, spec.field, spec.goalkeeper)
+  const value = spec.read ? spec.read(player) : playerSortValue(player, spec.field, spec.goalkeeper)
   if (value == null) return null
   if (spec.field === 'position') return positionRank(value)
   return typeof value === 'number' ? value : String(value).toLowerCase()
@@ -103,10 +103,14 @@ function compareSortKeys(left, right, spec, missingLast) {
   return sign * (a < b ? -1 : a > b ? 1 : 0)
 }
 
-/** A new array of the players in sort order; ties keep their original order. */
+/**
+ * A new array of the players in sort order; ties keep their original order.
+ * `spec.read` gives the value of a column that is not a field of the player.
+ */
 export function sortPlayers(players, spec) {
   const keys = players.map((player) => playerSortKey(player, spec))
-  const missingLast = OPTIONAL_FIELDS.has(spec.field) || Boolean(keyedFieldReader(spec.field))
+  const missingLast =
+    Boolean(spec.read) || OPTIONAL_FIELDS.has(spec.field) || Boolean(keyedFieldReader(spec.field))
   return players
     .map((_, index) => index)
     .sort((a, b) => compareSortKeys(keys[a], keys[b], spec, missingLast) || a - b)

@@ -585,6 +585,7 @@ func storeCareerHistory(datasetID string, h *careerHistory) error {
 		return err
 	}
 	cacheCareerHistory(datasetID, h)
+	invalidateDatasetCache(datasetID) // career_trends.go keeps what it works out from h there
 	return nil
 }
 
@@ -748,7 +749,8 @@ func careerSeasonResponses(h *careerHistory, uid int64) []CareerSeasonResponse {
 }
 
 // careerHistoryHandler serves /api/career-history/{datasetID} (PUT),
-// /api/career-history/{datasetID}/{playerUID} (GET) and
+// /api/career-history/{datasetID}/{playerUID} (GET),
+// /api/career-history/{datasetID}/overall-trends (GET, career_trends.go) and
 // /api/career-history/{datasetID}/{playerUID}/{YYYY-MM} (GET, career_ratings.go).
 func careerHistoryHandler(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/career-history/"), "/"), "/")
@@ -760,6 +762,8 @@ func careerHistoryHandler(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodPut && len(parts) == 1:
 		careerHistoryPutHandler(w, r, datasetID)
+	case r.Method == http.MethodGet && len(parts) == 2 && parts[1] == overallTrendsPath:
+		overallTrendsHandler(w, r, datasetID)
 	case r.Method == http.MethodGet && len(parts) == 2:
 		careerHistoryGetHandler(w, r, datasetID, parts[1])
 	case r.Method == http.MethodGet && len(parts) == 3:
@@ -809,6 +813,16 @@ func careerHistoryPutHandler(w http.ResponseWriter, r *http.Request, datasetID s
 	_ = json.NewEncoder(w).Encode(response)
 }
 
+// writeCareerHistoryError answers a failed loadCareerHistory call.
+func writeCareerHistoryError(w http.ResponseWriter, r *http.Request, datasetID string, err error) {
+	if errors.Is(err, os.ErrNotExist) {
+		WriteErrorResponse(w, r, "career_history_not_found", "This dataset has no career history", nil, http.StatusNotFound)
+		return
+	}
+	LogWarn("career-history: load for dataset %s: %v", sanitizeForLogging(datasetID), err)
+	WriteErrorResponse(w, r, "career_history_unavailable", "The career history could not be read", nil, http.StatusInternalServerError)
+}
+
 func careerHistoryGetHandler(w http.ResponseWriter, r *http.Request, datasetID, uidText string) {
 	uid, err := strconv.ParseInt(uidText, 10, 64)
 	if err != nil {
@@ -817,12 +831,7 @@ func careerHistoryGetHandler(w http.ResponseWriter, r *http.Request, datasetID, 
 	}
 	h, err := loadCareerHistory(datasetID)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			WriteErrorResponse(w, r, "career_history_not_found", "This dataset has no career history", nil, http.StatusNotFound)
-			return
-		}
-		LogWarn("career-history: load for dataset %s: %v", sanitizeForLogging(datasetID), err)
-		WriteErrorResponse(w, r, "career_history_unavailable", "The career history could not be read", nil, http.StatusInternalServerError)
+		writeCareerHistoryError(w, r, datasetID, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

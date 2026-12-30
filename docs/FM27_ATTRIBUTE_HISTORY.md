@@ -58,6 +58,17 @@ had 125 (over ten years), with no sign of a limit.
   `src/api/career_ratings.go` rates that month's attributes on today's weights and positions. The
   season's performance stats come from the career history, by the formulas of an import. Percentile
   bars are empty, because they compare with today's players.
+- The Progress column of My Team, left of the name, draws each player's Overall over the last 6
+  months, scaled to their own range (`player-table/TrendSparkline.vue`). All come from one request,
+  `GET /api/career-history/{datasetId}/overall-trends` (`src/api/career_trends.go`), kept in memory
+  until the dataset, its career history or the rating settings change.
+  - The values have a decimal: the whole-number Overall did not move in 6 months for 13 of 49 players
+    of the save above, and the unrounded one for 3. Each is today's Overall, less what the same
+    role weights, on the stored 1-100 values and without rounding, say changed since. The last is
+    therefore the Overall in the table. An earlier one can be up to 2 off the whole number that the
+    Year select gives for that month.
+  - A player with one month has a dot, and one with none an empty cell. The column is left out when
+    nobody in the table has any.
 - The save has no current ability from then. It is estimated: today's true value, less what the
   attribute formula (`src/api/ca_calculation.go`) says changed. On 45 players of two saves of one
   career, June 2048 and June 2049, that was 1.8 off on average (15 at most), and today's value 6.3.

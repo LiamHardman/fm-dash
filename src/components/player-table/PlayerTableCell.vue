@@ -9,6 +9,8 @@
     :max="column.gaugeMax || columnMaxValues[column.name] || 100"
   />
 
+  <TrendSparkline v-else-if="column.isTrend" :values="displayValue?.values" :end="displayValue?.end" />
+
   <span v-else-if="column.performanceKey">{{ formatStat(column.performanceKey, displayValue ?? null) }}</span>
 
   <span v-else-if="column.isValueScore"
@@ -131,10 +133,11 @@ import { monthText } from '../../utils/playerFacts'
 import { roleLabel } from '../../utils/playerRoles'
 import TeamLogo from '../TeamLogo.vue'
 import StatGauge from './StatGauge.vue'
+import TrendSparkline from './TrendSparkline.vue'
 
 export default {
   name: 'PlayerTableCell',
-  components: { StatGauge, TeamLogo },
+  components: { StatGauge, TeamLogo, TrendSparkline },
   props: {
     player: {
       type: Object,
@@ -145,7 +148,7 @@ export default {
       required: true,
     },
     displayValue: {
-      type: [String, Number],
+      type: [String, Number, Object],
       default: undefined,
     },
     getUnifiedRatingClass: {

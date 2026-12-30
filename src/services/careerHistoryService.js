@@ -90,6 +90,22 @@ export async function fetchPlayerMonth(datasetId, playerUid, month) {
   return response.json()
 }
 
+/**
+ * How the Overall of the managed club's players moved over the last months
+ * (src/api/career_trends.go). The browser keeps the answer and asks whether it still holds.
+ * @returns {Promise<{end: string, players: Record<string, number[]>}|null>} by player UID, oldest
+ *   first, one value a month up to `end` (YYYY-MM); null when the Dataset has no career history
+ */
+export async function fetchOverallTrends(datasetId) {
+  const response = await fetch(
+    apiUrl(`/api/career-history/${encodeURIComponent(datasetId)}/overall-trends`),
+    { headers: { Accept: 'application/json' } }
+  )
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`Overall trends request failed (${response.status})`)
+  return response.json()
+}
+
 /** Test hook. */
 export function clearCareerHistoryCache() {
   cache.clear()

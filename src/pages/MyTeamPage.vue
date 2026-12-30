@@ -266,6 +266,7 @@
                             :players="squadShown"
                             :exclude-columns="loansShown ? [] : ['club']"
                             :show-loan-end="loansShown"
+                            :trends="squadTrends"
                             :currency-symbol="currencySymbol"
                             :dataset-id="datasetId"
                             @player-selected="openPlayer"
@@ -310,6 +311,7 @@ import MatchdayPanel from '../components/MatchdayPanel.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
 import StarRating from '../components/StarRating.vue'
 import TeamLogo from '../components/TeamLogo.vue'
+import { useOverallTrends } from '../composables/useOverallTrends'
 import { fetchTeamData } from '../services/playerService'
 import { useCardExportStore } from '../stores/cardExportStore'
 import { usePlayerStore } from '../stores/playerStore'
@@ -320,6 +322,7 @@ import { caSourceOf } from '../utils/caSource'
 import { getUnifiedRatingClass } from '../utils/colourSets'
 import { formatCurrency } from '../utils/currencyUtils'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
+import { uidOf } from '../utils/playerFacts'
 import { inferGameYear, squadZipName } from '../utils/squadCardExport'
 import {
   expiringContracts,
@@ -502,6 +505,15 @@ export default {
     )
     const squadShown = computed(() => squadView.value.players)
     const loansShown = computed(() => squadView.value.value === 'loanedOut')
+    const { trends, loading: trendsLoading } = useOverallTrends(() => props.datasetId)
+    // The table's Progress column. A save's most likely has something to show, so the column is
+    // there, empty, until that is known; without anything for the players shown, it is left out.
+    const squadTrends = computed(() => {
+      const known = trends.value?.players
+      if (known)
+        return squadShown.value.some((player) => known[uidOf(player)]) ? trends.value : null
+      return trendsLoading.value && fromSave.value ? {} : null
+    })
     // True PA is a spoiler: it follows the same Settings toggle as the PA column.
     const showProspects = computed(() => fromSave.value && uiStore.showPA)
     const prospects = computed(() => topProspects(players.value))
@@ -598,6 +610,7 @@ export default {
       shown,
       squadFilter,
       squadShown,
+      squadTrends,
       squadViews,
       team,
       teamViewLink,

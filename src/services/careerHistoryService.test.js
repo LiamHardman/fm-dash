@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearCareerHistoryCache,
   fetchCareerHistory,
+  fetchOverallTrends,
   fetchPlayerProgress,
 } from './careerHistoryService.js'
 
@@ -55,5 +56,19 @@ describe('fetchCareerHistory', () => {
     await expect(fetchPlayerProgress('ds', 8)).rejects.toThrow(/500/)
     fetch.mockResolvedValue(respond(200, { seasons: [] }))
     expect(await fetchPlayerProgress('ds', 8)).toBeNull()
+  })
+})
+
+describe('fetchOverallTrends', () => {
+  it('asks once for the whole squad, and has none for a dataset without career history', async () => {
+    const trends = { end: '2048-06', players: { 7: [70, 71] } }
+    globalThis.fetch = vi.fn().mockResolvedValue(respond(200, trends))
+    expect(await fetchOverallTrends('ds')).toEqual(trends)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch.mock.calls[0][0]).toContain('/api/career-history/ds/overall-trends')
+    fetch.mockResolvedValue(respond(404, {}))
+    expect(await fetchOverallTrends('csv')).toBeNull()
+    fetch.mockResolvedValue(respond(500, {}))
+    await expect(fetchOverallTrends('ds')).rejects.toThrow(/500/)
   })
 })

@@ -162,6 +162,7 @@ import { caSourceOf } from '../utils/caSource.js'
 import { fillColumnWidths } from '../utils/columnWidths'
 import { hasHiddenAttributes } from '../utils/hiddenAttributes.js'
 import { infFlagsAvailable } from '../utils/infFlags.js'
+import { trendChange } from '../utils/overallTrend'
 import { uidOf } from '../utils/playerFacts'
 import { explainPlayerMatch } from '../utils/savedSearch'
 import { statForColumn } from '../utils/statCatalogue.js'
@@ -199,6 +200,9 @@ export default {
     excludeColumns: { type: Array, default: () => [] },
     // Adds the Loan ends column, for a list of loaned-out players.
     showLoanEnd: { type: Boolean, default: false },
+    // How each player's Overall moved (see fetchOverallTrends). Adds the Progress column, which
+    // is empty for players without.
+    trends: { type: Object, default: null },
     // Columns of the stats being filtered by (see statColumn()). They follow the name, where
     // they stay in view beside the stats panel.
     statColumns: { type: Array, default: () => [] },
@@ -250,6 +254,8 @@ export default {
     const infAvailable = computed(
       () => infFlagsAvailable(props.players) || infFlagsAvailable(playerStore.allPlayers)
     )
+    // Apart, so that new trends don't make the columns anew.
+    const showTrend = computed(() => Boolean(props.trends))
     const {
       currentColumns: allColumns,
       getColumnLabel,
@@ -262,7 +268,8 @@ export default {
       hiddenAttributesAvailable,
       infAvailable,
       showPA,
-      () => props.showLoanEnd
+      () => props.showLoanEnd,
+      showTrend
     )
     const getSortFieldKey = (name) =>
       allColumns.value.some((c) => c.name === name)
@@ -316,8 +323,9 @@ export default {
 
     const displayedColumns = computed(() => {
       const nameCol = currentColumns.value.find((c) => c.name === 'name')
-      const rest = currentColumns.value.filter((c) => c.name !== 'name')
       const hidden = new Set(effectiveHiddenColumnIds.value)
+      let trendCol = currentColumns.value.find((c) => c.isTrend && !hidden.has(c.name))
+      const rest = currentColumns.value.filter((c) => c.name !== 'name' && !c.isTrend)
       const order = uiStore.playerTableColumnOrder
 
       let visible = rest.filter((c) => !hidden.has(c.name))
@@ -345,7 +353,9 @@ export default {
         visible = [...leading, ...visible.filter((c) => !filtered.has(c.name))]
       }
 
-      return fillColumnWidths(nameCol ? [nameCol, ...visible] : visible)
+      // On a phone it leaves room for the rating.
+      if (trendCol && $q.screen.lt.sm) trendCol = { ...trendCol, label: 'Trend', width: 60 }
+      return fillColumnWidths([trendCol, nameCol, ...visible].filter(Boolean))
     })
 
     const resetColumnCustomization = () => {
@@ -361,11 +371,20 @@ export default {
       getValueScoreClass,
       onFlagError,
       formatDisplayCurrency,
-      getDisplayValue,
+      getDisplayValue: getOwnDisplayValue,
     } = usePlayerTableCells(
       () => props.isGoalkeeperView,
       () => props.currencySymbol
     )
+
+    // The same object until the trends change, for the rows not to be drawn again.
+    const trendByUid = computed(() => {
+      const { end, players = {} } = props.trends ?? {}
+      return new Map(Object.entries(players).map(([uid, values]) => [uid, { values, end }]))
+    })
+    const trendOf = (player) => trendByUid.value.get(String(uidOf(player)))
+    const getDisplayValue = (player, column) =>
+      column.isTrend ? trendOf(player) : getOwnDisplayValue(player, column)
 
     const contextMenu = ref(null)
     const sortField = ref(props.defaultSortField)
@@ -394,10 +413,13 @@ export default {
       pagination.value = newPagination
     }
 
+    // Apart, so that a column that comes or goes doesn't sort the players again.
+    const sortKey = computed(() => getSortFieldKey(sortField.value || 'Overall'))
     const sortSpecification = computed(() => ({
-      field: getSortFieldKey(sortField.value || 'Overall'),
+      field: sortKey.value,
       direction: sortDirection.value,
       goalkeeper: props.isGoalkeeperView,
+      ...(sortKey.value === 'trend' && { read: (player) => trendChange(trendOf(player)?.values) }),
     }))
     const { sortedPlayers, totalSortedCount, isSliced } = usePlayerSorting(
       () => props.players || [],
@@ -492,7 +514,10 @@ export default {
         newDirection = sortDirection.value === 'asc' ? 'desc' : 'asc'
       } else {
         const colDef = currentColumns.value.find((c) => c.name === fieldName)
-        if (colDef && (colDef.isOverallStat || colDef.isFifaStat || colDef.isValueScore)) {
+        if (
+          colDef &&
+          (colDef.isOverallStat || colDef.isFifaStat || colDef.isValueScore || colDef.isTrend)
+        ) {
           newDirection = 'desc'
         } else {
           newDirection = 'asc'

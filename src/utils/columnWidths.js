@@ -1,7 +1,7 @@
 // Extra width that text columns can use, in px, before their content stops filling it.
 const TEXT_GROWTH = { name: 100, position: 100, club: 70 }
 // Columns that gain nothing from extra width.
-const FIXED = new Set(['inf'])
+const FIXED = new Set(['inf', 'trend'])
 // A width in px, enlarged with the rest of the table (see tableScale.js).
 const scaled = (px) => `${px}px * var(--table-scale, 1)`
 

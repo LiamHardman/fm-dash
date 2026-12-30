@@ -2,10 +2,8 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"math"
 	"net/http"
-	"os"
 	"slices"
 	"strconv"
 	"time"
@@ -152,12 +150,7 @@ func careerHistoryMonthHandler(w http.ResponseWriter, r *http.Request, datasetID
 	}
 	h, err := loadCareerHistory(datasetID)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			WriteErrorResponse(w, r, "career_history_not_found", "This dataset has no career history", nil, http.StatusNotFound)
-			return
-		}
-		LogWarn("career-history: load for dataset %s: %v", sanitizeForLogging(datasetID), err)
-		WriteErrorResponse(w, r, "career_history_unavailable", "The career history could not be read", nil, http.StatusInternalServerError)
+		writeCareerHistoryError(w, r, datasetID, err)
 		return
 	}
 	values := h.Progress.snapshotOf(uid, month)

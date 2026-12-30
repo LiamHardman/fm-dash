@@ -233,6 +233,54 @@ describe('MyTeamPage', () => {
     expect(wrapper.find('.team-value__amount').text()).toBe('£2.5M')
   })
 
+  describe('the Progress column', () => {
+    const withTrends = (response) => {
+      fetch.mockImplementation(async (url) =>
+        String(url).includes('/overall-trends')
+          ? await response
+          : { ok: true, status: 200, json: async () => managed }
+      )
+    }
+    const found = (body) => ({ ok: true, status: 200, json: async () => body })
+    const tableTrends = (wrapper) =>
+      wrapper.findComponent({ name: 'PlayerDataTable' }).props('trends')
+
+    it('gets the trends of the whole squad from one request', async () => {
+      const trends = { end: '2048-06', players: { 1: [79, 80] } }
+      withTrends(found(trends))
+      const wrapper = await mountPage()
+      expect(tableTrends(wrapper)).toEqual(trends)
+      const requests = fetch.mock.calls.filter(([url]) => String(url).includes('career-history'))
+      expect(requests).toHaveLength(1)
+      // Nobody in this view has any.
+      wrapper.vm.squadFilter = 'others'
+      await flushPromises()
+      expect(tableTrends(wrapper)).toBeNull()
+    })
+
+    it('keeps its place while they load, and goes when the save has none', async () => {
+      let answer
+      withTrends(
+        new Promise((resolve) => {
+          answer = resolve
+        })
+      )
+      const wrapper = await mountPage()
+      expect(tableTrends(wrapper)).toEqual({})
+      answer({ ok: false, status: 404, json: async () => ({}) })
+      await flushPromises()
+      expect(tableTrends(wrapper)).toBeNull()
+    })
+
+    it('never shows for a CSV dataset', async () => {
+      const csv = squad('Everton')
+      for (const player of csv.data.players) player.saveCa = undefined
+      api.fetchTeamData.mockResolvedValue(csv)
+      withTrends(new Promise(() => {}))
+      expect(tableTrends(await mountPage())).toBeNull()
+    })
+  })
+
   it('offers no loan view without loaned-out players', async () => {
     const wrapper = await mountPage()
     expect(wrapper.vm.squadViews.map((view) => view.value)).toEqual(['all', 'firstTeam', 'others'])

@@ -13,6 +13,7 @@ import { HIDDEN_FIELD_PREFIX } from '../utils/playerSorting.js'
  *   Datasets.
  * @param showLoanEnd getter/ref: adds the Loan ends column after the club, for a list of
  *   loaned-out players.
+ * @param showTrend getter/ref: adds the Progress column, whose place is before the name.
  */
 export function usePlayerTableColumns(
   isGoalkeeperView,
@@ -22,7 +23,8 @@ export function usePlayerTableColumns(
   hiddenAttributesAvailable,
   infAvailable,
   showPA,
-  showLoanEnd
+  showLoanEnd,
+  showTrend
 ) {
   // Base widths in px; fillColumnWidths turns them into CSS for the columns on show.
   const nameColumn = { width: 200, style: 'overflow: hidden;' }
@@ -355,6 +357,7 @@ export function usePlayerTableColumns(
     // FM info flags (Inj, Loa, ...) right after the name, shown by default when present.
     if (toValue(infAvailable)) newOrderBase.splice(1, 0, infColumn)
     const hiddenColumns = toValue(hiddenAttributesAvailable) ? hiddenAttributeColumns : []
+    if (toValue(showTrend)) newOrderBase.unshift(trendColumn)
     return [...newOrderBase, ...fifaColumnsInOrder, ...hiddenColumns]
   })
 
@@ -366,6 +369,20 @@ export function usePlayerTableColumns(
     align: 'left',
     isInfFlags: true,
     width: 62,
+    style: '',
+  }
+
+  const trendColumn = {
+    name: 'trend',
+    label: 'Progress',
+    pickerLabel: 'Progress (left of the name)',
+    pickerIcon: 'show_chart',
+    tooltip: 'Overall over the last 6 months. Sorts by the change.',
+    field: 'trend',
+    sortable: true,
+    align: 'left',
+    isTrend: true,
+    width: 107, // the graph (TrendSparkline.vue) and the cell's padding
     style: '',
   }
 

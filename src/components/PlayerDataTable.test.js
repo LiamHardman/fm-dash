@@ -32,9 +32,9 @@ const player = (uid, Overall) => ({
 })
 
 let wrapper
-async function mountTable(players) {
+async function mountTable(players, props = {}) {
   wrapper = mount(PlayerDataTable, {
-    props: { players, datasetId: 'd1' },
+    props: { players, datasetId: 'd1', ...props },
     global: {
       plugins: [[Quasar, {}], createPinia()],
       stubs: {
@@ -107,6 +107,48 @@ describe('filtering the player table', () => {
     })
     expect(headers().slice(0, 3)).toEqual(['Name', 'Finishing', 'PAC'])
     expect(headers()).toHaveLength(before.length + 1)
+  })
+})
+
+describe('the Progress column', () => {
+  const all = [player(1, 90), player(2, 80), player(3, 70), player(4, 60)]
+  const trends = { end: '2048-06', players: { 1: [90, 90], 2: [81, 80], 3: [67, 70] } }
+  const columnIds = () => wrapper.vm.displayedColumns.map((column) => column.name)
+
+  it('is absent without trends, as on every page but My Team', async () => {
+    await mountTable(all)
+    expect(columnIds()).not.toContain('trend')
+    expect(wrapper.vm.columnPickerItems.map(({ id }) => id)).not.toContain('trend')
+    expect(columnIds()[0]).toBe('name')
+  })
+
+  it('is left of the name, whatever the column order, and can be hidden', async () => {
+    await mountTable(all, { trends })
+    expect(columnIds().slice(0, 2)).toEqual(['trend', 'name'])
+    wrapper.vm.uiStore.setPlayerTableColumnOrder(['club', 'trend', 'age'])
+    expect(columnIds().slice(0, 4)).toEqual(['trend', 'name', 'club', 'age'])
+    wrapper.vm.updateHiddenColumns(['trend'])
+    expect(columnIds().slice(0, 2)).toEqual(['name', 'club'])
+    expect(wrapper.vm.columnPickerItems.map(({ id }) => id)).toContain('trend')
+    wrapper.vm.resetColumnCustomization()
+  })
+
+  it('fills in without moving, sorting or redrawing the rest', async () => {
+    await mountTable(all, { trends: {} })
+    const before = wrapper.vm.displayedColumns
+    const sorted = wrapper.vm.sortedPlayers
+    await wrapper.setProps({ trends })
+    expect(wrapper.vm.displayedColumns).toBe(before)
+    expect(wrapper.vm.sortedPlayers).toBe(sorted)
+    expect(counts).toEqual({ mounted: 0, unmounted: 0, updated: 3 })
+  })
+
+  it('sorts by the change, with players without history last both ways', async () => {
+    await mountTable(all, { trends })
+    wrapper.vm.sortTable('trend')
+    await vi.waitFor(() => expect(names()).toEqual(['3', '1', '2', '4']))
+    wrapper.vm.sortTable('trend')
+    await vi.waitFor(() => expect(names()).toEqual(['2', '1', '3', '4']))
   })
 })
 
