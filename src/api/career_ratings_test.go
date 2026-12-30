@@ -42,6 +42,7 @@ func TestCareerHistoryMonth(t *testing.T) {
 			for _, code := range progressAttributeCodes {
 				raw[code] = value
 			}
+			raw["Left Foot"], raw["Right Foot"] = "20", "6"
 			player := newPlayer(PlayerFields{UID: 77, Name: "Career player", Position: position}).WithMaps(PlayerMaps{Raw: raw})
 			player.SetSaveCA(150)
 			player.SetPA(170)

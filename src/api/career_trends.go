@@ -94,6 +94,9 @@ func overallTrend(player *Player, attributes []string, snapshots [][]int, set Ro
 				stored[code] = values[j]
 			}
 		}
+		if foot, ok := weakerFoot(player); ok { // that of now: the save keeps no earlier one
+			stored[weakerFootKey] = foot * 5
+		}
 		if trend[i] = unroundedOverall(stored, player.ShortPositions(), set); trend[i] == 0 {
 			return nil
 		}

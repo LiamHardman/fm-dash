@@ -82,8 +82,8 @@ func (p *attributeProgress) snapshotOf(uid int64, month string) []int {
 	return snapshots[i]
 }
 
-// ratePlayerMonth rates the player on other attribute values, in the positions they have now:
-// the save keeps no earlier ones. It leaves player alone.
+// ratePlayerMonth rates the player on other attribute values, with the positions and feet they have
+// now: the save keeps no earlier ones. It leaves player alone.
 func ratePlayerMonth(player *Player, attributes []string, values []int, roleSet RoleSet) *Player {
 	rated := new(newPlayer(PlayerFields{
 		UID:             player.UID,
@@ -96,6 +96,11 @@ func ratePlayerMonth(player *Player, attributes []string, values []int, roleSet 
 	for i, name := range attributes {
 		if code, ok := progressAttributeCodes[name]; ok {
 			rated.SetAttr(code, shownAttributeValue(values[i]))
+		}
+	}
+	for _, foot := range []string{"Left Foot", "Right Foot"} {
+		if text, ok := player.RawAttr(foot); ok {
+			rated.SetRawAttr(foot, text)
 		}
 	}
 	recalculateRatingFields(rated, roleSet)

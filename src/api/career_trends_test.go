@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -31,6 +32,9 @@ func TestUnroundedOverallMatchesOverall(t *testing.T) {
 						stored[code] = value * 5
 						i++
 					}
+					player.SetRawAttr("Left Foot", "20")
+					player.SetRawAttr("Right Foot", strconv.Itoa(max(1, base-3)))
+					stored[weakerFootKey] = max(1, base-3) * 5
 					setRoleRatings(player, player, set)
 					got := unroundedOverall(stored, player.ShortPositions(), set)
 					low, high := -0.5, 1.5

@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -86,7 +86,7 @@ func TestFM27RoleWeights(t *testing.T) {
 			t.Errorf("%q is not position - role - phase", name)
 		}
 		for key, v := range w {
-			if !fmAttributeKeys[key] || v < 0 || v > 100 {
+			if !fmAttributeKeys[key] && key != weakerFootKey || v < 0 || v > 100 {
 				t.Errorf("%s: %s = %d", name, key, v)
 			}
 		}
@@ -385,27 +385,48 @@ func TestFM27OverallOfAnEliteForward(t *testing.T) {
 		"Cor": 14, "Cro": 15, "Dri": 17, "Fin": 19, "Fir": 18, "Fre": 12, "Hea": 10, "Lon": 15, "Mar": 4, "Pas": 16,
 		"Pen": 18, "Tck": 4, "Tec": 17, "Agg": 6, "Ant": 16, "Bra": 12, "Cmp": 17, "Cnt": 15, "Dec": 15, "Det": 18,
 		"Fla": 18, "Ldr": 13, "OtB": 16, "Pos": 4, "Tea": 8, "Vis": 15, "Wor": 13, "Acc": 20, "Agi": 16, "Bal": 17,
-		"Jum": 8, "Nat": 15, "Pac": 19, "Sta": 15, "Str": 12,
+		"Jum": 8, "Nat": 15, "Pac": 19, "Sta": 15, "Str": 12, "Left Foot": 14, "Right Foot": 20,
 	}
-	overall := func(positions []string, changed string, by int) int {
-		attrs := maps.Clone(forward)
-		attrs[changed] += by
-		player := newPlayer(PlayerFields{ShortPositions: positions})
-		setRoleRatings(&player, attrMap(attrs), RoleSetFM27)
-		return player.Overall()
+	// As an import does, from the text of an export.
+	overall := func(position, changed string, by int) int {
+		raw := map[string]string{}
+		for key, value := range forward {
+			raw[key] = strconv.Itoa(value)
+		}
+		if value, ok := forward[changed]; ok {
+			raw[changed] = strconv.Itoa(value + by)
+		}
+		player := newPlayer(PlayerFields{Position: position}).WithMaps(PlayerMaps{Raw: raw})
+		EnhancePlayerWithCalculations(&player, RoleSetFM27)
+		imported := player.Overall()
+		if recalculateRatingFields(&player, RoleSetFM27); player.Overall() != imported {
+			t.Errorf("rated %d on import and %d again", imported, player.Overall())
+		}
+		return imported
 	}
-	if got := overall([]string{"AML", "ST"}, "Fin", 0); got < 88 || got > 92 {
+	if got := overall("AM (L), ST (C)", "Fin", 0); got < 88 || got > 92 {
 		t.Errorf("Overall %d, want about 90", got)
 	}
-	striker := overall([]string{"ST"}, "Fin", 0)
-	if got := overall([]string{"ST"}, "Tck", 10); got-striker > 1 {
+	striker := overall("ST (C)", "Fin", 0)
+	if got := overall("ST (C)", "Tck", 10); got-striker > 1 {
 		t.Errorf("10 more Tackling moves a striker from %d to %d", striker, got)
 	}
-	if got := overall([]string{"ST"}, "Fin", -8); striker-got < 3 {
+	if got := overall("ST (C)", "Fin", -8); striker-got < 3 {
 		t.Errorf("8 less Finishing moves a striker from %d to %d", striker, got)
 	}
-	if got := overall([]string{"ST", "DC"}, "Fin", 0); got != striker {
+	if got := overall("D (C), ST (C)", "Fin", 0); got != striker {
 		t.Errorf("also playing in defence moves a striker from %d to %d", striker, got)
+	}
+	if got := overall("ST (C)", "Left Foot", -10); striker-got < 2 {
+		t.Errorf("a much weaker left foot moves a striker from %d to %d", striker, got)
+	}
+	if got := overall("ST (C)", "Right Foot", -3); got != striker {
+		t.Errorf("a weaker strong foot moves a striker from %d to %d", striker, got)
+	}
+	// An export without feet rates players on the rest.
+	delete(forward, "Left Foot")
+	if got := overall("ST (C)", "Fin", 0); got < striker-2 || got > striker+3 {
+		t.Errorf("without a known left foot a striker moves from %d to %d", striker, got)
 	}
 	for position := range roleIndexOf(RoleSetFM27) {
 		if fm27PositionScales[position] == 0 {

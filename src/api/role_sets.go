@@ -24,13 +24,37 @@ const (
 // before the curve, like overallScalingFactor does for all other roles. They differ by position
 // so that players with the same Current Ability get about the same Overall in each.
 var fm27PositionScales = map[string]float64{
-	"GK": 5.61, "DC": 5.6, "DR": 5.71, "DL": 5.71, "WBR": 5.76, "WBL": 5.76, "DM": 5.66, "MC": 5.63,
-	"MR": 5.66, "ML": 5.66, "AMC": 5.6, "AMR": 5.68, "AML": 5.68, "ST": 5.64,
+	"GK": 5.67, "DC": 5.69, "DR": 5.78, "DL": 5.78, "WBR": 5.84, "WBL": 5.84, "DM": 5.75, "MC": 5.74,
+	"MR": 5.76, "ML": 5.76, "AMC": 5.72, "AMR": 5.77, "AML": 5.77, "ST": 5.73,
+}
+
+// weakerFootKey is the attribute that role weights know the player's weaker foot by.
+const weakerFootKey = "Weaker Foot"
+
+// weakerFoot is the lower of the player's ratings for each foot (1-20). ok is false unless both
+// are known. The feet are only kept as text: they are not among the numeric attributes.
+func weakerFoot(p *Player) (value int, ok bool) {
+	left, knownLeft := p.RawAttrInt("Left Foot")
+	right, knownRight := p.RawAttrInt("Right Foot")
+	return min(left, right), knownLeft && knownRight
+}
+
+// withWeakerFoot adds the weaker foot to the attributes, for the role weights.
+type withWeakerFoot struct {
+	attrSource
+	foot int
+}
+
+func (a withWeakerFoot) Attr(key string) (int, bool) {
+	if key == weakerFootKey {
+		return a.foot, true
+	}
+	return a.attrSource.Attr(key)
 }
 
 // overallFormulaVersion is part of currentRatingsVersion. Bump it whenever the scales above, or how
 // Overall follows from the role ratings, change, so stored Datasets are re-rated.
-const overallFormulaVersion = 2
+const overallFormulaVersion = 3
 
 const outOfPossessionSuffix = " - Out of Possession"
 
@@ -178,6 +202,9 @@ func sortRoleScores(roles []RoleOverallScore) {
 // bestPositionOverall). On the FM24 ones it is the mean of every distinct role-style category, duty
 // variants like Cover/Defend/Stopper collapsed to their best score (see CalculateMeanCategoryOverall).
 func setRoleRatings(player *Player, attrs attrSource, set RoleSet) {
+	if foot, ok := weakerFoot(player); ok {
+		attrs = withWeakerFoot{attrs, foot}
+	}
 	inPossession, outOfPossession := rateRoles(attrs, player.ShortPositions(), set)
 	player.SetRoleOveralls(inPossession)
 	player.SetOutOfPossessionRoles(outOfPossession)
