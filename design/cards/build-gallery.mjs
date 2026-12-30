@@ -31,6 +31,7 @@ const OPTIONS = {
   motm: [['Swept', 'Deep red with copper ribs.'], ['Floodlights', 'Beams crossing behind the player.'], ['Swept, molten', 'Liquid ruby panels and a beaded rim.']],
   hero: [['Swept', 'Navy with orange and ivory ribs.'], ['Impact', 'A comic-book burst with halftone dots.'], ['Shards', 'Navy, orange and ivory slashes.']],
   tots: [['Swept', 'Cobalt with gold ribs.'], ['Laurel', 'Gold laurel branches over an engraved rosette.'], ['Stars', 'Gold stars rising across the card.']],
+  toty: [['Swept', 'Midnight blue with white-gold ribs and a beaded rim.'], ['Twelve', 'Twelve rays, one per month, through a dial.'], ['Eleven', 'Eleven gold stars, one per player, over laurel branches.']],
   icon: [['Swept', 'Ivory marble with gold ribs.'], ['Laurel', 'Gold laurel branches on marble.'], ['Arch', 'A gold arch around the player, who stands right of centre.']],
 }
 const player = {

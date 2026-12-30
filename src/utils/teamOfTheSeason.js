@@ -1,4 +1,5 @@
 // The team of the season of a division: the best rated regular player for each slot of a 3-3-4-1.
+// The World XI's Team of the Year cards are raised the same way.
 
 import { boostPlayer, clampNumber, getOverallValue } from './cardBoost'
 
@@ -208,33 +209,79 @@ const getPositionBonus = (displayPosition) => {
   return displayPosition === 'ST' ? 2 : 1
 }
 
-const createTotsPlayer = (player, displayPosition, averages) => {
+/** The player raised for a special card, judged against the averages of their division. */
+const upgradePlayer = (player, displayPosition, rating, averages, cap) => {
   const baseOverall = getOverallValue(player)
   const leagueOverall = averages.overall || baseOverall || 65
-  const ratingBonus = player.totsRating
-    ? clampNumber((player.totsRating - averages.rating) * 1.3, -1.5, 2.5)
-    : 0
+  const ratingBonus = rating ? clampNumber((rating - averages.rating) * 1.3, -1.5, 2.5) : 0
   const belowLeagueBoost = Math.max(0, leagueOverall - baseOverall) * 0.68
   const aboveLeagueDiscount = Math.max(0, baseOverall - leagueOverall) * 0.08
   const boost = 8 + belowLeagueBoost - aboveLeagueDiscount + ratingBonus
-  const targetOverall = Math.round(
-    clampNumber(baseOverall + boost, baseOverall + 4, displayPosition === 'GK' ? 94 : 96)
-  )
-  return {
-    ...boostPlayer(player, {
-      displayPosition,
-      targetOverall,
-      positionBonus: getPositionBonus(displayPosition),
-      defaultRelevance: 0.25,
-    }),
-    totsBaseOverall: baseOverall,
-    cardEdition: 'tots',
-    totsDisplayPosition: displayPosition,
-  }
+  // Never below what the player already has.
+  const highest = Math.max(baseOverall, cap)
+  const targetOverall = Math.round(clampNumber(baseOverall + boost, baseOverall + 4, highest))
+  return boostPlayer(player, {
+    displayPosition,
+    targetOverall,
+    positionBonus: getPositionBonus(displayPosition),
+    defaultRelevance: 0.25,
+  })
 }
+
+const createTotsPlayer = (player, displayPosition, averages) => ({
+  ...upgradePlayer(
+    player,
+    displayPosition,
+    player.totsRating,
+    averages,
+    displayPosition === 'GK' ? 94 : 96
+  ),
+  totsBaseOverall: getOverallValue(player),
+  cardEdition: 'tots',
+  totsDisplayPosition: displayPosition,
+})
 
 const average = (values, fallback) =>
   values.length ? values.reduce((a, b) => a + b, 0) / values.length : fallback
+
+const getAverageRating = (player) =>
+  getPerformanceStat(player, ['Av Rat', 'Rating', 'Average Rating'])
+
+const averagesOf = (players) => ({
+  overall: average(
+    players.map(getOverallValue).filter((overall) => overall > 0),
+    65
+  ),
+  rating: average(
+    players.map(getAverageRating).filter((rating) => rating !== null),
+    6.8
+  ),
+})
+
+/**
+ * Team of the Year cards for a lineup, with the upgrade a Team of the Season card gets but up to 99.
+ * @param {{player: Object, displayPosition: string}[]} lineup Position as on a card, such as "CB"
+ * @param {Array} allPlayers The whole Dataset: every player is measured against their own division
+ * @returns {Array} The upgraded players, in the same order
+ */
+export function createTeamOfTheYear(lineup, allPlayers) {
+  // Leagues of different countries can share a name.
+  const leagueOf = (player) => `${player.division}|${player.basedIn ?? ''}`
+  const leagues = new Map(lineup.map(({ player }) => [leagueOf(player), []]))
+  for (const player of allPlayers) leagues.get(leagueOf(player))?.push(player)
+  const averages = new Map([...leagues].map(([league, players]) => [league, averagesOf(players)]))
+
+  return lineup.map(({ player, displayPosition }) => ({
+    ...upgradePlayer(
+      player,
+      displayPosition,
+      getAverageRating(player),
+      averages.get(leagueOf(player)),
+      99
+    ),
+    cardEdition: 'toty',
+  }))
+}
 
 /**
  * @param {Array} teams Teams with their `players`
@@ -248,23 +295,14 @@ export function buildTeamOfTheSeason(teams, division) {
     .filter((player) => player?.division === division)
     .map((player) => ({
       ...player,
-      totsRating: getPerformanceStat(player, ['Av Rat', 'Rating', 'Average Rating']),
+      totsRating: getAverageRating(player),
       totsAppearances: getPerformanceStat(player, ['Apps', 'Appearances', 'Aps']),
     }))
   const rated = players.filter((player) => player.totsRating !== null)
   const isRegular = (player) =>
     player.totsAppearances !== null && player.totsAppearances >= MIN_APPEARANCES
   const eligible = rated.filter(isRegular)
-  const averages = {
-    overall: average(
-      players.map(getOverallValue).filter((overall) => overall > 0),
-      65
-    ),
-    rating: average(
-      rated.map((player) => player.totsRating),
-      6.8
-    ),
-  }
+  const averages = averagesOf(players)
 
   const selected = new Set()
   const pickPlayer = (slot) => {

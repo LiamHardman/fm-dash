@@ -12,6 +12,7 @@
                 map-options
                 class="world-xi__formation"
             />
+            <q-toggle v-model="teamOfTheYear" label="Team of the Year cards" />
             <LineupImagesButton
                 :players="loading || problem ? [] : Object.values(picks)"
                 :dataset-id="datasetId"
@@ -66,6 +67,8 @@ import { fetchTopLeagues } from '@/services/playerService'
 import { usePlayerStore } from '@/stores/playerStore'
 import { getFormationLayout } from '@/utils/formations'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '@/utils/lazyDialog'
+import { cardPositions } from '@/utils/playerCardMapper'
+import { createTeamOfTheYear } from '@/utils/teamOfTheSeason'
 import { averageRatingOf, pickWorldXi, ratePerformance, regularsOf } from '@/utils/worldXi'
 import LineupImagesButton from '../LineupImagesButton.vue'
 import EmptyState from '../layout/EmptyState.vue'
@@ -76,6 +79,12 @@ const MODES = [
   { value: 'overall', label: 'Overall rating' },
   { value: 'performance', label: 'Top 5 leagues performers' },
 ]
+
+// Which attributes matter in a slot: wing-backs count as full-backs.
+const upgradePositionOf = (slotRole) => {
+  const position = cardPositions(slotRole)[0]
+  return { RWB: 'RB', LWB: 'LB' }[position] ?? position
+}
 
 export default defineComponent({
   name: 'WorldXiWidget',
@@ -92,6 +101,7 @@ export default defineComponent({
     const datasetId = computed(() => playerStore.currentDatasetId)
     const mode = ref('overall')
     const formationKey = ref('433_wide')
+    const teamOfTheYear = ref(false)
     const layout = computed(() => getFormationLayout(formationKey.value))
 
     const leagues = shallowRef(null) // null until loaded
@@ -122,18 +132,24 @@ export default defineComponent({
         : pickWorldXi(playerStore.allPlayers, layout.value)
     )
     // As the pitch shows them: rated in the position they play.
-    const starters = computed(() =>
-      Object.fromEntries(
-        layout.value
-          .flatMap((row) => row.positions)
-          .filter((slot) => picks.value[slot.id])
-          .map((slot) => {
-            const player = picks.value[slot.id]
-            const Overall = getPlayerOverallForRole(player, slot.role)
-            return [slot.id, { ...player, Overall, exactPositionMatch: true }]
-          })
-      )
-    )
+    const starters = computed(() => {
+      const slots = layout.value
+        .flatMap((row) => row.positions)
+        .filter((slot) => picks.value[slot.id])
+      let players = slots.map((slot) => {
+        const player = picks.value[slot.id]
+        const Overall = getPlayerOverallForRole(player, slot.role)
+        return { ...player, Overall, exactPositionMatch: true }
+      })
+      if (teamOfTheYear.value) {
+        const lineup = players.map((player, index) => ({
+          player,
+          displayPosition: upgradePositionOf(slots[index].role),
+        }))
+        players = createTeamOfTheYear(lineup, playerStore.allPlayers)
+      }
+      return Object.fromEntries(slots.map((slot, index) => [slot.id, players[index]]))
+    })
 
     const loading = computed(
       () =>
@@ -185,6 +201,7 @@ export default defineComponent({
       showPlayer,
       starters,
       summary,
+      teamOfTheYear,
     }
   },
 })

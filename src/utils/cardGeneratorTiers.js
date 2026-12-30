@@ -26,12 +26,13 @@ export const GOALKEEPER_STAT_LABELS = {
 }
 
 // Presentation identifiers and labels come from Cardlab; boost policy stays in FMDash.
-const BOOSTS = { wonderkid: 3, totw: 4, motm: 5, hero: 8, tots: 9, icon: 10 }
+const BOOSTS = { wonderkid: 3, totw: 4, motm: 5, hero: 8, tots: 9, toty: 10, icon: 10 }
+const MIN_OVERALLS = { tots: 82, toty: 84, icon: 85 }
 export const CARD_TIERS = Object.entries(EDITION_MANIFEST).map(([key, edition]) => ({
   key,
   label: edition.label,
   boost: BOOSTS[key] || 0,
-  minOverall: key === 'icon' ? 85 : key === 'tots' ? 82 : 0,
+  minOverall: MIN_OVERALLS[key] || 0,
   rareToggle: edition.alias || Object.hasOwn(edition.variants, 'rare'),
 }))
 

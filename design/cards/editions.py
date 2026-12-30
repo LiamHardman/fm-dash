@@ -67,6 +67,10 @@ TOTW = special((.040, .036, .032), (.010, .009, .008), GOLD_RIB, WARM, ground=BL
 MOTM = special((.30, .018, .035), (.085, .004, .010), COPPER, WARM, groove=(.80, .16, .10), accent=shiny((.72, .05, .06)))
 HERO = special((.022, .075, .19), (.006, .020, .060), shiny((1.0, .42, .12), .12), {'shadow': (.10, .10, .16), 'warmth': .5}, groove=(.92, .84, .70), accent=enamel((.90, .82, .68)))
 TOTS = special((.014, .060, .36), (.004, .016, .115), GOLD_RIB, {'shadow': (.10, .09, .13), 'warmth': .8}, accent=shiny((.05, .20, .85)))
+# White gold on midnight blue; yellow gold is kept for the details.
+PLATINUM, ICE = shiny((.93, .95, 1.0), .07), (.16, .42, .95)
+TOTY = {**special((.010, .026, .110), (.003, .008, .040), PLATINUM, {'shadow': (.07, .09, .17), 'warmth': .10}, groove=ICE, accent=shiny((.035, .115, .42))),
+        'leaf': shiny((.50, .60, .80), .12), 'gilt': shiny((1.0, .70, .24), .11)}
 ICON = {'field': marble((.90, .86, .77), (.50, .38, .22)), 'rib': GOLD_RIB, 'groove': grooves((1.0, .72, .28)), 'ground': hammer((.90, .58, .18)),
         'rim': marble((.88, .83, .73), (.5, .38, .22)), 'step': shiny((.80, .48, .14), .18), 'plate': marble((.93, .90, .83), (.66, .55, .40)),
         'accent': shiny((1.0, .86, .58)), 'look': WARM}
@@ -255,6 +259,56 @@ def arches(inside, rng):
     return pieces
 
 
+def star(centre, outer, inner, points, turn, light, dark, low, thick, inside, lean=.22):
+    """A star of long points, each folded along its middle into a light and a dark side."""
+    pieces = []
+    for k in range(points):
+        a = turn + k * 360 / points
+        for side, finish in ((-1, light), (1, dark)):
+            half, facing = Polygon([centre, polar(centre, a, outer), polar(centre, a + side * 180 / points, inner)]), math.radians(a + side * 90)
+            pieces.append(piece(half.intersection(inside), finish, low, thick, 1.4, (lean * math.sin(facing), lean * math.cos(facing))))
+    return pieces
+
+
+def rays(inside, centre, step):
+    """Quiet rays behind the player, tone on tone; they stop short of the rating."""
+    calm, pieces = Point(208, 340).buffer(172, quad_segs=48), []
+    for a in range(0, 360, step):
+        ray = Polygon([polar(centre, a - .5, 120), polar(centre, a - step * .22, 1300), polar(centre, a + step * .22, 1300), polar(centre, a + .5, 120)])
+        parts = ray.intersection(inside).difference(calm)
+        nearest = min(getattr(parts, 'geoms', [parts]), key=Point(centre).distance)  # nothing beyond the rating
+        pieces.append(piece(nearest, 'accent', 5, 6, 2, (.06 * math.sin(math.radians(a)), .06)))
+    return pieces
+
+
+def twelve(inside, rng):
+    """A year: twelve long rays, one per month, through a dial with twelve gold markers."""
+    centre, radius = (512, 590), 392
+    tab = inset(inside, 30).intersection(box(80, 200, 334, 456)).buffer(-14).buffer(14)  # calm behind the rating
+    pieces = [piece(inset(inside, 1), 'field', 2, 6, 1)] + rays(inside, centre, 6)
+    for outer, inner, finish, thick, bevel in [(radius + 26, radius + 18, 'rib', 14, 3), (radius + 18, radius - 18, 'groove', 8, 2), (radius - 18, radius - 26, 'rib', 14, 3)]:
+        hoop = Point(centre).buffer(outer, quad_segs=64).difference(Point(centre).buffer(inner, quad_segs=64))
+        pieces.append(piece(hoop.intersection(inside), finish, 8, thick, bevel, (0, .05), centre))
+    pieces += star(centre, 830, 118, 12, 15, 'rib', 'leaf', 18, 16, inside)
+    for k in range(12):
+        spot = polar(centre, k * 30, radius)
+        gem = Polygon([polar(spot, k * 30 + t, 30 if t % 180 == 0 else 19) for t in range(0, 360, 90)])
+        pieces.append(piece(gem.intersection(inside), 'gilt', 24, 16, 5, (.08, .1)))
+    return pieces + [piece(tab, 'plate', 34, 10, 1), piece(ring(tab, -8, 2, 'round'), 'rib', 34, 16, 4)]
+
+
+def eleven(inside, rng):
+    """One gold star for each player of the team, in an arch over laurel branches."""
+    room = inset(inside, 22, 'round')
+    pieces = [piece(inset(inside, 1), 'field', 2, 8, 1)] + rays(inside, (512, 640), 9)
+    pieces += leaf_branch((512, 560), 376, -1, room, 86, 160) + leaf_branch((512, 560), 376, 1, room, 86, 160)
+    for k in range(11):
+        a = -50 + k * 10
+        size = 50 - abs(a) * .40
+        pieces += star(polar((512, 716), a, 536), size, size * .44, 5, a, 'gilt', 'gilt-dark', 20, 16, inside, .3)
+    return pieces
+
+
 # --- options ----------------------------------------------------------------------------------
 
 ROLES = {S: 'field', P: 'rib', F: 'groove', 'ground': 'ground', 'rim': 'rim', 'step': 'step', 'plate': 'plate'}
@@ -268,6 +322,8 @@ def option(motif, palette, changes=None, beads=False, drop=0, lift=0, **settings
         FINISHES['groove-flat'] = shiny(look['groove'][0], .14)
         FINISHES.setdefault('leaf', None)
         FINISHES['leaf'] = look.get('leaf') or shiny(tuple(c * .80 for c in look['rib'][0]), .14)
+        FINISHES['gilt'] = look.get('gilt') or look['rib']
+        FINISHES['gilt-dark'] = shiny(tuple(c * .62 for c in FINISHES['gilt'][0]), .14)
         FINISHES['rosette'] = look.get('rosette') or (look['field'][0], .20, 'guilloche', {'centre': (512, 600)}, look['field'][4])
         FINISHES['accent-dark'] = look.get('accent-dark') or shiny(tuple(c * 1.9 for c in look['field'][0]), .16)
         return shell(lambda inside: motif(inside, rng, **settings), ROLES, beads, drop, lift)
@@ -292,6 +348,7 @@ OPTIONS |= {
     'motm': [option(swept, MOTM), option(floodlight, MOTM), option(swept, MOTM, {'field': liquid((.42, .022, .04))}, beads=True)],
     'hero': [option(swept, HERO), option(impact, HERO, lift=24), option(shards, HERO, lift=14)],
     'tots': [option(swept, TOTS), option(laurel, TOTS), option(stars, TOTS, lift=10)],
+    'toty': [option(swept, TOTY, beads=True), option(twelve, TOTY, lift=14), option(eleven, TOTY, beads=True, lift=10)],
     'icon': [option(swept, ICON, drop=45, focus=(512, 1055)), option(laurel, ICON, {'rosette': ICON['field']}, drop=45), option(arches, ICON, drop=45)],
 }
 DESIGNS = {f'{edition}-{letter}': (design, 4, 31, 1.093, 1.0, (1, 1, 1), .458)

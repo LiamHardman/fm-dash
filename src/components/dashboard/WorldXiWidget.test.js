@@ -18,6 +18,7 @@ const striker = (uid, name, overall, division, rating) => ({
   Overall: overall,
   shortPositions: ['ST'],
   roleSpecificOveralls: [{ roleName: 'ST - Role', score: overall }],
+  sho: overall,
   performanceStatsNumeric: { 'Av Rat': rating, Mins: 2000 },
 })
 const PLAYERS = [
@@ -40,6 +41,7 @@ const mountWidget = () =>
         QSelect: true,
         QBtn: { template: '<button class="retry" />' },
         QSpinnerDots: true,
+        QToggle: true,
       },
     },
   })
@@ -74,6 +76,26 @@ describe('WorldXiWidget', () => {
     wrapper.findComponent({ name: 'QSelect' }).vm.$emit('update:modelValue', '442_classic')
     await flushPromises()
     expect(starters(wrapper)).toHaveLength(2)
+  })
+
+  it('turns the cards into Team of the Year cards and back', async () => {
+    const wrapper = mountWidget()
+    const starter = () => Object.values(pitch(wrapper).props('players'))[0]
+    const toggle = wrapper.findComponent({ name: 'QToggle' })
+    expect(starter()).toMatchObject({ Overall: 95, sho: 95 })
+    expect(starter().cardEdition).toBeUndefined()
+
+    await toggle.vm.$emit('update:modelValue', true)
+    expect(starter()).toMatchObject({ name: 'Best', cardEdition: 'toty', Overall: 99 })
+    expect(starter().sho).toBeGreaterThan(95)
+
+    // The dialog is about the player, not the special card.
+    pitch(wrapper).vm.$emit('player-click', starter())
+    await flushPromises()
+    expect(wrapper.vm.openedPlayer).toEqual(PLAYERS[0])
+
+    await toggle.vm.$emit('update:modelValue', false)
+    expect(starter()).toMatchObject({ Overall: 95, sho: 95 })
   })
 
   it('switches to the best performers of the top five leagues', async () => {

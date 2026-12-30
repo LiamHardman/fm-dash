@@ -13,11 +13,11 @@ blender -b --factory-startup -P design/cards/to_webp.py -- "$PWD/design/cards/ga
 node design/cards/build-gallery.mjs
 ```
 
-Leave out `totw-b` to render all 39 options (about 20 minutes on 6 cores).
+Leave out `totw-b` to render all 42 options (about 20 minutes on 6 cores).
 
 - `cardkit.py`: materials, lights and rendering. `crest.py`: the shared outline, panel and sunburst.
 - `editions.py`: three options (a, b, c) for every edition.
 - `gold_rare_variants.py`, `gold_rare_sunburst.py`, `render.py` + `gold-rare.svg`: earlier Gold Rare studies.
 
 In use: bronze b (rare a), silver b (rare b), gold a (rare c), bargain c, wonderkid b, totw b, motm c,
-hero c, tots a, icon b.
+hero c, tots a, toty c, icon b.
