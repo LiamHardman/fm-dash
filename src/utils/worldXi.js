@@ -10,8 +10,13 @@ import { getNumericValue } from './playerUtils'
 const readStat = (player, key) =>
   getNumericValue(player.performanceStatsNumeric?.[key] ?? player.attributes?.[key])
 
-/** The player's average match rating, or null without one. */
-export const averageRatingOf = (player) => readStat(player, 'Av Rat') || null
+/**
+ * The player's average match rating, or null without one. A save import tells it apart from
+ * matches for reserve and youth teams (src/api/first_team.go).
+ */
+export const averageRatingOf = (player) =>
+  readStat(player, player.attributes?.['First Team Rating'] ? 'First Team Rating' : 'Av Rat') ||
+  null
 
 /** Rates by average match rating; the higher overall wins a tie. */
 export const ratePerformance = (player, slotRole) =>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formations, getFormationLayout } from './formations'
-import { pickWorldXi, ratePerformance } from './worldXi'
+import { averageRatingOf, pickWorldXi, ratePerformance } from './worldXi'
 
 let uid = 0
 /** A player with an overall per position: player('Name', { ST: 90, AML: 88 }). */
@@ -74,5 +74,17 @@ describe('pickWorldXi', () => {
     ]
     const xi = pickWorldXi(world, getFormationLayout('433_wide'), ratePerformance)
     expect(names(xi)).toEqual(['In form too'])
+  })
+
+  it('goes by first-team matches where the save tells them apart', () => {
+    const reserve = { attributes: { 'First Team Rating': '6.60' } }
+    const world = [
+      player('Reserve star', { ST: 60 }, season(7.7, 2000, reserve)),
+      player('First team', { ST: 75 }, season(7.1, 2000)),
+    ]
+    const xi = pickWorldXi(world, getFormationLayout('433_wide'), ratePerformance)
+    expect(names(xi)).toEqual(['First team'])
+    expect(averageRatingOf(world[0])).toBe(6.6)
+    expect(averageRatingOf({ ...world[0], attributes: { 'First Team Rating': '-' } })).toBeNull()
   })
 })

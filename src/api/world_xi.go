@@ -19,8 +19,8 @@ type leagueAverages struct {
 // worldXiHandler serves GET /api/world-xi/{datasetId}?by=overall|performance: everyone who can be
 // in the best eleven of a Dataset, whatever the formation, and the averages of their leagues.
 // The browser picks the eleven (pickWorldXi in src/utils/worldXi.js), so the choice must be
-// wide enough for its rules. By performance: the regulars of the top five leagues, by average
-// match rating.
+// wide enough for its rules. By performance: the first-team regulars of the top five leagues, by
+// average match rating.
 func worldXiHandler(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	datasetID, ok := datasetIDOfPath(w, r, "/api/world-xi/", http.MethodGet)
@@ -40,7 +40,7 @@ func worldXiHandler(w http.ResponseWriter, r *http.Request) {
 		leagues = append(leagues, topLeaguesOf(ctx, datasetID, players)...)
 		pool = regularsOf(players, leagues)
 		rate = func(p *Player, position string) float64 {
-			rating, _ := averageRating(p)
+			rating, _ := firstTeamRating(p)
 			return rating + float64(positionRating(p, position))/100000
 		}
 	} else {
@@ -110,24 +110,24 @@ func averageRating(p *Player) (float64, bool) {
 	return rating, ok && rating != 0
 }
 
-// regularsOf returns the players of the leagues who have an average rating and at least a quarter
-// of the minutes of whoever played most.
+// regularsOf returns the first-team players of the leagues who have an average rating and at least a
+// quarter of the minutes of whoever played most, both in first-team matches.
 func regularsOf(players []Player, leagues topLeagues) []int32 {
-	rows := matchingPlayers(players, []playerPredicate{leagues.contain})
+	rows := matchingPlayers(players, []playerPredicate{leagues.contain, inFirstTeam})
 	most := 0.0
 	for _, i := range rows {
-		most = max(most, minutesOf(&players[i]))
+		most = max(most, firstTeamMinutes(&players[i]))
 	}
 	return slices.DeleteFunc(rows, func(i int32) bool {
-		_, rated := averageRating(&players[i])
-		return !rated || minutesOf(&players[i]) < most/4
+		_, rated := firstTeamRating(&players[i])
+		return !rated || firstTeamMinutes(&players[i]) < most/4
 	})
 }
 
 func leagueKey(p *Player) string { return p.Division() + "|" + p.BasedIn() }
 
-// averagesByLeague gives the average overall and match rating of the leagues of rows, by
-// "division|country".
+// averagesByLeague gives the average overall and match rating of the first teams of the leagues of
+// rows, by "division|country".
 func averagesByLeague(players []Player, rows []int32) map[string]leagueAverages {
 	type sums struct{ overall, overalls, rating, ratings float64 }
 	leagues := map[string]*sums{}
@@ -137,7 +137,7 @@ func averagesByLeague(players []Player, rows []int32) map[string]leagueAverages 
 	for i := range players {
 		p := &players[i]
 		s := leagues[leagueKey(p)]
-		if s == nil {
+		if s == nil || !playsInFirstTeam(p) {
 			continue
 		}
 		if p.Overall() > 0 {

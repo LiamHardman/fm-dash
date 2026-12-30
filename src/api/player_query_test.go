@@ -492,6 +492,15 @@ func TestRegularsOfTheLeagues(t *testing.T) {
 		p.SetBasedIn(country)
 		return p
 	}
+	inTeam := func(slot int, p Player) Player {
+		p.setNum(numTeamSlot, slot)
+		return p
+	}
+	withReserves := func(minutes, rating string, p Player) Player {
+		p.SetRawAttr(firstTeamMinutesColumn, minutes)
+		p.SetRawAttr(firstTeamRatingColumn, rating)
+		return p
+	}
 	seriesA := topLeagues{{Name: "Serie A"}}
 	for _, c := range []struct {
 		name    string
@@ -508,6 +517,12 @@ func TestRegularsOfTheLeagues(t *testing.T) {
 			in("Serie A", "Italy", worldXiPlayer(1, "ST", 80, 7, 900)),
 			in("Serie A", "Brazil", worldXiPlayer(2, "ST", 80, 7, 900)),
 		}, topLeagues{{Name: "Serie A", Country: "Italy"}}, []int32{0}},
+		{"first teams only", []Player{
+			inTeam(1, worldXiPlayer(1, "ST", 80, 7, 2000)), inTeam(4, worldXiPlayer(2, "ST", 50, 8, 9000)),
+			inTeam(1, withReserves("9", "-", worldXiPlayer(3, "ST", 50, 8, 1700))),
+			inTeam(1, withReserves("499", "7.00", worldXiPlayer(4, "ST", 50, 8, 9000))),
+			inTeam(1, withReserves("500", "7.00", worldXiPlayer(5, "ST", 50, 8, 1700))),
+		}, seriesA, []int32{0, 4}},
 		{"no minutes at all", []Player{worldXiPlayer(1, "ST", 80, 7, 0), worldXiPlayer(2, "ST", 80, 6.5, 0)}, seriesA, []int32{0, 1}},
 	} {
 		if got := regularsOf(c.players, c.leagues); !slices.Equal(got, c.want) {

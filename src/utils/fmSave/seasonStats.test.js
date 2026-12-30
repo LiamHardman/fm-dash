@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest'
 import { bufferSource, SaveFile } from './container.js'
 import {
   advancedBlockMissing,
+  averageRatingCell,
+  firstTeamLine,
   fixed2,
   readSeasonLines,
   readSeasonStatsBody,
   SEASON_STAT_HEADERS,
   seasonStatCells,
+  statLine,
 } from './seasonStats.js'
 import { buildSave } from './testing/buildSave.js'
 
@@ -287,5 +290,28 @@ describe('seasonStatCells', () => {
     expect(cells.Minutes).toBe('1800')
     expect(cells['Goals per 90 minutes']).toBe('0.20')
     expect(cells.Rating).toBe('6.70') // (700 + 640) / 10 / 20
+  })
+})
+
+describe('firstTeamLine', () => {
+  const slots = { undefined: 0, 3: 2, 9: 0 } // of the present team, a reserve team and another club
+  const slotOf = (teamId) => slots[teamId]
+  const own = { teamId: undefined, line: statLine({ minutes: 9 }) }
+  const reserves = { teamId: 3, line: statLine({ minutes: 1710, rated: 19, ratingSum: 1465 }) }
+  const loan = { teamId: 9, line: statLine({ minutes: 450, rated: 5, ratingSum: 340 }) }
+
+  it('leaves out matches for reserve and youth teams', () => {
+    const line = firstTeamLine([own, reserves, loan], slotOf)
+    expect(line.minutes).toBe(459)
+    expect(averageRatingCell(line)).toBe('6.80')
+    expect(averageRatingCell(firstTeamLine([own, reserves], slotOf))).toBe('-')
+    expect(firstTeamLine([reserves], slotOf).minutes).toBe(0)
+  })
+
+  it('is undefined when that is the whole season', () => {
+    expect(firstTeamLine(undefined, slotOf)).toBeUndefined()
+    expect(firstTeamLine([own, loan], slotOf)).toBeUndefined()
+    // A team that can't be found is not known to be a reserve team.
+    expect(firstTeamLine([own, { ...loan, teamId: 77 }], slotOf)).toBeUndefined()
   })
 })

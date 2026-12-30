@@ -270,7 +270,7 @@ export function createTeamOfTheYear(lineup, leagueAverages) {
     ...upgradePlayer(
       player,
       displayPosition,
-      getAverageRating(player),
+      getPerformanceStat(player, ['First Team Rating']) ?? getAverageRating(player),
       leagueAverages[`${player.division}|${player.basedIn ?? ''}`] ?? averagesOf([]),
       99
     ),

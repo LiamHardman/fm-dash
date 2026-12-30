@@ -319,6 +319,23 @@ export function fixed2(value) {
 // FM prints Mins/Gl like .NET's shortest double ("190.529411764706"): 15 significant digits.
 const fifteenDigits = (value) => String(Number(value.toPrecision(15)))
 
+/** A line's average match rating, "-" without rated matches. */
+export const averageRatingCell = (line) =>
+  line.rated ? fixed2(line.ratingSum / 10 / line.rated) : '-'
+
+/**
+ * A player's season without their matches for reserve and youth teams, or undefined when there were
+ * none, as then it is the whole season.
+ * @param {object[]|undefined} stints see readSeasonLines
+ * @param {(teamId: number|undefined) => number|undefined} slotOf which of its club's teams a team
+ *   is, 0 being the first; no teamId is the player's present team
+ */
+export function firstTeamLine(stints, slotOf) {
+  const first = stints?.filter(({ teamId }) => !(slotOf(teamId) > 0))
+  if (!first || first.length === stints.length) return undefined
+  return first.length ? sumLines(first.map(({ line }) => line)) : EMPTY_LINE
+}
+
 /**
  * The 42 stat cells for one player, in SEASON_STAT_HEADERS order.
  * @param {object|undefined} line the summed Overall line (undefined = no Overall line: zeros)
@@ -331,7 +348,7 @@ export function seasonStatCells(line, goalkeeper) {
   const per90 = (count) => (minutes >= 90 ? (count * 90) / minutes : 0)
   const p90 = (count) => fixed2(per90(count))
   const saves = s.savesHeld + s.headersWonOrParried + s.savesTipped
-  const rating = s.rated ? fixed2(s.ratingSum / 10 / s.rated) : '-'
+  const rating = averageRatingCell(s)
 
   const cells = {
     'Pas %': `${Math.round(percent(s.passesCompleted, s.passesAttempted))}%`,

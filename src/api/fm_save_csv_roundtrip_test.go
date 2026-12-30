@@ -118,6 +118,13 @@ func TestFMSaveExportCSVRoundTrip(t *testing.T) {
 			t.Errorf("stat %s: got %v (present %v), want %v", check.key, got, ok, check.want)
 		}
 	}
+	// They played for the reserves too; the keeper did not.
+	if rating, ok := firstTeamRating(&outfield); firstTeamMinutes(&outfield) != 450 || rating != 6.6 || !ok {
+		t.Errorf("first team: %v minutes, rating %v (%v)", firstTeamMinutes(&outfield), rating, ok)
+	}
+	if firstTeamMinutes(&keeper) != 900 {
+		t.Errorf("keeper's first-team minutes: %v", firstTeamMinutes(&keeper))
+	}
 	// The keeper's advanced block is missing: blank cells must be absent, not zero.
 	for _, key := range []string{"Dist/90", "Sv %", "Saves/90", "Poss Lost/90"} {
 		if value, ok := keeper.Stat(key); ok {

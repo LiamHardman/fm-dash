@@ -76,6 +76,44 @@ func TestTopLeaguesFollowTheSavesReputations(t *testing.T) {
 	}
 }
 
+func TestDivisionScopesAreFirstTeams(t *testing.T) {
+	inTeam := func(slot int, firstTeamMinutes string) Player {
+		p := standingPlayer(int64(slot), "A", 900, map[string]float64{"Tck/90": float64(slot)})
+		p.setNum(numTeamSlot, slot)
+		if firstTeamMinutes != "" {
+			p.SetRawAttr(firstTeamMinutesColumn, firstTeamMinutes)
+		}
+		return p
+	}
+	same := divisionScope{filter: DivisionFilterSame, division: "A"}
+	for _, scope := range []divisionScope{same, {filter: DivisionFilterTop5, top: topLeagues{{Name: "A"}}}} {
+		for _, c := range []struct {
+			name string
+			p    Player
+			want bool
+		}{
+			{"unknown team", inTeam(0, ""), true},
+			{"first team", inTeam(1, ""), true},
+			{"reserves", inTeam(2, ""), false},
+			{"half of it for the first team", inTeam(1, "450"), true},
+			{"mostly for the reserves", inTeam(1, "449"), false},
+		} {
+			if got := scope.includes(&c.p); got != c.want {
+				t.Errorf("%s: %v, want %v", c.name, got, c.want)
+			}
+		}
+	}
+	reserve := inTeam(2, "")
+	if !(divisionScope{}).includes(&reserve) {
+		t.Error("everyone counts without a division")
+	}
+	// A reserve player is compared with the first teams, and counts there themselves.
+	players := []Player{inTeam(1, ""), reserve, inTeam(3, "")}
+	if got := comparisonGroupsOf(players, &players[1], same)[0].members; len(got) != 2 {
+		t.Errorf("compared with %d players, want 2", len(got))
+	}
+}
+
 func TestTopLeaguesHandlerErrors(t *testing.T) {
 	for _, c := range []struct {
 		method, path string

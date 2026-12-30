@@ -152,7 +152,7 @@ export default defineComponent({
       if (mode.value === 'overall')
         return 'The best players in the save by overall in their position.'
       const names = leagues.value.map(({ name }) => name).join(', ')
-      return `The best average ratings among regulars in the top five leagues by reputation${names ? `: ${names}` : ''}.`
+      return `The best average ratings among first-team regulars in the top five leagues by reputation${names ? `: ${names}` : ''}.`
     })
 
     const openedPlayer = shallowRef(null)

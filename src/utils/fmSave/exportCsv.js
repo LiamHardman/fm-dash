@@ -12,7 +12,7 @@ import { genderLabel } from './appearance.js'
 import { infCell } from './inf.js'
 import { NATION_FIFA_CODES } from './nation-codes.js'
 import { personalityLabels } from './personality.js'
-import { SEASON_STAT_HEADERS, seasonStatCells } from './seasonStats.js'
+import { averageRatingCell, SEASON_STAT_HEADERS, seasonStatCells } from './seasonStats.js'
 
 // fm27-scout-code attribute key -> FM's CSV header (src/api/parsing.go csvHeaderNormalize).
 export const ATTRIBUTE_HEADERS = {
@@ -88,9 +88,10 @@ const IDENTITY_HEADERS = [
 
 // Save-only columns: true CA/PA, the 5 hidden and 8 personality attributes (1-20), the Inf
 // flags, contract term, condition, sharpness, the club team, the club join date, the
-// player's other nations, for a player on loan the parent club and the loan's end, and what the
-// player looks like (for generated card images). Go parses them into fields of
-// their own, never into the attributes that feed ratings. [header, read(player)]
+// player's other nations, for a player on loan the parent club and the loan's end, what the
+// player looks like (for generated card images), and for who also played for reserve or youth teams
+// the season without those. Go parses them into fields of their own (the last two stay text), never
+// into the attributes that feed ratings. [header, read(player)]
 const SAVE_ONLY_COLUMNS = [
   ['CA', (p) => (p.ca > 0 ? p.ca : undefined)],
   ['PA', (p) => (p.pa > 0 ? p.pa : undefined)],
@@ -123,6 +124,8 @@ const SAVE_ONLY_COLUMNS = [
   ['Skin Tone', (p) => p.appearance?.skinTone],
   ['Hair Colour', (p) => p.appearance?.hairColour],
   ['Hair Length', (p) => p.appearance?.hairLength],
+  ['First Team Minutes', (p) => p.firstTeamStats?.minutes],
+  ['First Team Rating', (p) => p.firstTeamStats && averageRatingCell(p.firstTeamStats)],
 ]
 /**
  * The Second Nations cell: each other nation's FIFA code, or its name when it has none,

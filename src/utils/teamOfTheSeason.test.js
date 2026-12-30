@@ -48,6 +48,13 @@ describe('createTeamOfTheYear', () => {
     ).toBe(98)
   })
 
+  it('goes by the rating without reserve matches', () => {
+    const star = player(1, 80, 'Serie A', 'Italy', 7.8)
+    const reserve = { ...star, attributes: { 'First Team Rating': '6.60' } }
+    expect(toty(reserve).Overall).toBe(toty(player(1, 80, 'Serie A', 'Italy', 6.6)).Overall)
+    expect(toty(reserve).Overall).toBeLessThan(toty(star).Overall)
+  })
+
   it('works without a rating', () => {
     const star = { ...player(1, 80, 'Serie A', 'Italy'), performanceStatsNumeric: {} }
     expect(toty(star).Overall).toBe(88)

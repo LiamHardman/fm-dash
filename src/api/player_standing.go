@@ -14,7 +14,8 @@ import (
 // How one player compares with others: performance percentiles and attribute ranges, within a
 // scope of divisions, for every group of positions the player belongs to.
 
-// divisionScope is the divisions whose players someone is compared with.
+// divisionScope is the divisions whose players someone is compared with. The division of a player is
+// that of their club, also in its reserve and youth teams, so a scope of divisions leaves those out.
 type divisionScope struct {
 	filter   DivisionFilter
 	division string     // for DivisionFilterSame
@@ -24,9 +25,9 @@ type divisionScope struct {
 func (s divisionScope) includes(p *Player) bool {
 	switch s.filter {
 	case DivisionFilterSame:
-		return p.Division() == s.division
+		return p.Division() == s.division && playsInFirstTeam(p)
 	case DivisionFilterTop5:
-		return s.top.contain(p)
+		return s.top.contain(p) && playsInFirstTeam(p)
 	default:
 		return true
 	}

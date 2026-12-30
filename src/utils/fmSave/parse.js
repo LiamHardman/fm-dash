@@ -30,7 +30,7 @@ import { NamePools } from './names.js'
 import { NationIndex } from './nations.js'
 import { PersonDecoder } from './persons.js'
 import { closingPersonHeader, locatePlayerRecords } from './playerScan.js'
-import { readSeasonLines, readSeasonStatsBody } from './seasonStats.js'
+import { firstTeamLine, readSeasonLines, readSeasonStatsBody } from './seasonStats.js'
 
 const DEFAULT_CLOCK = '2026-07-01'
 
@@ -84,7 +84,7 @@ export async function parseSave(source, onProgress = () => {}, { onSquad, topPer
   onProgress({ stage: 'stats' })
   Object.assign(
     result.report,
-    await attachSeasonStats(save, result.players, result.report.warnings, onProgress)
+    await attachSeasonStats(save, result.players, result.clubs, result.report.warnings, onProgress)
   )
   return {
     save,
@@ -128,10 +128,11 @@ async function readInjuries(save, clock, warnings) {
 /**
  * Join each player's current-season Overall line. Afterwards `player.seasonStats` is the
  * summed line, or null when the player has no Overall line (all zeros); `seasonStints` and
- * `internationalStats` are for the career history (see readSeasonLines). When the stats
+ * `internationalStats` are for the career history (see readSeasonLines), and `firstTeamStats` is
+ * the line without reserve and youth teams, for who played for one (see firstTeamLine). When the stats
  * can't be read it stays undefined (blank cells), a warning is added, and the import goes on.
  */
-export async function attachSeasonStats(save, players, warnings, onProgress = () => {}) {
+export async function attachSeasonStats(save, players, clubs, warnings, onProgress = () => {}) {
   const started = performance.now()
   let statsFrameBytes = 0
   let withStats = 0
@@ -146,6 +147,9 @@ export async function attachSeasonStats(save, players, warnings, onProgress = ()
       player.seasonStats = overall ?? null
       player.seasonStints = stints
       player.internationalStats = international
+      player.firstTeamStats = firstTeamLine(stints, (teamId) =>
+        teamId === undefined ? player.teamSlot - 1 : clubs?.teamFields(teamId)?.slot
+      )
       if (overall) withStats++
     }
   } catch (error) {
