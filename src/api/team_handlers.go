@@ -40,6 +40,8 @@ type Team struct {
 	MidRating   int      `json:"midRating"`
 	DefRating   int      `json:"defRating"`
 	Players     []Player `json:"players,omitempty"`
+	// FirstTeamStats is only there with the teams of a league, for its Team of the Season.
+	FirstTeamStats map[int64]map[string]string `json:"firstTeamStats,omitempty"`
 }
 
 // leaguesHandler returns league data with teams and their ratings
@@ -424,10 +426,11 @@ func processTeamsData(players []Player, division, country string) []Team {
 	teams := make([]Team, 0, len(teamMap))
 	for teamName, teamPlayers := range teamMap {
 		team := Team{
-			Name:        teamName,
-			Division:    division,
-			PlayerCount: len(teamPlayers),
-			Players:     teamPlayers,
+			Name:           teamName,
+			Division:       division,
+			PlayerCount:    len(teamPlayers),
+			Players:        teamPlayers,
+			FirstTeamStats: firstTeamStatsOf(teamPlayers),
 		}
 
 		ratings := calculateTeamRatings(teamPlayers)

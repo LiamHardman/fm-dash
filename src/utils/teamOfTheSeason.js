@@ -247,13 +247,26 @@ const average = (values, fallback) =>
 const getAverageRating = (player) =>
   getPerformanceStat(player, ['Av Rat', 'Rating', 'Average Rating'])
 
+/**
+ * A stat of the player's first-team matches. Only who also played for reserve or youth teams has it
+ * apart ("-" for none); for others it is the season's (src/api/first_team.go).
+ */
+const getFirstTeamStat = (player, key, getSeasonStat) =>
+  player.attributes?.[key] ? getPerformanceStat(player, [key]) : getSeasonStat(player)
+const getFirstTeamRating = (player) =>
+  getFirstTeamStat(player, 'First Team Rating', getAverageRating)
+const getFirstTeamAppearances = (player) =>
+  getFirstTeamStat(player, 'First Team Apps', (p) =>
+    getPerformanceStat(p, ['Apps', 'Appearances', 'Aps'])
+  )
+
 const averagesOf = (players) => ({
   overall: average(
     players.map(getOverallValue).filter((overall) => overall > 0),
     65
   ),
   rating: average(
-    players.map(getAverageRating).filter((rating) => rating !== null),
+    players.map(({ totsRating }) => totsRating).filter((rating) => rating !== null),
     6.8
   ),
 })
@@ -270,7 +283,7 @@ export function createTeamOfTheYear(lineup, leagueAverages) {
     ...upgradePlayer(
       player,
       displayPosition,
-      getPerformanceStat(player, ['First Team Rating']) ?? getAverageRating(player),
+      getFirstTeamRating(player),
       leagueAverages[`${player.division}|${player.basedIn ?? ''}`] ?? averagesOf([]),
       99
     ),
@@ -279,20 +292,29 @@ export function createTeamOfTheYear(lineup, leagueAverages) {
 }
 
 /**
- * @param {Array} teams Teams with their `players`
- * @param {string} division Only players of this division count
+ * The best eleven of a division by average rating in first-team matches. A save puts a club's
+ * reserve and youth players in its division too: they don't count.
+ * @param {Array} teams Teams with their `players`, and the `firstTeamStats` by uid of those who also
+ *   played for its other teams
+ * @param {string} division Only first-team players of this division count
  * @returns {{rows: Array, totalPlayers: number, playersWithRating: number,
  *   playersWithFiveApps: number, hasPlayers: boolean}}
  */
 export function buildTeamOfTheSeason(teams, division) {
-  const players = teams
-    .flatMap((team) => team.players || [])
-    .filter((player) => player?.division === division)
-    .map((player) => ({
-      ...player,
-      totsRating: getAverageRating(player),
-      totsAppearances: getPerformanceStat(player, ['Apps', 'Appearances', 'Aps']),
-    }))
+  const players = teams.flatMap((team) =>
+    (team.players || [])
+      .filter((player) => player?.division === division && !(player.teamSlot > 1))
+      .map((player) => {
+        const stats = team.firstTeamStats?.[player.uid]
+        // Not kept on the player: with attributes they would pass for fully loaded.
+        const season = stats ? { ...player, attributes: stats } : player
+        return {
+          ...player,
+          totsRating: getFirstTeamRating(season),
+          totsAppearances: getFirstTeamAppearances(season),
+        }
+      })
+  )
   const rated = players.filter((player) => player.totsRating !== null)
   const isRegular = (player) =>
     player.totsAppearances !== null && player.totsAppearances >= MIN_APPEARANCES

@@ -114,6 +114,27 @@ func TestDivisionScopesAreFirstTeams(t *testing.T) {
 	}
 }
 
+func TestTeamsCarryFirstTeamStats(t *testing.T) {
+	inClub := func(uid int64) Player {
+		return newPlayer(PlayerFields{UID: uid, Name: fmt.Sprint(uid), Club: "C", Division: "A", ShortPositions: []string{"DC"}})
+	}
+	split := inClub(2)
+	split.SetRawAttr(firstTeamRatingColumn, "-")
+	split.SetRawAttr(firstTeamAppsColumn, "0")
+	id := publishForTest(t, []Player{inClub(1), split})
+	w := httptest.NewRecorder()
+	teamsHandler(w, httptest.NewRequest(http.MethodGet, "/api/teams/"+id+"/A", nil))
+	var teams []struct {
+		FirstTeamStats map[string]map[string]string
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &teams); err != nil || len(teams) != 1 {
+		t.Fatalf("%v: %s", err, w.Body)
+	}
+	if got := fmt.Sprint(teams[0].FirstTeamStats); got != "map[2:map[First Team Apps:0 First Team Rating:-]]" {
+		t.Errorf("first-team stats: %s", got)
+	}
+}
+
 func TestTopLeaguesHandlerErrors(t *testing.T) {
 	for _, c := range []struct {
 		method, path string

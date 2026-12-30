@@ -155,7 +155,7 @@
                                     :title="`the ${selectedLeagueName} XI`"
                                 />
                             </div>
-                            <p>Top rated eligible players by position group, minimum 5 appearances.</p>
+                            <p>Top rated first-team players by position group, minimum 5 appearances.</p>
                         </div>
 
                         <div v-if="teamOfSeasonLineup.hasPlayers" class="tots-lineup__pitch">

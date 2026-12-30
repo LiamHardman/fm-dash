@@ -122,6 +122,9 @@ func TestFMSaveExportCSVRoundTrip(t *testing.T) {
 	if rating, ok := firstTeamRating(&outfield); firstTeamMinutes(&outfield) != 450 || rating != 6.6 || !ok {
 		t.Errorf("first team: %v minutes, rating %v (%v)", firstTeamMinutes(&outfield), rating, ok)
 	}
+	if apps := outfield.RawAttrValue("First Team Apps"); apps != "6" {
+		t.Errorf("first-team appearances: %q", apps)
+	}
 	if firstTeamMinutes(&keeper) != 900 {
 		t.Errorf("keeper's first-team minutes: %v", firstTeamMinutes(&keeper))
 	}

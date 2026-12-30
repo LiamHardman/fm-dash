@@ -60,3 +60,37 @@ describe('createTeamOfTheYear', () => {
     expect(toty(star).Overall).toBe(88)
   })
 })
+
+describe('buildTeamOfTheSeason', () => {
+  const pick = (players, firstTeamStats) => {
+    const lineup = buildTeamOfTheSeason([{ players, firstTeamStats }], 'Serie A')
+    const picked = lineup.rows.flatMap((row) => row.slots).flatMap((slot) => slot.player ?? [])
+    return { ...lineup, uids: picked.map(({ uid }) => uid).sort() }
+  }
+  const star = (uid, rating, fields) => ({
+    ...player(uid, 70, 'Serie A', 'Italy', rating),
+    ...fields,
+  })
+  const split = (Apps, Rating) => ({ 'First Team Apps': Apps, 'First Team Rating': Rating })
+
+  it('leaves out reserve and youth teams', () => {
+    const lineup = pick([star(1, 7, { teamSlot: 1 }), star(2, 8.2, { teamSlot: 4 }), star(3, 6.9)])
+    expect(lineup.uids).toEqual([1, 3])
+    expect(lineup.totalPlayers).toBe(2)
+  })
+
+  it('goes by first-team matches where the save tells them apart', () => {
+    const lineup = pick([star(1, 8), star(2, 8), star(3, 8)], {
+      1: split('4', '8.00'), // too few appearances
+      2: split('0', '-'),
+      3: split('5', '6.60'),
+    })
+    expect(lineup.uids).toEqual([3])
+    expect(lineup.playersWithRating).toBe(2)
+    expect(
+      lineup.rows.flatMap((row) => row.slots).find((slot) => slot.player).player.totsRating
+    ).toBe(6.6)
+    const [picked] = lineup.rows.flatMap((row) => row.slots).flatMap((slot) => slot.player ?? [])
+    expect(picked.attributes).toBeUndefined() // the detail dialog still loads the rest
+  })
+})

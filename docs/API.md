@@ -78,7 +78,7 @@ An upload answers before the dataset has been stored. Poll `/api/dataset-status/
 | GET | `/api/top-leagues/{datasetId}` | The top five leagues (see below), best first: `leagues` of `{name, country}`, where `country` is only there for leagues that may share their name |
 | GET | `/api/league-tables/{datasetId}` | The tables of the save's active leagues ([FM27_LEAGUE_TABLES.md](FM27_LEAGUE_TABLES.md)): `leagues` of `{id, name, country, women, phases}`, empty for a Dataset without them. A phase is a list of tables, a table a list of `{club, reserves, all, home, away}` from the top down, and the last three are `[played, won, drawn, lost, goals for, goals against, points]` |
 | GET | `/api/divisions/{datasetId}` | Division names |
-| GET | `/api/teams/{datasetId}/{division}?country=` | Teams of a division |
+| GET | `/api/teams/{datasetId}/{division}?country=` | Teams of a division with their `players`, and in `firstTeamStats` (by UID) the first-team appearances and rating of those who also played for reserve or youth teams |
 | GET | `/api/top-teams/{datasetId}?limit=` | Best teams |
 | GET | `/api/team-data/{datasetId}/{type}/{name}?division=` | Squad of a team or nation; for a team in a save import, `loaned_out` lists its players on loan elsewhere |
 | GET | `/api/nations-summary/{datasetId}` | Nations with ratings |

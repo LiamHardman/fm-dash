@@ -5,9 +5,10 @@ package main
 // player is in the division.
 
 // Columns of a save import, only filled for who also played for reserve or youth teams this season:
-// their minutes and average rating ("-" for none) without those teams. They stay raw text.
+// their minutes, appearances and average rating ("-" for none) without those teams. They stay raw text.
 const (
 	firstTeamMinutesColumn = "First Team Minutes"
+	firstTeamAppsColumn    = "First Team Apps"
 	firstTeamRatingColumn  = "First Team Rating"
 )
 
@@ -35,4 +36,24 @@ func firstTeamRating(p *Player) (float64, bool) {
 // first-team matches.
 func playsInFirstTeam(p *Player) bool {
 	return inFirstTeam(p) && firstTeamMinutes(p)*2 >= minutesOf(p)
+}
+
+// firstTeamStatsOf gives the appearances and rating in first-team matches, by UID and column, of the
+// players whose import tells them apart. Player JSON has no raw text.
+func firstTeamStatsOf(players []Player) map[int64]map[string]string {
+	var stats map[int64]map[string]string
+	for i := range players {
+		rating, ok := players[i].RawAttr(firstTeamRatingColumn)
+		if !ok {
+			continue
+		}
+		if stats == nil {
+			stats = make(map[int64]map[string]string)
+		}
+		stats[players[i].UID] = map[string]string{
+			firstTeamRatingColumn: rating,
+			firstTeamAppsColumn:   players[i].RawAttrValue(firstTeamAppsColumn),
+		}
+	}
+	return stats
 }
