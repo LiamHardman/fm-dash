@@ -24,7 +24,7 @@ const (
 // before the curve, like overallScalingFactor does for all other roles. They differ by position
 // so that players with the same Current Ability get about the same Overall in each.
 var fm27PositionScales = map[string]float64{
-	"GK": 5.67, "DC": 5.69, "DR": 5.78, "DL": 5.78, "WBR": 5.84, "WBL": 5.84, "DM": 5.75, "MC": 5.74,
+	"GK": 5.67, "DC": 5.69, "DR": 5.81, "DL": 5.81, "WBR": 5.89, "WBL": 5.89, "DM": 5.75, "MC": 5.74,
 	"MR": 5.76, "ML": 5.76, "AMC": 5.72, "AMR": 5.77, "AML": 5.77, "ST": 5.73,
 }
 
@@ -54,7 +54,7 @@ func (a withWeakerFoot) Attr(key string) (int, bool) {
 
 // overallFormulaVersion is part of currentRatingsVersion. Bump it whenever the scales above, or how
 // Overall follows from the role ratings, change, so stored Datasets are re-rated.
-const overallFormulaVersion = 3
+const overallFormulaVersion = 4
 
 const outOfPossessionSuffix = " - Out of Possession"
 

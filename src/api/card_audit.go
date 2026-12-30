@@ -18,67 +18,11 @@ import (
 // and lists the players whose Overall is furthest from it, or from that of players with the same
 // Current Ability. It only measures: no rating uses it.
 
-// fifaOverallModel is how FIFA 23 turns the six numbers on a card into its overall, for a
-// position: a weighted sum, plus a little extra above 75 (bonus).
-type fifaOverallModel struct {
-	weights     [6]float64 // PAC, SHO, PAS, DRI, DEF, PHY; for goalkeepers DIV, HAN, KIC, REF, SPD, POS
-	base, bonus float64
-}
-
-func (m fifaOverallModel) rate(stats [6]int) float64 {
-	sum := m.base
-	for i, weight := range m.weights {
-		sum += weight * float64(stats[i])
-	}
-	return sum + m.bonus*max(0, sum-75)
-}
-
-// Least-squares fits, without negative weights, to the 18,533 male players of FIFA 23 (sofifa
-// data), by first position. They are off by under 1 on average, and by 2 to 3.5 for the worst 1%.
-// No card in FIFA 23 is below 46, so for lower ratings the same line is continued.
-var (
-	fifaFullBack   = fifaOverallModel{[6]float64{.147, 0, .155, .103, .58, .039}, 1.56, .08}
-	fifaWingBack   = fifaOverallModel{[6]float64{.118, 0, .183, .196, .476, .064}, .96, .02}
-	fifaWideMid    = fifaOverallModel{[6]float64{.12, .084, .375, .381, .005, .059}, -.37, .1}
-	fifaWinger     = fifaOverallModel{[6]float64{.118, .2, .258, .427, 0, .026}, -1.7, .06}
-	fifaGoalkeeper = fifaOverallModel{[6]float64{.228, .229, .05, .259, .015, .243}, -.75, .02}
-
-	fifaOutfieldModels = map[string]fifaOverallModel{
-		"DC": {[6]float64{.007, 0, .041, .039, .748, .177}, -.32, .04},
-		"DR": fifaFullBack, "DL": fifaFullBack,
-		"WBR": fifaWingBack, "WBL": fifaWingBack,
-		"DM": {[6]float64{.004, 0, .234, .134, .536, .113}, 1.53, .04},
-		"MC": {[6]float64{0, .063, .373, .359, .16, .062}, .58, .14},
-		"MR": fifaWideMid, "ML": fifaWideMid,
-		"AMC": {[6]float64{.053, .174, .331, .409, .007, .035}, .22, .1},
-		"AMR": fifaWinger, "AML": fifaWinger,
-		"ST": {[6]float64{.031, .582, .027, .253, .009, .108}, .44, .08},
-	}
-)
-
 func cardStatsOf(p *Player, goalkeeper bool) [6]int {
 	if goalkeeper {
 		return [6]int{p.DIV(), p.HAN(), p.KIC(), p.REF(), p.SPD(), p.POS()}
 	}
 	return [6]int{p.PAC(), p.SHO(), p.PAS(), p.DRI(), p.DEF(), p.PHY()}
-}
-
-// fifaOverall is the overall FIFA would give these stats in the best of the positions, and that
-// position. ok is false for a player without a known position.
-func fifaOverall(stats [6]int, positions []string, goalkeeper bool) (overall float64, position string, ok bool) {
-	if goalkeeper {
-		return fifaGoalkeeper.rate(stats), "GK", true
-	}
-	for _, p := range positions {
-		model, known := fifaOutfieldModels[p]
-		if !known {
-			continue
-		}
-		if rating := model.rate(stats); !ok || rating > overall {
-			overall, position, ok = rating, p, true
-		}
-	}
-	return overall, position, ok
 }
 
 // cardAuditBands are Overall ranges: from the first number up to, but not including, the second.
