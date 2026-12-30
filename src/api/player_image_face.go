@@ -25,12 +25,12 @@ const (
 var playerFaceTypes = []string{"image/png", "image/jpeg", "image/webp"}
 
 // playerFacePrompt says nothing about the person, whom the input picture shows: what the save says
-// of their age, nationality and looks could contradict it.
-func playerFacePrompt(pose PlayerImagePose) string {
+// of their age, nationality and looks could contradict it. p is only for their kit.
+func playerFacePrompt(p *Player, pose PlayerImagePose) string {
 	return "Photorealistic studio cut-out of the person in the input image, for a collectible player card.\n" +
 		"Person: keep their face, facial hair, hair, skin tone and apparent age exactly as in the input image, clearly recognisable as the same person. " +
 		"The input image may show only the head: draw the rest of the body to match it. Ignore its clothing, pose, lighting and background.\n" +
-		pose.scene()
+		playerImageScene(p, pose)
 }
 
 // responseBuffer is an http.ResponseWriter that keeps the response in memory.

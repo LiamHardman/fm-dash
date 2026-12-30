@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -59,6 +60,27 @@ func TestPlayerImagePrompt(t *testing.T) {
 	for _, text := range []string{prompt, bald, unknown, playerImagePrompt(p, pose, &PlayerImage{Age: 19})} {
 		if strings.Contains(text, "Secret") {
 			t.Error("the player's name reached the prompt")
+		}
+	}
+}
+
+func TestPlayerImagePromptKit(t *testing.T) {
+	pose, _ := playerImagePose("arms-folded")
+	for _, c := range []struct{ club, position, want string }{
+		{"Aston Villa", "ST", "the home kit of the football club Aston Villa"},
+		{"Aston Villa", "GK", "the home goalkeeper kit of the football club Aston Villa"},
+		{"", "ST", "a plain, unbranded navy football shirt"},
+		{"Free Agent", "GK", "a plain, unbranded long-sleeved green goalkeeper shirt"},
+	} {
+		p := new(newPlayer(PlayerFields{Club: c.club, ParentClub: "Lender FC", ShortPositions: []string{c.position}}))
+		for mode, prompt := range map[string]string{
+			"new":  playerImagePrompt(p, pose, nil),
+			"edit": playerImagePrompt(p, pose, &PlayerImage{}),
+			"face": playerFacePrompt(p, pose),
+		} {
+			if !strings.Contains(prompt, c.want) || strings.Contains(prompt, "Lender") {
+				t.Errorf("%s at %q, %s: want %q in\n%s", c.position, c.club, mode, c.want, prompt)
+			}
 		}
 	}
 }
@@ -191,7 +213,7 @@ func TestPlayerImagesHandler(t *testing.T) {
 			t.Fatalf("GET: %d %v", rec.Code, err)
 		}
 		for _, pose := range got.Poses {
-			if pose.goalkeeper() {
+			if slices.Contains(pose.Positions, "GK") {
 				t.Error("an outfield player was offered a goalkeeper's pose")
 			}
 		}
@@ -272,11 +294,11 @@ func TestPlayerImagePromptAgesACarriedFace(t *testing.T) {
 	pose, _ := playerImagePose("arms-folded")
 	p := new(newPlayer(PlayerFields{Age: "23"}))
 	older := playerImagePrompt(p, pose, &PlayerImage{Age: 19})
-	if !strings.Contains(older, "4 years older. They are 19 in the input image and 23 now.") || strings.Contains(older, "age, build") {
+	if !strings.Contains(older, "4 years older. They are 19 in the input image and 23 now.") || strings.Contains(older, "age and build") {
 		t.Errorf("an older player's edit: %s", older)
 	}
 	for _, drawnAt := range []int{0, 23} {
-		if got := playerImagePrompt(p, pose, &PlayerImage{Age: drawnAt}); !strings.Contains(got, "skin tone, age, build") {
+		if got := playerImagePrompt(p, pose, &PlayerImage{Age: drawnAt}); !strings.Contains(got, "skin tone, age and build") {
 			t.Errorf("drawn at %d: %s", drawnAt, got)
 		}
 	}

@@ -109,11 +109,6 @@ func (pose *PlayerImagePose) offeredTo(p *Player) bool {
 	return len(pose.Positions) == 0 || containsAnyPosition(p.ShortPositions(), pose.Positions)
 }
 
-// goalkeeper is whether the pose is a goalkeeper's, drawn in their kit.
-func (pose *PlayerImagePose) goalkeeper() bool {
-	return slices.Contains(pose.Positions, "GK")
-}
-
 func playerImagePose(id string) (PlayerImagePose, bool) {
 	i := slices.IndexFunc(playerImagePoses, func(p PlayerImagePose) bool { return p.ID == id })
 	if i < 0 {
@@ -212,26 +207,40 @@ func storePlayerImage(img *PlayerImage, picture []byte) error {
 const playerImageFraming = "Framing: from the waist up, centred, body running off the bottom edge of the image. " +
 	"The whole head, both shoulders and both elbows are inside the frame, with a small gap above the hair and at both sides. " +
 	"Raised hands and any ball are inside the frame too. " +
-	"Background: fully transparent. No frame, card, text, number, logo, badge, sponsor, shadow or scenery."
+	"Background: fully transparent. Nothing is added around the player: no frame, card, caption, logo, shadow or scenery."
 
 // playerImagePrompt describes the player from the save, without their name. edited is the image to
-// edit, nil for a new one.
+// edit, nil for a new one. An edit changes the kit too: the player may have moved since.
 func playerImagePrompt(p *Player, pose PlayerImagePose, edited *PlayerImage) string {
 	if edited != nil {
 		return editedPerson(edited.Age, playerAge(p)) + "\n" +
+			"Clothing: replace what they wear in the input image with " + playerKit(p) + ".\n" +
 			"New pose: " + pose.prompt + ".\n" + playerImageFraming
 	}
 	return "Photorealistic studio cut-out of one invented professional footballer for a collectible player card.\n" +
-		"Person: " + appearancePerson(p) + ".\n" + pose.scene()
+		"Person: " + appearancePerson(p) + ".\n" + playerImageScene(p, pose)
 }
 
-// scene is the part of a prompt that is the same whoever is drawn.
-func (pose *PlayerImagePose) scene() string {
-	kit := "a plain, unbranded navy football shirt"
-	if pose.goalkeeper() {
-		kit = "a plain, unbranded long-sleeved green goalkeeper shirt"
+// playerKit is the home kit of the club they play for (on loan, the loan club), or a plain shirt
+// for a player without one.
+func playerKit(p *Player) string {
+	goalkeeper := containsAnyPosition(p.ShortPositions(), keeperPositions)
+	switch {
+	case hasNoClub(p) && goalkeeper:
+		return "a plain, unbranded long-sleeved green goalkeeper shirt"
+	case hasNoClub(p):
+		return "a plain, unbranded navy football shirt"
+	case goalkeeper:
+		return fmt.Sprintf("the home goalkeeper kit of the football club %s, not the outfield players' kit", p.Club())
+	default:
+		return fmt.Sprintf("the home kit of the football club %s, in the club's real home colours and shirt design", p.Club())
 	}
-	return "Clothing: " + kit + ".\n" +
+}
+
+// playerImageScene is the part of a prompt that is the same whether the player is described or
+// drawn from their face picture.
+func playerImageScene(p *Player, pose PlayerImagePose) string {
+	return "Clothing: " + playerKit(p) + ".\n" +
 		"Pose: " + pose.prompt + ".\n" +
 		"Lighting: soft, even studio light, sharp focus, natural skin texture.\n" + playerImageFraming
 }
@@ -240,7 +249,7 @@ func (pose *PlayerImagePose) scene() string {
 // with the player; the ages are 0 when unknown.
 func editedPerson(drawnAt, age int) string {
 	if drawnAt == 0 || age <= drawnAt {
-		return "Show the same person as in the input image in a new pose. Keep their face, hair, skin tone, age, build and clothing exactly as they are."
+		return "Show the same person as in the input image in a new pose. Keep their face, hair, skin tone, age and build exactly as they are."
 	}
 	years := "years"
 	if age-drawnAt == 1 {
@@ -248,7 +257,7 @@ func editedPerson(drawnAt, age int) string {
 	}
 	return fmt.Sprintf("Show the same person as in the input image in a new pose, %d %s older. They are %d in the input image and %d now. "+
 		"Age the face naturally to look %d, no older and no younger. They must stay clearly recognisable as the same person: "+
-		"keep their facial features, hair colour and style, skin tone and clothing.", age-drawnAt, years, drawnAt, age, age)
+		"keep their facial features, hair colour and style, and skin tone.", age-drawnAt, years, drawnAt, age, age)
 }
 
 // appearancePerson is, for example, "a 23-year-old man from Brazil, mixed-race, with medium
@@ -667,7 +676,7 @@ func playerImagePostHandler(w http.ResponseWriter, r *http.Request, datasetID st
 			WriteErrorResponse(w, r, "player_face_unavailable", "This player's face picture could not be read. Turn off the current player face to generate without it.", nil, http.StatusBadRequest)
 			return
 		}
-		prompt = playerFacePrompt(pose)
+		prompt = playerFacePrompt(player, pose)
 	case playerImageModeEdit:
 		if existing == nil {
 			WriteErrorResponse(w, r, "player_image_not_found", "There is no image to edit yet", nil, http.StatusBadRequest)
