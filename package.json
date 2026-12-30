@@ -58,7 +58,7 @@
   },
   "dependencies": {
     "@quasar/extras": "^1.16.9",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "@vue/devtools-api": "^8.2.1",
     "chart.js": "^4.6.3",
     "chartjs-plugin-annotation": "^3.1.0",
