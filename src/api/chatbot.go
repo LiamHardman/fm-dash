@@ -181,20 +181,20 @@ func computeSquadBuckets(datasetID, club string) (map[string]chatSquadBucketStat
 	bests := make(map[string]int)
 	for i := range players {
 		player := players[i]
-		if !strings.EqualFold(player.Club, club) {
+		if !strings.EqualFold(player.Club(), club) {
 			continue
 		}
-		if len(player.ShortPositions) == 0 {
+		if len(player.ShortPositions()) == 0 {
 			continue
 		}
-		bucket := chatPositionBucket(player.ShortPositions[0])
+		bucket := chatPositionBucket(player.ShortPositions()[0])
 		if bucket == "" {
 			continue
 		}
-		sums[bucket] += player.Overall
+		sums[bucket] += player.Overall()
 		counts[bucket]++
-		if player.Overall > bests[bucket] {
-			bests[bucket] = player.Overall
+		if player.Overall() > bests[bucket] {
+			bests[bucket] = player.Overall()
 		}
 	}
 	if len(counts) == 0 {
@@ -244,8 +244,8 @@ func renderCompareSquadsTable(clubA string, statsA map[string]chatSquadBucketSta
 func resolveBasedInNation(squad []Player) string {
 	counts := make(map[string]int)
 	for i := range squad {
-		if squad[i].BasedIn != "" {
-			counts[squad[i].BasedIn]++
+		if squad[i].BasedIn() != "" {
+			counts[squad[i].BasedIn()]++
 		}
 	}
 	best, bestCount := "", 0

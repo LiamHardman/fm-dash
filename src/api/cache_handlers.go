@@ -98,13 +98,13 @@ func generateDataHash(ctx context.Context, players []Player) string {
 
 	// First 5 players
 	for i := 0; i < sampleSize && i < len(players); i++ {
-		sampleData += fmt.Sprintf("%s:%d:%s;", players[i].Name, players[i].Overall, players[i].Club)
+		sampleData += fmt.Sprintf("%s:%d:%s;", players[i].Name, players[i].Overall(), players[i].Club())
 	}
 
 	// Last 5 players (if dataset is large enough)
 	if len(players) > sampleSize*2 {
 		for i := len(players) - sampleSize; i < len(players); i++ {
-			sampleData += fmt.Sprintf("%s:%d:%s;", players[i].Name, players[i].Overall, players[i].Club)
+			sampleData += fmt.Sprintf("%s:%d:%s;", players[i].Name, players[i].Overall(), players[i].Club())
 		}
 	}
 

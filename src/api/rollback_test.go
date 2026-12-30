@@ -446,7 +446,7 @@ func createTestDataset(ctx context.Context, namePrefix string, playerCount int) 
 	players := make([]Player, playerCount)
 
 	for i := 0; i < playerCount; i++ {
-		players[i] = Player{
+		players[i] = newPlayer(PlayerFields{
 			UID:                 int64(i + 1),
 			Name:                fmt.Sprintf("%s Player %d", namePrefix, i+1),
 			Position:            "ST",
@@ -471,7 +471,7 @@ func createTestDataset(ctx context.Context, namePrefix string, playerCount int) 
 			BestRoleOverall:     "Advanced Forward",
 			TransferValueAmount: int64((i%50 + 1) * 1000000),
 			WageAmount:          int64((i%100 + 10) * 1000),
-		}.WithRoles([]RoleOverallScore{
+		}).WithRoles([]RoleOverallScore{
 			{RoleName: "Advanced Forward", Score: 70 + i%20},
 		}).WithMaps(PlayerMaps{Raw: map[string]string{"Pace": fmt.Sprintf("%d", 10+i%10)}, Attrs: map[string]int{"Pace": 10 + i%10}, Stats: map[string]float64{"Goals": float64(i%20) + 0.5}, Percentiles: map[string]map[string]float64{"Goals": {"90th": float64(i%100) / 100.0}}})
 	}
@@ -554,7 +554,7 @@ func createTestDatasetWithSpecialChars(ctx context.Context) DatasetData {
 
 	dataset := DatasetData{
 		Players: []Player{
-			Player{
+			newPlayer(PlayerFields{
 				UID:                 1,
 				Name:                "José María Ñoño",
 				Position:            "GK/CB",
@@ -569,7 +569,7 @@ func createTestDatasetWithSpecialChars(ctx context.Context) DatasetData {
 				ParsedPositions:     []string{"GK", "CB"},
 				ShortPositions:      []string{"GK", "CB"},
 				PositionGroups:      []string{"Defence"},
-			}.WithRoles([]RoleOverallScore{{RoleName: "Goalkeeper", Score: 85}}).WithMaps(PlayerMaps{Raw: map[string]string{"special": "ñáéíóú"}, Attrs: map[string]int{"test": 100}, Stats: map[string]float64{"rating": 8.5}, Percentiles: map[string]map[string]float64{"overall": {"percentile": 95.0}}}),
+			}).WithRoles([]RoleOverallScore{{RoleName: "Goalkeeper", Score: 85}}).WithMaps(PlayerMaps{Raw: map[string]string{"special": "ñáéíóú"}, Attrs: map[string]int{"test": 100}, Stats: map[string]float64{"rating": 8.5}, Percentiles: map[string]map[string]float64{"overall": {"percentile": 95.0}}}),
 		},
 		CurrencySymbol: "€",
 	}
@@ -592,8 +592,8 @@ func assertDatasetEqual(t *testing.T, expected, actual DatasetData) {
 			actualPlayer := actual.Players[i]
 			assert.Equal(t, expectedPlayer.UID, actualPlayer.UID, "Player UID should match")
 			assert.Equal(t, expectedPlayer.Name, actualPlayer.Name, "Player name should match")
-			assert.Equal(t, expectedPlayer.Position, actualPlayer.Position, "Player position should match")
-			assert.Equal(t, expectedPlayer.Club, actualPlayer.Club, "Player club should match")
+			assert.Equal(t, expectedPlayer.Position(), actualPlayer.Position(), "Player position should match")
+			assert.Equal(t, expectedPlayer.Club(), actualPlayer.Club(), "Player club should match")
 			// Add more field comparisons as needed
 		}
 	}

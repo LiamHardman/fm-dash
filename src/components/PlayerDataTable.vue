@@ -203,6 +203,10 @@ export default {
     // How each player's Overall moved (see fetchOverallTrends). Adds the Progress column, which
     // is empty for players without.
     trends: { type: Object, default: null },
+    // For players that the server sorted and cut to the first of many: { total, maxTotalStats,
+    // summary }, the last being the Dataset's (see fetchDatasetSummary). The page then answers
+    // update:sort with new players.
+    served: { type: Object, default: null },
     // Columns of the stats being filtered by (see statColumn()). They follow the name, where
     // they stay in view beside the stats panel.
     statColumns: { type: Array, default: () => [] },
@@ -245,14 +249,24 @@ export default {
 
     // Initialize composables
     // 'save' when the Dataset carries true CA (save import), else 'estimated'.
-    const caSource = computed(() => caSourceOf(props.players))
+    const caSource = computed(() =>
+      props.served
+        ? props.served.summary.saveCa
+          ? 'save'
+          : 'estimated'
+        : caSourceOf(props.players)
+    )
     // Hidden-attribute columns exist only with the Settings toggle on and a save Dataset.
     const hiddenAttributesAvailable = computed(
-      () => uiStore.showHiddenAttributes && hasHiddenAttributes(props.players)
+      () =>
+        uiStore.showHiddenAttributes &&
+        (props.served
+          ? props.served.summary.hiddenAttributes.length > 0
+          : hasHiddenAttributes(props.players))
     )
     // The Inf chip column appears only for a save import where some player carries flags.
     const infAvailable = computed(
-      () => infFlagsAvailable(props.players) || infFlagsAvailable(playerStore.allPlayers)
+      () => infFlagsAvailable(props.players) || Boolean(playerStore.summary?.inf)
     )
     // Apart, so that new trends don't make the columns anew.
     const showTrend = computed(() => Boolean(props.trends))
@@ -421,11 +435,20 @@ export default {
       goalkeeper: props.isGoalkeeperView,
       ...(sortKey.value === 'trend' && { read: (player) => trendChange(trendOf(player)?.values) }),
     }))
-    const { sortedPlayers, totalSortedCount, isSliced } = usePlayerSorting(
-      () => props.players || [],
+    const {
+      sortedPlayers: sortedHere,
+      totalSortedCount: countHere,
+      isSliced: isSlicedHere,
+    } = usePlayerSorting(
+      () => (props.served ? [] : props.players || []),
       sortSpecification,
       MAX_DISPLAY_PLAYERS
     )
+    const sortedPlayers = computed(() => (props.served ? props.players : sortedHere.value))
+    const isSliced = computed(() =>
+      props.served ? props.served.total > props.players.length : isSlicedHere.value
+    )
+    const totalSortedCount = computed(() => props.served?.total ?? countHere.value)
 
     const pagesNumber = computed(() => {
       if (
@@ -706,6 +729,7 @@ export default {
 
     // Dynamic max values for gauge columns where the scale is data-relative (e.g. TotalStats)
     const maxTotalStats = computed(() => {
+      if (props.served) return props.served.maxTotalStats || 1
       let max = 0
       for (const { totalStats } of props.players || []) {
         if (typeof totalStats === 'number' && totalStats > max) max = totalStats

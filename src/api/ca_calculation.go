@@ -200,7 +200,7 @@ func casForPosition(attribute func(string) float64, shortPositionKey string) (fl
 //
 // Output is on a 0–200 scale, mirroring Football Manager's internal CA range.
 func CalculateCAS(player *Player) int {
-	if len(player.ShortPositions) == 0 {
+	if len(player.ShortPositions()) == 0 {
 		return 0
 	}
 
@@ -211,7 +211,7 @@ func CalculateCAS(player *Player) int {
 	}
 
 	maxCA := 0
-	for _, shortPos := range player.ShortPositions {
+	for _, shortPos := range player.ShortPositions() {
 		ca := calculateCASForPosition(attrs, shortPos)
 		if ca > maxCA {
 			maxCA = ca

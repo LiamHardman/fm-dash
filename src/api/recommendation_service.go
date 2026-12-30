@@ -22,7 +22,7 @@ func RecommendSignings(players []Player, criteria SigningCriteria) (any, error) 
 	squad := filterByClub(players, criteria.Club)
 	names := map[string]bool{}
 	match := func(p Player) bool {
-		for _, pos := range p.ShortPositions {
+		for _, pos := range p.ShortPositions() {
 			for _, wanted := range criteria.Positions {
 				if pos == wanted {
 					return true
@@ -35,11 +35,11 @@ func RecommendSignings(players []Player, criteria SigningCriteria) (any, error) 
 	for _, p := range squad {
 		names[p.Name] = true
 		maxValue = max(maxValue, p.TransferValueAmount)
-		if p.Overall > 0 {
-			total += p.Overall
+		if p.Overall() > 0 {
+			total += p.Overall()
 			count++
 			if match(p) {
-				lowest = min(lowest, p.Overall)
+				lowest = min(lowest, p.Overall())
 			}
 		}
 	}
@@ -66,7 +66,7 @@ func RecommendSignings(players []Player, criteria SigningCriteria) (any, error) 
 	}
 	result := []Player{}
 	for _, p := range players {
-		if !match(p) || names[p.Name] || p.Overall < minimum || p.Overall > maximum || p.TransferValueAmount > maxValue {
+		if !match(p) || names[p.Name] || p.Overall() < minimum || p.Overall() > maximum || p.TransferValueAmount > maxValue {
 			continue
 		}
 		result = append(result, p)

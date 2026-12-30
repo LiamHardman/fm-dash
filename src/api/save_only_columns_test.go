@@ -42,11 +42,11 @@ func allSaveOnlyCells() []string {
 
 func TestSaveOnlyColumnsFillNewFields(t *testing.T) {
 	player := saveOnlyRow(t, allSaveOnlyHeaders, allSaveOnlyCells())
-	if player.SaveCA != 152 || player.PA != 171 {
-		t.Errorf("SaveCA/PA = %d/%d, want 152/171", player.SaveCA, player.PA)
+	if player.SaveCA() != 152 || player.PA() != 171 {
+		t.Errorf("SaveCA/PA = %d/%d, want 152/171", player.SaveCA(), player.PA())
 	}
-	if player.Inf != "Inj, Loa" {
-		t.Errorf("Inf = %q", player.Inf)
+	if player.Inf() != "Inj, Loa" {
+		t.Errorf("Inf = %q", player.Inf())
 	}
 	if player.HiddenCount() != 13 || player.HiddenValue("Consistency") != 3 ||
 		player.HiddenValue("Temperament") != 7 {
@@ -69,14 +69,14 @@ func TestSaveSquadColumns(t *testing.T) {
 		"Everton", "Premier League", "2049-05-31"})
 	check := func(p Player) {
 		t.Helper()
-		if p.ContractEnd != "2049-06-30" || p.ContractDays != 378 || p.Condition != 92 || p.Sharpness != 74 || p.TeamSlot != 3 {
-			t.Errorf("got %q %d %d %d %d", p.ContractEnd, p.ContractDays, p.Condition, p.Sharpness, p.TeamSlot)
+		if p.ContractEnd() != "2049-06-30" || p.ContractDays() != 378 || p.Condition() != 92 || p.Sharpness() != 74 || p.TeamSlot() != 3 {
+			t.Errorf("got %q %d %d %d %d", p.ContractEnd(), p.ContractDays(), p.Condition(), p.Sharpness(), p.TeamSlot())
 		}
-		if p.ClubJoinDate != "2041-07-01" || strings.Join(p.SecondNationalities, "|") != "Spain|Atlantis" {
-			t.Errorf("club join date %q, second nationalities %v", p.ClubJoinDate, p.SecondNationalities)
+		if p.ClubJoinDate() != "2041-07-01" || strings.Join(p.SecondNationalities(), "|") != "Spain|Atlantis" {
+			t.Errorf("club join date %q, second nationalities %v", p.ClubJoinDate(), p.SecondNationalities())
 		}
-		if p.ParentClub != "Everton" || p.ParentDivision != "Premier League" || p.LoanEnd != "2049-05-31" {
-			t.Errorf("loan: got %q %q %q", p.ParentClub, p.ParentDivision, p.LoanEnd)
+		if p.ParentClub() != "Everton" || p.ParentDivision() != "Premier League" || p.LoanEnd() != "2049-05-31" {
+			t.Errorf("loan: got %q %q %q", p.ParentClub(), p.ParentDivision(), p.LoanEnd())
 		}
 	}
 	check(player)
@@ -92,20 +92,20 @@ func TestSaveSquadColumns(t *testing.T) {
 	check(*back)
 
 	without := saveOnlyRow(t, nil, nil)
-	if player.Overall != without.Overall || player.RawAttrCount() != without.RawAttrCount() {
+	if player.Overall() != without.Overall() || player.RawAttrCount() != without.RawAttrCount() {
 		t.Errorf("squad columns reached the ratings or the raw attributes")
 	}
 	bad := saveOnlyRow(t, headers, []string{"30/6/2049", "-1", "101", "x", "0", "1/7/2041", " , ", "", "", "31/5/2049"})
-	if bad.ContractEnd != "" || bad.ContractDays != 0 || bad.Condition != 0 || bad.Sharpness != 0 || bad.TeamSlot != 0 ||
-		bad.ClubJoinDate != "" || bad.SecondNationalities != nil || bad.LoanEnd != "" {
+	if bad.ContractEnd() != "" || bad.ContractDays() != 0 || bad.Condition() != 0 || bad.Sharpness() != 0 || bad.TeamSlot() != 0 ||
+		bad.ClubJoinDate() != "" || bad.SecondNationalities() != nil || bad.LoanEnd() != "" {
 		t.Errorf("invalid cells were kept: %+v", bad)
 	}
 }
 
 func TestSaveOnlyColumnsAbsentFromOrdinaryImports(t *testing.T) {
 	player := saveOnlyRow(t, nil, nil)
-	if player.SaveCA != 0 || player.PA != 0 || player.Inf != "" || player.HasHidden() {
-		t.Errorf("ordinary import got save-only values: %d %d %q %v", player.SaveCA, player.PA, player.Inf, player.HiddenCopy())
+	if player.SaveCA() != 0 || player.PA() != 0 || player.Inf() != "" || player.HasHidden() {
+		t.Errorf("ordinary import got save-only values: %d %d %q %v", player.SaveCA(), player.PA(), player.Inf(), player.HiddenCopy())
 	}
 }
 
@@ -113,14 +113,14 @@ func TestSaveOnlyColumnsDropOutOfRangeValues(t *testing.T) {
 	player := saveOnlyRow(t,
 		[]string{"CA", "PA", "Consistency", "Dirtiness", "Ambition", "Inf"},
 		[]string{"201", "-5", "21", "0", "x", "  Wnt  "})
-	if player.SaveCA != 0 || player.PA != 0 {
-		t.Errorf("SaveCA/PA = %d/%d, want 0/0", player.SaveCA, player.PA)
+	if player.SaveCA() != 0 || player.PA() != 0 {
+		t.Errorf("SaveCA/PA = %d/%d, want 0/0", player.SaveCA(), player.PA())
 	}
 	if player.HiddenCount() != 0 {
 		t.Errorf("HiddenAttributes = %v, want none", player.HiddenCopy())
 	}
-	if player.Inf != "Wnt" {
-		t.Errorf("Inf = %q, want trimmed Wnt", player.Inf)
+	if player.Inf() != "Wnt" {
+		t.Errorf("Inf = %q, want trimmed Wnt", player.Inf())
 	}
 }
 
@@ -130,9 +130,9 @@ func TestHiddenAttributesDoNotChangeRatings(t *testing.T) {
 	if hiddenOnly.HiddenCount() != 13 {
 		t.Fatalf("hidden attributes not parsed: %v", hiddenOnly.HiddenCopy())
 	}
-	if without.Overall != hiddenOnly.Overall || without.MBR != hiddenOnly.MBR || without.CA != hiddenOnly.CA {
+	if without.Overall() != hiddenOnly.Overall() || without.MBR() != hiddenOnly.MBR() || without.CA() != hiddenOnly.CA() {
 		t.Errorf("ratings changed: overall %d/%d, MBR %d/%d, CA %d/%d",
-			without.Overall, hiddenOnly.Overall, without.MBR, hiddenOnly.MBR, without.CA, hiddenOnly.CA)
+			without.Overall(), hiddenOnly.Overall(), without.MBR(), hiddenOnly.MBR(), without.CA(), hiddenOnly.CA())
 	}
 	if without.RoleOverallCount() != hiddenOnly.RoleOverallCount() {
 		t.Fatal("role overall count changed")
@@ -154,15 +154,15 @@ func TestSaveOnlyFieldsProtoRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if back.SaveCA != 152 || back.PA != 171 || back.Inf != "Inj, Loa" || back.HiddenCount() != 13 ||
+	if back.SaveCA() != 152 || back.PA() != 171 || back.Inf() != "Inj, Loa" || back.HiddenCount() != 13 ||
 		back.HiddenValue("Ambition") != 18 {
-		t.Errorf("round trip lost save-only fields: %d %d %q %v", back.SaveCA, back.PA, back.Inf, back.HiddenCopy())
+		t.Errorf("round trip lost save-only fields: %d %d %q %v", back.SaveCA(), back.PA(), back.Inf(), back.HiddenCopy())
 	}
 
 	empty := saveOnlyRow(t, nil, nil)
 	protoEmpty, _ := empty.ToProto(context.Background())
 	backEmpty, _ := PlayerFromProto(context.Background(), protoEmpty)
-	if backEmpty.SaveCA != 0 || backEmpty.HasHidden() || backEmpty.Inf != "" {
+	if backEmpty.SaveCA() != 0 || backEmpty.HasHidden() || backEmpty.Inf() != "" {
 		t.Errorf("an ordinary player gained save-only fields: %+v", backEmpty.HiddenCopy())
 	}
 }
@@ -173,7 +173,7 @@ func TestSaveOnlyFieldsSurviveDeepCopies(t *testing.T) {
 		"FastDeepCopyPlayers": FastDeepCopyPlayers([]Player{player}),
 	} {
 		c := copies[0]
-		if c.SaveCA != 152 || c.PA != 171 || c.Inf != "Inj, Loa" || c.HiddenCount() != 13 {
+		if c.SaveCA() != 152 || c.PA() != 171 || c.Inf() != "Inj, Loa" || c.HiddenCount() != 13 {
 			t.Errorf("%s lost save-only fields", name)
 			continue
 		}

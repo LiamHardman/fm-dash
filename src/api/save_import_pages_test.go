@@ -20,10 +20,10 @@ func squadFor(club, division string, overall int) []Player {
 	positions := []string{"GK", "DR", "DC", "DC", "DL", "MR", "MC", "MC", "ML", "ST", "ST"}
 	players := make([]Player, len(positions))
 	for i, position := range positions {
-		players[i] = Player{
+		players[i] = newPlayer(PlayerFields{
 			UID: int64(len(club)*1000 + i + 1), Name: fmt.Sprintf("%s %d", club, i), Club: club, Division: division,
 			Nationality: "Norway", Position: position, ShortPositions: []string{position}, Overall: overall,
-		}
+		})
 	}
 	return players
 }
@@ -39,7 +39,7 @@ func TestCalculateTeamRatings(t *testing.T) {
 
 	// A role overall at the position beats the general Overall; roles elsewhere don't count.
 	for i := range squad {
-		if squad[i].ShortPositions[0] == "ST" {
+		if squad[i].ShortPositions()[0] == "ST" {
 			squad[i].SetRoleOveralls([]RoleOverallScore{{RoleName: "ST - Poacher", Score: 80}, {RoleName: "AMC - Playmaker", Score: 99}})
 		}
 	}
@@ -93,7 +93,8 @@ func TestTeamDataRatingsAndDivision(t *testing.T) {
 	english := squadFor("Everton", "Premier League", 70)
 	chilean := squadFor("Everton", "", 50)
 	for i := range english {
-		english[i].SaveCA, chilean[i].SaveCA = 120, 80
+		english[i].SetSaveCA(120)
+		chilean[i].SetSaveCA(80)
 		chilean[i].UID += 10_000
 		chilean[i].Name = "Chilean " + chilean[i].Name
 	}
@@ -102,7 +103,7 @@ func TestTeamDataRatingsAndDivision(t *testing.T) {
 	// Not from a save: a loan row's other division must not drop the player.
 	const csvID = "team-data-csv"
 	csvSquad := squadFor("Everton", "Premier League", 70)
-	csvSquad[0].Division = "Championship"
+	csvSquad[0].SetDivision("Championship")
 	SetPlayerData(csvID, csvSquad, "£")
 
 	type teamData struct {
@@ -155,11 +156,15 @@ func TestTeamDataLoanedOut(t *testing.T) {
 	everton := squadFor("Everton", "Premier League", 70)
 	other := squadFor("Leeds", "Championship", 90)
 	for i := range everton {
-		everton[i].SaveCA, other[i].SaveCA = 120, 150
+		everton[i].SetSaveCA(120)
+		other[i].SetSaveCA(150)
 		other[i].UID += 10_000
 	}
-	other[0].ParentClub, other[0].ParentDivision, other[0].LoanEnd = "Everton", "Premier League", "2049-05-31"
-	other[1].ParentClub, other[1].ParentDivision = "Everton", "Primera" // the Chilean club
+	other[0].SetParentClub("Everton")
+	other[0].SetParentDivision("Premier League")
+	other[0].SetLoanEnd("2049-05-31")
+	other[1].SetParentClub("Everton")
+	other[1].SetParentDivision("Primera") // the Chilean club
 	SetPlayerData(id, append(everton, other...), "£")
 
 	req := httptest.NewRequest(http.MethodGet, "/api/team-data/"+id+"/team/Everton?division=Premier%20League", nil)
@@ -254,8 +259,8 @@ func TestLeagueSectionRatingsComeFromTopTeams(t *testing.T) {
 		for j := range squad {
 			squad[j].UID = int64(i*100 + j + 1)
 			// The two weakest clubs have the best strikers: they must not count.
-			if i < 2 && squad[j].ShortPositions[0] == "ST" {
-				squad[j].Overall = 99
+			if i < 2 && squad[j].ShortPositions()[0] == "ST" {
+				squad[j].SetOverall(99)
 			}
 		}
 		players = append(players, squad...)
@@ -263,7 +268,9 @@ func TestLeagueSectionRatingsComeFromTopTeams(t *testing.T) {
 	// "Another League" ties with "League" on overall and must always be listed first.
 	for _, p := range players {
 		p.UID += 10_000
-		p.Name, p.Club, p.Division = "Other "+p.Name, "Other "+p.Club, "Another League"
+		p.Name = "Other " + p.Name
+		p.SetClub("Other " + p.Club())
+		p.SetDivision("Another League")
 		players = append(players, p)
 	}
 

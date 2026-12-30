@@ -20,13 +20,13 @@
         <tr
           v-for="row in rows"
           :key="row.key"
-          :class="{ selected: row.player === selected, hovered: row.player === hovered }"
-          @click="$emit('select', row.player)"
-          @mouseenter="$emit('hover', row.player)"
+          :class="{ selected: row.player.uid === selected, hovered: row.player.uid === hovered }"
+          @click="$emit('select', row.player.uid, row.at)"
+          @mouseenter="$emit('hover', row.player.uid)"
           @mouseleave="$emit('hover', null)"
         >
           <td>
-            <button type="button" class="results__name" :aria-pressed="row.player === selected">
+            <button type="button" class="results__name" :aria-pressed="row.player.uid === selected">
               <b><span>{{ row.player.name }}</span><abbr v-for="flag in row.flags" :key="flag.code" :title="flag.title" :class="flag.code">{{ flag.code }}</abbr></b>
               <small>{{ row.player.club || 'No club' }}, {{ row.positions }}</small>
             </button>
@@ -52,7 +52,7 @@
       </tbody>
     </table>
     <footer>
-      <q-btn v-if="results.length > shown" outline no-caps :label="`Show ${Math.min(PAGE, results.length - shown)} more`" @click="shown += PAGE" />
+      <q-btn v-if="Math.min(total, MOST) > shown" outline no-caps :label="`Show ${Math.min(PAGE, total - shown)} more`" @click="showTo(shown + PAGE)" />
       <span v-if="base">+ and − compare with {{ base.player.name }}, {{ base.rating }}</span>
       <span v-if="hiddenWithoutFee">
         {{ hiddenWithoutFee.toLocaleString() }} more {{ hiddenWithoutFee === 1 ? 'has' : 'have' }} no fee in the save and
@@ -70,25 +70,32 @@ import { describeInfCode, splitInfCodes } from '../../../utils/infFlags'
 import { contractDaysOf, contractText, feeText, gapClass, signed, wageOf } from '../need'
 
 const PAGE = 12
+const MOST = 1000 // that the server gives
 
 export default defineComponent({
   name: 'ResultsTable',
   props: {
     view: { type: String, required: true },
-    results: { type: Array, required: true }, // sorted, as { player, rating, value, peer? }
+    results: { type: Array, required: true }, // the first, as { player, rating, value, peer? }
+    total: { type: Number, required: true },
+    search: { type: String, required: true }, // what the results are for
     sort: { type: Object, required: true },
     base: { type: Object, default: null }, // whom to compare with
-    selected: { type: Object, default: null },
-    hovered: { type: Object, default: null },
+    selected: { type: [Number, String], default: null }, // uids
+    hovered: { type: [Number, String], default: null },
     showContracts: { type: Boolean, default: true },
     hiddenWithoutFee: { type: Number, default: 0 },
     currencySymbol: { type: String, required: true },
   },
-  emits: ['sort', 'select', 'hover'],
-  setup(props) {
+  emits: ['sort', 'select', 'show', 'hover'],
+  setup(props, { emit }) {
     const shown = ref(PAGE)
+    const showTo = (count) => {
+      shown.value = count
+      emit('show', count)
+    }
     watch(
-      () => props.results,
+      () => props.search,
       () => {
         shown.value = PAGE
       }
@@ -96,8 +103,8 @@ export default defineComponent({
     // A player selected in the chart may be further down the list.
     watch(
       () => props.selected,
-      (player) => {
-        const index = props.results.findIndex((result) => result.player === player)
+      (uid) => {
+        const index = props.results.findIndex(({ player }) => player.uid === uid)
         if (index >= shown.value) shown.value = Math.ceil((index + 1) / PAGE) * PAGE
       }
     )
@@ -148,6 +155,7 @@ export default defineComponent({
         return {
           ...result,
           key: `${player.uid}-${index}`,
+          at: index,
           positions: getPlayerShortPositions(player).join(' '),
           flags: splitInfCodes(player.inf).map((code) => ({ code, title: describeInfCode(code) })),
           gain,
@@ -160,7 +168,7 @@ export default defineComponent({
       })
     )
 
-    return { PAGE, shown, columns, valueColumn, rows, zero, gapClass, signed }
+    return { PAGE, MOST, shown, showTo, columns, valueColumn, rows, zero, gapClass, signed }
   },
 })
 </script>

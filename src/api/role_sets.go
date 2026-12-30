@@ -156,16 +156,16 @@ func sortRoleScores(roles []RoleOverallScore) {
 // possession. Overall is the mean of every distinct role-style category, duty variants like
 // Cover/Defend/Stopper collapsed to their best score (see CalculateMeanCategoryOverall).
 func setRoleRatings(player *Player, attrs attrSource, set RoleSet) {
-	inPossession, outOfPossession := rateRoles(attrs, player.ShortPositions, set)
+	inPossession, outOfPossession := rateRoles(attrs, player.ShortPositions(), set)
 	player.SetRoleOveralls(inPossession)
 	player.SetOutOfPossessionRoles(outOfPossession)
-	player.BestRoleOverall = ""
+	player.SetBestRoleOverall("")
 	if len(inPossession) > 0 {
-		player.BestRoleOverall = inPossession[0].RoleName
+		player.SetBestRoleOverall(inPossession[0].RoleName)
 	}
 	// Preserve imported/precomputed overalls for sparse test or cached records.
-	if mean := CalculateMeanCategoryOverall(inPossession); mean > 0 || player.Overall == 0 {
-		player.Overall = mean
+	if mean := CalculateMeanCategoryOverall(inPossession); mean > 0 || player.Overall() == 0 {
+		player.SetOverall(mean)
 	}
 }
 

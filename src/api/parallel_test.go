@@ -121,7 +121,7 @@ func TestTopTeamsOrderIsStable(t *testing.T) {
 	var players []Player
 	for club := range 60 {
 		for i := range 5 {
-			players = append(players, Player{Name: fmt.Sprintf("P%d-%d", club, i), Club: fmt.Sprintf("Club %02d", club)})
+			players = append(players, newPlayer(PlayerFields{Name: fmt.Sprintf("P%d-%d", club, i), Club: fmt.Sprintf("Club %02d", club)}))
 		}
 	}
 	want := processTopTeamsData(players, 10)

@@ -622,7 +622,7 @@ func readLegacyJSON(r io.Reader) (storedPlayers, error) {
 		return storedPlayers{}, err
 	}
 	if out.currency == legacyProtobufMarker && len(out.players) == 1 && out.players[0].UID == -1 && out.players[0].Name == "__PROTOBUF_DATA__" {
-		data, err := base64.StdEncoding.DecodeString(out.players[0].Position)
+		data, err := base64.StdEncoding.DecodeString(out.players[0].Position())
 		if err != nil {
 			return storedPlayers{}, fmt.Errorf("legacy base64 protobuf dataset: %w", err)
 		}

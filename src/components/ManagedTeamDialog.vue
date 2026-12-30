@@ -63,7 +63,8 @@
 </template>
 
 <script>
-import { computed, defineComponent, ref, watch } from 'vue'
+import { defineComponent, ref, watch } from 'vue'
+import { fetchClubDivisions } from '../services/datasetPlayers'
 
 export default defineComponent({
   name: 'ManagedTeamDialog',
@@ -71,7 +72,6 @@ export default defineComponent({
     show: { type: Boolean, default: false },
     datasetId: { type: String, default: null },
     clubs: { type: Array, default: () => [] },
-    players: { type: Array, default: () => [] },
     initialClub: { type: String, default: '' },
     initialDivision: { type: String, default: '' },
   },
@@ -95,20 +95,24 @@ export default defineComponent({
     // Every division any player at the chosen club plays in, most-common first — so the
     // auto-fill lands on the right value even if a club's players disagree on division
     // (data-quality edge case), while still leaving the field editable.
-    const divisionOptions = computed(() => {
-      if (!club.value) return []
-      const counts = new Map()
-      for (const p of props.players) {
-        if (p.club !== club.value) continue
-        const d = p.division
-        if (!d || !d.trim()) continue
-        counts.set(d, (counts.get(d) || 0) + 1)
+    const divisionOptions = ref([])
+    async function loadDivisions() {
+      const asked = club.value
+      divisionOptions.value = []
+      if (!asked || !props.datasetId) return
+      try {
+        const divisions = await fetchClubDivisions(props.datasetId, asked)
+        if (asked === club.value) divisionOptions.value = divisions
+      } catch (e) {
+        console.error("[ManagedTeamDialog] failed to load the club's divisions", e)
       }
-      return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([d]) => d)
-    })
+    }
 
-    function onClubChange() {
-      division.value = divisionOptions.value[0] || ''
+    async function onClubChange() {
+      const asked = club.value
+      division.value = ''
+      await loadDivisions()
+      if (asked === club.value) division.value = divisionOptions.value[0] || ''
     }
 
     watch(
@@ -117,8 +121,10 @@ export default defineComponent({
         if (visible) {
           club.value = props.initialClub || ''
           division.value = props.initialDivision || ''
+          loadDivisions()
         }
-      }
+      },
+      { immediate: true }
     )
 
     async function save() {

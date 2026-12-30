@@ -67,7 +67,7 @@ func (hss *HybridSearchService) comprehensiveSearch(datasetID, query string, res
 
 // Helper formatting functions
 func formatPlayerDescriptionFromPtr(player *Player) string {
-	return player.Club + " • " + player.Division + " (" + formatOverall(player.Overall) + " OVR)"
+	return player.Club() + " • " + player.Division() + " (" + formatOverall(player.Overall()) + " OVR)"
 }
 
 func formatPlayerURLFromPtr(player *Player) string {

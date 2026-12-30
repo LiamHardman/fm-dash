@@ -23,9 +23,9 @@ func SaveAnalysis(players []Player) any {
 	counts := map[string]int{}
 	roleOrder := []string{}
 	for _, p := range players {
-		ca := int(math.Floor(float64(p.CA)*99/200 + .5))
-		points = append(points, SaveAnalysisPoint{p.UID, p.Name, p.CA, ca, p.Overall, p.Overall - ca, p.Age, p.TransferValueAmount})
-		role := p.BestRoleOverall
+		ca := int(math.Floor(float64(p.CA())*99/200 + .5))
+		points = append(points, SaveAnalysisPoint{p.UID, p.Name, p.CA(), ca, p.Overall(), p.Overall() - ca, p.Age(), p.TransferValueAmount})
+		role := p.BestRoleOverall()
 		if role == "" {
 			role = "Unknown"
 		}
@@ -66,7 +66,7 @@ func PerformanceAnalysis(players []Player) any {
 	}
 	ratings := make([]int, len(players))
 	for i, p := range players {
-		ratings[i] = p.Overall
+		ratings[i] = p.Overall()
 	}
 	sort.Sort(sort.Reverse(sort.IntSlice(ratings)))
 	threshold := 0
@@ -75,7 +75,7 @@ func PerformanceAnalysis(players []Player) any {
 	}
 	minutes := []float64{}
 	for _, p := range players {
-		if p.Overall >= threshold {
+		if p.Overall() >= threshold {
 			minutes = append(minutes, p.StatValue("Mins"))
 		}
 	}

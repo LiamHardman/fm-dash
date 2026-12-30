@@ -518,7 +518,7 @@ func extractRolesFromPlayers(players []Player) []string {
 		}
 
 		// Extract roles from position groups
-		for _, positionGroup := range player.PositionGroups {
+		for _, positionGroup := range player.PositionGroups() {
 			if positionGroup != "" {
 				roleSet[positionGroup] = true
 			}
@@ -552,20 +552,18 @@ func basicEchoPlayer(p *Player) {
 	if !p.HasPercentiles() {
 		p.InitPercentiles()
 	}
-	if p.ShortPositions == nil {
-		p.ShortPositions = make([]string, 0)
+	orEmpty := func(list []string) []string {
+		if list == nil {
+			return []string{}
+		}
+		return list
 	}
-	if p.ParsedPositions == nil {
-		p.ParsedPositions = make([]string, 0)
-	}
-	if p.PositionGroups == nil {
-		p.PositionGroups = make([]string, 0)
-	}
+	p.SetPositionLists(orEmpty(p.ParsedPositions()), orEmpty(p.ShortPositions()), orEmpty(p.PositionGroups()))
 	if !p.HasRoleOveralls() {
 		p.SetRoleOveralls(make([]RoleOverallScore, 0))
 	}
-	if p.Overall == 0 {
-		p.Overall = 50 // Default value
+	if p.Overall() == 0 {
+		p.SetOverall(50) // Default value
 	}
 }
 
@@ -616,23 +614,23 @@ func logTop25OverallPlayers(players []Player) {
 	// Sort an index slice: players may be a shared Dataset.
 	order := datasetIndices(len(players))
 	sort.Slice(order, func(i, j int) bool {
-		return players[order[i]].Overall > players[order[j]].Overall
+		return players[order[i]].Overall() > players[order[j]].Overall()
 	})
 
 	// Log top 25
 	LogInfo("=== TOP 25 OVERALL RATING PLAYERS (WITH MBR BREAKDOWN) ===")
 	for i := 0; i < 25 && i < len(order); i++ {
 		player := players[order[i]]
-		ageInt, _ := strconv.Atoi(player.Age)
-		valueScore := getExpectedValuePerRating(float64(player.Overall))
-		baseRating := player.Overall / 2
+		ageInt, _ := strconv.Atoi(player.Age())
+		valueScore := getExpectedValuePerRating(float64(player.Overall()))
+		baseRating := player.Overall() / 2
 		ageModifier := getAgeModifier(ageInt)
-		mentalityModifier := getMentalityModifier(player.Personality)
+		mentalityModifier := getMentalityModifier(player.Personality())
 		valueScoreContribution := int(valueScore * 1.5)
 
 		// Calculate value score for logging
 		var calculatedValueScore float64
-		overall := float64(projectedOverall(ageInt, player.Overall, player.CA, player.PA))
+		overall := float64(projectedOverall(ageInt, player.Overall(), player.CA(), player.PA()))
 		transferValueMillions := float64(player.TransferValueAmount) / 1000000.0
 
 		if transferValueMillions > 0 {
@@ -695,11 +693,11 @@ func logTop25OverallPlayers(players []Player) {
 		}
 
 		LogInfo("Rank %d: %s (Age: %d, Overall: %d, Club: %s) - MBR: %d",
-			i+1, player.Name, ageInt, player.Overall, player.Club, player.MBR)
+			i+1, player.Name, ageInt, player.Overall(), player.Club(), player.MBR())
 		LogInfo("  Breakdown: Base=%d, Age=%d, Mentality=%d, ValueScore=%.2f (contribution=%d), TransferValuePenalty=%d, SalaryPenalty=%d, Potential=%d",
 			baseRating, ageModifier, mentalityModifier, calculatedValueScore, valueScoreContribution, transferValuePenalty, salaryPenalty,
-			getPotentialModifier(ageInt, player.CA, player.PA))
-		LogInfo("  Transfer Value: %s (Â£%d), Wage: Â£%d/week", player.TransferValue, player.TransferValueAmount, player.WageAmount)
+			getPotentialModifier(ageInt, player.CA(), player.PA()))
+		LogInfo("  Transfer Value: %s (Â£%d), Wage: Â£%d/week", player.TransferValue(), player.TransferValueAmount, player.WageAmount)
 	}
 	LogInfo("=== END TOP 25 OVERALL RATING PLAYERS ===")
 }

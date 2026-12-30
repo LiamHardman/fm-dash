@@ -21,7 +21,7 @@ func TestProtobufRequestResponseCycle(t *testing.T) {
 	// Set up test data
 	testDatasetID := "test-protobuf-cycle"
 	testPlayers := []Player{
-		{
+		newPlayer(PlayerFields{
 			UID:                 1,
 			Name:                "Test Player 1",
 			Position:            "ST",
@@ -35,8 +35,8 @@ func TestProtobufRequestResponseCycle(t *testing.T) {
 			WageAmount:          100000,
 			ShortPositions:      []string{"ST"},
 			PositionGroups:      []string{"Forward"},
-		},
-		{
+		}),
+		newPlayer(PlayerFields{
 			UID:                 2,
 			Name:                "Test Player 2",
 			Position:            "CM",
@@ -50,7 +50,7 @@ func TestProtobufRequestResponseCycle(t *testing.T) {
 			WageAmount:          80000,
 			ShortPositions:      []string{"CM"},
 			PositionGroups:      []string{"Midfielder"},
-		},
+		}),
 	}
 	testCurrency := "£"
 
@@ -573,13 +573,13 @@ func TestConcurrentProtobufRequests(t *testing.T) {
 	testDatasetID := "test-concurrent-protobuf"
 	testPlayers := make([]Player, 50)
 	for i := 0; i < 50; i++ {
-		testPlayers[i] = Player{
+		testPlayers[i] = newPlayer(PlayerFields{
 			UID:      int64(i + 1),
 			Name:     fmt.Sprintf("Player %d", i+1),
 			Position: "ST",
 			Age:      "25",
 			Overall:  80 + (i % 10),
-		}
+		})
 	}
 	testCurrency := "£"
 

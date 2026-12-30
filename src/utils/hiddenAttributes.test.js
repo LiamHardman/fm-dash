@@ -4,13 +4,10 @@ import { ref } from 'vue'
 import { usePlayerTableColumns } from '../composables/usePlayerTableColumns'
 import { useUiStore } from '../stores/uiStore'
 import {
-  activeHiddenFilters,
-  defaultHiddenFilters,
   HIDDEN_ATTRIBUTES,
   hasHiddenAttributes,
   hiddenAttributeColorValue,
   hiddenFilterKey,
-  passesHiddenFilters,
 } from './hiddenAttributes.js'
 import { sortPlayers } from './playerSorting.js'
 
@@ -61,43 +58,12 @@ describe('hasHiddenAttributes', () => {
   })
 })
 
-describe('hidden filters', () => {
-  const player = (hiddenAttributes) => ({ hiddenAttributes })
-
+describe('hiddenFilterKey', () => {
   it('uses a maximum for the three lower-is-better attributes', () => {
     expect(hiddenFilterKey('Consistency')).toBe('minHiddenConsistency')
     expect(hiddenFilterKey('Injury Proneness')).toBe('maxHiddenInjuryProneness')
     expect(hiddenFilterKey('Dirtiness')).toBe('maxHiddenDirtiness')
     expect(hiddenFilterKey('Controversy')).toBe('maxHiddenControversy')
-    const defaults = defaultHiddenFilters()
-    expect(defaults.minHiddenImportantMatches).toBe(0)
-    expect(defaults.maxHiddenInjuryProneness).toBe(20)
-    expect(activeHiddenFilters(defaults)).toEqual([])
-  })
-
-  it('applies minimums and maximums', () => {
-    const active = activeHiddenFilters({
-      ...defaultHiddenFilters(),
-      minHiddenConsistency: 14,
-      maxHiddenInjuryProneness: 8,
-    })
-    expect(active).toHaveLength(2)
-    expect(passesHiddenFilters(player({ Consistency: 15, 'Injury Proneness': 5 }), active)).toBe(
-      true
-    )
-    expect(passesHiddenFilters(player({ Consistency: 13, 'Injury Proneness': 5 }), active)).toBe(
-      false
-    )
-    expect(passesHiddenFilters(player({ Consistency: 15, 'Injury Proneness': 9 }), active)).toBe(
-      false
-    )
-  })
-
-  it('fails a player missing a value for an active filter', () => {
-    const active = activeHiddenFilters({ ...defaultHiddenFilters(), minHiddenAmbition: 10 })
-    expect(passesHiddenFilters(player({ Consistency: 15 }), active)).toBe(false)
-    expect(passesHiddenFilters({}, active)).toBe(false)
-    expect(passesHiddenFilters({}, [])).toBe(true)
   })
 })
 

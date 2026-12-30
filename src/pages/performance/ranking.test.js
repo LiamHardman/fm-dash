@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { CATEGORIES } from './config/categories'
-import { createPlayerMatcher } from './positions'
 import {
   averagePercentile,
   axisTicks,
@@ -76,24 +75,5 @@ describe('performance categories', () => {
         expect(stat.name, stat.key).toBeTruthy()
       }
     }
-  })
-})
-
-describe('createPlayerMatcher', () => {
-  const winger = { division: 'Serie A', shortPositions: ['MR', 'AMR'] }
-  const divisionOf = (p) => p.division
-
-  it('matches position groups and single positions', () => {
-    const matches = (positions) => createPlayerMatcher([], positions, divisionOf)(winger)
-    expect(matches([])).toBe(true)
-    expect(matches(['Attacker'])).toBe(true)
-    expect(matches(['Midfielder'])).toBe(true)
-    expect(matches(['AMR'])).toBe(true)
-    expect(matches(['Defender', 'ST'])).toBe(false)
-  })
-
-  it('matches the selected divisions', () => {
-    expect(createPlayerMatcher(['Serie A'], [], divisionOf)(winger)).toBe(true)
-    expect(createPlayerMatcher(['LaLiga'], [], divisionOf)(winger)).toBe(false)
   })
 })

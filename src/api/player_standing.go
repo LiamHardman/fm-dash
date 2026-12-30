@@ -24,7 +24,7 @@ type divisionScope struct {
 func (s divisionScope) includes(p *Player) bool {
 	switch s.filter {
 	case DivisionFilterSame:
-		return p.Division == s.division
+		return p.Division() == s.division
 	case DivisionFilterTop5:
 		return s.top.contain(p)
 	default:
@@ -54,11 +54,11 @@ type comparisonGroup struct {
 // when their division is out of scope.
 func comparisonGroupsOf(players []Player, subject *Player, scope divisionScope) []comparisonGroup {
 	broad := func(name string) func(*Player) bool {
-		return func(p *Player) bool { return slices.Contains(p.PositionGroups, name) }
+		return func(p *Player) bool { return slices.Contains(p.PositionGroups(), name) }
 	}
 	detailed := func(positions []string) func(*Player) bool {
 		return func(p *Player) bool {
-			return slices.ContainsFunc(p.ShortPositions, func(pos string) bool { return slices.Contains(positions, pos) })
+			return slices.ContainsFunc(p.ShortPositions(), func(pos string) bool { return slices.Contains(positions, pos) })
 		}
 	}
 	groups := []comparisonGroup{{name: "Global"}}
@@ -173,7 +173,7 @@ func performanceRanges(groups []comparisonGroup, subject *Player, minMinutes flo
 func divisionNames(players []Player) []string {
 	seen := make(map[string]bool)
 	for i := range players {
-		if division := players[i].Division; division != "" && division != "-" {
+		if division := players[i].Division(); division != "" && division != "-" {
 			seen[division] = true
 		}
 	}

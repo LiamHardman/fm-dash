@@ -51,9 +51,9 @@ func (p *Player) ToProto(ctx context.Context) (*proto.Player, error) {
 	}
 
 	// Position data
-	parsedPositionsCopy := p.ParsedPositions
-	shortPositionsCopy := p.ShortPositions
-	positionGroupsCopy := p.PositionGroups
+	parsedPositionsCopy := p.ParsedPositions()
+	shortPositionsCopy := p.ShortPositions()
+	positionGroupsCopy := p.PositionGroups()
 
 	// Include both FM attributes and performance statistics for calculations
 	essentialAttributes := make(map[string]string)
@@ -116,34 +116,34 @@ func (p *Player) ToProto(ctx context.Context) (*proto.Player, error) {
 	protoPlayer := &proto.Player{
 		Uid:                 p.UID,
 		Name:                p.Name,
-		Position:            p.Position,
-		Age:                 p.Age,
-		Club:                p.Club,
-		Division:            p.Division,
-		TransferValue:       p.TransferValue,
-		Wage:                p.Wage,
-		Personality:         p.Personality,
-		MediaHandling:       p.MediaHandling,
-		Nationality:         p.Nationality,
-		NationalityIso:      p.NationalityISO,
-		NationalityFifaCode: p.NationalityFIFACode,
+		Position:            p.Position(),
+		Age:                 p.Age(),
+		Club:                p.Club(),
+		Division:            p.Division(),
+		TransferValue:       p.TransferValue(),
+		Wage:                p.Wage(),
+		Personality:         p.Personality(),
+		MediaHandling:       p.MediaHandling(),
+		Nationality:         p.Nationality(),
+		NationalityIso:      p.NationalityISO(),
+		NationalityFifaCode: p.NationalityFIFACode(),
 		AttributeMasked:     p.AttributeMasked,
 
 		// Essential FIFA-style stats
-		Pac:     safeIntToInt32(p.PAC),
-		Sho:     safeIntToInt32(p.SHO),
-		Pas:     safeIntToInt32(p.PAS),
-		Dri:     safeIntToInt32(p.DRI),
-		Def:     safeIntToInt32(p.DEF),
-		Phy:     safeIntToInt32(p.PHY),
-		Gk:      safeIntToInt32(p.GK),
-		Div:     safeIntToInt32(p.DIV),
-		Han:     safeIntToInt32(p.HAN),
-		Ref:     safeIntToInt32(p.REF),
-		Kic:     safeIntToInt32(p.KIC),
-		Spd:     safeIntToInt32(p.SPD),
-		Pos:     safeIntToInt32(p.POS),
-		Overall: safeIntToInt32(p.Overall),
+		Pac:     safeIntToInt32(p.PAC()),
+		Sho:     safeIntToInt32(p.SHO()),
+		Pas:     safeIntToInt32(p.PAS()),
+		Dri:     safeIntToInt32(p.DRI()),
+		Def:     safeIntToInt32(p.DEF()),
+		Phy:     safeIntToInt32(p.PHY()),
+		Gk:      safeIntToInt32(p.GK()),
+		Div:     safeIntToInt32(p.DIV()),
+		Han:     safeIntToInt32(p.HAN()),
+		Ref:     safeIntToInt32(p.REF()),
+		Kic:     safeIntToInt32(p.KIC()),
+		Spd:     safeIntToInt32(p.SPD()),
+		Pos:     safeIntToInt32(p.POS()),
+		Overall: safeIntToInt32(p.Overall()),
 
 		// Position data
 		ParsedPositions: parsedPositionsCopy,
@@ -159,39 +159,39 @@ func (p *Player) ToProto(ctx context.Context) (*proto.Player, error) {
 		PerformancePercentiles:  performancePercentiles,
 
 		// Best role for display
-		BestRoleOverall: p.BestRoleOverall,
+		BestRoleOverall: p.BestRoleOverall(),
 
 		// Numeric values for sorting
 		TransferValueAmount: p.TransferValueAmount,
 		WageAmount:          p.WageAmount,
 
 		// Moneyball Rating and Total Stats
-		TotalStats: safeIntToInt32(p.TotalStats),
-		Mbr:        safeIntToInt32(p.MBR),
+		TotalStats: safeIntToInt32(p.TotalStats()),
+		Mbr:        safeIntToInt32(p.MBR()),
 
 		// Role-specific overall scores for tactical analysis
 		RoleSpecificOveralls: rolesToProto(p.RoleOverallsCopy()),
 		OutOfPossessionRoles: rolesToProto(p.OutOfPossessionRolesCopy()),
 
-		Ca:      safeIntToInt32(p.CA),
-		BasedIn: p.BasedIn,
+		Ca:      safeIntToInt32(p.CA()),
+		BasedIn: p.BasedIn(),
 
-		SaveCa:           safeIntToInt32(p.SaveCA),
-		Pa:               safeIntToInt32(p.PA),
+		SaveCa:           safeIntToInt32(p.SaveCA()),
+		Pa:               safeIntToInt32(p.PA()),
 		HiddenAttributes: hiddenAttributesToProto(p),
-		Inf:              p.Inf,
-		ContractEnd:      p.ContractEnd,
-		ContractDays:     safeIntToInt32(p.ContractDays),
-		Condition:        safeIntToInt32(p.Condition),
-		Sharpness:        safeIntToInt32(p.Sharpness),
-		TeamSlot:         safeIntToInt32(p.TeamSlot),
+		Inf:              p.Inf(),
+		ContractEnd:      p.ContractEnd(),
+		ContractDays:     safeIntToInt32(p.ContractDays()),
+		Condition:        safeIntToInt32(p.Condition()),
+		Sharpness:        safeIntToInt32(p.Sharpness()),
+		TeamSlot:         safeIntToInt32(p.TeamSlot()),
 
-		ClubJoinDate:        p.ClubJoinDate,
-		SecondNationalities: p.SecondNationalities,
+		ClubJoinDate:        p.ClubJoinDate(),
+		SecondNationalities: p.SecondNationalities(),
 
-		ParentClub:     p.ParentClub,
-		ParentDivision: p.ParentDivision,
-		LoanEnd:        p.LoanEnd,
+		ParentClub:     p.ParentClub(),
+		ParentDivision: p.ParentDivision(),
+		LoanEnd:        p.LoanEnd(),
 	}
 
 	return protoPlayer, nil
@@ -253,7 +253,7 @@ func playerFromProto(ctx context.Context, protoPlayer *proto.Player, formats *ra
 // raw attributes. formats are the raw-text format rules of the Dataset being loaded (nil:
 // defaultRawFormats).
 func fillPlayerFromProto(player *Player, protoPlayer *proto.Player, formats *rawFormats) int {
-	*player = Player{
+	*player = newPlayer(PlayerFields{
 		UID:                 protoPlayer.GetUid(),
 		Name:                protoPlayer.GetName(),
 		Position:            protoPlayer.GetPosition(),
@@ -310,7 +310,7 @@ func fillPlayerFromProto(player *Player, protoPlayer *proto.Player, formats *raw
 		ParentClub:     protoPlayer.GetParentClub(),
 		ParentDivision: protoPlayer.GetParentDivision(),
 		LoanEnd:        protoPlayer.GetLoanEnd(),
-	}.WithRoles(rolesFromProto(protoPlayer.GetRoleSpecificOveralls()))
+	}).WithRoles(rolesFromProto(protoPlayer.GetRoleSpecificOveralls()))
 	if roles := protoPlayer.GetOutOfPossessionRoles(); len(roles) > 0 {
 		player.SetOutOfPossessionRoles(rolesFromProto(roles))
 	}
@@ -318,7 +318,7 @@ func fillPlayerFromProto(player *Player, protoPlayer *proto.Player, formats *raw
 	attributeCount := setPlayerDataFromProto(player, protoPlayer)
 
 	// Use cached CA from protobuf
-	player.CA = int(protoPlayer.GetCa())
+	player.SetCA(int(protoPlayer.GetCa()))
 	return attributeCount
 }
 

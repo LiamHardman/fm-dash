@@ -32,8 +32,7 @@ func TestEveryRolePositionHasCardWeights(t *testing.T) {
 
 func TestAlignCardStatsToOverall(t *testing.T) {
 	align := func(overall int, stats [6]int) [6]int {
-		alignCardStatsToOverall(overall, outfieldCardWeights["DC"],
-			[6]*int{&stats[0], &stats[1], &stats[2], &stats[3], &stats[4], &stats[5]})
+		alignCardStatsToOverall(overall, outfieldCardWeights["DC"], &stats)
 		return stats
 	}
 	low := [6]int{70, 40, 60, 55, 74, 75}
@@ -65,15 +64,15 @@ func TestStrongCentreBackCardMatchesOverall(t *testing.T) {
 		"Jum": 16, "Acc": 13, "Pac": 14, "Pas": 12, "Vis": 10, "Tec": 11, "Fir": 12, "Dri": 9,
 		"Agi": 11, "Bal": 13, "Cmp": 14, "Fin": 6, "Lon": 6, "Cro": 6, "Fre": 5, "OtB": 7, "Pen": 5,
 	})
-	player := &Player{Overall: 84, BestRoleOverall: "DC - Central Defender - Defend"}
+	player := new(newPlayer(PlayerFields{Overall: 84, BestRoleOverall: "DC - Central Defender - Defend"}))
 	setCardStats(player, attrs, false)
-	if player.DEF < 83 || player.DEF > 92 {
-		t.Errorf("DEF = %d, want about the Overall of 84", player.DEF)
+	if player.DEF() < 83 || player.DEF() > 92 {
+		t.Errorf("DEF = %d, want about the Overall of 84", player.DEF())
 	}
-	if player.SHO > 40 {
-		t.Errorf("SHO = %d, want a centre-back's", player.SHO)
+	if player.SHO() > 40 {
+		t.Errorf("SHO = %d, want a centre-back's", player.SHO())
 	}
-	if player.DIV != 0 || player.GK != 0 {
+	if player.DIV() != 0 || player.GK() != 0 {
 		t.Error("an outfielder got goalkeeper stats")
 	}
 }

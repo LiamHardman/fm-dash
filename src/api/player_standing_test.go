@@ -12,10 +12,10 @@ import (
 
 // standingPlayer is a central defender with the given minutes and statistics.
 func standingPlayer(uid int64, division string, minutes float64, stats map[string]float64) Player {
-	p := Player{
+	p := newPlayer(PlayerFields{
 		UID: uid, Name: fmt.Sprintf("P%d", uid), Division: division,
 		ShortPositions: []string{"DC"}, PositionGroups: []string{"Defenders"},
-	}
+	})
 	p.InitStats(len(stats) + 1)
 	if minutes >= 0 {
 		p.SetStat("Mins", minutes)
@@ -118,7 +118,7 @@ func TestTopLeaguesTellSharedNamesApartByCountry(t *testing.T) {
 		{"LaLiga", "Andorra", true},
 		{"", "England", false},
 	} {
-		if got := top.contain(&Player{Division: c.division, BasedIn: c.basedIn}); got != c.want {
+		if got := top.contain(new(newPlayer(PlayerFields{Division: c.division, BasedIn: c.basedIn}))); got != c.want {
 			t.Errorf("%q in %q: %v, want %v", c.division, c.basedIn, got, c.want)
 		}
 	}

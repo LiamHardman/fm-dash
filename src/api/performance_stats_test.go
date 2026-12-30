@@ -6,7 +6,7 @@ import "testing"
 func TestFilteredPercentilesCoverEveryDetailedGroup(t *testing.T) {
 	players := make([]Player, 12)
 	for i := range players {
-		players[i] = Player{UID: int64(i + 1), Division: "D", ShortPositions: []string{"DC", "DM", "MC"}}
+		players[i] = newPlayer(PlayerFields{UID: int64(i + 1), Division: "D", ShortPositions: []string{"DC", "DM", "MC"}})
 		players[i].InitStats(1)
 		players[i].SetStat(PerformanceStatKeys[0], float64(i))
 	}

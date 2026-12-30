@@ -1,53 +1,77 @@
-import { describe, expect, it } from 'vitest'
-import { ref } from 'vue'
-import { getPlayerDivision } from '../../../utils/playerUtils'
-import { useFiltering } from './useFiltering'
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { effectScope, shallowRef } from 'vue'
 import { usePerformanceFilters } from './usePerformanceFilters'
-import { useThresholds } from './useThresholds'
 
-// As the player store holds a listed player: minutes are a performance stat.
-const listed = (Mins, Overall = 70) => ({
-  division: 'Premier League',
-  shortPositions: ['ST'],
-  Overall,
-  numericAttributes: { Fin: 15 },
-  performanceStatsNumeric: { Mins },
-  attributes: { Fin: '15', Mins: Mins.toLocaleString('en-US') },
+const api = vi.hoisted(() => ({ fetchPerformancePlayers: vi.fn() }))
+vi.mock('../../../services/datasetPlayers', () => api)
+
+const answer = (fields) => ({
+  players: [{ uid: 1 }],
+  playerCount: 500,
+  divisions: ['Serie A'],
+  minMinutes: 1250,
+  minOverall: 62,
+  maxMinutes: 4000,
+  maxOverall: 100,
+  ...fields,
 })
-
-const filtersFor = (players) => {
-  const filters = usePerformanceFilters(players)
-  const { filteredPlayers } = useFiltering(players, { ...filters, getPlayerDivision })
-  return { filters, filteredPlayers }
+let scope
+let filters
+const dataset = shallowRef(null)
+const asked = () => {
+  const { signal: _signal, ...params } = api.fetchPerformancePlayers.mock.lastCall[1]
+  return params
+}
+const settle = async (ms = 500) => {
+  await vi.advanceTimersByTimeAsync(ms)
+  await flushPromises()
 }
 
-describe('performance page filters', () => {
-  it('filters on the minutes in the performance stats', () => {
-    const players = ref([listed(3600), listed(900), listed(0)])
-    const { filters, filteredPlayers } = filtersFor(players)
-    filters.selectedMinutes.value = 900
+beforeEach(async () => {
+  vi.useFakeTimers()
+  api.fetchPerformancePlayers.mockReset().mockResolvedValue(answer())
+  dataset.value = { datasetId: 'save', revision: 0 }
+  scope = effectScope()
+  filters = scope.run(() => usePerformanceFilters(() => dataset.value))
+  await settle()
+})
+afterEach(() => {
+  scope.stop()
+  vi.useRealTimers()
+})
 
-    expect(filteredPlayers.value).toEqual(players.value.slice(0, 2))
-  })
+it('lets the server choose the minimums until the user sets one', async () => {
+  expect(asked()).toEqual({ division: [], position: [] })
+  expect([filters.sliderValue.value, filters.overallSliderValue.value]).toEqual([1250, 62])
 
-  it('matches about 100 players at the default thresholds', () => {
-    const players = ref(Array.from({ length: 400 }, (_, i) => listed(i * 10, 40 + (i % 50))))
-    const { filters, filteredPlayers } = filtersFor(players)
-    const thresholds = useThresholds(players, filters, getPlayerDivision).calculateThresholds()
-    filters.selectedMinutes.value = thresholds.minutes
-    filters.selectedOverall.value = thresholds.overall
+  filters.selectedPositions.value = ['Attacker']
+  api.fetchPerformancePlayers.mockResolvedValue(answer({ minMinutes: 900 }))
+  await settle()
+  expect(asked()).toEqual({ division: [], position: ['AMC', 'AMR', 'AML', 'ST'] })
+  expect(filters.sliderValue.value).toBe(900)
 
-    expect(thresholds.minutes).toBeGreaterThan(0)
-    expect(filteredPlayers.value.length).toBeGreaterThan(90)
-    expect(filteredPlayers.value.length).toBeLessThan(110)
-  })
+  filters.setMinutes(300)
+  filters.setMinutes(400)
+  expect(filters.sliderValue.value).toBe(400)
+  const calls = api.fetchPerformancePlayers.mock.calls.length
+  await settle()
+  expect(api.fetchPerformancePlayers).toHaveBeenCalledTimes(calls + 1)
+  expect(asked()).toMatchObject({ minMinutes: 400, minOverall: 62 })
+  expect(filters.sliderValue.value).toBe(400) // not the server's choice any more
+})
 
-  it('finds the slider limits of a full save', () => {
-    const player = listed(100)
-    const players = ref([...new Array(200_000).fill(player), listed(4321)])
-    const filters = usePerformanceFilters(players)
-
-    expect(filters.maxMinutes.value).toBe(4321)
-    expect(filters.maxOverall.value).toBe(100)
-  })
+it('starts afresh for another dataset, and asks again when the players changed', async () => {
+  filters.setOverall(80)
+  filters.selectedDivisions.value = ['Serie A']
+  await settle()
+  filters.reset()
+  dataset.value = { datasetId: 'other', revision: 0 }
+  await settle()
+  expect(api.fetchPerformancePlayers.mock.lastCall[0]).toBe('other')
+  expect(asked()).toEqual({ division: [], position: [] })
+  const calls = api.fetchPerformancePlayers.mock.calls.length
+  dataset.value = { datasetId: 'other', revision: 1 }
+  await settle()
+  expect(api.fetchPerformancePlayers).toHaveBeenCalledTimes(calls + 1)
 })

@@ -119,6 +119,7 @@ import PageHeader from '../components/layout/PageHeader.vue'
 import SectionCard from '../components/layout/SectionCard.vue'
 import StatTile from '../components/layout/StatTile.vue'
 import StarRating from '../components/StarRating.vue'
+import { fetchPlayer } from '../services/datasetPlayers'
 import { usePlayerStore } from '../stores/playerStore'
 import { useShortlistStore } from '../stores/shortlistStore'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
@@ -209,13 +210,10 @@ export default defineComponent({
       }
     }
 
-    function resolvePlayer(uid) {
-      const target = String(uid)
-      return (playerStore.allPlayers || []).find((p) => String(p.uid ?? p.UID) === target) || null
-    }
+    const resolvePlayer = (uid) => fetchPlayer(currentDatasetId.value, uid)
 
-    function openReport(row) {
-      const player = resolvePlayer(row.playerUid)
+    async function openReport(row) {
+      const player = await resolvePlayer(row.playerUid)
       if (!player) {
         Notify.create({
           type: 'warning',
@@ -229,7 +227,7 @@ export default defineComponent({
     }
 
     async function addToShortlist(row) {
-      const player = resolvePlayer(row.playerUid)
+      const player = await resolvePlayer(row.playerUid)
       if (!player) {
         Notify.create({
           type: 'warning',

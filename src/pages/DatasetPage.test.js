@@ -1,13 +1,15 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import PlayerFilterBar from '../components/filters/PlayerFilterBar.vue'
 import StatFilterPanel from '../components/filters/StatFilterPanel.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
+import { fetchDatasetSummary, queryPlayers } from '../services/datasetPlayers'
 import { usePlayerStore } from '../stores/playerStore'
 import { useSavedSearchStore } from '../stores/savedSearchStore'
 import { useUiStore } from '../stores/uiStore'
+import { summaryOf } from '../testing/datasetSummary'
 import { decodeSearchRecipe, encodeSearchRecipe } from '../utils/savedSearch'
 import DatasetPage from './DatasetPage.vue'
 
@@ -21,6 +23,11 @@ vi.hoisted(() => {
 })
 vi.mock('../composables/useAnalytics', () => ({
   useAnalytics: () => new Proxy({}, { get: () => vi.fn() }),
+}))
+
+vi.mock('../services/datasetPlayers', () => ({
+  fetchDatasetSummary: vi.fn(),
+  queryPlayers: vi.fn(),
 }))
 
 const player = (name, fields) => ({
@@ -46,12 +53,20 @@ const PLAYERS = [
 ]
 
 let wrapper
-const shown = () =>
-  wrapper
-    .findComponent(PlayerDataTable)
-    .props('players')
-    .map(({ name }) => name)
-const ALL = PLAYERS.map(({ name }) => name)
+const table = () => wrapper.findComponent(PlayerDataTable)
+// The server does the filtering (src/api/player_query_test.go): what the page asks of it.
+const asked = () => queryPlayers.mock.lastCall[1]
+const answer = (players) => ({
+  ...{ players, total: players.length, browsable: PLAYERS.length },
+  ...{ goalkeeperView: false, maxTotalStats: 500 },
+})
+const useDataset = (players) => fetchDatasetSummary.mockResolvedValue(summaryOf(players))
+// The page waits a moment for more changes before it asks again.
+const settle = async () => {
+  await flushPromises()
+  await vi.advanceTimersByTimeAsync(100)
+  await flushPromises()
+}
 
 const mountPage = async (query = {}) => {
   const router = createRouter({
@@ -82,70 +97,111 @@ const active = () => Object.keys(wrapper.vm.activeFilters)
 const chips = () => wrapper.findAll('.filter-chip > span').map((chip) => chip.text())
 
 describe('DatasetPage filters', () => {
+  afterEach(() => {
+    wrapper.unmount()
+    vi.useRealTimers()
+  })
   beforeEach(() => {
+    vi.useFakeTimers()
+    queryPlayers.mockReset().mockResolvedValue(answer(PLAYERS))
+    useDataset(PLAYERS)
     setActivePinia(createPinia())
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({ ok: false, status: 404, json: async () => ({}) }))
     )
     const store = usePlayerStore()
-    store.currentDatasetId = 'save'
-    store.allPlayers = PLAYERS
     store.allAvailableRoles = ['MC - Playmaker']
     const saved = useSavedSearchStore()
     saved.loaded = true
   })
 
-  it('counts no filters on a page that has just opened', async () => {
+  it('shows what the server gives, and counts no filters on a page that has just opened', async () => {
     await mountPage()
-    expect(shown()).toEqual(ALL)
+    expect(queryPlayers).toHaveBeenCalledTimes(1)
+    expect(queryPlayers.mock.lastCall[0]).toBe('save')
+    expect(asked()).toMatchObject({
+      ...{ filters: {}, role: '', without: null },
+      sort: { field: 'Overall', direction: 'desc' },
+    })
+    expect(table().props('players')).toEqual(PLAYERS)
+    expect(table().props('served')).toMatchObject({ total: 4, maxTotalStats: 500 })
     expect(active()).toEqual([])
     expect(panel().exists()).toBe(false)
   })
 
   it.each([
-    ['first-team-ready', ['Star']],
-    ['wonderkids', ['Wonderkid']],
-    ['affordable-target', ['Regular', 'Wonderkid']],
-    ['free-agents', ['Clubless']],
-  ])('applies the %s preset, and clears it again', async (preset, expected) => {
+    ['first-team-ready', { ageRange: { min: 23, max: 30 }, minOverall: 75 }],
+    ['wonderkids', { ageRange: { min: 15, max: 21 }, minOverall: 75 }],
+    ['affordable-target', { transferValueRangeLocal: { min: 0, max: 22500000, userSet: true } }],
+    ['free-agents', { freeAgentsOnly: true }],
+  ])('applies the %s preset, and clears it again', async (preset, filters) => {
     await mountPage()
     bar().vm.$emit('preset', preset)
-    await flushPromises()
-    expect(shown()).toEqual(expected)
+    await settle()
+    expect(asked().filters).toEqual(filters)
     expect(active()).not.toEqual([])
 
     clear()
-    await flushPromises()
-    expect(shown()).toEqual(ALL)
+    await settle()
+    expect(asked().filters).toEqual({})
     expect(active()).toEqual([])
   })
 
+  it('sorts all players, not only those it has', async () => {
+    await mountPage()
+    table().vm.$emit('update:sort', { key: 'age', direction: 'asc' })
+    await settle()
+    expect(asked().sort).toEqual({ field: 'age', direction: 'asc' })
+  })
+
+  it('leaves out the club the user manages, and asks again when the ratings change', async () => {
+    const team = { club: 'Levski Sofia', division: 'First League' }
+    fetch.mockResolvedValue({ ok: true, json: async () => team })
+    await mountPage()
+    expect(asked().without).toEqual(team)
+    usePlayerStore().revision++
+    await settle()
+    expect(queryPlayers).toHaveBeenCalledTimes(2)
+  })
+
+  it('offers another try when the players cannot be loaded', async () => {
+    queryPlayers.mockRejectedValueOnce(new Error('HTTP 503'))
+    await mountPage()
+    expect(wrapper.vm.matchesError).toBe('HTTP 503')
+    expect(table().exists()).toBe(false)
+    wrapper.vm.reload()
+    await settle()
+    expect(table().props('players')).toEqual(PLAYERS)
+  })
+
   it('goes by PA for the wonderkid preset where the Dataset has it', async () => {
-    usePlayerStore().allPlayers = [
+    useDataset([
       player('Raw', { age: 17, Overall: 55, ca: 90, pa: 170 }),
       player('Capped', { age: 19, Overall: 80, ca: 140, pa: 145 }),
       player('Older', { age: 24, Overall: 80, ca: 140, pa: 170 }),
-    ]
+    ])
     await mountPage()
     bar().vm.$emit('preset', 'wonderkids')
-    await flushPromises()
-    expect(shown()).toEqual(['Raw'])
+    await settle()
+    expect(asked().filters).toMatchObject({ minPA: 150 })
+    expect(asked().filters).not.toHaveProperty('minOverall')
   })
 
   it('opens a shared search', async () => {
     await mountPage({ recipe: encodeSearchRecipe({ minOverall: 80 }) })
-    expect(shown()).toEqual(['Star'])
+    expect(queryPlayers).toHaveBeenCalledTimes(1)
+    expect(asked().filters).toEqual({ minOverall: 80 })
   })
 
   it('filters by CA and PA although Settings hides both, and clears them again', async () => {
-    usePlayerStore().allPlayers = [
+    useDataset([
       player('Low', { ca: 100, saveCa: 100, pa: 170 }),
       player('Capped', { ca: 140, saveCa: 140, pa: 145 }),
       player('Both', { ca: 130, saveCa: 130, pa: 165 }),
-    ]
+    ])
     await mountPage({ recipe: encodeSearchRecipe({ minCA: 120, minPA: 160 }) })
-    expect(shown()).toEqual(['Both'])
+    expect(asked().filters).toEqual({ minCA: 120, minPA: 160 })
     expect(chips()).toEqual(['Current ability ≥ 120', 'Potential ability ≥ 160'])
     expect(wrapper.findComponent(PlayerDataTable).props('statColumns')).toMatchObject([
       { name: 'CA', label: 'CA' },
@@ -153,8 +209,8 @@ describe('DatasetPage filters', () => {
     ])
 
     panel().vm.$emit('reset')
-    await flushPromises()
-    expect(shown()).toHaveLength(3)
+    await settle()
+    expect(asked().filters).toEqual({})
     expect(active()).toEqual([])
   })
 
@@ -170,7 +226,7 @@ describe('DatasetPage filters', () => {
       searches: [{ id: 'young', name: 'Young', filters }],
     }
     await mountPage({ savedSearchId: 'young' })
-    expect(shown()).toEqual(['Wonderkid'])
+    expect(asked().filters).toEqual({ ageRange: { min: 15, max: 21 } })
   })
 
   it('shares only what the user set, not the limits of this Dataset', async () => {
@@ -186,18 +242,18 @@ describe('DatasetPage filters', () => {
   })
 
   it('clears every stat, the pace rating included', async () => {
-    usePlayerStore().allPlayers = [player('Quick', { pac: 90 }), player('Slow', { pac: 40 })]
+    useDataset([player('Quick', { pac: 90 }), player('Slow', { pac: 40 })])
     await mountPage()
     bar().vm.$emit('toggle-stats')
     await flushPromises()
     panel().vm.$emit('set', 'minPAC', 80)
-    await flushPromises()
-    expect(shown()).toEqual(['Quick'])
+    await settle()
+    expect(asked().filters).toEqual({ minPAC: 80 })
     expect(chips()).toEqual(['Pace rating ≥ 80'])
 
     clear()
-    await flushPromises()
-    expect(shown()).toEqual(['Quick', 'Slow'])
+    await settle()
+    expect(asked().filters).toEqual({})
     expect(panel().exists()).toBe(false)
   })
 
@@ -216,12 +272,12 @@ describe('DatasetPage filters', () => {
   })
 
   it('filters by match stats, and ignores those the Dataset does not have', async () => {
-    usePlayerStore().allPlayers = [
+    useDataset([
       player('Scorer', { performanceStatsNumeric: { 'Gls/90': 0.8 } }),
       player('Unused', { performanceStatsNumeric: {} }),
-    ]
+    ])
     await mountPage({ recipe: encodeSearchRecipe({ 'minStat:Gls/90': 0.5, 'minStat:Sv %': 70 }) })
-    expect(shown()).toEqual(['Scorer'])
+    expect(asked().filters).toEqual({ 'minStat:Gls/90': 0.5 })
     expect(chips()).toEqual(['Goals per 90 ≥ 0.5', 'Saves % ≥ 70 (not in this Dataset)'])
     expect(
       wrapper
@@ -232,23 +288,23 @@ describe('DatasetPage filters', () => {
   })
 
   it('filters by hidden attributes only while Settings shows them', async () => {
-    usePlayerStore().allPlayers = [
+    useDataset([
       player('Steady', { hiddenAttributes: { Consistency: 18 } }),
       player('Erratic', { hiddenAttributes: { Consistency: 5 } }),
-    ]
+    ])
     const uiStore = useUiStore()
     uiStore.showHiddenAttributes = false
     await mountPage({ recipe: encodeSearchRecipe({ minHiddenConsistency: 15 }) })
     const columns = () => wrapper.findComponent(PlayerDataTable).props('statColumns')
     const groups = () => wrapper.vm.statGroups.map(({ name }) => name)
-    expect(shown()).toEqual(['Steady', 'Erratic'])
+    expect(asked().filters).toEqual({})
     expect(chips()).toEqual(['Consistency ≥ 15 (off in Settings)'])
     expect(columns()).toEqual([])
     expect(groups()).not.toContain('Hidden')
 
     uiStore.showHiddenAttributes = true
-    await flushPromises()
-    expect(shown()).toEqual(['Steady'])
+    await settle()
+    expect(asked().filters).toEqual({ minHiddenConsistency: 15 })
     expect(chips()).toEqual(['Consistency ≥ 15'])
     expect(columns()).toMatchObject([{ name: 'hidden:Consistency' }])
     expect(groups()).toContain('Hidden')
@@ -264,7 +320,7 @@ describe('DatasetPage filters', () => {
         junk: 1,
       }),
     })
-    expect(shown()).toEqual(ALL)
+    expect(asked().filters).toEqual({})
     expect(active()).toEqual([])
   })
 })

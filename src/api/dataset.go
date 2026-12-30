@@ -125,29 +125,31 @@ func rebuildRatingsLayer(ds *Dataset, version string) *Dataset {
 // never into a map the player shares with a published Dataset.
 func applyRatingFields(p *Player, roleSet RoleSet) {
 	recalculateRatingFields(p, roleSet)
-	p.MBR = CalculateMoneyballRating(p)
+	p.SetMBR(CalculateMoneyballRating(p))
 }
 
 // forEachPlayerParallel runs fn on every player, split across GOMAXPROCS workers.
 func forEachPlayerParallel(players []Player, fn func(*Player)) {
-	workers := min(runtime.GOMAXPROCS(0), max(1, len(players)/512))
+	forEachPlayerIndexParallel(len(players), func(i int) { fn(&players[i]) })
+}
+
+// forEachPlayerIndexParallel runs fn on 0..n-1, split across GOMAXPROCS workers.
+func forEachPlayerIndexParallel(n int, fn func(i int)) {
+	workers := min(runtime.GOMAXPROCS(0), max(1, n/512))
 	if workers <= 1 {
-		for i := range players {
-			fn(&players[i])
+		for i := range n {
+			fn(i)
 		}
 		return
 	}
-	chunk := (len(players) + workers - 1) / workers
+	chunk := (n + workers - 1) / workers
 	var wg sync.WaitGroup
-	for start := 0; start < len(players); start += chunk {
-		end := min(start+chunk, len(players))
-		wg.Add(1)
-		go func(part []Player) {
-			defer wg.Done()
-			for i := range part {
-				fn(&part[i])
+	for start := 0; start < n; start += chunk {
+		wg.Go(func() {
+			for i := start; i < min(start+chunk, n); i++ {
+				fn(i)
 			}
-		}(players[start:end])
+		})
 	}
 	wg.Wait()
 }

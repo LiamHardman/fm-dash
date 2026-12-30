@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   fetchFullPlayerStats,
   fetchManagedSquad,
@@ -6,7 +6,6 @@ import {
   fetchScoutStars,
 } from '../services/playerService'
 import { useComparisonStore } from '../stores/comparisonStore'
-import { usePlayerStore } from '../stores/playerStore'
 import {
   getComparisonGroup,
   getComparisonOptions,
@@ -23,6 +22,7 @@ import {
   rolesOf,
 } from '../utils/playerRoles'
 import { playerInYear, seasonText, yearMonthText } from '../utils/playerYears'
+import { useLatest } from './useLatest'
 
 const TOP_LEAGUES = 'top5'
 const ALL_LEAGUES = 'all'
@@ -41,41 +41,6 @@ const withAttributes = (player) =>
       }
 
 /**
- * Loads something again whenever asked, keeping only what the latest request gave.
- * @param {Function} fetchValue
- */
-function useLatest(fetchValue) {
-  const value = shallowRef(null)
-  const error = ref(null)
-  const isLoading = ref(false)
-  let latest = 0
-
-  async function load({ keepOld = false } = {}) {
-    const request = ++latest
-    if (!keepOld) value.value = null
-    error.value = null
-    isLoading.value = true
-    try {
-      const loaded = await fetchValue()
-      if (request === latest) value.value = loaded
-    } catch (reason) {
-      if (request !== latest) return
-      value.value = null
-      error.value = reason.message
-    } finally {
-      if (request === latest) isLoading.value = false
-    }
-  }
-  function clear() {
-    latest++
-    value.value = null
-    error.value = null
-    isLoading.value = false
-  }
-  return { value, error, isLoading, load, clear }
-}
-
-/**
  * Everything about the player of a dialog: the details that lists leave out, how the player
  * compares with others, and the user's own squad.
  * @param {Object} props The dialog's props: `show`, `player`, `datasetId` and
@@ -85,7 +50,6 @@ function useLatest(fetchValue) {
  */
 export function usePlayerDetails(props, then = () => null) {
   const comparisonStore = useComparisonStore()
-  const playerStore = usePlayerStore()
 
   const details = useLatest(async () => {
     const { data } = await fetchFullPlayerStats(props.datasetId, uidOf(props.player))
@@ -169,7 +133,7 @@ export function usePlayerDetails(props, then = () => null) {
   const opponentStanding = useLatest(() =>
     fetchPlayerStanding(props.datasetId, opponentUid.value, divisions.value)
   )
-  // Those of the player list come without their roles out of possession.
+  // A squad leaves out the texts of attributes and the roles out of possession.
   const opponentDetails = useLatest(async () => {
     const { data } = await fetchFullPlayerStats(props.datasetId, opponentUid.value)
     return data?.player ?? null
@@ -195,13 +159,7 @@ export function usePlayerDetails(props, then = () => null) {
   const opponent = computed(() => {
     const found = opponents.value.get(opponentUid.value)
     if (!found) return null
-    // The player list, when it is of this dataset, has the texts that a squad leaves out.
-    const listed =
-      playerStore.currentDatasetId === props.datasetId &&
-      playerStore.allPlayers.find((other) => String(uidOf(other)) === opponentUid.value)
-    const outOfPossessionRoles =
-      found.outOfPossessionRoles ?? opponentDetails.value.value?.outOfPossessionRoles
-    return withAttributes({ ...found, ...listed, outOfPossessionRoles })
+    return withAttributes({ ...found, ...opponentDetails.value.value })
   })
   function selectOpponent(uid) {
     opponentUid.value = uid
@@ -211,9 +169,7 @@ export function usePlayerDetails(props, then = () => null) {
       return
     }
     opponentStanding.load()
-    if (hasPhaseRoles(player.value) && !opponents.value.get(uid)?.outOfPossessionRoles) {
-      opponentDetails.load()
-    }
+    opponentDetails.load()
   }
 
   function selectDivisions(value) {

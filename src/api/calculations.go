@@ -412,23 +412,23 @@ func CalculateTotalStats(playerNumericAttributes attrSource) int {
 // CalculateMoneyballRating calculates the Moneyball Rating (MBR) based on overall, age, mentality, and value score
 func CalculateMoneyballRating(player *Player) int {
 	// Base rating is the player's overall divided by 3 (reduced from 2)
-	baseRating := player.Overall / 3
+	baseRating := player.Overall() / 3
 
 	// Age modifiers
-	ageInt, err := strconv.Atoi(player.Age)
+	ageInt, err := strconv.Atoi(player.Age())
 	if err != nil {
 		ageInt = 26 // Default age if parsing fails
 	}
 	ageModifier := getAgeModifier(ageInt)
 
 	// Mentality modifier based on personality
-	mentalityModifier := getMentalityModifier(player.Personality)
+	mentalityModifier := getMentalityModifier(player.Personality())
 
 	// Calculate value score using the same methodology as bargain hunter. With a known PA the
 	// price is judged against the Overall a player is expected to grow into, not today's, so a
 	// cheap high-ceiling prospect is recognised as a bargain.
 	var calculatedValueScore float64
-	overall := float64(projectedOverall(ageInt, player.Overall, player.CA, player.PA))
+	overall := float64(projectedOverall(ageInt, player.Overall(), player.CA(), player.PA()))
 	transferValueMillions := float64(player.TransferValueAmount) / 1000000.0
 
 	// Prevent division by zero
@@ -559,7 +559,7 @@ func CalculateMoneyballRating(player *Player) int {
 	salaryPenalty := getSalaryPenalty(player.TransferValueAmount, player.WageAmount)
 
 	// Potential modifier: only when the import carries a true PA (save imports)
-	potentialModifier := getPotentialModifier(ageInt, player.CA, player.PA)
+	potentialModifier := getPotentialModifier(ageInt, player.CA(), player.PA())
 
 	// Final calculation
 	moneyballRating := baseRating + ageModifier + mentalityModifier + valueScoreContribution + transferValuePenalty + salaryPenalty + potentialModifier
@@ -785,10 +785,10 @@ func NormalizeMBRScoresRelativeToMax(players []Player) {
 	}
 
 	// First pass: Find the maximum MBR value
-	maxMBR := players[0].MBR
+	maxMBR := players[0].MBR()
 	for i := range players {
-		if players[i].MBR > maxMBR {
-			maxMBR = players[i].MBR
+		if players[i].MBR() > maxMBR {
+			maxMBR = players[i].MBR()
 		}
 	}
 
@@ -796,7 +796,7 @@ func NormalizeMBRScoresRelativeToMax(players []Player) {
 	if maxMBR <= 0 {
 		// If all players have 0 or negative MBR, set them all to 0
 		for i := range players {
-			players[i].MBR = 0
+			players[i].SetMBR(0)
 		}
 		return
 	}
@@ -804,13 +804,13 @@ func NormalizeMBRScoresRelativeToMax(players []Player) {
 	// Second pass: Normalize all MBR scores relative to the maximum
 	for i := range players {
 		// Calculate the relative score: (player_score / max_score) * 100
-		normalizedMBR := int((float64(players[i].MBR) / float64(maxMBR)) * 100.0)
+		normalizedMBR := int((float64(players[i].MBR()) / float64(maxMBR)) * 100.0)
 
 		// Ensure the result is at least 0
 		if normalizedMBR < 0 {
 			normalizedMBR = 0
 		}
 
-		players[i].MBR = normalizedMBR
+		players[i].SetMBR(normalizedMBR)
 	}
 }

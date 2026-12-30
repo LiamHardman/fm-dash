@@ -153,13 +153,13 @@ func processNationsSummaryData(players []Player) []NationSummary {
 
 	for i := range players {
 		player := &players[i]
-		nationName := strings.TrimSpace(player.Nationality)
+		nationName := strings.TrimSpace(player.Nationality())
 		if nationName == "" {
 			continue
 		}
 		nations[nationName] = append(nations[nationName], int32(i))
-		if nationISO[nationName] == "" && player.NationalityISO != "" {
-			nationISO[nationName] = player.NationalityISO
+		if nationISO[nationName] == "" && player.NationalityISO() != "" {
+			nationISO[nationName] = player.NationalityISO()
 		}
 	}
 

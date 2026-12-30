@@ -1,19 +1,20 @@
 import { mount } from '@vue/test-utils'
 import { Quasar } from 'quasar'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { summaryOf } from '../../testing/datasetSummary'
 import { statGroupsOf } from '../../utils/statCatalogue'
 import RangeFields from './RangeFields.vue'
 import StatFilterPanel from './StatFilterPanel.vue'
 
 const groups = statGroupsOf(
-  [
+  summaryOf([
     {
       Overall: 70,
       attributes: { Fin: '12', Pac: '9' },
       hiddenAttributes: { Dirtiness: 10 },
       performanceStatsNumeric: { 'xG/90': 0.4 },
     },
-  ],
+  ]),
   { showHidden: true }
 )
 const mountPanel = (filters = {}) =>

@@ -114,7 +114,7 @@ func TestReadersNeverMutateTheSharedDataset(t *testing.T) {
 	var subject *Player
 	for i := range ds.Players {
 		p := &ds.Players[i]
-		if p.Club != "" && p.Division != "" && p.Nationality != "" && p.StatCount() > 30 && len(p.ShortPositions) > 0 {
+		if p.Club() != "" && p.Division() != "" && p.Nationality() != "" && p.StatCount() > 30 && len(p.ShortPositions()) > 0 {
 			subject = p
 			break
 		}
@@ -139,31 +139,40 @@ func TestReadersNeverMutateTheSharedDataset(t *testing.T) {
 	calls := []call{
 		{"players protobuf", playerDataHandler, http.MethodGet, "/api/players/" + id, nil, "application/x-protobuf"},
 		{"players json", playerDataHandler, http.MethodGet, "/api/players/" + id, nil, "application/json"},
-		{"players percentiles same", playerDataHandler, http.MethodGet, "/api/players/" + id + "?include=percentiles&divisionFilter=same&targetDivision=" + url.QueryEscape(subject.Division), nil, "application/json"},
+		{"players percentiles same", playerDataHandler, http.MethodGet, "/api/players/" + id + "?include=percentiles&divisionFilter=same&targetDivision=" + url.QueryEscape(subject.Division()), nil, "application/json"},
 		{"players percentiles top5", playerDataHandler, http.MethodGet, "/api/players/" + id + "?include=percentiles&divisionFilter=top5&role=" + url.QueryEscape("Ball Playing Defender - Defend"), nil, "application/json"},
 		{"leagues", leaguesHandler, http.MethodGet, "/api/leagues/" + id, nil, ""},
 		{"top leagues", topLeaguesHandler, http.MethodGet, "/api/top-leagues/" + id, nil, ""},
 		{"divisions", divisionsHandler, http.MethodGet, "/api/divisions/" + id, nil, ""},
-		{"teams", teamsHandler, http.MethodGet, "/api/teams/" + id + "/" + esc(subject.Division), nil, ""},
+		{"teams", teamsHandler, http.MethodGet, "/api/teams/" + id + "/" + esc(subject.Division()), nil, ""},
 		{"top teams", topTeamsHandler, http.MethodGet, "/api/top-teams/" + id + "?limit=20", nil, ""},
 		{"nations summary", nationsSummaryHandler, http.MethodGet, "/api/nations-summary/" + id, nil, ""},
-		{"nation top players", nationTopPlayersHandler, http.MethodGet, "/api/nation-top-players/" + id + "/" + esc(subject.Nationality) + "?limit=30", nil, ""},
-		{"percentiles", percentilesHandler, http.MethodPost, "/api/percentiles/" + id, map[string]string{"playerName": subject.Name, "divisionFilter": "same", "targetDivision": subject.Division}, ""},
+		{"nation top players", nationTopPlayersHandler, http.MethodGet, "/api/nation-top-players/" + id + "/" + esc(subject.Nationality()) + "?limit=30", nil, ""},
+		{"percentiles", percentilesHandler, http.MethodPost, "/api/percentiles/" + id, map[string]string{"playerName": subject.Name, "divisionFilter": "same", "targetDivision": subject.Division()}, ""},
 		{"player percentiles", playerPercentilesHandler, http.MethodPost, "/api/player-percentiles/" + id, map[string]string{"playerUID": uid, "compareDivision": "same", "comparePosition": "Global"}, ""},
 		{"percentiles status", percentilesStatusHandler, http.MethodGet, "/api/percentiles-status/" + id, nil, ""},
 		{"bargain hunter", bargainHunterHandler, http.MethodPost, "/api/bargain-hunter/" + id, map[string]any{"maxBudget": 50_000_000, "maxSalary": 200_000, "minAge": 16, "maxAge": 35, "minOverall": 1}, ""},
-		{"set managed team", managedTeamHandler, http.MethodPut, "/api/managed-team/" + id, map[string]string{"club": subject.Club}, ""},
-		{"scout report stars", scoutReportStarsHandler, http.MethodGet, "/api/scout-report-stars/" + id + "?playerUid=" + uid + "&position=" + url.QueryEscape(subject.ShortPositions[0]), nil, ""},
+		{"set managed team", managedTeamHandler, http.MethodPut, "/api/managed-team/" + id, map[string]string{"club": subject.Club()}, ""},
+		{"scout report stars", scoutReportStarsHandler, http.MethodGet, "/api/scout-report-stars/" + id + "?playerUid=" + uid + "&position=" + url.QueryEscape(subject.ShortPositions()[0]), nil, ""},
 		{"full player stats", fullPlayerStatsHandler, http.MethodGet, "/api/fullplayerstats/" + id + "/" + uid, nil, ""},
-		{"team data", teamDataHandler, http.MethodGet, "/api/team-data/" + id + "/team/" + esc(subject.Club), nil, ""},
-		{"nation data", teamDataHandler, http.MethodGet, "/api/team-data/" + id + "/nation/" + esc(subject.Nationality), nil, ""},
-		{"upgrade finder", upgradeFinderHandler, http.MethodPost, "/api/upgrade-finder", map[string]any{"datasetId": id, "team": subject.Club, "position": "D (C)", "minOverall": 1, "maxAge": 40}, ""},
+		{"team data", teamDataHandler, http.MethodGet, "/api/team-data/" + id + "/team/" + esc(subject.Club()), nil, ""},
+		{"nation data", teamDataHandler, http.MethodGet, "/api/team-data/" + id + "/nation/" + esc(subject.Nationality()), nil, ""},
+		{"upgrade finder", upgradeFinderHandler, http.MethodPost, "/api/upgrade-finder", map[string]any{"datasetId": id, "team": subject.Club(), "position": "D (C)", "minOverall": 1, "maxAge": 40}, ""},
 		{"performance", performanceDataHandler, http.MethodGet, "/api/performance/" + id, nil, ""},
-		{"performance same", performanceDataHandler, http.MethodGet, "/api/performance/" + id + "?divisionFilter=same&targetDivision=" + url.QueryEscape(subject.Division), nil, ""},
+		{"performance same", performanceDataHandler, http.MethodGet, "/api/performance/" + id + "?divisionFilter=same&targetDivision=" + url.QueryEscape(subject.Division()), nil, ""},
 		{"export csv", exportDataHandler, http.MethodGet, "/api/export/" + id + "?format=csv", nil, ""},
 		{"export json", exportDataHandler, http.MethodGet, "/api/export/" + id + "?format=json", nil, ""},
 		{"debug player", debugPlayerDataHandler, http.MethodGet, "/api/debug/player?dataset=" + id + "&player=" + url.QueryEscape(subject.Name), nil, ""},
 		{"progression", progressionAnalyzeHandler, http.MethodPost, "/api/progression/analyze?sortField=Overall&sortDir=desc", map[string]any{"datasetIds": []string{id, id}}, ""},
+		{"dataset summary", datasetSummaryHandler, http.MethodGet, "/api/dataset-summary/" + id, nil, ""},
+		{"player query", playerQueryHandler, http.MethodPost, "/api/player-query/" + id, map[string]any{"filters": map[string]any{"minOverall": 1}, "role": "Ball Playing Defender - Defend", "statSummary": true, "sort": map[string]string{"field": "Overall", "direction": "desc"}}, ""},
+		{"similar players", similarPlayersHandler, http.MethodGet, "/api/similar-players/" + id + "?role=" + url.QueryEscape(subject.RoleOverallsCopy()[0].RoleName), nil, ""},
+		{"performance players", performancePlayersHandler, http.MethodGet, "/api/performance-players/" + id, nil, ""},
+		{"world xi", worldXiHandler, http.MethodGet, "/api/world-xi/" + id + "?by=overall", nil, ""},
+		{"world xi by performance", worldXiHandler, http.MethodGet, "/api/world-xi/" + id + "?by=performance", nil, ""},
+		{"scouting", scoutingHandler, http.MethodPost, "/api/scouting/" + id, map[string]any{"view": "wonderkids", "need": map[string]any{"position": "DC", "ageTo": 50, "ratingTo": 99}, "squad": map[string]string{"club": subject.Club()}, "limit": 50}, ""},
+		{"save analysis", saveAnalysisHandler, http.MethodGet, "/api/save-analysis/" + id, nil, ""},
+		{"save analysis table", saveAnalysisHandler, http.MethodGet, "/api/save-analysis/" + id + "?part=table&sort=ratingDiff", nil, ""},
 		{"player references", playerReferencesHandler, http.MethodPost, "/api/profile/player-references", map[string]any{"references": []map[string]any{{"datasetId": id, "playerUid": subject.UID}}}, ""},
 	}
 
@@ -251,17 +260,17 @@ func TestRatingsRebuildIsCopyOnWriteAndRunsOnce(t *testing.T) {
 	reference := FastDeepCopyPlayers(old.Players)
 	for i := range reference {
 		RecalculatePlayerRatings(&reference[i])
-		reference[i].MBR = CalculateMoneyballRating(&reference[i])
+		reference[i].SetMBR(CalculateMoneyballRating(&reference[i]))
 	}
 	NormalizeMBRScoresRelativeToMax(reference)
 	changed := 0
 	for i := range reference {
 		got, want := rebuilt.Players[i], reference[i]
-		if got.Overall != want.Overall || got.PAC != want.PAC || got.GK != want.GK || got.MBR != want.MBR ||
-			got.BestRoleOverall != want.BestRoleOverall || fmt.Sprint(got.RoleOverallsCopy()) != fmt.Sprint(want.RoleOverallsCopy()) {
+		if got.Overall() != want.Overall() || got.PAC() != want.PAC() || got.GK() != want.GK() || got.MBR() != want.MBR() ||
+			got.BestRoleOverall() != want.BestRoleOverall() || fmt.Sprint(got.RoleOverallsCopy()) != fmt.Sprint(want.RoleOverallsCopy()) {
 			t.Fatalf("player %d (%s): rebuilt ratings differ from a full recalculation", i, got.Name)
 		}
-		if got.Overall != old.Players[i].Overall || got.PAC != old.Players[i].PAC {
+		if got.Overall() != old.Players[i].Overall() || got.PAC() != old.Players[i].PAC() {
 			changed++
 		}
 	}
@@ -318,16 +327,16 @@ func TestConcurrentReadsDuringSettingsChanges(t *testing.T) {
 // Re-enhancing a player must not write into the position slices it shares with a published
 // Dataset (and with positionGroupCache).
 func TestEnhancementLeavesSharedPositionSlicesAlone(t *testing.T) {
-	original := Player{Name: "A", Club: "C", Position: "D (LC), DM"}
+	original := newPlayer(PlayerFields{Name: "A", Club: "C", Position: "D (LC), DM"})
 	EnhancePlayerWithCalculations(&original, RoleSetFM24)
-	if len(original.ParsedPositions) == 0 || len(original.PositionGroups) == 0 {
+	if len(original.ParsedPositions()) == 0 || len(original.PositionGroups()) == 0 {
 		t.Fatal("fixture has no positions")
 	}
 	var wg sync.WaitGroup
 	for range 4 {
 		again := original // shares the slices
 		wg.Go(func() { EnhancePlayerWithCalculations(&again, RoleSetFM24) })
-		for _, s := range [][]string{original.ParsedPositions, original.ShortPositions, original.PositionGroups} {
+		for _, s := range [][]string{original.ParsedPositions(), original.ShortPositions(), original.PositionGroups()} {
 			_ = strings.Join(s, "") // the race detector reports a concurrent write
 		}
 	}

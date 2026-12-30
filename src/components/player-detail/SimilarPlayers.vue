@@ -1,9 +1,11 @@
 <template>
     <section>
         <h3 class="detail-heading">Others rated {{ minScore }}+ as {{ roleText }}</h3>
-        <p v-if="!isDatasetLoaded" class="detail-note">
-            Open this dataset in the player list to see who else could do the job.
+        <p v-if="found.error.value" class="detail-note">
+            The players could not be loaded.
+            <button type="button" class="detail-link" @click="found.load()">Try again</button>
         </p>
+        <p v-else-if="!found.value.value" class="detail-note">Looking for players…</p>
         <p v-else-if="similar.length === 0" class="detail-note">
             Nobody else with a transfer value rates that highly in this role at this age.
         </p>
@@ -39,9 +41,9 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { usePlayerStore } from '../../stores/playerStore'
-import { getStat } from '../../utils/performanceStats'
+import { computed, watch } from 'vue'
+import { useLatest } from '../../composables/useLatest'
+import { fetchSimilarPlayers } from '../../services/datasetPlayers'
 import { uidOf, valueText, wageText } from '../../utils/playerFacts'
 import { parseRole, roleScore } from '../../utils/playerRoles'
 
@@ -53,12 +55,8 @@ const props = defineProps({
 })
 defineEmits(['open'])
 
-const SHOWN = 8
 const SCORE_MARGIN = 3
 const YEARS_OLDER = 2
-
-const playerStore = usePlayerStore()
-const isDatasetLoaded = computed(() => playerStore.currentDatasetId === props.datasetId)
 
 const roleText = computed(() => {
   const { name, duty } = parseRole(props.details.listedRole)
@@ -73,24 +71,32 @@ const rules = computed(() => {
   return `Cheapest first, no more than two years older${minutes}.`
 })
 
-const similar = computed(() => {
+const found = useLatest(() => {
   const { player, listedRole: role, minMinutes, managedClub } = props.details
-  if (!isDatasetLoaded.value || !role) return []
-  const uid = String(uidOf(player))
-  const maxAge = Number(player.age) + YEARS_OLDER
-  const found = []
-  for (const other of playerStore.allPlayers) {
-    if (!(other.transferValueAmount > 0) || Number(other.age) > maxAge) continue
-    if (other.club === managedClub?.club || String(uidOf(other)) === uid) continue
-    const score = roleScore(other, role)
-    if (score === null || score < minScore.value) continue
-    if ((getStat(other, 'Mins') ?? minMinutes) < minMinutes) continue
-    found.push({ player: other, score })
-  }
-  return found
-    .sort(
-      (a, b) => a.player.transferValueAmount - b.player.transferValueAmount || b.score - a.score
-    )
-    .slice(0, SHOWN)
+  return fetchSimilarPlayers(props.datasetId, {
+    role,
+    minScore: minScore.value,
+    maxAge: Number(player.age) + YEARS_OLDER,
+    minMinutes,
+    club: managedClub?.club,
+    uid: uidOf(player),
+  })
 })
+watch(
+  () => {
+    const { player, listedRole, minMinutes, managedClub } = props.details
+    if (!props.datasetId || !listedRole) return ''
+    const uid = uidOf(player)
+    const asked = [uid, player.age, listedRole, minScore.value, minMinutes, managedClub?.club]
+    return JSON.stringify([props.datasetId, ...asked])
+  },
+  (asked) => (asked ? found.load() : found.clear()),
+  { immediate: true }
+)
+const similar = computed(() =>
+  (found.value.value ?? []).map((player) => ({
+    player,
+    score: roleScore(player, props.details.listedRole),
+  }))
+)
 </script>

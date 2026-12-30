@@ -50,17 +50,17 @@ func TestProjectedOverall(t *testing.T) {
 }
 
 func TestMoneyballRatingUsesPotential(t *testing.T) {
-	base := Player{Age: "18", Overall: 60, CA: 90, TransferValueAmount: 1_000_000, WageAmount: 2_000}
+	base := newPlayer(PlayerFields{Age: "18", Overall: 60, CA: 90, TransferValueAmount: 1_000_000, WageAmount: 2_000})
 	withPA := base
-	withPA.PA = 170
+	withPA.SetPA(170)
 	// PA adds its bonus and also lifts the value score, since price is judged on projected Overall.
 	if diff, bonus := CalculateMoneyballRating(&withPA)-CalculateMoneyballRating(&base), getPotentialModifier(18, 90, 170); diff <= bonus {
 		t.Errorf("PA 170 should add more than its %d bonus to an 18-year-old CA 90's raw MBR, added %d", bonus, diff)
 	}
 
-	veteran := Player{Age: "28", Overall: 75, CA: 140, TransferValueAmount: 5_000_000, WageAmount: 20_000}
+	veteran := newPlayer(PlayerFields{Age: "28", Overall: 75, CA: 140, TransferValueAmount: 5_000_000, WageAmount: 20_000})
 	veteranWithPA := veteran
-	veteranWithPA.PA = 180
+	veteranWithPA.SetPA(180)
 	if a, b := CalculateMoneyballRating(&veteran), CalculateMoneyballRating(&veteranWithPA); a != b {
 		t.Errorf("PA should not change a 28-year-old's MBR: %d without, %d with", a, b)
 	}
@@ -69,10 +69,10 @@ func TestMoneyballRatingUsesPotential(t *testing.T) {
 // Ranking on a sample of real save players: high-ceiling prospects must clear no-growth peers
 // whose MBR was level with theirs before potential was priced in.
 func TestMoneyballRatingRanksCeilingAboveNoGrowth(t *testing.T) {
-	mcEwan := Player{Age: "22", Overall: 73, CA: 113, PA: 170, Personality: "Fairly Determined", TransferValueAmount: 7_800_000, WageAmount: 4_500}
-	oravec := Player{Age: "22", Overall: 75, CA: 131, PA: 132, Personality: "Resolute", TransferValueAmount: 2_400_000, WageAmount: 450}
-	kedir := Player{Age: "18", Overall: 60, CA: 116, PA: 161, Personality: "Fairly Determined", TransferValueAmount: 1_600_000, WageAmount: 1_600}
-	fjellheim := Player{Age: "21", Overall: 73, CA: 126, PA: 127, Personality: "Fairly Determined", TransferValueAmount: 5_200_000, WageAmount: 1_600}
+	mcEwan := newPlayer(PlayerFields{Age: "22", Overall: 73, CA: 113, PA: 170, Personality: "Fairly Determined", TransferValueAmount: 7_800_000, WageAmount: 4_500})
+	oravec := newPlayer(PlayerFields{Age: "22", Overall: 75, CA: 131, PA: 132, Personality: "Resolute", TransferValueAmount: 2_400_000, WageAmount: 450})
+	kedir := newPlayer(PlayerFields{Age: "18", Overall: 60, CA: 116, PA: 161, Personality: "Fairly Determined", TransferValueAmount: 1_600_000, WageAmount: 1_600})
+	fjellheim := newPlayer(PlayerFields{Age: "21", Overall: 73, CA: 126, PA: 127, Personality: "Fairly Determined", TransferValueAmount: 5_200_000, WageAmount: 1_600})
 
 	if a, b := CalculateMoneyballRating(&mcEwan), CalculateMoneyballRating(&oravec); a-b < 20 {
 		t.Errorf("CA 113/PA 170 22-year-old (%d) should clear a CA 131/PA 132 one (%d) by 20+", a, b)

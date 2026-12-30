@@ -411,14 +411,14 @@ func processTeamsData(players []Player, division, country string) []Team {
 	teamMap := make(map[string][]Player)
 	for i := range players {
 		p := &players[i]
-		if p.Club == "" {
+		if p.Club() == "" {
 			continue
 		}
 		clubDivision, clubBasedIn := clubs.of(p)
 		if clubDivision != division || (country != "" && clubBasedIn != country) {
 			continue
 		}
-		teamMap[p.Club] = append(teamMap[p.Club], *p)
+		teamMap[p.Club()] = append(teamMap[p.Club()], *p)
 	}
 
 	teams := make([]Team, 0, len(teamMap))
@@ -468,7 +468,7 @@ func teamSquad(players []Player, club, division string) []Player {
 	squad := make([]Player, 0)
 	for i := range players {
 		p := &players[i]
-		if p.Club != club || (division != "" && p.SaveCA > 0 && p.Division != division) {
+		if p.Club() != club || (division != "" && p.SaveCA() > 0 && p.Division() != division) {
 			continue
 		}
 		squad = append(squad, *p)
@@ -483,7 +483,7 @@ func loanedOutPlayers(players []Player, club, division string) []Player {
 	loaned := make([]Player, 0)
 	for i := range players {
 		p := &players[i]
-		if p.ParentClub == club && (division == "" || p.ParentDivision == division) {
+		if p.ParentClub() == club && (division == "" || p.ParentDivision() == division) {
 			loaned = append(loaned, *p)
 		}
 	}
@@ -530,7 +530,7 @@ func teamDataHandler(w http.ResponseWriter, r *http.Request) {
 	} else { // nation
 		filteredPlayers = make([]Player, 0)
 		for _, player := range players {
-			if player.Nationality == teamOrNationName {
+			if player.Nationality() == teamOrNationName {
 				filteredPlayers = append(filteredPlayers, player)
 			}
 		}
@@ -563,7 +563,7 @@ func teamDataHandler(w http.ResponseWriter, r *http.Request) {
 		response["loaned_out"] = loanedOutPlayers(players, teamOrNationName, r.URL.Query().Get("division"))
 		// The ratings the Teams and Leagues pages show for this club.
 		ratings := calculateTeamRatings(filteredPlayers)
-		response["division"] = playersWithClubMetadata(filteredPlayers)[0].Division
+		response["division"] = playersWithClubMetadata(filteredPlayers)[0].Division()
 		response["ratings"] = map[string]int{
 			"bestOverall": ratings.BestOverall,
 			"attRating":   ratings.AttRating,
@@ -612,8 +612,8 @@ func processTopTeamsData(players []Player, limit int) []Team {
 	clubs := newClubMetadata(players)
 	teamMap := make(map[string][]*Player, len(clubs))
 	for i := range players {
-		if p := &players[i]; p.Club != "" {
-			teamMap[p.Club] = append(teamMap[p.Club], p)
+		if p := &players[i]; p.Club() != "" {
+			teamMap[p.Club()] = append(teamMap[p.Club()], p)
 		}
 	}
 

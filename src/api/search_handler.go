@@ -363,33 +363,33 @@ func performSearch(players []Player, query string) []SearchResult {
 				UID:         player.UID,
 				Name:        player.Name,
 				Type:        "player",
-				Description: fmt.Sprintf("%s • %s (%d OVR)", player.Club, player.Division, player.Overall),
+				Description: fmt.Sprintf("%s • %s (%d OVR)", player.Club(), player.Division(), player.Overall()),
 				URL:         fmt.Sprintf("/dataset/%s?search=%s", "", player.Name), // Frontend will fill dataset ID
-				Overall:     player.Overall,                                        // Include overall rating for sorting
+				Overall:     player.Overall(),                                      // Include overall rating for sorting
 			})
 		}
 
 		// Collect team data
-		if player.Club != "" {
-			if _, exists := teams[player.Club]; !exists {
-				teams[player.Club] = struct {
+		if player.Club() != "" {
+			if _, exists := teams[player.Club()]; !exists {
+				teams[player.Club()] = struct {
 					division string
 					players  int
-				}{division: player.Division, players: 0}
+				}{division: player.Division(), players: 0}
 			}
-			teamData := teams[player.Club]
+			teamData := teams[player.Club()]
 			teamData.players++
-			teams[player.Club] = teamData
+			teams[player.Club()] = teamData
 		}
 
 		// Collect league data
-		if player.Division != "" {
-			leagues[player.Division]++
+		if player.Division() != "" {
+			leagues[player.Division()]++
 		}
 
 		// Collect nation data
-		if player.Nationality != "" {
-			nations[player.Nationality]++
+		if player.Nationality() != "" {
+			nations[player.Nationality()]++
 		}
 	}
 

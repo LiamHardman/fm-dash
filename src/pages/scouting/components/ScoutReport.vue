@@ -100,7 +100,7 @@ export default defineComponent({
     report: { type: Object, required: true },
     budget: { type: Object, required: true }, // { fee, wage }
     team: { type: String, required: true },
-    players: { type: Array, required: true },
+    players: { type: Map, required: true }, // by uid
     currencySymbol: { type: String, required: true },
     datasetId: { type: String, required: true },
   },
@@ -114,9 +114,7 @@ export default defineComponent({
     const current = computed(() => props.report.recommendations[Number(tab.value)])
     const pick = computed(() => current.value.mainPick)
 
-    // The answer has uid as a number, the players as text.
-    const byUid = computed(() => new Map(props.players.map((p) => [String(p.uid), p])))
-    const find = (named) => (named && byUid.value.get(String(named.uid))) || null
+    const find = (named) => (named && props.players.get(String(named.uid))) || null
 
     const budgetBars = computed(() =>
       [

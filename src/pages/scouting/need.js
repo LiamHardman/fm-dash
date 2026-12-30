@@ -4,16 +4,14 @@ import { hasNoClub } from '../../utils/playerFilter'
 import { getRoleRating } from '../../utils/roleRatings'
 import { OUTFIELD_POSITIONS } from '../performance/positions'
 
-// What the Scouting page looks for, and who fits. Plain functions, so that every view agrees.
+// What the Scouting page looks for, and the squad it is for. The server finds who fits
+// (src/api/scouting.go).
 
 export const MIN_AGE = 15
 export const MAX_AGE = 50
 export const MAX_RATING = 99
 /** Contracts with fewer days left than this are worth a warning. */
 const EXPIRING_DAYS = 92
-const SOON_DAYS = 183
-const WONDERKID_AGE = 21
-const WONDERKIDS_PER_AGE = 10
 
 export const POSITION_OPTIONS = [{ value: 'GK', label: 'Goalkeeper (GK)' }, ...OUTFIELD_POSITIONS]
 const POSITION_NAMES = Object.fromEntries(
@@ -119,197 +117,7 @@ export const signed = (value) => (value > 0 ? `+${value}` : String(value).replac
 /** Class for a difference with one of the squad; ScoutingPage.vue has the colours. */
 export const gapClass = (gap) => (gap > 0 ? 'gap-better' : gap < 0 ? 'gap-worse' : '')
 
-// ── Value for money ──────────────────────────────────────────────────────────
-
-// Typical fee per rating point, in millions.
-const TYPICAL_FEES = [
-  [85, 1.2],
-  [80, 0.8],
-  [75, 0.5],
-  [70, 0.3],
-  [65, 0.2],
-  [60, 0.15],
-  [0, 0.1],
-]
-const RATING_WEIGHTS = [
-  [80, 1.2],
-  [70, 1],
-  [60, 0.9],
-  [55, 0.8],
-  [0, 0.6],
-]
-const lookUp = (table, rating) => table.find(([from]) => rating >= from)[1]
-// Players below this are cheap whatever they are like, so they do not set the scale.
-const LOWEST_VALUED_RATING = 55
-
-// The formula of the bargain hunter on the server (processBargainHunter), before scaling.
-function rawValue(player) {
-  const fee = feeOf(player)
-  const rating = player.Overall
-  if (!fee || !rating) return null
-  const perPoint = fee / 1e6 / rating
-  const typical = lookUp(TYPICAL_FEES, rating)
-  const bonus = perPoint < typical * 0.7 ? 1.3 : perPoint < typical * 0.85 ? 1.15 : 1
-  return (rating / (Math.log10(perPoint + 1) + 1)) * lookUp(RATING_WEIGHTS, rating) * bonus
-}
-
-/**
- * A function giving a player's value score, 0 to 100, or null without a fee. The scale comes from
- * the whole market, so a player keeps the same score whatever the filters are.
- */
-export function createValueScorer(market) {
-  let low = Number.POSITIVE_INFINITY
-  let high = Number.NEGATIVE_INFINITY
-  for (const player of market) {
-    if (player.Overall < LOWEST_VALUED_RATING) continue
-    const value = rawValue(player)
-    if (value === null) continue
-    if (value < low) low = value
-    if (value > high) high = value
-  }
-  return (player) => {
-    const value = rawValue(player)
-    if (value === null || low > high) return null
-    if (low === high) return 100
-    return Math.round(Math.min(1, Math.max(0, (value - low) / (high - low))) * 100)
-  }
-}
-
-export const tierOf = (value) => TIERS.findIndex(({ from }) => value >= from)
-
-// ── Who fits ─────────────────────────────────────────────────────────────────
-
-/** The players who can play a position, each as { player, rating, value }. */
-export function rateCandidates(players, { position, role }, scoreValue) {
-  const candidates = []
-  for (const player of players) {
-    if (position && !getPlayerShortPositions(player).includes(position)) continue
-    const rating = position ? getRoleRating(player, role, position) : player.Overall || 0
-    candidates.push({ player, rating, value: scoreValue(player) })
-  }
-  return candidates
-}
-
-/** The filters every view shares, as one test. `skip` leaves one of them out. */
-export function createNeedFilter(need, skip) {
-  const checks = []
-  if (need.fee !== null && skip !== 'fee') {
-    checks.push(({ player }) => {
-      const fee = feeOf(player)
-      return fee !== null && fee <= need.fee
-    })
-  }
-  if (need.wage !== null && skip !== 'wage') {
-    checks.push(({ player }) => player.wageAmount <= need.wage)
-  }
-  if ((need.ageFrom > MIN_AGE || need.ageTo < MAX_AGE) && skip !== 'age') {
-    checks.push(({ player }) => player.age >= need.ageFrom && player.age <= need.ageTo)
-  }
-  if ((need.ratingFrom > 0 || need.ratingTo < MAX_RATING) && skip !== 'rating') {
-    checks.push(({ rating }) => rating >= need.ratingFrom && rating <= need.ratingTo)
-  }
-  const minimums = skip === 'stats' ? [] : Object.entries(need.stats).filter(([, min]) => min > 0)
-  if (minimums.length > 0) {
-    checks.push(({ player }) => minimums.every(([key, min]) => player[key] >= min))
-  }
-  return (candidate) => checks.every((check) => check(candidate))
-}
-
-// The share of their room to grow (PA − CA) that players up to an age still realise, and how much
-// CA makes a rating point. As on the server: potentialRealisation and projectedOverall.
-const REALISED_GROWTH = [
-  [18, 0.8],
-  [20, 0.7],
-  [WONDERKID_AGE, 0.55],
-]
-const CA_PER_RATING_POINT = 3
-
-/**
- * The rating a wonderkid is expected to reach; today's rating where the PA is unknown. It counts
- * whether or not Settings shows CA and PA.
- */
-function projectedRating({ player, rating }) {
-  const { age, ca, pa } = player
-  if (!(ca > 0 && pa > ca)) return rating
-  const [, share] = REALISED_GROWTH.find(([upTo]) => age <= upTo)
-  return rating + Math.round(((pa - ca) * share) / CA_PER_RATING_POINT)
-}
-
-function pickWonderkids(candidates) {
-  const byAge = new Map()
-  for (const candidate of candidates) {
-    const { age } = candidate.player
-    if (!(age > 0 && age <= WONDERKID_AGE)) continue
-    if (!byAge.has(age)) byAge.set(age, [])
-    byAge.get(age).push({ ...candidate, projected: projectedRating(candidate) })
-  }
-  return [...byAge.values()].flatMap((peers) => {
-    const best = peers
-      .sort((a, b) => b.projected - a.projected || b.rating - a.rating)
-      .slice(0, WONDERKIDS_PER_AGE)
-    const mean = best.reduce((sum, { projected }) => sum + projected, 0) / best.length
-    return best.map((candidate) => ({
-      ...candidate,
-      peer: Math.round(candidate.projected - mean),
-    }))
-  })
-}
-
-/**
- * The candidates that belong in a view, in no particular order.
- * @param {string} view A value of VIEWS
- * @param {Object[]} candidates Candidates that fit the shared filters
- * @param {number|null} baseRating Rating of the player to improve on
- */
-export function pickView(view, candidates, need, baseRating, skip) {
-  if (view === 'upgrades') {
-    if (!need.position) return []
-    if (baseRating === null || skip === 'gain') return candidates
-    return candidates.filter(({ rating }) => rating - baseRating >= need.gain)
-  }
-  if (view === 'bargains') {
-    return candidates.filter(
-      ({ value }) => value !== null && (skip === 'tiers' || need.tiers.includes(tierOf(value)))
-    )
-  }
-  if (view === 'wonderkids') return pickWonderkids(candidates)
-  if (view === 'free') {
-    return candidates.filter(({ player }) => {
-      if (hasNoClub(player)) return true
-      if (!need.soon) return false
-      const days = contractDaysOf(player)
-      return days !== null && days <= SOON_DAYS
-    })
-  }
-  return []
-}
-
-export const SORT_KEYS = {
-  name: ({ player }) => player.name,
-  age: ({ player }) => player.age || null,
-  rating: ({ rating }) => rating,
-  mbr: ({ player }) => player.mbr || null,
-  fee: ({ player }) => feeOf(player),
-  wage: ({ player }) => wageOf(player),
-  contract: ({ player }) => contractDaysOf(player),
-  value: ({ value }) => value,
-  peer: ({ peer }) => peer,
-}
-
-/** Sorted copy. Unknown values come last either way, and ties go to the better, cheaper player. */
-export function sortCandidates(candidates, { key, descending }) {
-  const read = SORT_KEYS[key]
-  const direction = descending ? -1 : 1
-  return [...candidates].sort((a, b) => {
-    const [x, y] = [read(a), read(b)]
-    if (x !== y) {
-      if (x === null || y === null) return x === null ? 1 : -1
-      return direction * (typeof x === 'string' ? x.localeCompare(y) : x - y)
-    }
-    const fee = (candidate) => feeOf(candidate.player) ?? Number.POSITIVE_INFINITY
-    return b.rating - a.rating || (fee(a) < fee(b) ? -1 : fee(a) > fee(b) ? 1 : 0)
-  })
-}
+// ── Offers ───────────────────────────────────────────────────────────────────
 
 // Made anew each time, because the page edits the need it gets from them.
 const relaxations = () => ({
@@ -322,16 +130,9 @@ const relaxations = () => ({
   tiers: { label: 'every value score', change: { tiers: TIERS.map((_, i) => i) } },
 })
 
-/** The single changes that would find someone, as { label, change, count }. */
-export function findRelaxations(view, candidates, need, baseRating) {
-  return Object.values(relaxations())
-    .map(({ label, change }) => {
-      const relaxed = { ...need, ...change }
-      const fitting = candidates.filter(createNeedFilter(relaxed))
-      return { label, change, count: pickView(view, fitting, relaxed, baseRating).length }
-    })
-    .filter(({ count }) => count > 0)
-}
+/** The server's single changes that would find someone, as { label, change, count }. */
+export const describeRelaxations = (found) =>
+  found.map(({ key, count }) => ({ ...relaxations()[key], count }))
 
 // ── The squad ────────────────────────────────────────────────────────────────
 
@@ -342,15 +143,6 @@ export function findClubPlayers(players, club, division) {
   if (!division) return named
   const exact = named.filter((player) => player.division === division)
   return exact.length > 0 ? exact : named
-}
-
-/** Everyone except the squad. The squad may come from another file, with ids of its own. */
-export function findMarket(players, squad) {
-  if (squad.length === 0) return players
-  const own = new Set(squad)
-  const identity = ({ name, position, club }) => `${name}|${position}|${club}`
-  const known = new Set(squad.map(identity))
-  return players.filter((player) => !own.has(player) && !known.has(identity(player)))
 }
 
 /**
@@ -426,9 +218,6 @@ export function limitSteps(max, lowest) {
   }
   return steps
 }
-
-export const maxOf = (players, field) =>
-  players.reduce((max, player) => Math.max(max, player[field] || 0), 0)
 
 // ── Links ────────────────────────────────────────────────────────────────────
 

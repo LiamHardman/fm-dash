@@ -79,8 +79,8 @@ func TestFreshUploadClubMetadata(t *testing.T) {
 				}
 				for _, player := range players {
 					expected := rows[player.UID-1]
-					if player.Division != expected[3] || player.BasedIn != expected[4] {
-						t.Errorf("%s: %s at %s has division %q and country %q", source, player.Name, player.Club, player.Division, player.BasedIn)
+					if player.Division() != expected[3] || player.BasedIn() != expected[4] {
+						t.Errorf("%s: %s at %s has division %q and country %q", source, player.Name, player.Club(), player.Division(), player.BasedIn())
 					}
 				}
 			}

@@ -1,5 +1,5 @@
-// Every stat a player can be filtered by: the filter key that holds its bound, how to read it
-// from a player, and how to name it. Ratings, attributes and hidden attributes are known up
+// Every stat a player can be filtered by: the filter key that holds its bound, the player field
+// it is, and how to name it. Ratings, attributes and hidden attributes are known up
 // front; match stats and any further attributes are found in the Dataset itself.
 
 import {
@@ -11,7 +11,6 @@ import {
 } from './attributeInfo.js'
 import { HIDDEN_ATTRIBUTE_GROUPS, hiddenFilterKey, LOWER_IS_BETTER } from './hiddenAttributes.js'
 import {
-  getStat,
   isCountStat,
   isLowerBetterStat,
   isPercentageStat,
@@ -62,8 +61,6 @@ const rating = ([key, field, column, name, high]) => ({
   short: isAbbreviation(column) ? column : '',
   label: isAbbreviation(column) ? column : name,
   high,
-  // 0 stands for "none" in all of these.
-  read: (player) => player[field] || null,
 })
 
 const attribute = (key, filterKey = attributeFilterKey(key)) => {
@@ -78,10 +75,6 @@ const attribute = (key, filterKey = attributeFilterKey(key)) => {
     short: '',
     label: name,
     high: 20,
-    read: (player) => {
-      const value = Number.parseInt(player.attributes?.[key] ?? player.numericAttributes?.[key], 10)
-      return Number.isNaN(value) ? null : value
-    },
   }
 }
 
@@ -100,7 +93,6 @@ const hidden = (name) => {
     short: '',
     label: name,
     high: 20,
-    read: (player) => player.hiddenAttributes?.[name] ?? null,
   }
 }
 
@@ -119,7 +111,6 @@ const performance = (key) => {
     label: key,
     performanceKey: key,
     high: 100,
-    read: (player) => getStat(player, key),
   }
 }
 
@@ -170,17 +161,24 @@ export const isBoundSet = (stat, value) =>
   Number.isFinite(value) &&
   (stat.off === null || (stat.bound === 'max' ? value < stat.off : value > stat.off))
 
-/** Whether some player has the stat. */
-export const isStatIn = (stat, players) => players.some((player) => stat.read(player) !== null)
+/**
+ * Whether some player has the stat.
+ * @param {Object} summary The Dataset's (see fetchDatasetSummary)
+ */
+export function isStatIn(stat, summary) {
+  if (stat.performanceKey) return stat.performanceKey in summary.stats
+  if (stat.isHidden) return summary.hiddenAttributes.includes(stat.name)
+  if (stat.key.startsWith(EXTRA_ATTRIBUTE)) {
+    return summary.numericAttributes.includes(stat.key.slice(EXTRA_ATTRIBUTE.length))
+  }
+  return summary.ratings.includes(stat.key) || summary.attributes.includes(stat.key)
+}
 
 const round = (value) => Number(value.toFixed(2))
 
 /** The scale of a match stat's slider, from its usual values: outliers would stretch it. */
-function scaleOf(key, sample) {
-  const sorted = Float64Array.from(sample).sort()
-  const at = (share) => sorted[Math.round((sorted.length - 1) * share)]
-  let high = at(0.99)
-  const lowest = at(0.01)
+function scaleOf(key, { low: lowest, high: highest }) {
+  let high = highest
   const low = lowest < 0 || lowest > high / 2 ? Math.floor(lowest) : 0
   const range = high - low
   let step = range <= 2 ? 0.01 : range <= 10 ? 0.1 : range <= 200 ? 1 : 10
@@ -190,55 +188,36 @@ function scaleOf(key, sample) {
   return { low, high: high > low ? high : low + step * 10, step }
 }
 
-/** The match stats that players have, each with a sample of its values. */
-function samplePerformanceStats(players) {
-  const samples = new Map()
-  const stride = Math.ceil(players.length / 5000)
-  players.forEach((player, index) => {
-    const stats = player.performanceStatsNumeric
-    for (const key in stats) {
-      if (!samples.has(key)) samples.set(key, [])
-      const sample = samples.get(key)
-      if (sample.length < 50 || index % stride === 0) {
-        if (Number.isFinite(stats[key])) sample.push(stats[key])
-      }
-    }
-  })
-  return samples
-}
-
 /**
  * The stats that players of a Dataset have, by group; hidden attributes only with `showHidden`.
+ * @param {Object} summary The Dataset's (see fetchDatasetSummary)
  * @returns {{ name: string, stats: object[] }[]}
  */
-export function statGroupsOf(players, { caLabel = 'CA', showHidden = false } = {}) {
+export function statGroupsOf(summary, { caLabel = 'CA', showHidden = false } = {}) {
   const groups = STATIC_GROUPS.map(({ name, stats }) => ({
     name,
     stats: stats
-      .filter((stat) => (showHidden || !stat.isHidden) && isStatIn(stat, players))
+      .filter((stat) => (showHidden || !stat.isHidden) && isStatIn(stat, summary))
       .map((stat) => (stat.key === 'minCA' ? { ...stat, short: caLabel, label: caLabel } : stat)),
   }))
 
   const matchStats = new Map()
-  for (const [key, sample] of samplePerformanceStats(players)) {
-    if (!sample.length) continue
+  for (const [key, spread] of Object.entries(summary.stats)) {
     const name = `Match stats: ${performanceStatGroup(key)}`
     if (!matchStats.has(name)) matchStats.set(name, [])
     const stat = statForKey(performance(key).key)
-    matchStats.get(name).push({ ...stat, ...scaleOf(key, sample) })
+    matchStats.get(name).push({ ...stat, ...scaleOf(key, spread) })
   }
   for (const [name, stats] of [...matchStats].sort(([a], [b]) => (a < b ? -1 : 1))) {
     stats.sort((a, b) => a.name.localeCompare(b.name))
     groups.push({ name, stats })
   }
 
-  const extra = new Set()
-  for (const player of players) {
-    for (const key in player.numericAttributes) if (!(key in ATTRIBUTE_NAMES)) extra.add(key)
-  }
   groups.push({
     name: 'Other attributes',
-    stats: [...extra].sort().map((key) => statForKey(EXTRA_ATTRIBUTE + key)),
+    stats: summary.numericAttributes
+      .filter((key) => !(key in ATTRIBUTE_NAMES))
+      .map((key) => statForKey(EXTRA_ATTRIBUTE + key)),
   })
   return groups.filter(({ stats }) => stats.length > 0)
 }

@@ -31,8 +31,8 @@ type topLeague struct {
 type topLeagues []topLeague
 
 func (t topLeagues) contain(p *Player) bool {
-	return p.Division != "" && slices.ContainsFunc(t, func(l topLeague) bool {
-		return l.Name == p.Division && (l.Country == "" || l.Country == p.BasedIn)
+	return p.Division() != "" && slices.ContainsFunc(t, func(l topLeague) bool {
+		return l.Name == p.Division() && (l.Country == "" || l.Country == p.BasedIn())
 	})
 }
 
@@ -85,7 +85,7 @@ func leaguesOfHighestReputation(saveCtx *SaveContext, players []Player) topLeagu
 	}
 	divisions := make(map[string]bool)
 	for i := range players {
-		divisions[players[i].Division] = true
+		divisions[players[i].Division()] = true
 	}
 	var top topLeagues
 	for _, league := range saveCtx.Leagues { // in order of reputation: parseSaveContext

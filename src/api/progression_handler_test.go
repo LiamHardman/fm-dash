@@ -9,7 +9,7 @@ import (
 )
 
 func makePlayer(uid int64, name, age string, overall int, valueAmount, wageAmount int64) Player {
-	return Player{
+	return newPlayer(PlayerFields{
 		UID:                 uid,
 		Name:                name,
 		Position:            "CM",
@@ -19,7 +19,7 @@ func makePlayer(uid int64, name, age string, overall int, valueAmount, wageAmoun
 		Overall:             overall,
 		TransferValueAmount: valueAmount,
 		WageAmount:          wageAmount,
-	}.WithMaps(PlayerMaps{Attrs: map[string]int{"Passing": 12}})
+	}).WithMaps(PlayerMaps{Attrs: map[string]int{"Passing": 12}})
 }
 
 func postProgressionAnalyze(t *testing.T, body ProgressionAnalyzeRequest, query string) *httptest.ResponseRecorder {
@@ -128,8 +128,8 @@ func TestProgressionAnalyze_OrderingDistinctAges(t *testing.T) {
 		t.Fatalf("expected order [younger, older], got %v", resp.Order)
 	}
 	// first snapshot should be the younger (earlier) one
-	if resp.Players[0].Snapshots[0].Overall != 60 {
-		t.Fatalf("expected first snapshot overall 60, got %d", resp.Players[0].Snapshots[0].Overall)
+	if resp.Players[0].Snapshots[0].Overall() != 60 {
+		t.Fatalf("expected first snapshot overall 60, got %d", resp.Players[0].Snapshots[0].Overall())
 	}
 }
 
@@ -194,8 +194,8 @@ func TestProgressionAnalyze_ExplicitOrderOverride(t *testing.T) {
 	if resp.OrderAmbiguous {
 		t.Fatalf("explicit order override should bypass ambiguity detection, got %+v", resp)
 	}
-	if resp.Players[0].Snapshots[0].Overall != 72 {
-		t.Fatalf("expected explicit order to be honored (ds2 first), got overall %d", resp.Players[0].Snapshots[0].Overall)
+	if resp.Players[0].Snapshots[0].Overall() != 72 {
+		t.Fatalf("expected explicit order to be honored (ds2 first), got overall %d", resp.Players[0].Snapshots[0].Overall())
 	}
 }
 

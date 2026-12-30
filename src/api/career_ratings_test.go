@@ -42,8 +42,9 @@ func TestCareerHistoryMonth(t *testing.T) {
 			for _, code := range progressAttributeCodes {
 				raw[code] = value
 			}
-			player := Player{UID: 77, Name: "Career player", Position: position}.WithMaps(PlayerMaps{Raw: raw})
-			player.SaveCA, player.PA = 150, 170
+			player := newPlayer(PlayerFields{UID: 77, Name: "Career player", Position: position}).WithMaps(PlayerMaps{Raw: raw})
+			player.SetSaveCA(150)
+			player.SetPA(170)
 			EnhancePlayerWithCalculations(&player, RoleSetFM27)
 			return player
 		}
@@ -72,8 +73,8 @@ func TestCareerHistoryMonth(t *testing.T) {
 			if got.SaveCAEstimate != abilities[at] {
 				t.Errorf("%s in %s: ability = %d, want %d", position, at, got.SaveCAEstimate, abilities[at])
 			}
-			if got.Overall != want.Overall || got.Overall == 0 || got.BestRoleOverall != want.BestRoleOverall ||
-				got.TotalStats != want.TotalStats || got.PAC != want.PAC || got.PHY != want.PHY || got.DIV != want.DIV {
+			if got.Overall != want.Overall() || got.Overall == 0 || got.BestRoleOverall != want.BestRoleOverall() ||
+				got.TotalStats != want.TotalStats() || got.PAC != want.PAC() || got.PHY != want.PHY() || got.DIV != want.DIV() {
 				t.Errorf("%s in %s = %+v, want the ratings of %+v", position, at, got, want)
 			}
 			if !reflect.DeepEqual(got.RoleSpecificOveralls, want.RoleOverallsCopy()) ||

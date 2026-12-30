@@ -321,45 +321,45 @@ func generateCSVContent(players []Player) string {
 		// Basic info
 		row := []string{
 			escapeCSVField(player.Name),
-			escapeCSVField(player.Age),
-			escapeCSVField(player.Nationality),
-			escapeCSVField(player.NationalityISO),
-			escapeCSVField(player.NationalityFIFACode),
-			escapeCSVField(player.Club),
-			escapeCSVField(player.Division),
-			escapeCSVField(player.Position),
-			escapeCSVField(player.TransferValue),
-			escapeCSVField(player.Wage),
+			escapeCSVField(player.Age()),
+			escapeCSVField(player.Nationality()),
+			escapeCSVField(player.NationalityISO()),
+			escapeCSVField(player.NationalityFIFACode()),
+			escapeCSVField(player.Club()),
+			escapeCSVField(player.Division()),
+			escapeCSVField(player.Position()),
+			escapeCSVField(player.TransferValue()),
+			escapeCSVField(player.Wage()),
 		}
 
 		// FIFA stats (outfield)
 		row = append(row, []string{
-			fmt.Sprintf("%d", player.Overall),
-			fmt.Sprintf("%d", player.PAC),
-			fmt.Sprintf("%d", player.SHO),
-			fmt.Sprintf("%d", player.PAS),
-			fmt.Sprintf("%d", player.DRI),
-			fmt.Sprintf("%d", player.DEF),
-			fmt.Sprintf("%d", player.PHY),
-			fmt.Sprintf("%d", player.TotalStats),
-			fmt.Sprintf("%d", player.MBR),
-			fmt.Sprintf("%d", player.GK),
+			fmt.Sprintf("%d", player.Overall()),
+			fmt.Sprintf("%d", player.PAC()),
+			fmt.Sprintf("%d", player.SHO()),
+			fmt.Sprintf("%d", player.PAS()),
+			fmt.Sprintf("%d", player.DRI()),
+			fmt.Sprintf("%d", player.DEF()),
+			fmt.Sprintf("%d", player.PHY()),
+			fmt.Sprintf("%d", player.TotalStats()),
+			fmt.Sprintf("%d", player.MBR()),
+			fmt.Sprintf("%d", player.GK()),
 		}...)
 
 		// Individual GK stats
 		row = append(row, []string{
-			fmt.Sprintf("%d", player.DIV),
-			fmt.Sprintf("%d", player.HAN),
-			fmt.Sprintf("%d", player.REF),
-			fmt.Sprintf("%d", player.KIC),
-			fmt.Sprintf("%d", player.SPD),
-			fmt.Sprintf("%d", player.POS),
+			fmt.Sprintf("%d", player.DIV()),
+			fmt.Sprintf("%d", player.HAN()),
+			fmt.Sprintf("%d", player.REF()),
+			fmt.Sprintf("%d", player.KIC()),
+			fmt.Sprintf("%d", player.SPD()),
+			fmt.Sprintf("%d", player.POS()),
 		}...)
 
 		// Personal info
 		row = append(row, []string{
-			escapeCSVField(player.Personality),
-			escapeCSVField(player.MediaHandling),
+			escapeCSVField(player.Personality()),
+			escapeCSVField(player.MediaHandling()),
 			fmt.Sprintf("%t", player.AttributeMasked),
 		}...)
 

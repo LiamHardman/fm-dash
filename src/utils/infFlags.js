@@ -34,12 +34,3 @@ export function hasInfFlags(players) {
 export function infFlagsAvailable(players) {
   return caSourceOf(players) === 'save' && hasInfFlags(players)
 }
-
-/** The Inf filters: hide injured players, and/or only players listed for loan. */
-export function passesInfFilters(player, { hideInjured = false, loanListedOnly = false } = {}) {
-  if (!hideInjured && !loanListedOnly) return true
-  const codes = splitInfCodes(player?.inf)
-  if (hideInjured && codes.includes('Inj')) return false
-  if (loanListedOnly && !codes.includes('Loa')) return false
-  return true
-}

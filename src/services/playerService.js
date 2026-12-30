@@ -113,90 +113,6 @@ export default {
     }
   },
 
-  async getPlayersByDatasetId(
-    datasetId,
-    position = null,
-    role = null,
-    ageRange = null,
-    transferValueRange = null,
-    maxSalary = null,
-    divisionFilter = 'all',
-    targetDivision = null,
-    positionCompare = 'all',
-    _retryCount = 0,
-    maxRetries = 3,
-    options = {}
-  ) {
-    if (!datasetId) {
-      return Promise.reject(new Error('Dataset ID is required.'))
-    }
-
-    const _delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-
-    try {
-      // Build query parameters
-      const params = {}
-      if (position) {
-        params.position = position
-      }
-      if (role) {
-        params.role = role
-      }
-      if (ageRange) {
-        if (ageRange.min !== null && ageRange.min !== undefined) {
-          params.minAge = ageRange.min.toString()
-        }
-        if (ageRange.max !== null && ageRange.max !== undefined) {
-          params.maxAge = ageRange.max.toString()
-        }
-      }
-      if (transferValueRange) {
-        if (transferValueRange.min !== null && transferValueRange.min !== undefined) {
-          params.minTransferValue = transferValueRange.min.toString()
-        }
-        if (transferValueRange.max !== null && transferValueRange.max !== undefined) {
-          params.maxTransferValue = transferValueRange.max.toString()
-        }
-      }
-      if (maxSalary !== null && maxSalary !== undefined) {
-        params.maxSalary = maxSalary.toString()
-      }
-      if (divisionFilter && divisionFilter !== 'all') {
-        params.divisionFilter = divisionFilter
-      }
-      if (targetDivision) {
-        params.targetDivision = targetDivision
-      }
-      if (positionCompare && positionCompare !== 'all') {
-        params.positionCompare = positionCompare
-      }
-
-      // The player list is JSON (streamed by the server; a protobuf Accept would get JSON too).
-      const query = new URLSearchParams(params).toString()
-      const url = `/api/players/${encodeURIComponent(datasetId)}${query ? `?${query}` : ''}`
-      const { withRetry } = useErrorHandling()
-
-      // Use withRetry to handle potential race conditions with exponential backoff
-      return await withRetry(() => fetchJsonResponse(url, { signal: options.signal }), {
-        retries: maxRetries,
-        initialDelay: 200,
-        onRetry: (attempt) => {
-          logger.warn(`Dataset not found (attempt ${attempt + 1}/${maxRetries + 1}), retrying...`)
-        },
-        shouldRetry: (error) => error.message?.includes('404'),
-      })
-    } catch (error) {
-      logger.error('Error fetching players by dataset ID in playerService:', error)
-
-      // Provide more specific error messages
-      if (error.message?.includes('404')) {
-        throw new Error(`Player data not found for ID: ${datasetId}.`)
-      }
-
-      throw error
-    }
-  },
-
   /** The roles that a dataset's players are filtered by, which depend on the game it is from. */
   async getAvailableRoles(datasetId) {
     try {
@@ -338,17 +254,6 @@ export async function fetchPlayerStanding(datasetID, playerUID, divisions) {
     },
     { retries: 3, initialDelay: 1000, shouldRetry: ({ status }) => !(status < 500) }
   )
-}
-
-/**
- * The top five leagues of a dataset by reputation, best first (docs/API.md, "Percentiles and the
- * top five leagues").
- * @param {string} datasetID
- * @returns {Promise<{name: string, country?: string}[]>}
- */
-export async function fetchTopLeagues(datasetID) {
-  const { leagues } = await fetchJsonResponse(`/api/top-leagues/${encodeURIComponent(datasetID)}`)
-  return leagues
 }
 
 /**

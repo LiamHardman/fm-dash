@@ -15,11 +15,11 @@ import (
 func derivedTestPlayers(club string, n int) []Player {
 	players := make([]Player, n)
 	for i := range players {
-		players[i] = Player{
+		players[i] = newPlayer(PlayerFields{
 			UID: int64(1000 + i), Name: fmt.Sprintf("%s Player %d", club, i), Club: club, Division: "Test Division",
 			Nationality: "England", NationalityISO: "gb-eng", NationalityFIFACode: "ENG",
 			Position: "ST (C)", Age: "25", Overall: 60 + i,
-		}.WithMaps(PlayerMaps{
+		}).WithMaps(PlayerMaps{
 			Raw: map[string]string{"Pac": "15", "Fin": "14", "Mins": "900", "Gls": "5"},
 		})
 		players[i].SetRoleOveralls([]RoleOverallScore{{RoleName: "ST - Poacher", Score: 60 + i}})
@@ -87,8 +87,8 @@ func TestEveryCachedEndpointFollowsARepublishedDataset(t *testing.T) {
 	for i := range full {
 		full[i].UID = int64(1000 + i)
 		full[i].SetMaps(PlayerMaps{Raw: map[string]string{"Pac": "8", "Fin": "7", "Mins": "1800", "Gls": "9"}})
-		if full[i].Club == "Other Club" {
-			full[i].Division = "Second Division"
+		if full[i].Club() == "Other Club" {
+			full[i].SetDivision("Second Division")
 		}
 	}
 	publishPlayers(id, full, "£")

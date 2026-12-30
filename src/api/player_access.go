@@ -108,6 +108,21 @@ func (p *Player) RawAttrValue(key string) string {
 	return v
 }
 
+// RawAttrInt returns the whole number an attribute's raw text starts with. Text derived from a
+// numeric attribute is not rendered for it.
+func (p *Player) RawAttrInt(key string) (int, bool) {
+	if i, ok := columnKeys.lookup(key); ok && p.Attributes.derived.test(i) {
+		if v, ok := p.NumericAttributes.get(i); ok {
+			return v, true
+		}
+	}
+	text, ok := p.RawAttr(key)
+	if !ok {
+		return 0, false
+	}
+	return leadingInt(text)
+}
+
 // SetRawAttr stores an attribute's raw text. It is kept verbatim until compactStorage finds that
 // the player's numeric value renders back to it.
 func (p *Player) SetRawAttr(key, v string) {

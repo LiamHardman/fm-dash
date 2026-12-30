@@ -7,7 +7,7 @@
       </div>
 
       <EmptyState
-        v-else-if="pageError || allPlayers.length === 0"
+        v-else-if="pageError || !playerStore.summary?.playerCount"
         :icon="pageError ? 'error' : 'warning'"
         :title="pageError ? `Couldn't load the players` : 'No player data found'"
         :description="pageError || 'Please upload a dataset first.'"
@@ -21,13 +21,14 @@
         <PageHeader title="Scouting">
           <template #subtitle>
             <TeamMenu
-              v-model:team="team"
+              :team="team"
               v-model:formation="lineup.selectedFormationKey.value"
               :team-names="teamNames"
               :squad="squad"
               :formation-options="lineup.formationOptions"
               :from-file="Boolean(squadFile)"
               :uploading="isUploadingSquad"
+              @update:team="setTeam"
               @upload="uploadSquadFile"
               @clear-file="useSaveTeams"
             />
@@ -80,18 +81,29 @@
           :wage="need.wage"
           :max-fee="maxFee"
           :max-wage="maxWage"
-          :players="allPlayers"
           :currency-symbol="currencySymbol"
           @open="openPlayer"
           @compare="comparePlayers"
         />
 
-        <div v-if="view !== 'scout'" class="scouting-grid" :class="{ 'scouting-grid--empty': !selected }">
+        <div v-if="view !== 'scout' && !found" class="panel nobody">
+          <template v-if="marketError">
+            <h2>The players could not be loaded</h2>
+            <p>{{ marketError }}</p>
+            <q-btn outline no-caps label="Try again" @click="reload" />
+          </template>
+          <q-spinner v-else color="primary" size="3em" />
+        </div>
+        <div v-else-if="view !== 'scout'" class="scouting-grid" :class="{ 'scouting-grid--empty': !selected }">
           <section class="panel">
             <div class="say">
-              <p>
+              <p :aria-busy="isSlow">
                 {{ sentence.text }}
                 <b v-if="sentence.own">{{ sentence.own }}</b>
+              </p>
+              <p v-if="marketError" role="alert">
+                These are out of date: {{ marketError }}
+                <q-btn flat dense no-caps label="Try again" @click="reload" />
               </p>
               <div v-if="view === 'bargains'" class="tiers" role="group" aria-label="Value score">
                 <button
@@ -114,17 +126,20 @@
             </div>
             <ResultsTable
               v-if="selected"
-              :view="view"
+              :view="found.view"
               :results="results"
+              :total="found.total"
+              :search="found.asked.key"
               :sort="sort"
-              :base="base"
-              :selected="selected.player"
+              :base="found.base"
+              :selected="selected.player.uid"
               :hovered="hovered"
               :show-contracts="hasContracts"
-              :hidden-without-fee="hiddenWithoutFee"
+              :hidden-without-fee="found.hiddenWithoutFee"
               :currency-symbol="currencySymbol"
               @sort="sortBy"
-              @select="selectPlayer"
+              @select="select"
+              @show="showUpTo"
               @hover="hovered = $event"
             />
             <div v-else class="nobody">
@@ -158,25 +173,26 @@
 
           <div v-if="selected" class="scouting-side">
             <ResultsChart
-              :results="results"
-              :by-age="view === 'wonderkids' || view === 'free'"
-              :base="base"
-              :selected="selected.player"
+              :points="found.points"
+              :listed="[...results, selected]"
+              :by-age="found.view === 'wonderkids' || found.view === 'free'"
+              :base="found.base"
+              :selected="selected.player.uid"
               :hovered="hovered"
               :currency-symbol="currencySymbol"
-              @select="selectPlayer"
+              @select="select"
               @hover="hovered = $event"
             />
             <TargetSummary
               :player="selected.player"
               :rating="selected.rating"
-              :position="need.position"
-              :base="base"
+              :position="found.need.position"
+              :base="found.base"
               :shortlisted="!!shortlistStore.findItem(datasetId, selected.player)"
               :currency-symbol="currencySymbol"
               @open="openPlayer"
               @shortlist="toggleShortlist"
-              @compare="comparePlayers([$event, base.player])"
+              @compare="comparePlayers([$event, found.base.player])"
             />
           </div>
         </div>
@@ -187,7 +203,6 @@
       :show="showManagedTeam"
       :dataset-id="datasetId"
       :clubs="playerStore.uniqueClubs"
-      :players="allPlayers"
       @close="showManagedTeam = false"
       @skip="showManagedTeam = false"
       @saved="onManagedTeamSaved"
@@ -229,7 +244,7 @@ import SquadStrip from './scouting/components/SquadStrip.vue'
 import TargetSummary from './scouting/components/TargetSummary.vue'
 import TeamMenu from './scouting/components/TeamMenu.vue'
 import { useScouting } from './scouting/composables/useScouting'
-import { contractDaysOf, countPlayers, needToQuery, TIERS, VIEWS } from './scouting/need'
+import { countPlayers, needToQuery, TIERS, VIEWS } from './scouting/need'
 
 export default defineComponent({
   name: 'ScoutingPage',
@@ -254,10 +269,13 @@ export default defineComponent({
     const playerStore = usePlayerStore()
     const shortlistStore = useShortlistStore()
 
-    const allPlayers = computed(() => playerStore.allPlayers)
     const datasetId = computed(() => playerStore.currentDatasetId || '')
-    const scouting = useScouting(allPlayers)
-    const { team, need, view, base, basePlayer, results, counts, squadFile } = scouting
+    const scouting = useScouting(() => ({
+      id: datasetId.value,
+      revision: playerStore.revision,
+      summary: playerStore.summary,
+    }))
+    const { team, setTeam, need, view, basePlayer, found, counts, squadFile } = scouting
 
     // ── Loading ────────────────────────────────────────────────────────────────
     const pageLoading = ref(true)
@@ -282,11 +300,11 @@ export default defineComponent({
       pageError.value = ''
       sessionStorage.setItem('currentDatasetId', id)
       try {
-        await playerStore.ensurePlayers(id)
+        await playerStore.openDataset(id)
         const saved = await fetchManagedTeam(id)
         if (requestedId !== id) return
         managedTeam.value = saved
-        scouting.start(route.query, saved)
+        await scouting.start(route.query, saved)
       } catch (error) {
         if (requestedId !== id) return
         pageError.value = `${error.message || 'Unknown server error'}. Please try uploading again.`
@@ -323,7 +341,7 @@ export default defineComponent({
     watch(
       () => [pageLoading.value, JSON.stringify(query.value)],
       ([loading], _old, onCleanup) => {
-        if (loading || pageError.value || allPlayers.value.length === 0) return
+        if (loading || pageError.value || !playerStore.summary?.playerCount) return
         timer = setTimeout(() => router.replace({ query: query.value }), 250)
         onCleanup(() => clearTimeout(timer))
       }
@@ -334,17 +352,18 @@ export default defineComponent({
       VIEWS.map((option) => ({ ...option, note: counts.value[option.value]?.toLocaleString() }))
     )
     const sentence = computed(() => {
-      const who = countPlayers(results.value.length, need.position)
-      if (view.value === 'bargains') return { text: `${who}, best value first` }
-      if (view.value === 'wonderkids') return { text: `${who} aged 15 to 21, up to ten per age` }
-      if (view.value === 'free') {
+      const { total, view, need, base } = found.value
+      const who = countPlayers(total, need.position)
+      if (view === 'bargains') return { text: `${who}, best value first` }
+      if (view === 'wonderkids') return { text: `${who} aged 15 to 21, up to ten per age` }
+      if (view === 'free') {
         return { text: `${who} ${need.soon ? 'free now or within six months' : 'without a club'}` }
       }
       if (!need.position) return { text: 'Upgrades' }
-      if (!base.value) return { text: who }
+      if (!base) return { text: who }
       return {
         text: `${who} ${need.gain > 0 ? 'better than' : 'close to or better than'}`,
-        own: `${base.value.player.name} (${base.value.rating})`,
+        own: `${base.player.name} (${base.rating})`,
       }
     })
 
@@ -358,7 +377,7 @@ export default defineComponent({
     const onManagedTeamSaved = (saved) => {
       showManagedTeam.value = false
       managedTeam.value = saved
-      team.value = saved
+      setTeam(saved)
     }
     const showPlayer = ref(false)
     const openedPlayer = shallowRef(null)
@@ -368,12 +387,11 @@ export default defineComponent({
     return {
       ...scouting,
       TIERS,
-      allPlayers,
       datasetId,
       playerStore,
       shortlistStore,
       currencySymbol: computed(() => playerStore.detectedCurrencySymbol || '£'),
-      hasContracts: computed(() => allPlayers.value.some((p) => contractDaysOf(p) !== null)),
+      hasContracts: computed(() => Boolean(playerStore.summary?.contracts)),
       pageLoading,
       pageError,
       viewOptions,
@@ -382,7 +400,7 @@ export default defineComponent({
       hovered: shallowRef(null),
       useSaveTeams: () => {
         scouting.clearSquadFile()
-        team.value = managedTeam.value
+        setTeam(managedTeam.value)
       },
       toggleTier: (tier) => {
         need.tiers = need.tiers.includes(tier)

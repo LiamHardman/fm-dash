@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formations, getFormationLayout } from './formations'
-import { pickWorldXi, ratePerformance, regularsOf } from './worldXi'
+import { pickWorldXi, ratePerformance } from './worldXi'
 
 let uid = 0
 /** A player with an overall per position: player('Name', { ST: 90, AML: 88 }). */
@@ -74,37 +74,5 @@ describe('pickWorldXi', () => {
     ]
     const xi = pickWorldXi(world, getFormationLayout('433_wide'), ratePerformance)
     expect(names(xi)).toEqual(['In form too'])
-  })
-})
-
-describe('regularsOf', () => {
-  const st = { ST: 80 }
-
-  it('keeps those of the leagues who played a quarter of the most minutes', () => {
-    const world = [
-      player('Regular', st, season(7, 2000)),
-      player('Enough', st, season(7, 500)),
-      player('Cameo', st, season(9, 499)),
-      player('Unrated', st, season(undefined, 2000)),
-      player('Elsewhere', st, season(9, 9000, { division: 'Liga I' })),
-    ]
-    expect(regularsOf(world, [{ name: 'Serie A' }]).map(({ name }) => name)).toEqual([
-      'Regular',
-      'Enough',
-    ])
-  })
-
-  it('tells leagues that share a name apart by country', () => {
-    const world = [
-      player('Italian', st, season(7, 900, { basedIn: 'Italy' })),
-      player('Brazilian', st, season(7, 900, { basedIn: 'Brazil' })),
-    ]
-    const leagues = [{ name: 'Serie A', country: 'Italy' }]
-    expect(regularsOf(world, leagues).map(({ name }) => name)).toEqual(['Italian'])
-  })
-
-  it('keeps everyone rated when the Dataset has no minutes', () => {
-    const world = [player('A', st, season(7, undefined)), player('B', st, season(6.5, undefined))]
-    expect(regularsOf(world, [{ name: 'Serie A' }])).toHaveLength(2)
   })
 })

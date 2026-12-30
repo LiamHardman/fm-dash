@@ -25,10 +25,10 @@ func searchNames(t *testing.T, players []Player, query string, maxPerType int) [
 
 func TestSearchPutsClubsThenLeaguesThenNationsThenBestPlayers(t *testing.T) {
 	players := []Player{
-		{UID: 1, Name: "Low Roma", Overall: 60, Club: "AS Roma", Division: "Liga Roma", Nationality: "Romania"},
-		{UID: 2, Name: "Best Roma", Overall: 90, Club: "Roma", Division: "Roma", Nationality: "New Romania"},
-		{UID: 4, Name: "Tied Roma", Overall: 75, Club: "Romans"},
-		{UID: 3, Name: "Also Roma", Overall: 75, Club: "Romagna"},
+		newPlayer(PlayerFields{UID: 1, Name: "Low Roma", Overall: 60, Club: "AS Roma", Division: "Liga Roma", Nationality: "Romania"}),
+		newPlayer(PlayerFields{UID: 2, Name: "Best Roma", Overall: 90, Club: "Roma", Division: "Roma", Nationality: "New Romania"}),
+		newPlayer(PlayerFields{UID: 4, Name: "Tied Roma", Overall: 75, Club: "Romans"}),
+		newPlayer(PlayerFields{UID: 3, Name: "Also Roma", Overall: 75, Club: "Romagna"}),
 	}
 	want := []string{
 		"team:Roma", "team:Romagna", "team:Romans", "team:AS Roma",
@@ -48,14 +48,14 @@ func TestSearchPutsClubsThenLeaguesThenNationsThenBestPlayers(t *testing.T) {
 func TestSearchLimitKeepsBestPlayersAndEveryType(t *testing.T) {
 	var players []Player
 	for i := range 2500 { // enough for the parallel search
-		players = append(players, Player{
+		players = append(players, newPlayer(PlayerFields{
 			UID: int64(i + 1), Name: fmt.Sprintf("Smith %04d", i), Overall: 40 + i%20,
 			Club: fmt.Sprintf("Union %03d", i%150), Division: "Union League", Nationality: "Soviet Union",
-		})
+		}))
 	}
 	players = append(players,
-		Player{UID: 9001, Name: "Zed Smith", Overall: 95, Club: "Smithfield", Division: "Smith League", Nationality: "Union"},
-		Player{UID: 9002, Name: "Ann Other", Overall: 99, Club: "Union", Division: "Union League"})
+		newPlayer(PlayerFields{UID: 9001, Name: "Zed Smith", Overall: 95, Club: "Smithfield", Division: "Smith League", Nationality: "Union"}),
+		newPlayer(PlayerFields{UID: 9002, Name: "Ann Other", Overall: 99, Club: "Union", Division: "Union League"}))
 
 	got := searchNames(t, players, "smith", 100) // by the index
 	if len(got) != 102 || !slices.Equal(got[:4], []string{"team:Smithfield", "league:Smith League", "player:Zed Smith", "player:Smith 0019"}) {
@@ -79,10 +79,10 @@ func TestSearchLimitKeepsBestPlayersAndEveryType(t *testing.T) {
 func BenchmarkSearch(b *testing.B) {
 	players := make([]Player, 100_000)
 	for i := range players {
-		players[i] = Player{
+		players[i] = newPlayer(PlayerFields{
 			UID: int64(i + 1), Name: fmt.Sprintf("Marco Player %d", i), Overall: 40 + i%50, Position: "D (C)",
 			Club: fmt.Sprintf("Club %d", i%4000), Division: fmt.Sprintf("Division %d", i%200), Nationality: "England",
-		}
+		})
 	}
 	const id = "search-benchmark"
 	publishPlayers(id, players, "£")

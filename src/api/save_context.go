@@ -159,14 +159,14 @@ func datasetGameDate(saveCtx *SaveContext, players []Player) string {
 	}
 	for i := range players {
 		p := &players[i]
-		if p.ContractEnd == "" || p.ContractDays <= 0 {
+		if p.ContractEnd() == "" || p.ContractDays() <= 0 {
 			continue
 		}
-		end, err := time.Parse(time.DateOnly, p.ContractEnd)
+		end, err := time.Parse(time.DateOnly, p.ContractEnd())
 		if err != nil {
 			continue
 		}
-		return end.AddDate(0, 0, -p.ContractDays).Format(time.DateOnly)
+		return end.AddDate(0, 0, -p.ContractDays()).Format(time.DateOnly)
 	}
 	return ""
 }

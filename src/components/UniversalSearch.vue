@@ -91,12 +91,11 @@
 import { Notify } from 'quasar'
 import { computed, defineComponent, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { fetchFullPlayerStats } from '../services/playerService'
+import { fetchPlayer } from '../services/datasetPlayers'
 import { usePlayerStore } from '../stores/playerStore'
 import { getUnifiedRatingClass as ratingColourClass } from '../utils/colourSets'
 import { debounce } from '../utils/debounce'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
-import { uidOf } from '../utils/playerFacts'
 
 export default defineComponent({
   name: 'UniversalSearch',
@@ -258,22 +257,13 @@ export default defineComponent({
     // Unified rating class function (same as used in PlayerDataTable)
     const getUnifiedRatingClass = (value, maxScale) => ratingColourClass(value, maxScale)
 
-    // Opens a player by UID, as names are not unique. The player list may still be loading, or
-    // not be needed on this page, and then the player is fetched alone.
+    // Opens a player by UID, as names are not unique.
     let latestPlayerRequest = 0
     const openPlayer = async ({ uid, name }) => {
       const request = ++latestPlayerRequest
       const datasetId = playerStore.currentDatasetId
-      let player = playerStore.allPlayers.find((listed) => String(uidOf(listed)) === String(uid))
-      if (!player) {
-        try {
-          const { data } = await fetchFullPlayerStats(datasetId, uid)
-          player = data?.player
-        } catch (_error) {
-          // Reported below, as is an answer without a player.
-        }
-        if (request !== latestPlayerRequest || datasetId !== playerStore.currentDatasetId) return
-      }
+      const player = await fetchPlayer(datasetId, uid)
+      if (request !== latestPlayerRequest || datasetId !== playerStore.currentDatasetId) return
       if (!player) {
         Notify.create({ type: 'negative', message: `${name} could not be loaded. Try again.` })
         return

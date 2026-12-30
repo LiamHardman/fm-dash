@@ -56,9 +56,9 @@ func TestPlayerImageFromFace(t *testing.T) {
 	configStorage = &localConfigStorage{dir: t.TempDir()}
 	t.Cleanup(func() { configStorage = originalConfig })
 	datasetID := uuid.NewString()
-	players := []Player{{UID: 7, Name: "Seven", Age: "20", Nationality: "Spain"}, {UID: 8, Name: "Eight"}}
+	players := []Player{newPlayer(PlayerFields{UID: 7, Name: "Seven", Age: "20", Nationality: "Spain"}), {UID: 8, Name: "Eight"}}
 	for i := range players {
-		players[i].setAppearanceCell("Ethnicity", "Mixed Race")
+		players[i].Appearance.setCell("Ethnicity", "Mixed Race")
 	}
 	SetPlayerData(datasetID, players, "£")
 	post := func(uid string) *httptest.ResponseRecorder {

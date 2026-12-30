@@ -19,7 +19,7 @@ func TestPlayerDataHandlerProtobufSupport(t *testing.T) {
 	// Setup test data
 	testDatasetID := "test-dataset-123"
 	testPlayers := []Player{
-		Player{
+		newPlayer(PlayerFields{
 			UID:                 1,
 			Name:                "Test Player 1",
 			Position:            "ST",
@@ -43,11 +43,11 @@ func TestPlayerDataHandlerProtobufSupport(t *testing.T) {
 			ParsedPositions:     []string{"ST", "CF"},
 			ShortPositions:      []string{"ST"},
 			PositionGroups:      []string{"Forward"},
-		}.WithRoles([]RoleOverallScore{
+		}).WithRoles([]RoleOverallScore{
 			{RoleName: "Advanced Forward", Score: 87},
 			{RoleName: "Poacher", Score: 85},
 		}).WithMaps(PlayerMaps{Raw: map[string]string{"Finishing": "18", "Pace": "17"}, Attrs: map[string]int{"Finishing": 18, "Pace": 17}, Stats: map[string]float64{"Goals": 25.5, "Assists": 8.2}, Percentiles: map[string]map[string]float64{"Attacking": {"Goals": 95.5, "Assists": 78.3}}}),
-		Player{
+		newPlayer(PlayerFields{
 			UID:                 2,
 			Name:                "Test Player 2",
 			Position:            "CM",
@@ -71,7 +71,7 @@ func TestPlayerDataHandlerProtobufSupport(t *testing.T) {
 			ParsedPositions:     []string{"CM", "CAM"},
 			ShortPositions:      []string{"CM"},
 			PositionGroups:      []string{"Midfielder"},
-		}.WithRoles([]RoleOverallScore{
+		}).WithRoles([]RoleOverallScore{
 			{RoleName: "Deep Lying Playmaker", Score: 84},
 			{RoleName: "Box to Box Midfielder", Score: 81},
 		}).WithMaps(PlayerMaps{Raw: map[string]string{"Passing": "19", "Vision": "18"}, Attrs: map[string]int{"Passing": 19, "Vision": 18}, Stats: map[string]float64{"Passes": 85.2, "KeyPasses": 3.8}, Percentiles: map[string]map[string]float64{"Midfield": {"Passes": 88.7, "KeyPasses": 82.1}}}),
@@ -184,8 +184,8 @@ func TestPlayerDataHandlerProtobufSupport(t *testing.T) {
 					if firstPlayer.Name != testPlayers[0].Name {
 						t.Errorf("Expected player name %s, got %s", testPlayers[0].Name, firstPlayer.Name)
 					}
-					if firstPlayer.Overall != int32(testPlayers[0].Overall) {
-						t.Errorf("Expected overall %d, got %d", testPlayers[0].Overall, firstPlayer.Overall)
+					if firstPlayer.Overall != int32(testPlayers[0].Overall()) {
+						t.Errorf("Expected overall %d, got %d", testPlayers[0].Overall(), firstPlayer.Overall)
 					}
 				}
 			} else {
@@ -211,8 +211,8 @@ func TestPlayerDataHandlerProtobufSupport(t *testing.T) {
 					if firstPlayer.Name != testPlayers[0].Name {
 						t.Errorf("Expected player name %s, got %s", testPlayers[0].Name, firstPlayer.Name)
 					}
-					if firstPlayer.Overall != testPlayers[0].Overall {
-						t.Errorf("Expected overall %d, got %d", testPlayers[0].Overall, firstPlayer.Overall)
+					if firstPlayer.Overall() != testPlayers[0].Overall() {
+						t.Errorf("Expected overall %d, got %d", testPlayers[0].Overall(), firstPlayer.Overall())
 					}
 				}
 			}
@@ -226,13 +226,13 @@ func TestPlayerDataHandlerProtobufFallback(t *testing.T) {
 
 	// Create test data with potentially problematic values
 	testPlayers := []Player{
-		{
+		newPlayer(PlayerFields{
 			UID:      1,
 			Name:     "Test Player",
 			Position: "ST",
 			Age:      "25",
 			Overall:  85,
-		},
+		}),
 	}
 	testCurrency := "£"
 
@@ -324,24 +324,24 @@ func TestPlayerDataHandlerFiltering(t *testing.T) {
 
 	// Create test data with different positions and roles
 	testPlayers := []Player{
-		Player{
+		newPlayer(PlayerFields{
 			UID:            1,
 			Name:           "Striker",
 			Position:       "ST",
 			Age:            "25",
 			Overall:        85,
 			ShortPositions: []string{"ST"},
-		}.WithRoles([]RoleOverallScore{
+		}).WithRoles([]RoleOverallScore{
 			{RoleName: "Advanced Forward", Score: 87},
 		}),
-		Player{
+		newPlayer(PlayerFields{
 			UID:            2,
 			Name:           "Midfielder",
 			Position:       "CM",
 			Age:            "28",
 			Overall:        82,
 			ShortPositions: []string{"CM"},
-		}.WithRoles([]RoleOverallScore{
+		}).WithRoles([]RoleOverallScore{
 			{RoleName: "Deep Lying Playmaker", Score: 84},
 		}),
 	}
@@ -439,7 +439,7 @@ func TestPlayerDataHandlerPerformanceMetrics(t *testing.T) {
 	// Create larger test dataset for performance comparison
 	testPlayers := make([]Player, 100)
 	for i := 0; i < 100; i++ {
-		testPlayers[i] = Player{
+		testPlayers[i] = newPlayer(PlayerFields{
 			UID:                 int64(i + 1),
 			Name:                fmt.Sprintf("Player %d", i+1),
 			Position:            "ST",
@@ -449,7 +449,7 @@ func TestPlayerDataHandlerPerformanceMetrics(t *testing.T) {
 			TransferValueAmount: int64(1000000 * (i + 1)),
 			WageAmount:          int64(10000 * (i + 1)),
 			ShortPositions:      []string{"ST"},
-		}.WithMaps(PlayerMaps{Raw: map[string]string{"Finishing": "15", "Pace": "16"}, Attrs: map[string]int{"Finishing": 15, "Pace": 16}})
+		}).WithMaps(PlayerMaps{Raw: map[string]string{"Finishing": "15", "Pace": "16"}, Attrs: map[string]int{"Finishing": 15, "Pace": 16}})
 	}
 	testCurrency := "£"
 
@@ -505,13 +505,13 @@ func BenchmarkPlayerDataHandlerJSON(b *testing.B) {
 	testDatasetID := "bench-json-dataset"
 	testPlayers := make([]Player, 50)
 	for i := 0; i < 50; i++ {
-		testPlayers[i] = Player{
+		testPlayers[i] = newPlayer(PlayerFields{
 			UID:      int64(i + 1),
 			Name:     fmt.Sprintf("Player %d", i+1),
 			Position: "ST",
 			Age:      "25",
 			Overall:  80,
-		}
+		})
 	}
 	SetPlayerData(testDatasetID, testPlayers, "£")
 	defer DeletePlayerData(testDatasetID)
@@ -530,13 +530,13 @@ func BenchmarkPlayerDataHandlerProtobuf(b *testing.B) {
 	testDatasetID := "bench-protobuf-dataset"
 	testPlayers := make([]Player, 50)
 	for i := 0; i < 50; i++ {
-		testPlayers[i] = Player{
+		testPlayers[i] = newPlayer(PlayerFields{
 			UID:      int64(i + 1),
 			Name:     fmt.Sprintf("Player %d", i+1),
 			Position: "ST",
 			Age:      "25",
 			Overall:  80,
-		}
+		})
 	}
 	SetPlayerData(testDatasetID, testPlayers, "£")
 	defer DeletePlayerData(testDatasetID)

@@ -25,7 +25,7 @@ func detailedGroupMembers(players []Player) map[string][]int {
 	members := make(map[string][]int)
 	for i := range players {
 		for groupName, positions := range DetailedPositionGroupsForPercentiles {
-			if slices.ContainsFunc(players[i].ShortPositions, func(pos string) bool { return slices.Contains(positions, pos) }) {
+			if slices.ContainsFunc(players[i].ShortPositions(), func(pos string) bool { return slices.Contains(positions, pos) }) {
 				members[groupName] = append(members[groupName], i)
 			}
 		}
@@ -76,7 +76,7 @@ func BuildPercentileDistributions(players []Player, scope divisionScope) Percent
 	// Broad positional groups
 	playersByGroup := make(map[string][]int)
 	for i := range players {
-		for _, groupName := range players[i].PositionGroups {
+		for _, groupName := range players[i].PositionGroups() {
 			playersByGroup[groupName] = append(playersByGroup[groupName], i)
 		}
 	}
@@ -206,7 +206,7 @@ func ApplyPercentilesFromDistributions(players []Player, distributions Percentil
 	// Precompute memberships
 	playersByGroup := make(map[string][]int)
 	for i := range players {
-		for _, groupName := range players[i].PositionGroups {
+		for _, groupName := range players[i].PositionGroups() {
 			playersByGroup[groupName] = append(playersByGroup[groupName], i)
 		}
 	}
@@ -370,7 +370,7 @@ func CalculatePlayerPerformancePercentilesContext(ctx context.Context, players [
 		for _, groupName := range PositionGroupsForPercentiles {
 			players[i].EnsurePercentileGroup(groupName)
 		}
-		for _, groupName := range players[i].PositionGroups {
+		for _, groupName := range players[i].PositionGroups() {
 			broadMembers[groupName] = append(broadMembers[groupName], i)
 		}
 	}

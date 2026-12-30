@@ -188,11 +188,13 @@ import {
   RadialLinearScale,
   Tooltip,
 } from 'chart.js'
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import { Bar, Radar } from 'vue-chartjs'
 import { useRouter } from 'vue-router'
 import { computeSquadComposition } from '../composables/useBestXI'
+import { fetchPlayer } from '../services/datasetPlayers'
+import { fetchTeamData } from '../services/playerService'
 import { useChatStore } from '../stores/chatStore'
 import { usePlayerStore } from '../stores/playerStore'
 import { renderChatMessageHtml } from '../utils/chatCitations'
@@ -240,7 +242,7 @@ const detectedCurrencySymbol = computed(() => playerStore.detectedCurrencySymbol
 const managedTeamUsable = computed(() => {
   const team = chatStore.managedTeam
   if (!team?.club || !playerStore.currentDatasetId) return false
-  return (playerStore.allPlayers || []).some((player) => player.club === team.club)
+  return playerStore.uniqueClubs.includes(team.club)
 })
 
 // player_radar plots raw FM attributes, which are on a 1-20 scale — not Overall
@@ -291,13 +293,8 @@ watch(
 
 onUnmounted(stopManagedTeamPoll)
 
-function findPlayerByUid(uid) {
-  const target = String(uid)
-  return (playerStore.allPlayers || []).find((p) => String(p.uid ?? p.UID) === target)
-}
-
-function openPlayer(uid) {
-  const player = findPlayerByUid(uid)
+async function openPlayer(uid) {
+  const player = await fetchPlayer(playerStore.currentDatasetId, uid)
   if (!player) return
   playerForDetailView.value = player
   showPlayerDetailDialog.value = true
@@ -305,7 +302,7 @@ function openPlayer(uid) {
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function renderMessageHtml(m) {
-  return renderChatMessageHtml(m.text, m.referencedPlayers, (uid) => Boolean(findPlayerByUid(uid)))
+  return renderChatMessageHtml(m.text, m.referencedPlayers)
 }
 
 // Computes the tactic_formation pitch data client-side from the live squad (ticket 03,
@@ -313,15 +310,32 @@ function renderMessageHtml(m) {
 // only ever supplies a formationKey; computeSquadComposition (shared with
 // TeamViewPage.vue's own Best XI) decides who actually plays where, so the two
 // surfaces can never disagree about who best fits a given formation.
+const squad = shallowRef([])
+watch(
+  () => {
+    const isNeeded = chatStore.messages.some((m) => m.chart?.template === 'tactic_formation')
+    const { club, division } = chatStore.managedTeam ?? {}
+    return isNeeded && club ? [playerStore.currentDatasetId, club, division].join('\n') : ''
+  },
+  async (key) => {
+    squad.value = []
+    if (!key) return
+    const [datasetId, club, division] = key.split('\n')
+    try {
+      const { data } = await fetchTeamData(datasetId, 'team', club, division)
+      if (datasetId === playerStore.currentDatasetId) squad.value = data.players || []
+    } catch (e) {
+      console.error('[ChatWidget] failed to load the squad', e)
+    }
+  },
+  { immediate: true }
+)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 function tacticFormationData(formationKey) {
   const formation = getFormationLayout(formationKey)
-  if (!formation.length || !chatStore.managedTeam?.club) return null
+  if (!formation.length || squad.value.length === 0) return null
 
-  const squad = (playerStore.allPlayers || []).filter((p) => p.club === chatStore.managedTeam.club)
-  if (squad.length === 0) return null
-
-  const { squadComposition } = computeSquadComposition(squad, formation)
+  const { squadComposition } = computeSquadComposition(squad.value, formation)
   const players = {}
   for (const row of formation) {
     for (const slot of row.positions) {

@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { fetchScouting } from '../services/datasetPlayers'
 import { usePlayerStore } from '../stores/playerStore'
 import { useShortlistStore } from '../stores/shortlistStore'
 import ScoutingPage from './ScoutingPage.vue'
@@ -22,6 +23,22 @@ const uploadPlayerFile = vi.hoisted(() => vi.fn())
 vi.mock('../services/playerService', async (importOriginal) => {
   const original = await importOriginal()
   return { ...original, default: { ...original.default, uploadPlayerFile } }
+})
+
+const datasets = vi.hoisted(() => ({}))
+vi.mock('../services/datasetPlayers', async (importOriginal) => {
+  // The players go by their names here, which are no numbers.
+  const { summaryOf } = await import('../testing/datasetSummary')
+  return {
+    ...(await importOriginal()),
+    fetchDatasetSummary: vi.fn(async (id) => summaryOf(datasets[id])),
+    fetchClubPlayers: vi.fn(async (id, club) => datasets[id].filter((p) => p.club === club)),
+    fetchScouting: vi.fn(),
+    fetchPlayersByUid: vi.fn(
+      async (id, uids) =>
+        new Map(datasets[id].filter((p) => uids.includes(p.uid)).map((p) => [p.uid, { ...p }]))
+    ),
+  }
 })
 
 const control = (name, tag) => ({
@@ -78,6 +95,31 @@ const MARKET = [
   player('Other Keeper', 'GK', 90, { gk: 88 }),
 ]
 
+// Just enough of the server for the page to have something to show: the better players in the
+// position, best first. src/api/scouting_test.go has the rules.
+const answerOf = (request, changes) => {
+  const { view, need, baseRating, squad, limit } = request
+  const found = [...SQUAD, ...MARKET]
+    .filter((p) => squad?.datasetId || p.club !== squad?.club)
+    .filter((p) => (need.position ? p.position === need.position : view !== 'upgrades'))
+    .map((p) => ({ player: p, rating: p.Overall, value: 50, peer: 0 }))
+    .filter(({ rating }) => view !== 'upgrades' || baseRating === null || rating > baseRating)
+    .sort((a, b) => b.rating - a.rating)
+  return {
+    results: found.slice(0, limit),
+    points: found.map(({ player: p, rating }, at) => ({
+      ...{ uid: p.uid, name: p.name, rating, age: p.age, fee: p.transferValueAmount },
+      ...{ isFree: false, at },
+    })),
+    total: found.length,
+    counts: { upgrades: found.length, bargains: 7, wonderkids: 1, free: 1 },
+    roles: need.position ? [`${need.position} - Poacher - Attack`] : [],
+    ...{ selected: null, hiddenWithoutFee: 0, relaxations: [], coverCount: 0 },
+    ...changes,
+  }
+}
+const nobody = { results: [], points: [], total: 0 }
+
 const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body })
 const sse = (event, data) =>
   new Response(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`, { status: 200 })
@@ -121,20 +163,29 @@ describe('ScoutingPage', () => {
         },
       },
     })
-    await flushPromises()
+    await settle()
   }
 
   const all = (type) => wrapper.findAllComponents({ name: type })
+  const asked = () => fetchScouting.mock.lastCall[1]
+  const answerWith = (changes) =>
+    fetchScouting.mockImplementation(async (_id, request) => answerOf(request, changes))
+  // The page waits a moment for more changes before it asks again.
+  const settle = async () => {
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(100)
+    await flushPromises()
+  }
   const named = (type, label) =>
     all(type).find((c) => c.props('label') === label || c.props('ariaLabel') === label)
   const set = async (type, label, value) => {
     named(type, label).vm.$emit('update:modelValue', value)
-    await flushPromises()
+    await settle()
   }
   const button = (text) => wrapper.findAll('button').find((b) => b.text().includes(text))
   const click = async (text) => {
     await button(text).trigger('click')
-    await flushPromises()
+    await settle()
   }
   const listed = () => wrapper.findAll('.results__name b').map((b) => b.text())
   const strip = () => wrapper.findAll('.squad-strip button').map((b) => b.find('b').text())
@@ -142,12 +193,12 @@ describe('ScoutingPage', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.useFakeTimers()
+    answerWith()
     setActivePinia(createPinia())
     store = usePlayerStore()
     store.currentDatasetId = 'save'
-    store.allPlayers = [...SQUAD, ...MARKET]
-    store.uniqueClubs = ['Lazio', 'Roma']
-    store.detectedCurrencySymbol = '£'
+    datasets.save = [...SQUAD, ...MARKET]
     managed = json({ club: 'Roma', division: 'Serie A' })
     scoutAnswer = json({ error: 'no API key provided — add one in Settings' }, 401)
     vi.stubGlobal(
@@ -157,6 +208,7 @@ describe('ScoutingPage', () => {
   })
   afterEach(() => {
     wrapper.unmount()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
@@ -164,11 +216,16 @@ describe('ScoutingPage', () => {
     await open({})
     expect(strip()[0]).toBe('GK')
     expect(wrapper.text()).toContain('1 goalkeeper better than Own Keeper (80)')
+    expect(asked()).toMatchObject({
+      ...{ view: 'upgrades', baseRating: 80, squad: { club: 'Roma', division: 'Serie A' } },
+      need: { position: 'GK', fee: null },
+    })
 
     await wrapper
       .findAll('.squad-strip button')
       .find((b) => b.text().startsWith('ST'))
       .trigger('click')
+    await settle()
     expect(wrapper.text()).toContain('3 strikers better than Own Second (88)')
     expect(listed()).toEqual(['Top Striker', 'Fair Striker', 'Hidden Price'])
     expect(summary().text()).toContain('Against Own Second')
@@ -183,53 +240,94 @@ describe('ScoutingPage', () => {
       'Own Spare, 60 (cover)',
     ])
     await set('QSelect', 'Better than', options[0])
-    expect(listed()).toEqual(['Top Striker', 'Fair Striker', 'Hidden Price'])
+    expect(asked()).toMatchObject({ baseRating: 89, coverRating: 60 })
     await set('QSelect', 'Role', 'ST - Target Man - Support')
+    expect(asked()).toMatchObject({ baseRating: 79, need: { role: 'ST - Target Man - Support' } })
     expect(wrapper.text()).toContain('better than Own Star (79)')
   })
 
   it('takes a typed fee, and says whom it hides', async () => {
+    answerWith({ hiddenWithoutFee: 1 })
     await open()
     const fee = wrapper.find('input[aria-label^="Fee up to"]')
-    await fee.setValue('12.5m')
-    expect(listed()).toEqual(['Fair Striker'])
+    const type = async (text) => {
+      await fee.setValue(text)
+      await settle()
+      return asked().need.fee
+    }
+    expect(await type('12.5m')).toBe(12_500_000)
     expect(fee.element.value).toBe('£12.5M')
     expect(wrapper.text()).toContain('1 more has no fee in the save and is hidden')
-    await fee.setValue('nonsense')
+    expect(await type('nonsense')).toBe(12_500_000)
     expect(fee.element.value).toBe('£12.5M')
-    await fee.setValue('any')
-    expect(listed()).toHaveLength(3)
+    expect(await type('any')).toBeNull()
   })
 
   it('offers what would find someone when nobody fits', async () => {
+    answerWith({ ...nobody, relaxations: [{ key: 'fee', count: 3 }], coverCount: 2 })
     await open()
     await wrapper.find('input[aria-label^="Fee up to"]').setValue('0')
+    await settle()
     expect(wrapper.text()).toContain('Nobody fits all of that')
-    expect(button('Compare with your cover')).toBeUndefined()
+    expect(button('Compare with your cover, Own Spare 60 (2)')).toBeDefined()
+    answerWith()
     await click('Allow any fee (3)')
+    expect(asked().need.fee).toBeNull()
     expect(listed()).toHaveLength(3)
   })
 
   it('keeps the need while the view changes', async () => {
-    await open()
+    await open({ position: 'ST', fee: '6000000' })
     await click('Wonderkids')
-    expect(listed()).toEqual(['Fair Striker'])
+    expect(asked()).toMatchObject({ view: 'wonderkids', sort: { key: 'peer', descending: true } })
     await click('Free agents')
-    expect(listed()).toEqual(['Free Striker'])
     expect(wrapper.findComponent(ResultsChart).props('byAge')).toBe(true)
     await click('Bargains')
     expect(wrapper.text()).toContain('best value first')
-    expect(listed()).not.toContain('Own Star')
+    expect(asked()).toMatchObject({ view: 'bargains', sort: { key: 'value', descending: true } })
     await click('Upgrades')
-    expect(listed()).toHaveLength(3)
+    expect(asked().need).toMatchObject({ position: 'ST', fee: 6000000 })
   })
 
   it('sorts by a column, and the other way when asked again', async () => {
     await open()
     await click('Fee')
-    expect(listed()).toEqual(['Fair Striker', 'Top Striker', 'Hidden Price'])
+    expect(asked().sort).toEqual({ key: 'fee', descending: false })
     await click('Fee')
-    expect(listed()).toEqual(['Top Striker', 'Fair Striker', 'Hidden Price'])
+    expect(asked().sort).toEqual({ key: 'fee', descending: true })
+  })
+
+  it('loads more results as they are needed', async () => {
+    const crowd = Array.from({ length: 200 }, (_, i) => player(`P${i}`, 'ST', 95))
+    fetchScouting.mockImplementation(async (_id, request) => ({
+      ...answerOf(request),
+      total: 1500,
+      results: crowd.slice(0, request.limit).map((p) => ({ player: p, rating: 95, value: 1 })),
+      selected:
+        request.selected === 'Last' ? { player: player('Last', 'ST', 90), rating: 90 } : null,
+    }))
+    await open()
+    expect([listed().length, asked().limit]).toEqual([12, 48])
+    for (let i = 0; i < 4; i++) await click('Show 12 more')
+    expect(listed()).toHaveLength(60)
+    const chart = () => wrapper.findComponent(ResultsChart).vm
+    chart().$emit('select', 'P150', 150)
+    await settle()
+    expect(summary().find('h2').text()).toBe('P150')
+    expect(wrapper.find('.results tr.selected').text()).toContain('P150')
+    // Too far down for the table.
+    chart().$emit('select', 'Last', 1400)
+    await settle()
+    expect(summary().find('h2').text()).toBe('Last')
+  })
+
+  it('offers another try when the players cannot be loaded', async () => {
+    fetchScouting.mockRejectedValue(new Error('HTTP 503'))
+    await open()
+    expect(wrapper.text()).toContain('HTTP 503')
+    answerWith()
+    await click('Try again')
+    expect(listed()).toHaveLength(3)
   })
 
   it('selects from the table and the chart, and opens, shortlists and compares', async () => {
@@ -237,8 +335,8 @@ describe('ScoutingPage', () => {
     await wrapper.findAll('.results tbody tr')[1].trigger('click')
     expect(summary().find('h2').text()).toBe('Fair Striker')
     expect(summary().text()).toContain('Against Own Second')
-    wrapper.findComponent(ResultsChart).vm.$emit('select', MARKET[0])
-    await flushPromises()
+    wrapper.findComponent(ResultsChart).vm.$emit('select', MARKET[0].uid, 0)
+    await settle()
     expect(summary().find('h2').text()).toBe('Top Striker')
     expect(wrapper.find('.results tr.selected').text()).toContain('Top Striker')
 
@@ -257,12 +355,11 @@ describe('ScoutingPage', () => {
     await open()
     await click('More filters')
     await set('QSlider', 'Improve by at least', 10)
-    expect(listed()).toEqual(['Top Striker'])
     await set('QSlider', 'Minimum pace', 80)
+    expect(asked().need).toMatchObject({ gain: 10, stats: { pac: 80 } })
     expect(wrapper.text()).toContain('More filters (2)')
-    expect(wrapper.text()).toContain('Allow any stats (1)')
     await click('Reset')
-    expect(listed()).toHaveLength(3)
+    expect(asked().need).toMatchObject({ gain: 1, stats: {} })
   })
 
   it('works without a club or a position', async () => {
@@ -272,7 +369,7 @@ describe('ScoutingPage', () => {
     expect(wrapper.text()).toContain('Set your club to compare')
     expect(wrapper.text()).toContain('Pick a position to improve')
     await click('Free agents')
-    expect(listed()).toEqual(['Free Striker'])
+    expect(asked()).toMatchObject({ squad: null, baseRating: null })
     await set('QSelect', 'Position', 'ST')
     await click('Upgrades')
     // Everyone is on the market when no club is mine.
@@ -286,7 +383,7 @@ describe('ScoutingPage', () => {
     wrapper
       .findComponent({ name: 'ManagedTeamDialog' })
       .vm.$emit('saved', { club: 'Roma', division: 'Serie A' })
-    await flushPromises()
+    await settle()
     expect(strip()).toHaveLength(8)
   })
 
@@ -310,18 +407,18 @@ describe('ScoutingPage', () => {
 
   it('compares a squad from another file with the market of this save', async () => {
     await open()
-    uploadPlayerFile.mockResolvedValue({
-      datasetId: 'mine',
-      players: SQUAD.map((p) => ({ ...p, club: 'My Team', uid: `x${p.uid}` })),
-    })
+    uploadPlayerFile.mockResolvedValue({ datasetId: 'mine' })
+    datasets.mine = SQUAD.map((p) => ({ ...p, club: 'My Team', uid: `x${p.uid}` }))
     const input = wrapper.find('input[type=file]')
     Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'team.html')] })
     await input.trigger('change')
-    await flushPromises()
+    await settle()
     expect(named('QSelect', 'Team').props('options')).toEqual(['My Team'])
-    expect(store.allPlayers).toHaveLength(SQUAD.length + MARKET.length)
+    expect(uploadPlayerFile.mock.lastCall[0].get('echo')).toBe('none')
+    expect(store.currentDatasetId).toBe('save')
     await set('QSelect', 'Team', 'My Team')
     expect(wrapper.text()).toContain('better than Own Second (88)')
+    expect(asked().squad).toMatchObject({ datasetId: 'mine', club: 'My Team' })
     // Roma is an ordinary club now.
     expect(listed()).toContain('Own Star')
     await click('Ask the scout')
@@ -331,7 +428,7 @@ describe('ScoutingPage', () => {
   describe('Ask the scout', () => {
     const ask = async () => {
       await wrapper.find('.scout form').trigger('submit')
-      await flushPromises()
+      await settle()
     }
     const request = () => JSON.parse(fetch.mock.calls.at(-1)[1].body)
 

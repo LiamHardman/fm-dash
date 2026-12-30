@@ -158,10 +158,10 @@ func cliWorkflow(ctx context.Context, command string, args []string, o cliOption
 			}
 			found := false
 			for _, p := range players {
-				if p.Club == club.Club && (club.Division == "" || p.Division == club.Division) {
+				if p.Club() == club.Club && (club.Division == "" || p.Division() == club.Division) {
 					found = true
 					if club.Division == "" {
-						club.Division = p.Division
+						club.Division = p.Division()
 					}
 					break
 				}
@@ -217,7 +217,7 @@ func cliWorkflow(ctx context.Context, command string, args []string, o cliOption
 		if o.name != "" {
 			subset := []Player{}
 			for _, p := range players {
-				if p.Club == o.name {
+				if p.Club() == o.name {
 					subset = append(subset, p)
 				}
 			}
@@ -233,7 +233,7 @@ func cliWorkflow(ctx context.Context, command string, args []string, o cliOption
 	case "divisions list":
 		names := map[string]bool{}
 		for _, p := range playersWithClubMetadata(players) {
-			names[p.Division] = true
+			names[p.Division()] = true
 		}
 		return cliSortedKeys(names), nil
 	case "squad best-xi", "squad depth":
@@ -267,7 +267,7 @@ func cliWorkflow(ctx context.Context, command string, args []string, o cliOption
 	if command == "recruitment free-agents" {
 		free := []Player{}
 		for _, p := range players {
-			club := strings.ToLower(p.Club)
+			club := strings.ToLower(p.Club())
 			if club == "" || club == "-" || strings.Contains(club, "free") || strings.Contains(club, "unattached") {
 				free = append(free, p)
 			}
@@ -299,8 +299,8 @@ func cliWorkflow(ctx context.Context, command string, args []string, o cliOption
 	case "recruitment free-agents", "recruitment wonderkids":
 		if command == "recruitment wonderkids" {
 			projected := func(p *Player) int {
-				age, _ := strconv.Atoi(p.Age)
-				return projectedOverall(age, p.Overall, p.CA, p.PA)
+				age, _ := strconv.Atoi(p.Age())
+				return projectedOverall(age, p.Overall(), p.CA(), p.PA())
 			}
 			sort.SliceStable(selected, func(i, j int) bool {
 				return projected(&selected[i]) > projected(&selected[j])
@@ -308,9 +308,9 @@ func cliWorkflow(ctx context.Context, command string, args []string, o cliOption
 			counts := map[string]int{}
 			top := []Player{}
 			for _, p := range selected {
-				if counts[p.Age] < 10 {
+				if counts[p.Age()] < 10 {
 					top = append(top, p)
-					counts[p.Age]++
+					counts[p.Age()]++
 				}
 			}
 			selected = top
@@ -461,12 +461,12 @@ func cliFilterPlayers(players []Player, filters map[string]any) ([]Player, error
 		if text("name") != "" && !strings.Contains(strings.ToLower(p.Name), strings.ToLower(text("name"))) {
 			continue
 		}
-		if !match(p.Club, filters["club"]) || !match(p.Division, filters["division"]) || !match(p.Nationality, filters["nationality"]) || (p.Personality != "" && !match(p.Personality, filters["personality"])) {
+		if !match(p.Club(), filters["club"]) || !match(p.Division(), filters["division"]) || !match(p.Nationality(), filters["nationality"]) || (p.Personality() != "" && !match(p.Personality(), filters["personality"])) {
 			continue
 		}
-		if wanted, ok := filters["mediaHandling"].([]any); ok && len(wanted) > 0 && p.MediaHandling != "" {
+		if wanted, ok := filters["mediaHandling"].([]any); ok && len(wanted) > 0 && p.MediaHandling() != "" {
 			found := false
-			for _, entry := range strings.Split(p.MediaHandling, ",") {
+			for _, entry := range strings.Split(p.MediaHandling(), ",") {
 				if match(strings.TrimSpace(entry), wanted) {
 					found = true
 				}
@@ -482,12 +482,12 @@ func cliFilterPlayers(players []Player, filters map[string]any) ([]Player, error
 			}
 			found := len(positions) == 0
 			for _, value := range positions {
-				for _, short := range p.ShortPositions {
+				for _, short := range p.ShortPositions() {
 					if short == fmt.Sprint(value) {
 						found = true
 					}
 				}
-				if strings.Contains(p.Position, fmt.Sprint(value)) {
+				if strings.Contains(p.Position(), fmt.Sprint(value)) {
 					found = true
 				}
 			}
@@ -507,7 +507,7 @@ func cliFilterPlayers(players []Player, filters map[string]any) ([]Player, error
 			}
 		}
 		if ageRange, ok := filters["ageRange"].(map[string]any); ok {
-			age, err := strconv.Atoi(p.Age)
+			age, err := strconv.Atoi(p.Age())
 			if err != nil {
 				continue
 			}
@@ -526,10 +526,10 @@ func cliFilterPlayers(players []Player, filters map[string]any) ([]Player, error
 				continue
 			}
 		}
-		if float64(p.Overall) < number(filters["minOverall"]) || float64(p.WageAmount) < number(filters["minSalary"]) {
+		if float64(p.Overall()) < number(filters["minOverall"]) || float64(p.WageAmount) < number(filters["minSalary"]) {
 			continue
 		}
-		if v, exists := filters["maxOverall"]; exists && float64(p.Overall) > number(v) {
+		if v, exists := filters["maxOverall"]; exists && float64(p.Overall()) > number(v) {
 			continue
 		}
 		if v, exists := filters["maxSalary"]; exists && float64(p.WageAmount) > number(v) {
@@ -560,7 +560,7 @@ func cliFilterPlayers(players []Player, filters map[string]any) ([]Player, error
 					value, known = rawValue, true
 				}
 			}
-			categories := map[string]int{"PAC": p.PAC, "SHO": p.SHO, "PAS": p.PAS, "DRI": p.DRI, "DEF": p.DEF, "PHY": p.PHY, "GK": p.GK, "DIV": p.DIV, "HAN": p.HAN, "REF": p.REF, "KIC": p.KIC, "SPD": p.SPD, "POS": p.POS, "MBR": p.MBR, "CA": p.CA}
+			categories := map[string]int{"PAC": p.PAC(), "SHO": p.SHO(), "PAS": p.PAS(), "DRI": p.DRI(), "DEF": p.DEF(), "PHY": p.PHY(), "GK": p.GK(), "DIV": p.DIV(), "HAN": p.HAN(), "REF": p.REF(), "KIC": p.KIC(), "SPD": p.SPD(), "POS": p.POS(), "MBR": p.MBR(), "CA": p.CA()}
 			if category, ok := categories[attr]; ok {
 				value, known = category, true
 			}
@@ -581,18 +581,18 @@ func cliFilterPlayers(players []Player, filters map[string]any) ([]Player, error
 			var a, b float64
 			switch field {
 			case "overall":
-				a, b = float64(result[i].Overall), float64(result[j].Overall)
+				a, b = float64(result[i].Overall()), float64(result[j].Overall())
 			case "age":
-				a, _ = strconv.ParseFloat(result[i].Age, 64)
-				b, _ = strconv.ParseFloat(result[j].Age, 64)
+				a, _ = strconv.ParseFloat(result[i].Age(), 64)
+				b, _ = strconv.ParseFloat(result[j].Age(), 64)
 			case "value":
 				a, b = float64(result[i].TransferValueAmount), float64(result[j].TransferValueAmount)
 			case "contractDays":
-				a, b = float64(result[i].ContractDays), float64(result[j].ContractDays)
+				a, b = float64(result[i].ContractDays()), float64(result[j].ContractDays())
 			case "pa":
-				a, b = float64(result[i].PA), float64(result[j].PA)
+				a, b = float64(result[i].PA()), float64(result[j].PA())
 			case "saveCa":
-				a, b = float64(result[i].SaveCA), float64(result[j].SaveCA)
+				a, b = float64(result[i].SaveCA()), float64(result[j].SaveCA())
 			default:
 				a, b = float64(result[i].AttrValue(field)), float64(result[j].AttrValue(field))
 			}
@@ -718,7 +718,7 @@ func cliProgression(ctx context.Context, o cliOptions, stdin io.Reader, w *cliWo
 			continue
 		}
 		p := snapshots[len(snapshots)-1]
-		players = append(players, ProgressionPlayer{uid, p.Name, p.Position, p.Club, snapshots})
+		players = append(players, ProgressionPlayer{uid, p.Name, p.Position(), p.Club(), snapshots})
 	}
 	sort.Slice(players, func(i, j int) bool {
 		if players[i].Name == players[j].Name {

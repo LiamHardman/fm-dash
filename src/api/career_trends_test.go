@@ -22,7 +22,7 @@ func TestUnroundedOverallMatchesOverall(t *testing.T) {
 		for _, set := range []RoleSet{RoleSetFM24, RoleSetFM27} {
 			for _, position := range []string{"GK", "DC", "MC", "ST"} {
 				for base := 4; base <= 20; base++ {
-					player := &Player{ShortPositions: []string{position}}
+					player := new(newPlayer(PlayerFields{ShortPositions: []string{position}}))
 					stored := map[string]int{}
 					i := 0
 					for _, code := range slices.Sorted(maps.Values(progressAttributeCodes)) {
@@ -32,9 +32,9 @@ func TestUnroundedOverallMatchesOverall(t *testing.T) {
 						i++
 					}
 					setRoleRatings(player, player, set)
-					got := unroundedOverall(stored, player.ShortPositions, set)
-					if diff := got - float64(player.Overall); diff < -0.5 || diff >= 1.5 {
-						t.Errorf("scaled %t, %s %s at %d: unrounded %.2f, Overall %d", scaled, set, position, base, got, player.Overall)
+					got := unroundedOverall(stored, player.ShortPositions(), set)
+					if diff := got - float64(player.Overall()); diff < -0.5 || diff >= 1.5 {
+						t.Errorf("scaled %t, %s %s at %d: unrounded %.2f, Overall %d", scaled, set, position, base, got, player.Overall())
 					}
 				}
 			}
@@ -76,7 +76,7 @@ func TestOverallTrends(t *testing.T) {
 		for _, code := range progressAttributeCodes {
 			raw[code] = "14"
 		}
-		p := Player{UID: uid, Name: "Trend player", Position: position}.WithMaps(PlayerMaps{Raw: raw})
+		p := newPlayer(PlayerFields{UID: uid, Name: "Trend player", Position: position}).WithMaps(PlayerMaps{Raw: raw})
 		EnhancePlayerWithCalculations(&p, RoleSetFM27)
 		return p
 	}
@@ -142,7 +142,7 @@ func TestOverallTrends(t *testing.T) {
 	if got.End != "2048-06" || !slices.Equal(slices.Sorted(maps.Keys(got.Players)), []int64{1, 2, 3}) {
 		t.Fatalf("trends = %+v, want players 1, 2 and 3 up to 2048-06", got)
 	}
-	overall := func(i int) float64 { return float64(players[i].Overall) }
+	overall := func(i int) float64 { return float64(players[i].Overall()) }
 	rising := got.Players[1]
 	if len(rising) != overallTrendMonths || rising[len(rising)-1] != overall(0) {
 		t.Errorf("trend = %v, want %d months up to %v", rising, overallTrendMonths, overall(0))

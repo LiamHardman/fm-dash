@@ -292,7 +292,7 @@ func renderPercentileTable(percentiles map[string]map[string]float64) string {
 // their own division (DivisionFilterSame — the same comparison pool the division-scope
 // star rating uses, per this map's decision that both should tell one consistent story).
 func getSubjectDivisionPercentiles(players []Player, subject *Player) map[string]map[string]float64 {
-	return standingAmong(players, subject, divisionScope{filter: DivisionFilterSame, division: subject.Division})
+	return standingAmong(players, subject, divisionScope{filter: DivisionFilterSame, division: subject.Division()})
 }
 
 // --- Error taxonomy (reused from Who to Sign as-is, per this map's Decisions) ---
@@ -432,10 +432,10 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 	// (ticket 03, whose tool contract makes shortPosition optional) and a
 	// dialog-triggered one agree by default.
 	if position == "" {
-		if len(subject.ShortPositions) == 0 {
+		if len(subject.ShortPositions()) == 0 {
 			return nil, &llmError{http.StatusBadRequest, "player has no known position"}
 		}
-		position = subject.ShortPositions[0]
+		position = subject.ShortPositions()[0]
 	}
 
 	managedTeam, err := loadManagedTeam(datasetID)
@@ -474,14 +474,14 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 		result.ComparablePlayers = append(result.ComparablePlayers, ScoutReportComparable{
 			UID:                 candidate.UID,
 			Name:                candidate.Name,
-			Club:                candidate.Club,
-			Age:                 candidate.Age,
-			ShortPositions:      candidate.ShortPositions,
-			Overall:             candidate.Overall,
-			BestRoleOverall:     candidate.BestRoleOverall,
+			Club:                candidate.Club(),
+			Age:                 candidate.Age(),
+			ShortPositions:      candidate.ShortPositions(),
+			Overall:             candidate.Overall(),
+			BestRoleOverall:     candidate.BestRoleOverall(),
 			TransferValueAmount: candidate.TransferValueAmount,
 			WageAmount:          candidate.WageAmount,
-			Nationality:         candidate.Nationality,
+			Nationality:         candidate.Nationality(),
 			Grade:               pick.Grade,
 			Rationale:           pick.Rationale,
 			SquadStars:          squadStars,
@@ -491,7 +491,7 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 
 	subjectSquadStars, subjectDivisionStars := scoutReportStars(players, subject, position, managedTeam.Club)
 	generatedAt := time.Now()
-	if err := saveScoutReport(datasetID, subject.UID, position, subject.Name, subject.Club, result, subjectSquadStars, subjectDivisionStars, generatedAt); err != nil {
+	if err := saveScoutReport(datasetID, subject.UID, position, subject.Name, subject.Club(), result, subjectSquadStars, subjectDivisionStars, generatedAt); err != nil {
 		// Persistence is best-effort: a manager's freshly-generated report is still
 		// worth returning even if the Scouting Book write failed — they just won't see
 		// it there until a future successful save.

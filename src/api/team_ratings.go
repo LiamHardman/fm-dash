@@ -90,15 +90,15 @@ func ratePlayerSlots(p *Player) slotRatings {
 		}
 	}
 
-	fallback := p.Overall
+	fallback := p.Overall()
 	if p.RoleOverallCount() > 0 {
-		fallback = max(0, p.Overall-outOfRolePenalty)
+		fallback = max(0, p.Overall()-outOfRolePenalty)
 	}
 
 	var ratings slotRatings
 	for slot := range ratingSlots {
 		ratings[slot] = noSlotRating
-		for _, position := range p.ShortPositions {
+		for _, position := range p.ShortPositions() {
 			if position != ratingSlots[slot].position {
 				continue
 			}
@@ -221,7 +221,7 @@ type rankedPlayers struct {
 func (r *rankedPlayers) insert(candidate *Player, score, limit int) {
 	at := len(r.players)
 	for at > 0 && (score > r.scores[at-1] ||
-		(score == r.scores[at-1] && candidate.Overall > r.players[at-1].Overall)) {
+		(score == r.scores[at-1] && candidate.Overall() > r.players[at-1].Overall())) {
 		at--
 	}
 	if at >= limit {

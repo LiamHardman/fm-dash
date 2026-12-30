@@ -432,17 +432,17 @@ func ParsePlayers(ctx context.Context, input io.Reader, options ParseOptions) (*
 		if !utf8.ValidString(v.player.Name) {
 			result.diagnose("invalid_utf8", "error", v.row, "Name", "name is not valid UTF-8")
 		}
-		if age, e := strconv.Atoi(v.player.Age); e != nil || age < 1 || age > 120 {
+		if age, e := strconv.Atoi(v.player.Age()); e != nil || age < 1 || age > 120 {
 			result.diagnose("invalid_age", "error", v.row, "Age", "age must be an integer between 1 and 120")
 		}
-		if v.player.Position == "" {
+		if v.player.Position() == "" {
 			result.diagnose("missing_position", "error", v.row, "Position", "position is empty")
 		}
 		if v.player.UID <= 0 || ids[v.player.UID] {
 			result.diagnose("invalid_player_reference", "warning", v.row, "UID", "missing, invalid or duplicate UID; use source row identity")
 		}
 		ids[v.player.UID] = true
-		for _, value := range []string{v.player.TransferValue, v.player.Wage} {
+		for _, value := range []string{v.player.TransferValue(), v.player.Wage()} {
 			_, _, symbol := ParseMonetaryValueGo(value)
 			if symbol != "" {
 				if len(currencies) == 0 {

@@ -194,8 +194,8 @@ func TestMemCacheEntriesAreNotUndercounted(t *testing.T) {
 	InitInMemoryCache()
 	var division, nation string
 	for i := range ds.Players {
-		if ds.Players[i].Division != "" && ds.Players[i].Nationality != "" {
-			division, nation = ds.Players[i].Division, ds.Players[i].Nationality
+		if ds.Players[i].Division() != "" && ds.Players[i].Nationality() != "" {
+			division, nation = ds.Players[i].Division(), ds.Players[i].Nationality()
 			break
 		}
 	}

@@ -1,23 +1,20 @@
 import { useQuasar } from 'quasar'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
-import { getPlayerShortPositions } from '../../../composables/useBestXI'
 import { useLineup } from '../../../composables/useLineup'
+import { usePlayerQuery } from '../../../composables/usePlayerQuery'
+import {
+  fetchClubPlayers,
+  fetchDatasetSummary,
+  fetchScouting,
+} from '../../../services/datasetPlayers'
 import playerService from '../../../services/playerService'
 import {
-  createNeedFilter,
-  createValueScorer,
   defaultExtras,
   defaultNeed,
-  feeOf,
+  describeRelaxations,
   findClubPlayers,
-  findMarket,
-  findRelaxations,
   limitSteps,
-  maxOf,
-  pickView,
   queryToNeed,
-  rateCandidates,
-  sortCandidates,
   squadDepth,
   squadStrip,
   VIEWS,
@@ -32,28 +29,49 @@ const VIEW_SORTS = {
 const NO_DEPTH = { starters: [], cover: [], others: [] }
 // These are looked for from the low end first.
 const ASCENDING = new Set(['name', 'age', 'fee', 'wage', 'contract'])
+// Results are loaded a few pages of the table at a time, up to as many as the server gives.
+const LOADED = 48
+const LOADED_MAX = 1000
 
 /**
  * The state of the Scouting page: the squad, the need, and who on the market fits it.
- * @param {import('vue').Ref<Object[]>} allPlayers The dataset's players
+ * @param {() => { id: string, revision: number, summary: Object }} dataset getter
  */
-export function useScouting(allPlayers) {
+export function useScouting(dataset) {
   const $q = useQuasar()
 
   // ── The squad ──────────────────────────────────────────────────────────────
   const team = shallowRef(null) // { club, division }
-  // The squad may come from another file: { players }. The market stays this dataset's.
+  // The squad may come from another file: { datasetId, clubs }. The market stays this dataset's.
   const squadFile = shallowRef(null)
   const isUploadingSquad = ref(false)
   const lineup = useLineup({ subject: 'team' })
 
-  const squadSource = computed(() => squadFile.value?.players ?? allPlayers.value)
-  const squad = computed(() =>
-    findClubPlayers(squadSource.value, team.value?.club, team.value?.division)
-  )
-  const teamNames = computed(() =>
-    [...new Set(squadSource.value.map(({ club }) => club))].filter((club) => club?.trim()).sort()
-  )
+  const squad = shallowRef([])
+  const squadError = ref('')
+  const isSquadLoading = ref(false)
+  const teamNames = computed(() => squadFile.value?.clubs ?? dataset().summary?.clubs ?? [])
+
+  let latestSquad = 0
+  async function loadSquad() {
+    const request = ++latestSquad
+    const { club, division } = team.value ?? {}
+    squadError.value = ''
+    isSquadLoading.value = true
+    let players = []
+    try {
+      const datasetId = squadFile.value?.datasetId ?? dataset().id
+      if (club) players = findClubPlayers(await fetchClubPlayers(datasetId, club), club, division)
+    } catch (error) {
+      if (request === latestSquad) squadError.value = error.message || 'Unknown server error'
+    }
+    if (request !== latestSquad) return
+    basePlayer.value = null
+    squad.value = players
+    if (players.length > 0) lineup.setSquad(players)
+    else lineup.clearSquad(squadError.value && `The squad could not be loaded: ${squadError.value}`)
+    isSquadLoading.value = false
+  }
 
   const lineupState = computed(() => ({
     squad: squad.value,
@@ -83,51 +101,18 @@ export function useScouting(allPlayers) {
       null
     )
   })
-  const baseRating = computed(() => base.value?.rating ?? null)
+  // The best cover, when that is somebody else.
+  const otherCover = computed(() => {
+    const cover = depth.value.cover[0]
+    return cover && cover.player !== base.value?.player ? cover : null
+  })
 
   function selectPosition(position) {
     Object.assign(need, { position, role: null, stats: {} })
     basePlayer.value = null
   }
 
-  watch(
-    squad,
-    (players) => {
-      basePlayer.value = null
-      if (players.length > 0) lineup.setSquad(players)
-      else lineup.clearSquad()
-    },
-    { flush: 'sync' }
-  )
-
   // ── The market ─────────────────────────────────────────────────────────────
-  const market = computed(() => findMarket(allPlayers.value, squad.value))
-  const scoreValue = computed(() => createValueScorer(market.value))
-  const candidates = computed(() =>
-    rateCandidates(market.value, { position: need.position, role: need.role }, scoreValue.value)
-  )
-  const fitting = computed(() => candidates.value.filter(createNeedFilter(need)))
-
-  const roleOptions = computed(() => {
-    if (!need.position) return []
-    const names = new Set()
-    for (const player of market.value) {
-      if (!getPlayerShortPositions(player).includes(need.position)) continue
-      for (const { roleName } of player.roleSpecificOveralls || []) names.add(roleName)
-    }
-    return [...names].filter((name) => name.startsWith(`${need.position} - `)).sort()
-  })
-
-  const inView = (name) => pickView(name, fitting.value, need, baseRating.value)
-  const counts = computed(() =>
-    Object.fromEntries(
-      VIEWS.map(({ value }) => {
-        const asked = value === 'scout' || (value === 'upgrades' && !need.position)
-        return [value, asked ? null : inView(value).length]
-      })
-    )
-  )
-
   const chosenSort = ref(null)
   const sort = computed(() => chosenSort.value ?? VIEW_SORTS[view.value] ?? DEFAULT_SORT)
   function sortBy(key) {
@@ -137,57 +122,99 @@ export function useScouting(allPlayers) {
       descending: again ? !sort.value.descending : !ASCENDING.has(key),
     }
   }
-
-  const results = computed(() => sortCandidates(inView(view.value), sort.value))
-  // Those a fee limit hides only because the save has no fee for them.
-  const hiddenWithoutFee = computed(() => {
-    if (need.fee === null) return 0
-    const anyFee = candidates.value.filter(createNeedFilter(need, 'fee'))
-    return pickView(view.value, anyFee, need, baseRating.value).filter(
-      ({ player }) => feeOf(player) === null
-    ).length
-  })
-
-  const selectedPlayer = shallowRef(null)
-  const selected = computed(
-    () =>
-      results.value.find(({ player }) => player === selectedPlayer.value) ??
-      results.value[0] ??
-      null
-  )
-
-  // What to offer when nobody fits.
-  const relaxations = computed(() =>
-    results.value.length === 0
-      ? findRelaxations(view.value, candidates.value, need, baseRating.value)
-      : []
-  )
-  const coverOffer = computed(() => {
-    const cover = depth.value.cover[0]
-    if (view.value !== 'upgrades' || results.value.length > 0) return null
-    if (!cover || cover.player === base.value?.player) return null
-    const count = pickView('upgrades', fitting.value, need, cover.rating).length
-    return count > 0 ? { ...cover, count } : null
-  })
-
   watch(view, () => {
     chosenSort.value = null
   })
 
+  const isStarted = ref(false)
+  const limit = ref(LOADED)
+  const selectedUid = ref(null)
+  const farUid = ref(null) // someone selected who is not among the first LOADED_MAX
+  // What decides who is found, and in what order.
+  const search = computed((previous) => {
+    if (!isStarted.value) return null
+    // The rating to improve on comes with the squad.
+    if (isSquadLoading.value) return previous ?? null
+    return {
+      dataset: { id: dataset().id, revision: dataset().revision },
+      base: base.value,
+      cover: otherCover.value,
+      request: {
+        need: JSON.parse(JSON.stringify(need)),
+        view: view.value,
+        sort: sort.value,
+        squad: team.value && { datasetId: squadFile.value?.datasetId, ...team.value },
+        baseRating: base.value?.rating ?? null,
+        coverRating: otherCover.value?.rating ?? null,
+      },
+    }
+  })
+  const searchKey = computed(
+    () => search.value && JSON.stringify([search.value.dataset, search.value.request])
+  )
+  watch(
+    searchKey,
+    () => {
+      limit.value = LOADED
+    },
+    { flush: 'sync' }
+  )
+
+  const asked = computed(
+    () => searchKey.value && { key: searchKey.value, limit: limit.value, far: farUid.value }
+  )
+
+  const {
+    result: found,
+    error: marketError,
+    isSlow,
+    reload,
+  } = usePlayerQuery(
+    () => asked.value,
+    async (own, options) => {
+      const { dataset: from, base, cover, request } = search.value
+      const wanted = { limit: own.limit, selected: selectedUid.value }
+      const answer = await fetchScouting(from.id, { ...request, ...wanted }, options)
+      // With what it was asked for, as the page may already want something else.
+      return { ...answer, asked: own, view: request.view, need: request.need, base, cover }
+    }
+  )
+
+  const results = computed(() => found.value?.results ?? [])
+  const selected = computed((previous) => {
+    const { selected: later, asked: answered } = found.value ?? {}
+    const mine = [...results.value, later].find((r) => r && r.player.uid === selectedUid.value)
+    if (mine) return mine
+    // They may still be coming.
+    const isAnswered = JSON.stringify(answered) === JSON.stringify(asked.value)
+    return (isAnswered ? null : previous) ?? results.value[0] ?? null
+  })
+  /** Loads the results up to a number of them. */
+  function showUpTo(count) {
+    if (count > limit.value && limit.value < LOADED_MAX) {
+      limit.value = Math.min(LOADED_MAX, count + LOADED)
+    }
+  }
+
+  const coverOffer = computed(() => {
+    const { cover, coverCount } = found.value ?? {}
+    return cover && coverCount > 0 ? { ...cover, count: coverCount } : null
+  })
+
   // ── Limits ─────────────────────────────────────────────────────────────────
-  const maxFee = computed(() => maxOf(allPlayers.value, 'transferValueAmount'))
-  const maxWage = computed(() => maxOf(allPlayers.value, 'wageAmount'))
+  const maxFee = computed(() => Math.max(0, dataset().summary?.maxTransferValue ?? 0))
+  const maxWage = computed(() => dataset().summary?.maxWage ?? 0)
 
   async function uploadSquadFile(file) {
     isUploadingSquad.value = true
     try {
       const formData = new FormData()
       formData.append('playerFile', file)
-      const { datasetId, players } = await playerService.uploadPlayerFile(formData)
-      team.value = null
-      squadFile.value = {
-        players: players || (await playerService.getPlayersByDatasetId(datasetId)).players || [],
-      }
+      formData.append('echo', 'none')
+      const { datasetId } = await playerService.uploadPlayerFile(formData)
+      const { clubs } = await fetchDatasetSummary(datasetId)
+      squadFile.value = { datasetId, clubs }
+      await setTeam(null)
       $q.notify({ type: 'positive', message: 'Squad file loaded. Now choose the team.' })
     } catch (error) {
       console.error('Error uploading squad file:', error)
@@ -197,22 +224,38 @@ export function useScouting(allPlayers) {
     }
   }
 
+  function setTeam(value) {
+    team.value = value
+    return loadSquad()
+  }
+
   /** Starts afresh for a dataset, from the address and the club the user manages. */
-  function start(query, managedTeam) {
+  async function start(query, managedTeam) {
     const asked = queryToNeed(query)
+    isStarted.value = false
     squadFile.value = null
     chosenSort.value = null
-    selectedPlayer.value = null
-    team.value = asked.team ?? managedTeam
+    selectedUid.value = null
+    farUid.value = null
+    await setTeam(asked.team ?? managedTeam)
     selectPosition(null)
     view.value = asked.view
     Object.assign(need, defaultNeed(), asked.need)
     if (!need.position && !asked.anyPosition) need.position = strip.value[0]?.position ?? null
     basePlayer.value = squad.value.find(({ uid }) => String(uid) === asked.against) ?? null
+    isStarted.value = true
   }
+
+  watch(
+    () => dataset().revision,
+    () => {
+      if (isStarted.value) loadSquad()
+    }
+  )
 
   return {
     team,
+    setTeam,
     teamNames,
     squad,
     squadFile,
@@ -227,7 +270,9 @@ export function useScouting(allPlayers) {
     need,
     selectPosition,
     resetExtras: () => Object.assign(need, defaultExtras()),
-    roleOptions,
+    roleOptions: computed(() =>
+      found.value?.need.position === need.position ? found.value.roles : []
+    ),
     depth,
     basePlayer,
     base,
@@ -238,16 +283,30 @@ export function useScouting(allPlayers) {
     wageSteps: computed(() => limitSteps(maxWage.value, 1000)),
     maxFee,
     maxWage,
-    counts,
+    counts: computed(() =>
+      Object.fromEntries(
+        VIEWS.map(({ value }) => {
+          const asked = value === 'scout' || (value === 'upgrades' && !need.position)
+          return [value, asked ? null : found.value?.counts[value]]
+        })
+      )
+    ),
     sort,
     sortBy,
+    found,
+    marketError,
+    isSlow,
+    reload,
     results,
-    hiddenWithoutFee,
+    showUpTo,
     selected,
-    selectPlayer: (player) => {
-      selectedPlayer.value = player
+    /** Selects someone of the results; `at` is their index there. */
+    select: (uid, at) => {
+      selectedUid.value = uid
+      if (at >= LOADED_MAX) farUid.value = uid
+      else showUpTo(at + 1)
     },
-    relaxations,
+    relaxations: computed(() => describeRelaxations(found.value?.relaxations ?? [])),
     coverOffer,
     start,
   }

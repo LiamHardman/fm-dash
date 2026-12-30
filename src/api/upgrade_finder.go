@@ -32,7 +32,7 @@ func upgradeRating(player *Player, role, position string) int {
 	if best > 0 {
 		return best
 	}
-	return player.Overall
+	return player.Overall()
 }
 
 // findPlayerUpgrades returns up to maxUpgradeResults players who meet req, best first.
@@ -41,8 +41,8 @@ func findPlayerUpgrades(players, teamPlayers []Player, req UpgradeFinderRequest)
 	teamPlayerMap := make(map[string]bool)
 	if req.TeamDatasetID != "" && req.TeamDatasetID != req.DatasetID {
 		for i := range teamPlayers {
-			if teamPlayers[i].Club == req.Team {
-				teamPlayerMap[teamPlayers[i].Name+"|"+teamPlayers[i].Position] = true
+			if teamPlayers[i].Club() == req.Team {
+				teamPlayerMap[teamPlayers[i].Name+"|"+teamPlayers[i].Position()] = true
 			}
 		}
 	}
@@ -88,19 +88,19 @@ func passesAttributeFilters(player *Player, req UpgradeFinderRequest) bool {
 		required int
 		actual   int
 	}{
-		{req.MinPAC, player.PAC},
-		{req.MinDRI, player.DRI},
-		{req.MinSHO, player.SHO},
-		{req.MinPAS, player.PAS},
-		{req.MinDEF, player.DEF},
-		{req.MinPHY, player.PHY},
-		{req.MinGK, player.GK},
-		{req.MinDIV, player.DIV},
-		{req.MinHAN, player.HAN},
-		{req.MinREF, player.REF},
-		{req.MinKIC, player.KIC},
-		{req.MinSPD, player.SPD},
-		{req.MinPOS, player.POS},
+		{req.MinPAC, player.PAC()},
+		{req.MinDRI, player.DRI()},
+		{req.MinSHO, player.SHO()},
+		{req.MinPAS, player.PAS()},
+		{req.MinDEF, player.DEF()},
+		{req.MinPHY, player.PHY()},
+		{req.MinGK, player.GK()},
+		{req.MinDIV, player.DIV()},
+		{req.MinHAN, player.HAN()},
+		{req.MinREF, player.REF()},
+		{req.MinKIC, player.KIC()},
+		{req.MinSPD, player.SPD()},
+		{req.MinPOS, player.POS()},
 	}
 
 	for _, check := range attributeChecks {
@@ -115,13 +115,13 @@ func passesAttributeFilters(player *Player, req UpgradeFinderRequest) bool {
 // passesEarlyFilters applies the cheapest filters first with optimizations
 func passesEarlyFilters(player *Player, req UpgradeFinderRequest, teamPlayerMap map[string]bool) bool {
 	// Skip players from the same team (fastest check)
-	if req.Team != "" && player.Club == req.Team {
+	if req.Team != "" && player.Club() == req.Team {
 		return false
 	}
 
 	// Skip players already in team (if using separate datasets)
 	if len(teamPlayerMap) > 0 {
-		playerKey := player.Name + "|" + player.Position
+		playerKey := player.Name + "|" + player.Position()
 		if teamPlayerMap[playerKey] {
 			return false
 		}
@@ -132,7 +132,7 @@ func passesEarlyFilters(player *Player, req UpgradeFinderRequest, teamPlayerMap 
 	}
 
 	// Quick overall check (use main overall as approximation for early filtering)
-	if player.Overall < req.MinOverall-10 { // Increased tolerance since we'll check role overall later
+	if player.Overall() < req.MinOverall-10 { // Increased tolerance since we'll check role overall later
 		return false
 	}
 
@@ -143,7 +143,7 @@ func passesEarlyFilters(player *Player, req UpgradeFinderRequest, teamPlayerMap 
 func passesAdvancedFilters(player *Player, req UpgradeFinderRequest) bool {
 	// Age filter
 	if req.MaxAge > 0 {
-		if playerAge, err := strconv.Atoi(player.Age); err == nil {
+		if playerAge, err := strconv.Atoi(player.Age()); err == nil {
 			if playerAge > req.MaxAge {
 				return false
 			}
@@ -152,8 +152,8 @@ func passesAdvancedFilters(player *Player, req UpgradeFinderRequest) bool {
 
 	// Transfer value filter
 	if req.MaxTransferValue > 0 {
-		if player.TransferValue == "Not for Sale" ||
-			strings.Contains(strings.ToLower(player.TransferValue), "not for sale") {
+		if player.TransferValue() == "Not for Sale" ||
+			strings.Contains(strings.ToLower(player.TransferValue()), "not for sale") {
 			return false
 		}
 		if player.TransferValueAmount > req.MaxTransferValue {
@@ -173,14 +173,14 @@ func passesAdvancedFilters(player *Player, req UpgradeFinderRequest) bool {
 // canPlayForUpgrade is a pointer-safe version of position matching
 func canPlayForUpgrade(player *Player, position string) bool {
 	// Check short positions first
-	for _, pos := range player.ShortPositions {
+	for _, pos := range player.ShortPositions() {
 		if pos == position {
 			return true
 		}
 	}
 
 	// Check parsed positions
-	for _, pos := range player.ParsedPositions {
+	for _, pos := range player.ParsedPositions() {
 		if pos == position {
 			return true
 		}

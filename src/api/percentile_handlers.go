@@ -2,10 +2,10 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // PercentileRequest represents the request body for percentile recalculation
@@ -143,7 +143,7 @@ func playerPercentilesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filter, division := req.CompareDivision, targetPlayer.Division
+	filter, division := req.CompareDivision, targetPlayer.Division()
 	switch filter {
 	case "all", "", "same", "top5":
 	default: // a specific division
@@ -161,101 +161,71 @@ func playerPercentilesHandler(w http.ResponseWriter, r *http.Request) {
 	writePercentiles(w, r, datasetID, percentiles)
 }
 
-// percentilesStatusHandler handles GET requests to check if percentiles are ready for a dataset
+// percentilesStatusHandler serves GET /api/percentiles-status/{datasetId}: whether the percentiles
+// of an upload have been calculated. They are published all at once, so they are either still
+// being calculated or ready.
 func percentilesStatusHandler(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if r.Method != http.MethodGet {
-		WriteErrorResponse(w, r, "method_not_allowed", "Only GET method is allowed", nil, http.StatusMethodNotAllowed)
+	datasetID, ok := datasetIDOfPath(w, r, "/api/percentiles-status/", http.MethodGet)
+	if !ok {
 		return
 	}
-
-	pathParts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/percentiles-status/"), "/")
-	if len(pathParts) == 0 || pathParts[0] == "" {
-		WriteErrorResponse(w, r, "missing_dataset_id", "Dataset ID is missing in the request path", nil, http.StatusBadRequest)
-		return
-	}
-	datasetID := pathParts[0]
-
-	logInfo(ctx, "Checking percentiles status", "dataset_id", datasetID)
-
-	// Get the dataset
-	players, _, err := GetPlayerDataContext(r.Context(), datasetID)
+	// Before the players: a calculation that ends in between has published them.
+	_, calculating := pendingPercentileCalcs.Load(datasetID)
+	key := derivedCacheKey(datasetID, "percentiles-status")
+	ds, err := GetDatasetContext(ctx, datasetID)
 	if err != nil {
-		logWarn(ctx, "Player data not found", "error", err, "dataset_id", datasetID)
 		writeDatasetError(w, r, err, "dataset_not_found", "Player data not found for the given ID.")
 		return
 	}
 
-	// Check percentile readiness
-	totalPlayers := len(players)
-	playersWithPercentiles := 0
-	playersWithValidPercentiles := 0
+	status, message := "ready", "Performance percentiles are ready"
+	var counts percentileCounts
+	if calculating {
+		status, message = "calculating", "Performance percentiles are being calculated"
+	} else if cached, found := getFromMemCache(key); found {
+		counts, _ = cached.(percentileCounts)
+	} else {
+		counts = countPercentiles(ds.Players)
+		setInMemCache(key, counts, 5*time.Minute)
+	}
+	percent := func(n int) float64 { return float64(n) / float64(max(1, len(ds.Players))) * 100 }
+	body, err := json.Marshal(map[string]any{
+		"dataset_id":                     datasetID,
+		"status":                         status,
+		"ready":                          !calculating,
+		"total_players":                  len(ds.Players),
+		"players_with_percentiles":       counts.any,
+		"players_with_valid_percentiles": counts.valid,
+		"percentile_initialized_percent": percent(counts.any),
+		"percentile_valid_percent":       percent(counts.valid),
+		"message":                        message,
+	})
+	if err != nil {
+		WriteErrorResponse(w, r, "response_encoding_failed", "Error encoding response", nil, http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSONBody(w, r, body)
+}
 
+// percentileCounts is how many players have percentiles, and how many of them have a real value
+// among those against everyone. Players who have not played have none.
+type percentileCounts struct{ any, valid int }
+
+func countPercentiles(players []Player) percentileCounts {
+	var counts percentileCounts
 	for i := range players {
-		if players[i].HasPercentiles() {
-			playersWithPercentiles++
-
-			// Check if the player has valid percentiles (not all -1 or 0)
-			if players[i].HasPercentileGroup("Global") {
-				validCount := 0
-				for _, percentile := range players[i].PercentileGroup("Global") {
-					if percentile >= 0 {
-						validCount++
-					}
-				}
-				if validCount > 0 {
-					playersWithValidPercentiles++
-				}
+		if !players[i].HasPercentiles() {
+			continue
+		}
+		counts.any++
+		for _, percentile := range players[i].PercentileGroup("Global") {
+			if percentile >= 0 {
+				counts.valid++
+				break
 			}
 		}
 	}
-
-	// Calculate readiness percentages
-	percentileInitialized := float64(playersWithPercentiles) / float64(totalPlayers) * 100
-	percentileValid := float64(playersWithValidPercentiles) / float64(totalPlayers) * 100
-
-	// Determine overall status
-	var status string
-	switch {
-	case percentileValid >= 90:
-		status = "ready"
-	case percentileValid >= 50:
-		status = "partial"
-	case percentileInitialized >= 50:
-		status = "calculating"
-	default:
-		status = "not_ready"
-	}
-
-	statusResponse := map[string]interface{}{
-		"dataset_id":                     datasetID,
-		"status":                         status,
-		"total_players":                  totalPlayers,
-		"players_with_percentiles":       playersWithPercentiles,
-		"players_with_valid_percentiles": playersWithValidPercentiles,
-		"percentile_initialized_percent": percentileInitialized,
-		"percentile_valid_percent":       percentileValid,
-		"message":                        getStatusMessage(status, percentileValid),
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	setCORSHeaders(w, r)
-	if err := json.NewEncoder(w).Encode(statusResponse); err != nil {
-		logError(ctx, "Error encoding JSON response for percentiles status", "dataset_id", sanitizeForLogging(datasetID), "error", err)
-		WriteErrorResponse(w, r, "response_encoding_failed", "Error encoding response", nil, http.StatusInternalServerError)
-	}
-}
-
-// getStatusMessage returns a human-readable message for the percentile status
-func getStatusMessage(status string, validPercent float64) string {
-	switch status {
-	case "ready":
-		return "Performance percentiles are ready"
-	case "partial":
-		return fmt.Sprintf("Performance percentiles are %.1f%% ready", validPercent)
-	case "calculating":
-		return "Performance percentiles are being calculated"
-	default:
-		return "Performance percentiles are not available"
-	}
+	return counts
 }

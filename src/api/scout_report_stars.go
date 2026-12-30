@@ -78,32 +78,32 @@ func computeDivisionStars(subjectCA int, clubBests []int) float64 {
 }
 
 func playsAt(p *Player, position string) bool {
-	return slices.ContainsFunc(p.ShortPositions, func(pos string) bool { return strings.EqualFold(pos, position) })
+	return slices.ContainsFunc(p.ShortPositions(), func(pos string) bool { return strings.EqualFold(pos, position) })
 }
 
 // divisionClubBests is the best CA in the position at each club of subject's division, subject
 // included. Clubs without such a player are left out. Where only subject plays there, it is each
 // club's best CA in any position, as in benchmarkCA.
 func divisionClubBests(players []Player, subject *Player, position string) []int {
-	inDivision := func(p *Player) bool { return p.Division == subject.Division }
-	if subject.SaveCA == 0 {
+	inDivision := func(p *Player) bool { return p.Division() == subject.Division() }
+	if subject.SaveCA() == 0 {
 		// Outside save imports, a loaned player's row can have another Division than the club's.
 		clubs := newClubMetadata(players)
 		inDivision = func(p *Player) bool {
 			division, _ := clubs.of(p)
-			return division == subject.Division
+			return division == subject.Division()
 		}
 	}
 	atPosition, anywhere := map[string]int{}, map[string]int{}
 	hasRival := false
 	for i := range players {
 		p := &players[i]
-		if p.CA == 0 || !inDivision(p) {
+		if p.CA() == 0 || !inDivision(p) {
 			continue
 		}
-		anywhere[p.Club] = max(anywhere[p.Club], p.CA)
+		anywhere[p.Club()] = max(anywhere[p.Club()], p.CA())
 		if playsAt(p, position) {
-			atPosition[p.Club] = max(atPosition[p.Club], p.CA)
+			atPosition[p.Club()] = max(atPosition[p.Club()], p.CA())
 			hasRival = hasRival || p.UID != subject.UID
 		}
 	}
@@ -122,9 +122,9 @@ func benchmarkCA(players []Player, subjectUID int64, position string, inScope fu
 		if p.UID == subjectUID || !inScope(p) {
 			continue
 		}
-		anywhere = max(anywhere, p.CA)
+		anywhere = max(anywhere, p.CA())
 		if playsAt(p, position) {
-			atPosition = max(atPosition, p.CA)
+			atPosition = max(atPosition, p.CA())
 		}
 	}
 	if atPosition > 0 {
@@ -137,8 +137,8 @@ func benchmarkCA(players []Player, subjectUID int64, position string, inScope fu
 // managed team's own club (not necessarily the subject's own club, since the subject may
 // be an external transfer target being compared against the manager's own squad).
 func scoutReportStars(players []Player, subject *Player, position, squadClub string) (squadStars, divisionStars float64) {
-	squad := benchmarkCA(players, subject.UID, position, func(p *Player) bool { return p.Club == squadClub })
-	return computeStars(subject.CA, squad), computeDivisionStars(subject.CA, divisionClubBests(players, subject, position))
+	squad := benchmarkCA(players, subject.UID, position, func(p *Player) bool { return p.Club() == squadClub })
+	return computeStars(subject.CA(), squad), computeDivisionStars(subject.CA(), divisionClubBests(players, subject, position))
 }
 
 // savedReportStars returns a function that rates players of a dataset as of now. Saved reports
@@ -166,7 +166,7 @@ func savedReportStars(ctx context.Context, datasetID string) func(playerUID int6
 func filterByClub(players []Player, club string) []Player {
 	out := make([]Player, 0, len(players))
 	for _, p := range players {
-		if p.Club == club {
+		if p.Club() == club {
 			out = append(out, p)
 		}
 	}

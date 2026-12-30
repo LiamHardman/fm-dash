@@ -26,8 +26,8 @@
             <q-spinner-dots color="primary" size="2.5em" />
         </div>
         <EmptyState v-else-if="problem" icon="person_off" title="No World XI" :description="problem">
-            <template v-if="leaguesFailed" #actions>
-                <q-btn flat no-caps color="primary" label="Try again" @click="loadLeagues" />
+            <template v-if="failed" #actions>
+                <q-btn flat no-caps color="primary" label="Try again" @click="load()" />
             </template>
         </EmptyState>
         <div v-else class="world-xi__pitch">
@@ -61,15 +61,16 @@
 <script>
 import { computed, defineComponent, ref, shallowRef, watch } from 'vue'
 import { getPlayerOverallForRole } from '@/composables/useBestXI'
+import { useLatest } from '@/composables/useLatest'
 import { formationOptions } from '@/composables/useLineup'
 import SegmentedControl from '@/pages/performance/components/SegmentedControl.vue'
-import { fetchTopLeagues } from '@/services/playerService'
+import { fetchWorldXiCandidates } from '@/services/datasetPlayers'
 import { usePlayerStore } from '@/stores/playerStore'
 import { getFormationLayout } from '@/utils/formations'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '@/utils/lazyDialog'
 import { cardPositions } from '@/utils/playerCardMapper'
 import { createTeamOfTheYear } from '@/utils/teamOfTheSeason'
-import { averageRatingOf, pickWorldXi, ratePerformance, regularsOf } from '@/utils/worldXi'
+import { averageRatingOf, pickWorldXi, ratePerformance } from '@/utils/worldXi'
 import LineupImagesButton from '../LineupImagesButton.vue'
 import EmptyState from '../layout/EmptyState.vue'
 import SectionCard from '../layout/SectionCard.vue'
@@ -104,33 +105,20 @@ export default defineComponent({
     const teamOfTheYear = ref(false)
     const layout = computed(() => getFormationLayout(formationKey.value))
 
-    const leagues = shallowRef(null) // null until loaded
-    const leaguesFailed = ref(false)
-    const loadLeagues = async () => {
-      const id = datasetId.value
-      leagues.value = null
-      leaguesFailed.value = false
-      try {
-        const loaded = await fetchTopLeagues(id)
-        if (id === datasetId.value) leagues.value = loaded
-      } catch {
-        if (id === datasetId.value) leaguesFailed.value = true
-      }
-    }
-    watch(datasetId, () => {
-      leagues.value = null
-      leaguesFailed.value = false
-    })
-    watch([mode, datasetId], () => {
-      if (mode.value === 'performance' && datasetId.value && !leagues.value) loadLeagues()
-    })
-
-    const performers = computed(() => regularsOf(playerStore.allPlayers, leagues.value ?? []))
-    const picks = computed(() =>
-      mode.value === 'performance'
-        ? pickWorldXi(performers.value, layout.value, ratePerformance)
-        : pickWorldXi(playerStore.allPlayers, layout.value)
+    // Everyone the eleven can come from, with their leagues. See world_xi.go.
+    const candidates = useLatest(() => fetchWorldXiCandidates(datasetId.value, mode.value))
+    watch(
+      [datasetId, mode, () => playerStore.revision],
+      () => (datasetId.value ? candidates.load() : candidates.clear()),
+      { immediate: true }
     )
+    const leagues = computed(() => candidates.value.value?.leagues ?? [])
+    const picks = computed(() => {
+      const players = candidates.value.value?.players ?? []
+      return mode.value === 'performance'
+        ? pickWorldXi(players, layout.value, ratePerformance)
+        : pickWorldXi(players, layout.value)
+    })
     // As the pitch shows them: rated in the position they play.
     const starters = computed(() => {
       const slots = layout.value
@@ -146,21 +134,15 @@ export default defineComponent({
           player,
           displayPosition: upgradePositionOf(slots[index].role),
         }))
-        players = createTeamOfTheYear(lineup, playerStore.allPlayers)
+        players = createTeamOfTheYear(lineup, candidates.value.value?.leagueAverages ?? {})
       }
       return Object.fromEntries(slots.map((slot, index) => [slot.id, players[index]]))
     })
 
-    const loading = computed(
-      () =>
-        (playerStore.loading && playerStore.allPlayers.length === 0) ||
-        (mode.value === 'performance' && !leagues.value && !leaguesFailed.value)
-    )
+    const loading = candidates.isLoading
     const problem = computed(() => {
-      if (playerStore.allPlayers.length === 0) return 'The players of this save are not loaded.'
-      if (mode.value === 'performance' && leaguesFailed.value) {
-        return 'The top five leagues could not be loaded.'
-      }
+      if (!datasetId.value) return 'The players of this save are not loaded.'
+      if (candidates.error.value) return 'The players could not be loaded.'
       if (Object.keys(picks.value).length > 0) return ''
       return mode.value === 'performance'
         ? 'Nobody in the top five leagues has an average rating yet.'
@@ -169,7 +151,7 @@ export default defineComponent({
     const summary = computed(() => {
       if (mode.value === 'overall')
         return 'The best players in the save by overall in their position.'
-      const names = (leagues.value ?? []).map(({ name }) => name).join(', ')
+      const names = leagues.value.map(({ name }) => name).join(', ')
       return `The best average ratings among regulars in the top five leagues by reputation${names ? `: ${names}` : ''}.`
     })
 
@@ -189,8 +171,8 @@ export default defineComponent({
       formationKey,
       formationOptions,
       layout,
-      leaguesFailed,
-      loadLeagues,
+      failed: computed(() => Boolean(candidates.error.value)),
+      load: candidates.load,
       loading,
       mode,
       openPlayer,

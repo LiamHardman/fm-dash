@@ -607,20 +607,20 @@ func validatePlayerStructure(t *testing.T, player Player) {
 		t.Error("Player name should not be empty")
 	}
 
-	if player.Position == "" {
+	if player.Position() == "" {
 		t.Error("Player position should not be empty")
 	}
 
-	if player.Age == "" {
+	if player.Age() == "" {
 		t.Error("Player age should not be empty")
 	}
 
-	if player.Club == "" {
+	if player.Club() == "" {
 		t.Error("Player club should not be empty")
 	}
 
 	// Validate numeric attributes are present (overall can be 0 in test environment)
-	if player.Overall < 0 {
+	if player.Overall() < 0 {
 		t.Error("Player overall should not be negative")
 	}
 

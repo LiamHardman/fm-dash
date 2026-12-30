@@ -50,7 +50,7 @@ func searchPlayers(datasetID string, criteria PlayerSearchCriteria, cap int) []P
 		}
 		if criteria.ShortPosition != "" {
 			hasPosition := false
-			for _, pos := range player.ShortPositions {
+			for _, pos := range player.ShortPositions() {
 				if strings.EqualFold(pos, criteria.ShortPosition) {
 					hasPosition = true
 					break
@@ -60,10 +60,10 @@ func searchPlayers(datasetID string, criteria PlayerSearchCriteria, cap int) []P
 				continue
 			}
 		}
-		if criteria.MinCA > 0 && player.CA < criteria.MinCA {
+		if criteria.MinCA > 0 && player.CA() < criteria.MinCA {
 			continue
 		}
-		if criteria.MaxCA > 0 && player.CA > criteria.MaxCA {
+		if criteria.MaxCA > 0 && player.CA() > criteria.MaxCA {
 			continue
 		}
 		if criteria.MaxBudget > 0 && player.TransferValueAmount > criteria.MaxBudget {
@@ -73,7 +73,7 @@ func searchPlayers(datasetID string, criteria PlayerSearchCriteria, cap int) []P
 			continue
 		}
 		if criteria.MinAge > 0 || criteria.MaxAge > 0 {
-			playerAge, ageErr := strconv.Atoi(player.Age)
+			playerAge, ageErr := strconv.Atoi(player.Age())
 			if ageErr != nil {
 				continue
 			}
@@ -84,13 +84,13 @@ func searchPlayers(datasetID string, criteria PlayerSearchCriteria, cap int) []P
 				continue
 			}
 		}
-		if criteria.MinOverall > 0 && player.Overall < criteria.MinOverall {
+		if criteria.MinOverall > 0 && player.Overall() < criteria.MinOverall {
 			continue
 		}
 		matches = append(matches, player)
 	}
 
-	sort.Slice(matches, func(i, j int) bool { return matches[i].MBR > matches[j].MBR })
+	sort.Slice(matches, func(i, j int) bool { return matches[i].MBR() > matches[j].MBR() })
 	if cap > 0 && len(matches) > cap {
 		matches = matches[:cap]
 	}

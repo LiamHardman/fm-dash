@@ -16,7 +16,7 @@ import (
 // TestPlayerJSONFieldNames verifies that Player serializes with only lowercase JSON keys,
 // matching the field names the frontend uses as data accessors.
 func TestPlayerJSONFieldNames(t *testing.T) {
-	player := Player{
+	player := newPlayer(PlayerFields{
 		UID:        1,
 		Name:       "Test Player",
 		Position:   "ST",
@@ -30,7 +30,7 @@ func TestPlayerJSONFieldNames(t *testing.T) {
 		PHY:        79,
 		MBR:        72,
 		CA:         160,
-	}
+	})
 
 	data, err := json.Marshal(player)
 	if err != nil {
@@ -88,7 +88,7 @@ func TestPlayerJSONFieldNames(t *testing.T) {
 
 // TestGKPlayerJSONFieldNames verifies GK-specific stat fields use lowercase keys.
 func TestGKPlayerJSONFieldNames(t *testing.T) {
-	player := Player{
+	player := newPlayer(PlayerFields{
 		UID:      2,
 		Name:     "GK Player",
 		Position: "GK",
@@ -100,7 +100,7 @@ func TestGKPlayerJSONFieldNames(t *testing.T) {
 		KIC:      65,
 		SPD:      50,
 		POS:      77,
-	}
+	})
 
 	data, err := json.Marshal(player)
 	if err != nil {

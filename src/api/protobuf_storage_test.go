@@ -15,7 +15,7 @@ func TestProtobufStorage_Store(t *testing.T) {
 	// Create test data
 	testData := DatasetData{
 		Players: []Player{
-			Player{
+			newPlayer(PlayerFields{
 				UID:                 1,
 				Name:                "Test Player",
 				Position:            "ST",
@@ -40,7 +40,7 @@ func TestProtobufStorage_Store(t *testing.T) {
 				BestRoleOverall:     "Advanced Forward",
 				TransferValueAmount: 10000000,
 				WageAmount:          50000,
-			}.WithRoles([]RoleOverallScore{
+			}).WithRoles([]RoleOverallScore{
 				{RoleName: "Advanced Forward", Score: 85},
 			}).WithMaps(PlayerMaps{Raw: map[string]string{"Pace": "15"}, Attrs: map[string]int{"Pace": 15}, Stats: map[string]float64{"Goals": 10.5}, Percentiles: map[string]map[string]float64{"Goals": {"90th": 0.9}}}),
 		},
@@ -81,7 +81,7 @@ func TestProtobufStorage_Retrieve(t *testing.T) {
 	// Create test data
 	testData := DatasetData{
 		Players: []Player{
-			Player{
+			newPlayer(PlayerFields{
 				UID:                 1,
 				Name:                "Test Player",
 				Position:            "ST",
@@ -106,7 +106,7 @@ func TestProtobufStorage_Retrieve(t *testing.T) {
 				BestRoleOverall:     "Advanced Forward",
 				TransferValueAmount: 10000000,
 				WageAmount:          50000,
-			}.WithRoles([]RoleOverallScore{
+			}).WithRoles([]RoleOverallScore{
 				{RoleName: "Advanced Forward", Score: 85},
 			}).WithMaps(PlayerMaps{Raw: map[string]string{"Pace": "15"}, Attrs: map[string]int{"Pace": 15}, Stats: map[string]float64{"Goals": 10.5}, Percentiles: map[string]map[string]float64{"Goals": {"90th": 0.9}}}),
 		},
@@ -147,8 +147,8 @@ func TestProtobufStorage_Retrieve(t *testing.T) {
 			t.Errorf("Expected name %s, got %s", expectedPlayer.Name, player.Name)
 		}
 
-		if player.Overall != expectedPlayer.Overall {
-			t.Errorf("Expected overall %d, got %d", expectedPlayer.Overall, player.Overall)
+		if player.Overall() != expectedPlayer.Overall() {
+			t.Errorf("Expected overall %d, got %d", expectedPlayer.Overall(), player.Overall())
 		}
 	}
 }
@@ -393,7 +393,7 @@ func TestProtobufStorage_CompressionWithLargeDataset(t *testing.T) {
 	// Create a large dataset with multiple players
 	players := make([]Player, 100)
 	for i := 0; i < 100; i++ {
-		players[i] = Player{
+		players[i] = newPlayer(PlayerFields{
 			UID:                 int64(i + 1),
 			Name:                fmt.Sprintf("Player %d", i+1),
 			Position:            "ST",
@@ -418,7 +418,7 @@ func TestProtobufStorage_CompressionWithLargeDataset(t *testing.T) {
 			BestRoleOverall:     "Advanced Forward",
 			TransferValueAmount: 10000000,
 			WageAmount:          50000,
-		}.WithRoles([]RoleOverallScore{
+		}).WithRoles([]RoleOverallScore{
 			{RoleName: "Advanced Forward", Score: 85},
 			{RoleName: "Poacher", Score: 82},
 		}).WithMaps(PlayerMaps{Raw: map[string]string{"Pace": "15", "Shooting": "14"}, Attrs: map[string]int{"Pace": 15, "Shooting": 14}, Stats: map[string]float64{"Goals": 10.5, "Assists": 5.2}, Percentiles: map[string]map[string]float64{"Goals": {"90th": 0.9}}})
@@ -582,12 +582,12 @@ func TestProtobufStorage_InvalidProtobufData(t *testing.T) {
 
 	// Create a dataset that looks like protobuf but has invalid data
 	invalidProtobufDataset := DatasetData{
-		Players: []Player{{
+		Players: []Player{newPlayer(PlayerFields{
 			UID:      -1,
 			Name:     "__PROTOBUF_DATA__",
 			Position: "invalid-base64-data-!@#$%", // Invalid base64
 			Club:     "PROTOBUF_STORAGE",
-		}},
+		})},
 		CurrencySymbol: "__PROTOBUF_MARKER__",
 	}
 
@@ -626,7 +626,7 @@ func TestProtobufStorage_AllStorageBackends(t *testing.T) {
 			// Create comprehensive test data
 			testData := DatasetData{
 				Players: []Player{
-					Player{
+					newPlayer(PlayerFields{
 						UID:                 1,
 						Name:                "Backend Test Player",
 						Position:            "CM",
@@ -653,7 +653,7 @@ func TestProtobufStorage_AllStorageBackends(t *testing.T) {
 						BestRoleOverall:     "Deep Lying Playmaker",
 						TransferValueAmount: 5000000,
 						WageAmount:          30000,
-					}.WithRoles([]RoleOverallScore{
+					}).WithRoles([]RoleOverallScore{
 						{RoleName: "Deep Lying Playmaker", Score: 82},
 						{RoleName: "Central Midfielder", Score: 78},
 					}).WithMaps(PlayerMaps{Raw: map[string]string{"Passing": "18", "Vision": "17"}, Attrs: map[string]int{"Passing": 18, "Vision": 17}, Stats: map[string]float64{"Assists": 12.3, "KeyPasses": 3.1}, Percentiles: map[string]map[string]float64{
@@ -727,7 +727,7 @@ func TestProtobufStorage_DataPersistenceAccuracy(t *testing.T) {
 	// Create comprehensive test data with all field types
 	originalData := DatasetData{
 		Players: []Player{
-			Player{
+			newPlayer(PlayerFields{
 				UID:                 123456789,
 				Name:                "Persistence Test Player",
 				Position:            "RW",
@@ -762,7 +762,7 @@ func TestProtobufStorage_DataPersistenceAccuracy(t *testing.T) {
 				BestRoleOverall:     "Inside Forward (Attack)",
 				TransferValueAmount: 25000000,
 				WageAmount:          100000,
-			}.WithRoles([]RoleOverallScore{
+			}).WithRoles([]RoleOverallScore{
 				{RoleName: "Inside Forward (Attack)", Score: 87},
 				{RoleName: "Winger (Attack)", Score: 85},
 				{RoleName: "Winger (Support)", Score: 82},
@@ -895,13 +895,13 @@ func TestProtobufStorage_DataPersistenceAccuracy(t *testing.T) {
 	}
 
 	// Slices
-	if len(retrieved.ParsedPositions) != len(original.ParsedPositions) {
+	if len(retrieved.ParsedPositions()) != len(original.ParsedPositions()) {
 		t.Errorf("ParsedPositions length mismatch: expected %d, got %d",
-			len(original.ParsedPositions), len(retrieved.ParsedPositions))
+			len(original.ParsedPositions()), len(retrieved.ParsedPositions()))
 	}
-	for i, pos := range original.ParsedPositions {
-		if i < len(retrieved.ParsedPositions) && retrieved.ParsedPositions[i] != pos {
-			t.Errorf("ParsedPositions[%d] mismatch: expected %s, got %s", i, pos, retrieved.ParsedPositions[i])
+	for i, pos := range original.ParsedPositions() {
+		if i < len(retrieved.ParsedPositions()) && retrieved.ParsedPositions()[i] != pos {
+			t.Errorf("ParsedPositions[%d] mismatch: expected %s, got %s", i, pos, retrieved.ParsedPositions()[i])
 		}
 	}
 
@@ -930,13 +930,13 @@ func TestProtobufStorage_DataPersistenceAccuracy(t *testing.T) {
 		original  int
 		retrieved int
 	}{
-		{"PAC", original.PAC, retrieved.PAC},
-		{"SHO", original.SHO, retrieved.SHO},
-		{"PAS", original.PAS, retrieved.PAS},
-		{"DRI", original.DRI, retrieved.DRI},
-		{"DEF", original.DEF, retrieved.DEF},
-		{"PHY", original.PHY, retrieved.PHY},
-		{"Overall", original.Overall, retrieved.Overall},
+		{"PAC", original.PAC(), retrieved.PAC()},
+		{"SHO", original.SHO(), retrieved.SHO()},
+		{"PAS", original.PAS(), retrieved.PAS()},
+		{"DRI", original.DRI(), retrieved.DRI()},
+		{"DEF", original.DEF(), retrieved.DEF()},
+		{"PHY", original.PHY(), retrieved.PHY()},
+		{"Overall", original.Overall(), retrieved.Overall()},
 	}
 
 	for _, stat := range statsToCheck {
@@ -966,7 +966,7 @@ func TestProtobufStorage_APIResponseCompatibility(t *testing.T) {
 	// Create test data
 	testData := DatasetData{
 		Players: []Player{
-			Player{
+			newPlayer(PlayerFields{
 				UID:                 1,
 				Name:                "API Test Player",
 				Position:            "ST",
@@ -991,7 +991,7 @@ func TestProtobufStorage_APIResponseCompatibility(t *testing.T) {
 				BestRoleOverall:     "Advanced Forward",
 				TransferValueAmount: 15000000,
 				WageAmount:          75000,
-			}.WithRoles([]RoleOverallScore{
+			}).WithRoles([]RoleOverallScore{
 				{RoleName: "Advanced Forward", Score: 86},
 				{RoleName: "Poacher", Score: 84},
 			}).WithMaps(PlayerMaps{Raw: map[string]string{"Finishing": "17", "Pace": "16"}, Attrs: map[string]int{"Finishing": 17, "Pace": 16}, Stats: map[string]float64{"Goals": 18.0, "Assists": 6.5}, Percentiles: map[string]map[string]float64{
@@ -1046,8 +1046,8 @@ func TestProtobufStorage_APIResponseCompatibility(t *testing.T) {
 		if jsonPlayer.Name != protobufPlayer.Name {
 			t.Errorf("Player Name mismatch: JSON %s vs Protobuf %s", jsonPlayer.Name, protobufPlayer.Name)
 		}
-		if jsonPlayer.Overall != protobufPlayer.Overall {
-			t.Errorf("Player Overall mismatch: JSON %d vs Protobuf %d", jsonPlayer.Overall, protobufPlayer.Overall)
+		if jsonPlayer.Overall() != protobufPlayer.Overall() {
+			t.Errorf("Player Overall mismatch: JSON %d vs Protobuf %d", jsonPlayer.Overall(), protobufPlayer.Overall())
 		}
 
 		// Maps should be identical
@@ -1077,14 +1077,14 @@ func TestProtobufStorage_ConcurrentOperations(t *testing.T) {
 	createTestData := func(id int) DatasetData {
 		return DatasetData{
 			Players: []Player{
-				Player{
+				newPlayer(PlayerFields{
 					UID:      int64(id),
 					Name:     fmt.Sprintf("Concurrent Player %d", id),
 					Position: "CM",
 					Age:      "25",
 					Club:     fmt.Sprintf("Concurrent FC %d", id),
 					Overall:  75 + (id % 10),
-				}.WithRoles([]RoleOverallScore{
+				}).WithRoles([]RoleOverallScore{
 					{RoleName: "Central Midfielder", Score: 75 + (id % 10)},
 				}).WithMaps(PlayerMaps{Raw: map[string]string{"Passing": fmt.Sprintf("%d", 15+(id%5))}, Attrs: map[string]int{"Passing": 15 + (id % 5)}, Stats: map[string]float64{"Assists": float64(id) * 0.5}}),
 			},
@@ -1167,7 +1167,7 @@ func TestProtobufStorage_LargeDatasetIntegration(t *testing.T) {
 	players := make([]Player, numPlayers)
 
 	for i := 0; i < numPlayers; i++ {
-		players[i] = Player{
+		players[i] = newPlayer(PlayerFields{
 			UID:                 int64(i + 1),
 			Name:                fmt.Sprintf("Large Dataset Player %d", i+1),
 			Position:            []string{"ST", "CM", "CB", "GK", "RW", "LW", "CAM", "CDM"}[i%8],
@@ -1194,7 +1194,7 @@ func TestProtobufStorage_LargeDatasetIntegration(t *testing.T) {
 			BestRoleOverall:     fmt.Sprintf("Best Role %d", i%10),
 			TransferValueAmount: int64((i%50 + 1) * 1000000),
 			WageAmount:          int64((i%100 + 10) * 1000),
-		}.WithRoles([]RoleOverallScore{
+		}).WithRoles([]RoleOverallScore{
 			{RoleName: fmt.Sprintf("Role A %d", i%5), Score: 60 + (i % 30)},
 			{RoleName: fmt.Sprintf("Role B %d", i%5), Score: 55 + (i % 35)},
 		}).WithMaps(PlayerMaps{Raw: map[string]string{
@@ -1276,8 +1276,8 @@ func TestProtobufStorage_LargeDatasetIntegration(t *testing.T) {
 			if retrieved.Name != original.Name {
 				t.Errorf("Player %d Name mismatch: expected %s, got %s", idx, original.Name, retrieved.Name)
 			}
-			if retrieved.Overall != original.Overall {
-				t.Errorf("Player %d Overall mismatch: expected %d, got %d", idx, original.Overall, retrieved.Overall)
+			if retrieved.Overall() != original.Overall() {
+				t.Errorf("Player %d Overall mismatch: expected %d, got %d", idx, original.Overall(), retrieved.Overall())
 			}
 		}
 	}
@@ -1331,12 +1331,12 @@ func TestProtobufStorage_ErrorRecoveryIntegration(t *testing.T) {
 
 	// Test 2: Corrupt protobuf data recovery
 	corruptProtobufData := DatasetData{
-		Players: []Player{{
+		Players: []Player{newPlayer(PlayerFields{
 			UID:      -1,
 			Name:     "__PROTOBUF_DATA__",
 			Position: "corrupted-base64-data-!@#$%^&*()", // Invalid base64
 			Club:     "PROTOBUF_STORAGE",
-		}},
+		})},
 		CurrencySymbol: "__PROTOBUF_MARKER__",
 	}
 

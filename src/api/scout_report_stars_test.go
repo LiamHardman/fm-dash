@@ -60,14 +60,14 @@ func TestComputeDivisionStars(t *testing.T) {
 func TestDivisionClubBests(t *testing.T) {
 	mc := []string{"MC"}
 	players := []Player{
-		{UID: 1, Club: "A", Division: "Top", CA: 150, ShortPositions: mc},
-		{UID: 2, Club: "A", Division: "Top", CA: 120, ShortPositions: mc},
-		{UID: 3, Club: "B", Division: "Top", CA: 130, ShortPositions: mc},
-		{UID: 4, Club: "B", Division: "Top", CA: 170, ShortPositions: []string{"ST"}},
+		newPlayer(PlayerFields{UID: 1, Club: "A", Division: "Top", CA: 150, ShortPositions: mc}),
+		newPlayer(PlayerFields{UID: 2, Club: "A", Division: "Top", CA: 120, ShortPositions: mc}),
+		newPlayer(PlayerFields{UID: 3, Club: "B", Division: "Top", CA: 130, ShortPositions: mc}),
+		newPlayer(PlayerFields{UID: 4, Club: "B", Division: "Top", CA: 170, ShortPositions: []string{"ST"}}),
 		// A CSV loan row: the club plays in another division.
-		{UID: 5, Club: "C", Division: "Top", CA: 60, ShortPositions: mc},
-		{UID: 6, Club: "C", Division: "Low", CA: 90, ShortPositions: mc},
-		{UID: 7, Club: "C", Division: "Low", CA: 80, ShortPositions: mc},
+		newPlayer(PlayerFields{UID: 5, Club: "C", Division: "Top", CA: 60, ShortPositions: mc}),
+		newPlayer(PlayerFields{UID: 6, Club: "C", Division: "Low", CA: 90, ShortPositions: mc}),
+		newPlayer(PlayerFields{UID: 7, Club: "C", Division: "Low", CA: 80, ShortPositions: mc}),
 	}
 	check := func(subject int, position string, want ...int) {
 		t.Helper()
@@ -82,10 +82,10 @@ func TestDivisionClubBests(t *testing.T) {
 
 func starsTestPlayers() []Player {
 	return []Player{
-		{UID: 1, Club: "Mine", Division: "Top", CA: 180, SaveCA: 180, Position: "M (C)", ShortPositions: []string{"MC"}},
-		{UID: 2, Club: "Mine", Division: "Top", CA: 90, SaveCA: 90, Position: "GK", ShortPositions: []string{"GK"}},
-		{UID: 3, Club: "Other", Division: "Top", CA: 120, SaveCA: 120, Position: "GK", ShortPositions: []string{"GK"}},
-		{UID: 4, Club: "Far", Division: "Low", CA: 200, SaveCA: 200, Position: "GK", ShortPositions: []string{"GK"}},
+		newPlayer(PlayerFields{UID: 1, Club: "Mine", Division: "Top", CA: 180, SaveCA: 180, Position: "M (C)", ShortPositions: []string{"MC"}}),
+		newPlayer(PlayerFields{UID: 2, Club: "Mine", Division: "Top", CA: 90, SaveCA: 90, Position: "GK", ShortPositions: []string{"GK"}}),
+		newPlayer(PlayerFields{UID: 3, Club: "Other", Division: "Top", CA: 120, SaveCA: 120, Position: "GK", ShortPositions: []string{"GK"}}),
+		newPlayer(PlayerFields{UID: 4, Club: "Far", Division: "Low", CA: 200, SaveCA: 200, Position: "GK", ShortPositions: []string{"GK"}}),
 	}
 }
 

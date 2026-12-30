@@ -68,14 +68,14 @@ func measureSaveFieldCoverage(players []Player) saveFieldCoverage {
 	var c saveFieldCoverage
 	for i := range players {
 		p := &players[i]
-		c.Contract = c.Contract || p.ContractEnd != ""
-		c.Fitness = c.Fitness || p.Condition > 0 || p.Sharpness > 0
-		c.Inf = c.Inf || p.Inf != ""
-		c.TeamSlot = c.TeamSlot || p.TeamSlot > 0
-		c.SaveCA = c.SaveCA || p.SaveCA > 0
-		c.PA = c.PA || p.PA > 0
+		c.Contract = c.Contract || p.ContractEnd() != ""
+		c.Fitness = c.Fitness || p.Condition() > 0 || p.Sharpness() > 0
+		c.Inf = c.Inf || p.Inf() != ""
+		c.TeamSlot = c.TeamSlot || p.TeamSlot() > 0
+		c.SaveCA = c.SaveCA || p.SaveCA() > 0
+		c.PA = c.PA || p.PA() > 0
 		c.Hidden = c.Hidden || p.HasHidden()
-		c.ClubJoin = c.ClubJoin || p.ClubJoinDate != ""
+		c.ClubJoin = c.ClubJoin || p.ClubJoinDate() != ""
 	}
 	return c
 }
@@ -163,7 +163,7 @@ func llmColumnKey(name string) string {
 }
 
 func isInjured(p *Player) bool {
-	for _, flag := range strings.Split(p.Inf, ",") {
+	for _, flag := range strings.Split(p.Inf(), ",") {
 		if strings.EqualFold(strings.TrimSpace(flag), "Inj") {
 			return true
 		}
@@ -176,26 +176,26 @@ func (v llmView) columns() []llmColumn {
 	cols := []llmColumn{
 		{"uid", func(p *Player) string { return strconv.FormatInt(p.UID, 10) }},
 		{"name", func(p *Player) string { return p.Name }},
-		{"club", func(p *Player) string { return p.Club }},
-		{"age", func(p *Player) string { return p.Age }},
-		{"pos", func(p *Player) string { return strings.Join(p.ShortPositions, ",") }},
-		{"ovr", func(p *Player) string { return strconv.Itoa(p.Overall) }},
-		{"role", func(p *Player) string { return p.BestRoleOverall }},
+		{"club", func(p *Player) string { return p.Club() }},
+		{"age", func(p *Player) string { return p.Age() }},
+		{"pos", func(p *Player) string { return strings.Join(p.ShortPositions(), ",") }},
+		{"ovr", func(p *Player) string { return strconv.Itoa(p.Overall()) }},
+		{"role", func(p *Player) string { return p.BestRoleOverall() }},
 		{"value", func(p *Player) string { return strconv.FormatInt(p.TransferValueAmount, 10) }},
 		{"wage", func(p *Player) string { return strconv.FormatInt(p.WageAmount, 10) }},
-		{"nat", func(p *Player) string { return p.Nationality }},
+		{"nat", func(p *Player) string { return p.Nationality() }},
 	}
 	if v.has(llmGroupContract) {
 		cols = append(cols,
-			llmColumn{"contractEnd", func(p *Player) string { return p.ContractEnd }},
-			llmColumn{"contractDays", func(p *Player) string { return itoaOrBlank(p.ContractDays) }},
-			llmColumn{"inf", func(p *Player) string { return p.Inf }},
+			llmColumn{"contractEnd", func(p *Player) string { return p.ContractEnd() }},
+			llmColumn{"contractDays", func(p *Player) string { return itoaOrBlank(p.ContractDays()) }},
+			llmColumn{"inf", func(p *Player) string { return p.Inf() }},
 		)
 	}
 	if v.has(llmGroupFitness) {
 		cols = append(cols,
-			llmColumn{"condition", func(p *Player) string { return itoaOrBlank(p.Condition) }},
-			llmColumn{"sharpness", func(p *Player) string { return itoaOrBlank(p.Sharpness) }},
+			llmColumn{"condition", func(p *Player) string { return itoaOrBlank(p.Condition()) }},
+			llmColumn{"sharpness", func(p *Player) string { return itoaOrBlank(p.Sharpness()) }},
 			llmColumn{"injured", func(p *Player) string {
 				if isInjured(p) {
 					return "yes"
@@ -206,8 +206,8 @@ func (v llmView) columns() []llmColumn {
 	}
 	if v.has(llmGroupPersonality) {
 		cols = append(cols,
-			llmColumn{"personality", func(p *Player) string { return p.Personality }},
-			llmColumn{"mediaHandling", func(p *Player) string { return p.MediaHandling }},
+			llmColumn{"personality", func(p *Player) string { return p.Personality() }},
+			llmColumn{"mediaHandling", func(p *Player) string { return p.MediaHandling() }},
 		)
 		if v.Reveal.Hidden {
 			for _, key := range llmPersonalityKeys {
@@ -225,17 +225,17 @@ func (v llmView) columns() []llmColumn {
 			cols = append(cols, llmColumn{"ca", func(p *Player) string { return itoaOrBlank(currentAbility(p)) }})
 		}
 		if v.Reveal.PA {
-			cols = append(cols, llmColumn{"pa", func(p *Player) string { return itoaOrBlank(p.PA) }})
+			cols = append(cols, llmColumn{"pa", func(p *Player) string { return itoaOrBlank(p.PA()) }})
 		}
 	}
 	if v.has(llmGroupIdentity) {
 		gameDate := v.GameDate
 		cols = append(cols,
-			llmColumn{"secondNats", func(p *Player) string { return strings.Join(p.SecondNationalities, ",") }},
-			llmColumn{"basedIn", func(p *Player) string { return p.BasedIn }},
-			llmColumn{"division", func(p *Player) string { return p.Division }},
-			llmColumn{"teamSlot", func(p *Player) string { return itoaOrBlank(p.TeamSlot) }},
-			llmColumn{"clubJoinDate", func(p *Player) string { return p.ClubJoinDate }},
+			llmColumn{"secondNats", func(p *Player) string { return strings.Join(p.SecondNationalities(), ",") }},
+			llmColumn{"basedIn", func(p *Player) string { return p.BasedIn() }},
+			llmColumn{"division", func(p *Player) string { return p.Division() }},
+			llmColumn{"teamSlot", func(p *Player) string { return itoaOrBlank(p.TeamSlot()) }},
+			llmColumn{"clubJoinDate", func(p *Player) string { return p.ClubJoinDate() }},
 			llmColumn{"clubTrained", func(p *Player) string { return clubTrainedStatus(p, gameDate) }},
 		)
 	}
@@ -346,14 +346,14 @@ func parseFMDob(s string) (time.Time, bool) {
 // Only the current club is known: a "no" player can still be homegrown through an earlier
 // club in the same nation ("association-trained").
 func clubTrainedStatus(p *Player, gameDate string) string {
-	if p.ClubJoinDate == "" || gameDate == "" {
+	if p.ClubJoinDate() == "" || gameDate == "" {
 		return ""
 	}
 	dob, ok := parseFMDob(p.RawAttrValue("DoB"))
 	if !ok {
 		return ""
 	}
-	joined, err1 := time.Parse(time.DateOnly, p.ClubJoinDate)
+	joined, err1 := time.Parse(time.DateOnly, p.ClubJoinDate())
 	now, err2 := time.Parse(time.DateOnly, gameDate)
 	if err1 != nil || err2 != nil {
 		return ""
@@ -452,10 +452,10 @@ func (f saveFieldFilter) validate(reveal llmReveal, coverage saveFieldCoverage) 
 }
 
 func (f saveFieldFilter) matches(p *Player, gameDate string) bool {
-	if f.MinContractDays > 0 && p.ContractDays < f.MinContractDays {
+	if f.MinContractDays > 0 && p.ContractDays() < f.MinContractDays {
 		return false
 	}
-	if f.MaxContractDays > 0 && (p.ContractEnd == "" || p.ContractDays > f.MaxContractDays) {
+	if f.MaxContractDays > 0 && (p.ContractEnd() == "" || p.ContractDays() > f.MaxContractDays) {
 		return false
 	}
 	injured := isInjured(p)
@@ -464,17 +464,17 @@ func (f saveFieldFilter) matches(p *Player, gameDate string) bool {
 	}
 	for _, flag := range f.Inf {
 		found := false
-		for _, have := range strings.Split(p.Inf, ",") {
+		for _, have := range strings.Split(p.Inf(), ",") {
 			found = found || strings.EqualFold(strings.TrimSpace(have), strings.TrimSpace(flag))
 		}
 		if !found {
 			return false
 		}
 	}
-	if f.TeamSlot > 0 && p.TeamSlot != f.TeamSlot {
+	if f.TeamSlot > 0 && p.TeamSlot() != f.TeamSlot {
 		return false
 	}
-	if f.MinCondition > 0 && p.Condition < f.MinCondition {
+	if f.MinCondition > 0 && p.Condition() < f.MinCondition {
 		return false
 	}
 	ca := 0
@@ -484,7 +484,7 @@ func (f saveFieldFilter) matches(p *Player, gameDate string) bool {
 	if (f.MinCA > 0 && ca < f.MinCA) || (f.MaxCA > 0 && ca > f.MaxCA) {
 		return false
 	}
-	if (f.MinPA > 0 && p.PA < f.MinPA) || (f.MaxPA > 0 && (p.PA == 0 || p.PA > f.MaxPA)) {
+	if (f.MinPA > 0 && p.PA() < f.MinPA) || (f.MaxPA > 0 && (p.PA() == 0 || p.PA() > f.MaxPA)) {
 		return false
 	}
 	for key, minimum := range f.MinHidden {
@@ -507,10 +507,10 @@ func (f saveFieldFilter) matches(p *Player, gameDate string) bool {
 }
 
 func holdsNationality(p *Player, nation string) bool {
-	if strings.EqualFold(p.Nationality, nation) {
+	if strings.EqualFold(p.Nationality(), nation) {
 		return true
 	}
-	for _, n := range p.SecondNationalities {
+	for _, n := range p.SecondNationalities() {
 		if strings.EqualFold(n, nation) {
 			return true
 		}

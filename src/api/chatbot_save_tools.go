@@ -172,31 +172,31 @@ func chatSearchPlayers(players []Player, pc llmPromptContext, args chatSearchPla
 	matches := make([]*Player, 0, 32)
 	for i := range players {
 		p := &players[i]
-		if args.Position != "" && !slices.ContainsFunc(p.ShortPositions, func(pos string) bool { return strings.EqualFold(pos, args.Position) }) {
+		if args.Position != "" && !slices.ContainsFunc(p.ShortPositions(), func(pos string) bool { return strings.EqualFold(pos, args.Position) }) {
 			continue
 		}
-		if args.Club != "" && !strings.EqualFold(p.Club, args.Club) {
+		if args.Club != "" && !strings.EqualFold(p.Club(), args.Club) {
 			continue
 		}
-		if args.excludeClub != "" && strings.EqualFold(p.Club, args.excludeClub) {
+		if args.excludeClub != "" && strings.EqualFold(p.Club(), args.excludeClub) {
 			continue
 		}
-		if args.Division != "" && !strings.EqualFold(p.Division, args.Division) {
+		if args.Division != "" && !strings.EqualFold(p.Division(), args.Division) {
 			continue
 		}
-		if args.Nationality != "" && !strings.EqualFold(p.Nationality, args.Nationality) {
+		if args.Nationality != "" && !strings.EqualFold(p.Nationality(), args.Nationality) {
 			continue
 		}
-		if args.Personality != "" && !strings.EqualFold(p.Personality, args.Personality) {
+		if args.Personality != "" && !strings.EqualFold(p.Personality(), args.Personality) {
 			continue
 		}
 		if args.MinAge > 0 || args.MaxAge > 0 {
-			age, err := strconv.Atoi(p.Age)
+			age, err := strconv.Atoi(p.Age())
 			if err != nil || (args.MinAge > 0 && age < args.MinAge) || (args.MaxAge > 0 && age > args.MaxAge) {
 				continue
 			}
 		}
-		if (args.MinOverall > 0 && p.Overall < args.MinOverall) || (args.MaxOverall > 0 && p.Overall > args.MaxOverall) {
+		if (args.MinOverall > 0 && p.Overall() < args.MinOverall) || (args.MaxOverall > 0 && p.Overall() > args.MaxOverall) {
 			continue
 		}
 		if (args.MaxValue > 0 && p.TransferValueAmount > args.MaxValue) || (args.MaxWage > 0 && p.WageAmount > args.MaxWage) {
@@ -208,12 +208,12 @@ func chatSearchPlayers(players []Player, pc llmPromptContext, args chatSearchPla
 		matches = append(matches, p)
 	}
 
-	age := func(p *Player) int { n, _ := strconv.Atoi(p.Age); return n }
+	age := func(p *Player) int { n, _ := strconv.Atoi(p.Age()); return n }
 	stat := func(p *Player) float64 { x, _ := p.Stat(args.SortStat); return x }
 	var less func(a, b *Player) bool
 	switch args.SortBy {
 	case "overall_asc":
-		less = func(a, b *Player) bool { return a.Overall < b.Overall }
+		less = func(a, b *Player) bool { return a.Overall() < b.Overall() }
 	case "age_asc":
 		less = func(a, b *Player) bool { return age(a) < age(b) }
 	case "age_desc":
@@ -229,10 +229,10 @@ func chatSearchPlayers(players []Player, pc llmPromptContext, args chatSearchPla
 	case "contract_days_asc":
 		// Unknown contracts (0) last.
 		key := func(p *Player) int {
-			if p.ContractDays <= 0 {
+			if p.ContractDays() <= 0 {
 				return int(^uint(0) >> 1)
 			}
-			return p.ContractDays
+			return p.ContractDays()
 		}
 		less = func(a, b *Player) bool { return key(a) < key(b) }
 	case "stat_desc":
@@ -242,17 +242,17 @@ func chatSearchPlayers(players []Player, pc llmPromptContext, args chatSearchPla
 	case "ca_desc":
 		less = func(a, b *Player) bool { return currentAbility(a) > currentAbility(b) }
 	case "pa_desc":
-		less = func(a, b *Player) bool { return a.PA > b.PA }
+		less = func(a, b *Player) bool { return a.PA() > b.PA() }
 	case "pa_headroom_desc":
 		headroom := func(p *Player) int {
-			if p.PA == 0 {
+			if p.PA() == 0 {
 				return -1 << 30
 			}
-			return p.PA - currentAbility(p)
+			return p.PA() - currentAbility(p)
 		}
 		less = func(a, b *Player) bool { return headroom(a) > headroom(b) }
 	default:
-		less = func(a, b *Player) bool { return a.Overall > b.Overall }
+		less = func(a, b *Player) bool { return a.Overall() > b.Overall() }
 	}
 	sort.SliceStable(matches, func(i, j int) bool { return less(matches[i], matches[j]) })
 
@@ -302,7 +302,7 @@ var chatGetManagedSquadToolSchema = map[string]any{
 func squadOf(players []Player, club string) []*Player {
 	var squad []*Player
 	for i := range players {
-		if players[i].Club == club {
+		if players[i].Club() == club {
 			squad = append(squad, &players[i])
 		}
 	}
@@ -346,10 +346,10 @@ func chatSquadStatus(players []Player, managedClub string, pc llmPromptContext) 
 		return "This data isn't a save import, so it has no injuries, condition, sharpness or contract dates. Use get_managed_squad for the squad itself."
 	}
 	sort.SliceStable(squad, func(i, j int) bool {
-		if squad[i].TeamSlot != squad[j].TeamSlot {
-			return squad[i].TeamSlot < squad[j].TeamSlot
+		if squad[i].TeamSlot() != squad[j].TeamSlot() {
+			return squad[i].TeamSlot() < squad[j].TeamSlot()
 		}
-		return squad[i].Overall > squad[j].Overall
+		return squad[i].Overall() > squad[j].Overall()
 	})
 	type flagged struct {
 		label string
@@ -366,9 +366,9 @@ func chatSquadStatus(players []Player, managedClub string, pc llmPromptContext) 
 		uid := strconv.FormatInt(p.UID, 10)
 		checks := []bool{
 			isInjured(p),
-			p.Condition > 0 && p.Condition < squadStatusLowCondition,
-			p.Sharpness > 0 && p.Sharpness < squadStatusLowSharpness,
-			p.ContractEnd != "" && p.ContractDays <= squadStatusContractDays,
+			p.Condition() > 0 && p.Condition() < squadStatusLowCondition,
+			p.Sharpness() > 0 && p.Sharpness() < squadStatusLowSharpness,
+			p.ContractEnd() != "" && p.ContractDays() <= squadStatusContractDays,
 			saveFieldFilter{Inf: []string{"Loa"}}.matches(p, ""),
 		}
 		for i, on := range checks {
@@ -405,7 +405,7 @@ func withTeamSlot(table string, squad []*Player) string {
 	}
 	lines[0] += "|teamSlot"
 	for i, p := range squad {
-		lines[i+1] += "|" + itoaOrBlank(p.TeamSlot)
+		lines[i+1] += "|" + itoaOrBlank(p.TeamSlot())
 	}
 	return strings.Join(lines, "\n")
 }

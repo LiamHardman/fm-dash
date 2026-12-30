@@ -39,7 +39,7 @@ func TestCLIParsingAndCorpus(t *testing.T) {
 	if err := json.Unmarshal(data, &parsed); err != nil {
 		t.Fatal(err)
 	}
-	if len(parsed.Players) != 2 || parsed.Players[0].Name != "Fernández" || parsed.Players[0].Overall == 0 || parsed.Counts.Seen != 2 {
+	if len(parsed.Players) != 2 || parsed.Players[0].Name != "Fernández" || parsed.Players[0].Overall() == 0 || parsed.Counts.Seen != 2 {
 		t.Fatalf("wrong parse: %+v", parsed)
 	}
 	entries, err := os.ReadDir(workspace)
@@ -68,7 +68,7 @@ func TestCLIParseDiagnosticsAndCSVQuoting(t *testing.T) {
 		data, _ := json.Marshal(e.Data)
 		var p ParsedPlayers
 		_ = json.Unmarshal(data, &p)
-		if p.Counts.Seen != 3 || p.Counts.Accepted != 2 || p.Counts.Rejected != 1 || p.Players[0].Name != "Name; With Delimiter" || p.Players[1].Name != "Two\nLines" || p.Players[0].Overall != 0 {
+		if p.Counts.Seen != 3 || p.Counts.Accepted != 2 || p.Counts.Rejected != 1 || p.Players[0].Name != "Name; With Delimiter" || p.Players[1].Name != "Two\nLines" || p.Players[0].Overall() != 0 {
 			t.Fatalf("unexpected CSV parse: %+v", p)
 		}
 	}
@@ -481,7 +481,7 @@ func TestCLIWorkspaceConcurrentMutationsAndDeadline(t *testing.T) {
 
 func TestScenarioMatchesGUIPlanningContract(t *testing.T) {
 	signing, sale := ShortlistPlayerRef{"a", 1}, ShortlistPlayerRef{"b", 2}
-	result := EvaluateRecruitmentScenario(RecruitmentScenario{FeeBudget: 100, WageBudget: 10, Signings: []ShortlistPlayerRef{signing}, Sales: []ScenarioSale{{PlayerRef: sale, Fee: 30, Wage: 5}}}, []ShortlistItem{{PlayerRef: signing, TargetFee: 80, TargetWage: 12}}, []Player{{UID: 2, Position: "GK"}}, func(ShortlistPlayerRef) *Player { return &Player{Position: "ST"} })
+	result := EvaluateRecruitmentScenario(RecruitmentScenario{FeeBudget: 100, WageBudget: 10, Signings: []ShortlistPlayerRef{signing}, Sales: []ScenarioSale{{PlayerRef: sale, Fee: 30, Wage: 5}}}, []ShortlistItem{{PlayerRef: signing, TargetFee: 80, TargetWage: 12}}, []Player{newPlayer(PlayerFields{UID: 2, Position: "GK"})}, func(ShortlistPlayerRef) *Player { return new(newPlayer(PlayerFields{Position: "ST"})) })
 	if result.FeeRemaining != 50 || result.WageRemaining != 3 || len(result.Coverage) != 2 || result.Coverage[0].Position != "GK" || result.Coverage[0].Count != 0 || result.Coverage[1].Position != "ST" || result.Coverage[1].Count != 1 {
 		t.Fatalf("differs from profilePlanning.test.js: %+v", result)
 	}
@@ -513,7 +513,7 @@ func TestNativeSaveCoverageAndTruncationErrors(t *testing.T) {
 
 func TestRepeatedPercentileCalculationPreservesActualRanks(t *testing.T) {
 	makePlayers := func() []Player {
-		return []Player{Player{Name: "one", PositionGroups: []string{"Midfielders"}, ShortPositions: []string{"MC"}}.WithMaps(PlayerMaps{Stats: map[string]float64{"Gls/90": 1}}), Player{Name: "two", PositionGroups: []string{"Midfielders"}, ShortPositions: []string{"MC"}}.WithMaps(PlayerMaps{Stats: map[string]float64{"Gls/90": 3}})}
+		return []Player{newPlayer(PlayerFields{Name: "one", PositionGroups: []string{"Midfielders"}, ShortPositions: []string{"MC"}}).WithMaps(PlayerMaps{Stats: map[string]float64{"Gls/90": 1}}), newPlayer(PlayerFields{Name: "two", PositionGroups: []string{"Midfielders"}, ShortPositions: []string{"MC"}}).WithMaps(PlayerMaps{Stats: map[string]float64{"Gls/90": 3}})}
 	}
 	a, b := makePlayers(), makePlayers()
 	CalculatePlayerPerformancePercentiles(a)

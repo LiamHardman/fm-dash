@@ -793,8 +793,6 @@ import {
   MIN_CARD_QUALITY,
 } from '../cards/image-format.mjs'
 import playerService from '../services/playerService'
-import { caSourceOf } from '../utils/caSource.js'
-import { hasHiddenAttributes } from '../utils/hiddenAttributes.js'
 import { fetchLlmModels, filterModels } from '../utils/llmModels.js'
 import { DEFAULT_TABLE_SIZE, MAX_TABLE_SIZE, MIN_TABLE_SIZE } from '../utils/tableScale'
 import AttributeWeightsDialog from './AttributeWeightsDialog.vue'
@@ -921,7 +919,7 @@ export default defineComponent({
     })
     // A loaded Dataset without hidden attributes (CSV/HTML import) can't show them.
     const hiddenAttributesUnavailable = computed(
-      () => playerStore.allPlayers.length > 0 && !hasHiddenAttributes(playerStore.allPlayers)
+      () => playerStore.summary !== null && playerStore.summary.hiddenAttributes.length === 0
     )
     const showCA = computed({
       get: () => uiStore.showCA,
@@ -933,7 +931,7 @@ export default defineComponent({
     })
     // True PA comes only from a save; a loaded CSV/HTML Dataset has none to show.
     const paUnavailable = computed(
-      () => playerStore.allPlayers.length > 0 && caSourceOf(playerStore.allPlayers) !== 'save'
+      () => playerStore.summary !== null && !playerStore.summary.saveCa
     )
 
     const useStatSummaryForOverall = computed({
@@ -1012,8 +1010,7 @@ export default defineComponent({
 
         // Trigger data refresh if we have a current dataset
         if (playerStore.currentDatasetId) {
-          // Rating calculation method changed - data will refresh automatically via store reactivity
-          await playerStore.fetchPlayersByDatasetId(playerStore.currentDatasetId)
+          await playerStore.refreshDataset()
         }
 
         // Show success notification

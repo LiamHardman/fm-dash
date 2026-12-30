@@ -285,12 +285,12 @@ func filterPlayersForPerformance(players []Player, position, role string, minAge
 	for _, player := range players {
 		// Age filter
 		if minAge > 0 {
-			if age, err := strconv.Atoi(player.Age); err == nil && age < minAge {
+			if age, err := strconv.Atoi(player.Age()); err == nil && age < minAge {
 				continue
 			}
 		}
 		if maxAge > 0 {
-			if age, err := strconv.Atoi(player.Age); err == nil && age > maxAge {
+			if age, err := strconv.Atoi(player.Age()); err == nil && age > maxAge {
 				continue
 			}
 		}
@@ -298,8 +298,8 @@ func filterPlayersForPerformance(players []Player, position, role string, minAge
 		// Transfer value filter
 		if minTransferValue > 0 || maxTransferValue > 0 {
 			// Skip players who are "Not for Sale"
-			if player.TransferValue == "Not for Sale" ||
-				strings.Contains(strings.ToLower(player.TransferValue), "not for sale") {
+			if player.TransferValue() == "Not for Sale" ||
+				strings.Contains(strings.ToLower(player.TransferValue()), "not for sale") {
 				continue
 			}
 
@@ -314,7 +314,7 @@ func filterPlayersForPerformance(players []Player, position, role string, minAge
 
 		// Salary filter
 		if maxSalary > 0 {
-			if wage, err := strconv.ParseInt(player.Wage, 10, 64); err == nil && wage > maxSalary {
+			if wage, err := strconv.ParseInt(player.Wage(), 10, 64); err == nil && wage > maxSalary {
 				continue
 			}
 		}
@@ -344,17 +344,17 @@ func matchesPosition(player Player, position, compare string) bool {
 	// Handle position groups
 	switch position {
 	case "Goalkeeper":
-		return containsPosition(player.ShortPositions, "GK")
+		return containsPosition(player.ShortPositions(), "GK")
 	case "Defender":
-		return containsAnyPosition(player.ShortPositions, []string{"DC", "DR", "DL", "WBR", "WBL"})
+		return containsAnyPosition(player.ShortPositions(), []string{"DC", "DR", "DL", "WBR", "WBL"})
 	case "Midfielder":
-		return containsAnyPosition(player.ShortPositions, []string{"DM", "MC", "MR", "ML", "AMR", "AMC", "AML"})
+		return containsAnyPosition(player.ShortPositions(), []string{"DM", "MC", "MR", "ML", "AMR", "AMC", "AML"})
 	case "Forward":
-		return containsPosition(player.ShortPositions, "ST")
+		return containsPosition(player.ShortPositions(), "ST")
 	}
 
 	// Handle specific positions
-	return containsPosition(player.ShortPositions, position)
+	return containsPosition(player.ShortPositions(), position)
 }
 
 // matchesRole checks if a player matches the given role filter

@@ -18,14 +18,14 @@ func getPlayerOverallForRoleGo(player Player, role string, positionSideMap, fall
 	// Check if player has role-specific overalls
 	if player.RoleOverallCount() == 0 {
 		// If no role-specific overalls, use player's general Overall as fallback
-		return player.Overall
+		return player.Overall()
 	}
 
 	// Check if player has role-specific overalls (same logic as frontend)
 	hasRoleOveralls := player.RoleOverallCount() > 0
 	if !hasRoleOveralls {
 		// If no role-specific overalls, use player's general Overall as fallback
-		return player.Overall
+		return player.Overall()
 	}
 
 	// Get required positions for this role (same as frontend)
@@ -36,9 +36,9 @@ func getPlayerOverallForRoleGo(player Player, role string, positionSideMap, fall
 	}
 
 	// Check exact position matches first (same as frontend)
-	if len(player.ShortPositions) > 0 {
+	if len(player.ShortPositions()) > 0 {
 		exactPositionMatches := []string{}
-		for _, pos := range player.ShortPositions {
+		for _, pos := range player.ShortPositions() {
 			for _, requiredPos := range requiredPositions {
 				if pos == requiredPos {
 					exactPositionMatches = append(exactPositionMatches, pos)
@@ -108,7 +108,7 @@ func getPlayerOverallForRoleGo(player Player, role string, positionSideMap, fall
 
 		// Final fallback to player's general Overall rating if still nothing found
 		if bestScoreForRole == 0 {
-			fallbackOverall := player.Overall - 10
+			fallbackOverall := player.Overall() - 10
 			if fallbackOverall < 0 {
 				fallbackOverall = 0
 			}
@@ -163,14 +163,14 @@ func selectTopNationPlayers(players []Player, nationName string, limit int) []Pl
 
 	for i := range players {
 		player := &players[i]
-		if player.Nationality != nationName {
+		if player.Nationality() != nationName {
 			continue
 		}
 
 		nationPlayerCount++
-		positions := player.ShortPositions
-		if len(positions) == 0 && player.Position != "" {
-			positions = []string{player.Position}
+		positions := player.ShortPositions()
+		if len(positions) == 0 && player.Position() != "" {
+			positions = []string{player.Position()}
 		}
 
 		for _, position := range positions {
@@ -303,7 +303,7 @@ func selectTopNationPlayers(players []Player, nationName string, limit int) []Pl
 	}
 
 	sort.Slice(provisionalPool, func(i, j int) bool {
-		return provisionalPool[i].Overall > provisionalPool[j].Overall
+		return provisionalPool[i].Overall() > provisionalPool[j].Overall()
 	})
 	for _, player := range provisionalPool {
 		addPlayer(player)
@@ -315,12 +315,12 @@ func selectTopNationPlayers(players []Player, nationName string, limit int) []Pl
 	if len(selected) < limit {
 		fallbackPlayers := make([]Player, 0, nationPlayerCount)
 		for i := range players {
-			if players[i].Nationality == nationName {
+			if players[i].Nationality() == nationName {
 				fallbackPlayers = append(fallbackPlayers, players[i])
 			}
 		}
 		sort.Slice(fallbackPlayers, func(i, j int) bool {
-			return fallbackPlayers[i].Overall > fallbackPlayers[j].Overall
+			return fallbackPlayers[i].Overall() > fallbackPlayers[j].Overall()
 		})
 		for _, player := range fallbackPlayers {
 			addPlayer(player)
@@ -331,7 +331,7 @@ func selectTopNationPlayers(players []Player, nationName string, limit int) []Pl
 	}
 
 	sort.Slice(selected, func(i, j int) bool {
-		return selected[i].Overall > selected[j].Overall
+		return selected[i].Overall() > selected[j].Overall()
 	})
 
 	return selected
@@ -456,7 +456,7 @@ func rankedPlayersForRole(players []Player, scores *nationRoleScores, role strin
 		if candidates[i].rating != candidates[j].rating {
 			return candidates[i].rating > candidates[j].rating
 		}
-		return players[candidates[i].index].Overall > players[candidates[j].index].Overall
+		return players[candidates[i].index].Overall() > players[candidates[j].index].Overall()
 	})
 	ranked := make([]Player, len(candidates))
 	for i, c := range candidates {
@@ -466,16 +466,16 @@ func rankedPlayersForRole(players []Player, scores *nationRoleScores, role strin
 }
 
 func playerMatchesAnyPosition(player Player, positions []string) bool {
-	for _, playerPosition := range player.ShortPositions {
+	for _, playerPosition := range player.ShortPositions() {
 		for _, position := range positions {
 			if strings.EqualFold(strings.TrimSpace(playerPosition), strings.TrimSpace(position)) {
 				return true
 			}
 		}
 	}
-	if player.Position != "" {
+	if player.Position() != "" {
 		for _, position := range positions {
-			if strings.EqualFold(strings.TrimSpace(player.Position), strings.TrimSpace(position)) {
+			if strings.EqualFold(strings.TrimSpace(player.Position()), strings.TrimSpace(position)) {
 				return true
 			}
 		}
@@ -616,7 +616,7 @@ var nationRoleMaps = sync.OnceValue(func() nationRoleMapSet {
 func prepareNationPlayersForRatings(players []Player, nationName string) []Player {
 	nationPlayers := make([]Player, 0, 64)
 	for i := range players {
-		if players[i].Nationality != nationName {
+		if players[i].Nationality() != nationName {
 			continue
 		}
 
@@ -656,5 +656,5 @@ func playerScoreForPosition(player *Player, position string, upperNames map[stri
 	if bestScore > 0 {
 		return bestScore
 	}
-	return player.Overall
+	return player.Overall()
 }

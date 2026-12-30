@@ -23,7 +23,7 @@
             <div v-else>
                 <PageHeader
                     title="Save Analysis"
-                    :subtitle="`${caLabelText} vs. Overall across ${formatNumber(filteredPlayers.length)} of ${formatNumber(allPlayersData.length)} players`"
+                    :subtitle="`${caLabelText} vs. Overall across ${formatNumber(charts?.total ?? 0)} of ${formatNumber(playerStore.summary.playerCount)} players`"
                     icon="insights"
                 >
                     <template #actions>
@@ -56,16 +56,26 @@
                     </template>
                 </PageHeader>
 
-                <SectionCard class="q-mb-md">
+                <EmptyState
+                    v-if="queryError"
+                    icon="error"
+                    title="Couldn't load the players"
+                    :description="queryError"
+                >
+                    <template #actions>
+                        <q-btn unelevated color="primary" label="Try again" @click="tryAgain" />
+                    </template>
+                </EmptyState>
+                <SectionCard v-if="charts" class="q-mb-md">
                     <SaveAnalysisScatter
-                        :players="filteredPlayers"
+                        :points="charts.points"
                         :ca-label="caLabelText"
                         :is-dark-mode="isDarkMode"
                         @player-click="openPlayerDetail"
                     />
                 </SectionCard>
 
-                <div class="row q-col-gutter-md q-mb-md">
+                <div v-if="charts" class="row q-col-gutter-md q-mb-md">
                     <div class="col-12 col-md-6">
                         <SectionCard title="Rating Outliers" icon="swap_vert" class="full-height">
                             <div class="text-caption text-grey q-mb-sm">
@@ -77,7 +87,7 @@
                             </q-tabs>
                             <q-separator />
                             <q-table
-                                :rows="outlierTab === 'overrated' ? overratedOutliers : underratedOutliers"
+                                :rows="charts[outlierTab]"
                                 :columns="outlierColumns"
                                 row-key="uid"
                                 flat
@@ -110,12 +120,16 @@
 
                 <SectionCard title="All filtered players" icon="table_rows">
                     <q-table
-                        :rows="filteredPlayers"
+                        :rows="table?.rows ?? []"
                         :columns="tableColumns"
                         row-key="uid"
                         flat
                         dense
-                        :pagination="{ rowsPerPage: 20, sortBy: 'overall', descending: true }"
+                        binary-state-sort
+                        :loading="isTableSlow"
+                        :rows-per-page-options="[10, 20, 50, 100]"
+                        :pagination="{ ...pagination, rowsNumber: table?.total ?? 0 }"
+                        @request="({ pagination: { page, rowsPerPage, sortBy, descending } }) => (pagination = { page, rowsPerPage, sortBy, descending })"
                         @row-click="(_evt, row) => openPlayerDetail(row)"
                         class="save-analysis-table"
                     />
@@ -135,7 +149,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import EmptyState from '../components/layout/EmptyState.vue'
@@ -146,9 +160,11 @@ import SectionCard from '../components/layout/SectionCard.vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import SaveAnalysisScatter from '../components/SaveAnalysisScatter.vue'
 import { useDynamicComponents } from '../composables/useDynamicComponents.js'
+import { usePlayerQuery } from '../composables/usePlayerQuery'
+import { fetchSaveAnalysis } from '../services/datasetPlayers'
 import { usePlayerStore } from '../stores/playerStore'
 import { useUiStore } from '../stores/uiStore'
-import { caLabel, caSourceOf } from '../utils/caSource.js'
+import { caLabel } from '../utils/caSource.js'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import { formatNumber } from '../utils/currencyUtils.js'
 import { roleLabel } from '../utils/playerRoles'
@@ -172,7 +188,6 @@ const pageLoadingError = ref('')
 const showPlayerDetailDialog = ref(false)
 const playerForDetailView = ref(null)
 
-const allPlayersData = computed(() => playerStore.allPlayers)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const detectedCurrencySymbol = computed(() => playerStore.detectedCurrencySymbol)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
@@ -203,86 +218,82 @@ const outlierTab = ref('overrated')
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const positionOptions = computed(() => {
-  const present = new Set()
-  for (const player of allPlayersData.value) {
-    const positions = player.shortPositions || player.short_positions || []
-    for (const pos of positions) present.add(pos)
-  }
+  const present = new Set(charts.value?.positions)
   return ['All', ...POSITION_ORDER.filter((pos) => present.has(pos))]
 })
 
-const getOverall = (row) => row.overall ?? row.Overall
-const getCA = (row) => row.ca ?? row.CA
-// CA is 0-200, Overall is 0-99; rescale CA onto Overall's range so the two are comparable.
-const getCAScaled = (row) => {
-  const ca = getCA(row)
-  return ca === null || ca === undefined ? null : Math.round((ca / 200) * 99)
-}
-const getRatingDiff = (row) => {
-  const caScaled = getCAScaled(row)
-  const overall = getOverall(row)
-  return caScaled === null || overall === null || overall === undefined ? null : overall - caScaled
-}
-
-const isBoundSet = (v) => v !== null && v !== undefined && v !== ''
-
-const filteredPlayers = computed(() => {
-  return allPlayersData.value.filter((player) => {
-    const positions = player.shortPositions || player.short_positions || []
-    if (selectedPosition.value !== 'All' && !positions.includes(selectedPosition.value))
-      return false
-
-    const overall = getOverall(player)
-    if (
-      isBoundSet(minOverall.value) &&
-      (overall === null || overall === undefined || overall < minOverall.value)
-    )
-      return false
-    if (
-      isBoundSet(maxOverall.value) &&
-      (overall === null || overall === undefined || overall > maxOverall.value)
-    )
-      return false
-
-    return true
-  })
-})
-
-const playersWithRatingDiff = computed(() =>
-  filteredPlayers.value.filter((player) => getRatingDiff(player) !== null)
+// ── What the server works out ───────────────────────────────────────────────
+const pagination = ref({ page: 1, rowsPerPage: 20, sortBy: 'overall', descending: true })
+const isReady = ref(false)
+const isBoundSet = (v) => Number.isInteger(v)
+const filters = computed(() => ({
+  position: selectedPosition.value === 'All' ? '' : selectedPosition.value,
+  minOverall: isBoundSet(minOverall.value) ? minOverall.value : null,
+  maxOverall: isBoundSet(maxOverall.value) ? maxOverall.value : null,
+}))
+watch(
+  filters,
+  () => {
+    pagination.value = { ...pagination.value, page: 1 }
+  },
+  { flush: 'sync' }
 )
+const ask = (part, params) => () =>
+  isReady.value
+    ? {
+        datasetId: playerStore.currentDatasetId,
+        revision: playerStore.revision,
+        part,
+        params: { ...filters.value, ...params() },
+      }
+    : null
+const load = ({ datasetId, part, params }, options) =>
+  fetchSaveAnalysis(datasetId, part, params, options)
 
-// Overall higher than CA suggests — the "Murodov-shape" overrated direction.
+const {
+  result: charts,
+  error: chartsError,
+  reload: reloadCharts,
+} = usePlayerQuery(
+  ask('charts', () => ({})),
+  load
+)
+const {
+  // biome-ignore lint/correctness/noUnusedVariables: used in template
+  result: table,
+  error: tableError,
+  // biome-ignore lint/correctness/noUnusedVariables: used in template
+  isSlow: isTableSlow,
+  reload: reloadTable,
+} = usePlayerQuery(
+  ask('table', () => ({
+    page: pagination.value.page,
+    rows: pagination.value.rowsPerPage,
+    sort: pagination.value.sortBy || 'overall',
+    direction: pagination.value.descending ? 'desc' : 'asc',
+  })),
+  load
+)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const overratedOutliers = computed(() =>
-  [...playersWithRatingDiff.value].sort((a, b) => getRatingDiff(b) - getRatingDiff(a)).slice(0, 15)
-)
-
-// CA higher than Overall suggests — the "Yamal-shape" underrated direction.
+const queryError = computed(() => chartsError.value || tableError.value)
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const underratedOutliers = computed(() =>
-  [...playersWithRatingDiff.value].sort((a, b) => getRatingDiff(a) - getRatingDiff(b)).slice(0, 15)
-)
+const tryAgain = () => {
+  if (chartsError.value) reloadCharts()
+  if (tableError.value) reloadTable()
+}
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const roleDistribution = computed(() => {
-  const counts = new Map()
-  for (const player of filteredPlayers.value) {
-    const role = roleLabel(player.bestRoleOverall || player.BestRoleOverall) || 'Unknown'
-    counts.set(role, (counts.get(role) || 0) + 1)
-  }
-  const total = filteredPlayers.value.length
-  return [...counts.entries()]
-    .map(([role, count]) => ({
-      role,
-      count,
-      share: total ? Math.round((count / total) * 1000) / 10 : 0,
-    }))
-    .sort((a, b) => b.count - a.count)
+  const { roles, total } = charts.value
+  return roles.map(({ role, count }) => ({
+    role: roleLabel(role) || 'Unknown',
+    count,
+    share: total ? Math.round((count / total) * 1000) / 10 : 0,
+  }))
 })
 
 // 'CA' for save imports (true CA), 'Est. CA' for CSV/HTML imports.
-const caLabelText = computed(() => caLabel(caSourceOf(allPlayersData.value)))
+const caLabelText = computed(() => caLabel(playerStore.summary?.saveCa ? 'save' : 'estimated'))
 
 const baseTableColumns = [
   { name: 'name', label: 'Name', field: 'name', align: 'left', sortable: true },
@@ -290,42 +301,42 @@ const baseTableColumns = [
   {
     name: 'positions',
     label: 'Positions',
-    field: (row) => (row.shortPositions || row.short_positions || []).join(', '),
+    field: (row) => row.shortPositions.join(', '),
     align: 'left',
     sortable: true,
   },
   {
     name: 'bestRoleOverall',
     label: 'Best Role',
-    field: (row) => roleLabel(row.bestRoleOverall || row.BestRoleOverall) || '—',
+    field: (row) => roleLabel(row.bestRoleOverall) || '—',
     align: 'left',
     sortable: true,
   },
   {
     name: 'ca',
     label: 'CA',
-    field: (row) => row.ca ?? row.CA,
+    field: 'ca',
     align: 'right',
     sortable: true,
   },
   {
     name: 'overall',
     label: 'Overall',
-    field: (row) => row.overall ?? row.Overall,
+    field: 'overall',
     align: 'right',
     sortable: true,
   },
   {
     name: 'caScaled',
     label: 'CA → 99',
-    field: getCAScaled,
+    field: 'caScaled',
     align: 'right',
     sortable: true,
   },
   {
     name: 'ratingDiff',
     label: 'Δ (Ovr−CA)',
-    field: getRatingDiff,
+    field: 'ratingDiff',
     align: 'right',
     sortable: true,
   },
@@ -336,12 +347,12 @@ const baseOutlierColumns = [
   {
     name: 'positions',
     label: 'Pos',
-    field: (row) => (row.shortPositions || row.short_positions || []).join(', '),
+    field: (row) => row.shortPositions.join(', '),
     align: 'left',
   },
-  { name: 'ca', label: 'CA', field: getCA, align: 'right', sortable: true },
-  { name: 'overall', label: 'Overall', field: getOverall, align: 'right', sortable: true },
-  { name: 'ratingDiff', label: 'Δ', field: getRatingDiff, align: 'right', sortable: true },
+  { name: 'ca', label: 'CA', field: 'ca', align: 'right', sortable: true },
+  { name: 'overall', label: 'Overall', field: 'overall', align: 'right', sortable: true },
+  { name: 'ratingDiff', label: 'Δ', field: 'ratingDiff', align: 'right', sortable: true },
 ]
 
 const withCaLabel = (columns) =>
@@ -376,10 +387,12 @@ const openPlayerDetail = (player) => {
 }
 
 const fetchPlayers = async (datasetId) => {
+  isReady.value = false
   pageLoading.value = true
   pageLoadingError.value = ''
   try {
-    await playerStore.ensurePlayers(datasetId)
+    await playerStore.openDataset(datasetId)
+    isReady.value = true
   } catch (err) {
     pageLoadingError.value = `Failed to load save data: ${err.message || 'Unknown server error'}.`
   } finally {

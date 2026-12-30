@@ -287,11 +287,11 @@ func testDataIntegrity(t *testing.T, datasetID string, useProtobuf bool) {
 			t.Errorf("Player %d has empty name with %s backend", i, getBackendName(useProtobuf))
 		}
 
-		if player.Position == "" {
+		if player.Position() == "" {
 			t.Errorf("Player %d has empty position with %s backend", i, getBackendName(useProtobuf))
 		}
 
-		if player.Club == "" {
+		if player.Club() == "" {
 			t.Errorf("Player %d has empty club with %s backend", i, getBackendName(useProtobuf))
 		}
 
@@ -305,13 +305,13 @@ func testDataIntegrity(t *testing.T, datasetID string, useProtobuf bool) {
 		}
 
 		// Check numeric values are reasonable
-		if player.Overall < 0 || player.Overall > 100 {
+		if player.Overall() < 0 || player.Overall() > 100 {
 			t.Errorf("Player %d has invalid overall rating %d with %s backend",
-				i, player.Overall, getBackendName(useProtobuf))
+				i, player.Overall(), getBackendName(useProtobuf))
 		}
 
 		// Check that position parsing worked
-		if len(player.ParsedPositions) == 0 {
+		if len(player.ParsedPositions()) == 0 {
 			t.Errorf("Player %d has no parsed positions with %s backend", i, getBackendName(useProtobuf))
 		}
 	}
@@ -405,19 +405,19 @@ func comparePlayerDataResponses(t *testing.T, jsonDatasetID, protobufDatasetID s
 				i, jsonPlayer.Name, protobufPlayer.Name)
 		}
 
-		if jsonPlayer.Position != protobufPlayer.Position {
+		if jsonPlayer.Position() != protobufPlayer.Position() {
 			t.Errorf("Player %d position differs: JSON='%s', Protobuf='%s'",
-				i, jsonPlayer.Position, protobufPlayer.Position)
+				i, jsonPlayer.Position(), protobufPlayer.Position())
 		}
 
-		if jsonPlayer.Club != protobufPlayer.Club {
+		if jsonPlayer.Club() != protobufPlayer.Club() {
 			t.Errorf("Player %d club differs: JSON='%s', Protobuf='%s'",
-				i, jsonPlayer.Club, protobufPlayer.Club)
+				i, jsonPlayer.Club(), protobufPlayer.Club())
 		}
 
-		if jsonPlayer.Overall != protobufPlayer.Overall {
+		if jsonPlayer.Overall() != protobufPlayer.Overall() {
 			t.Errorf("Player %d overall differs: JSON=%d, Protobuf=%d",
-				i, jsonPlayer.Overall, protobufPlayer.Overall)
+				i, jsonPlayer.Overall(), protobufPlayer.Overall())
 		}
 
 		// Compare attribute counts

@@ -69,16 +69,16 @@ func TestStoreDataset(t *testing.T) {
 			name:      "store valid dataset",
 			datasetID: "test-dataset-1",
 			players: []Player{
-				{
+				newPlayer(PlayerFields{
 					UID:  1,
 					Name: "Test Player 1",
 					Age:  "25",
-				},
-				{
+				}),
+				newPlayer(PlayerFields{
 					UID:  2,
 					Name: "Test Player 2",
 					Age:  "28",
-				},
+				}),
 			},
 			currencySymbol: "£",
 			expectError:    false,
@@ -94,11 +94,11 @@ func TestStoreDataset(t *testing.T) {
 			name:      "store dataset with no currency",
 			datasetID: "no-currency",
 			players: []Player{
-				{
+				newPlayer(PlayerFields{
 					UID:  3,
 					Name: "Test Player 3",
 					Age:  "30",
-				},
+				}),
 			},
 			currencySymbol: "",
 			expectError:    false,
@@ -146,7 +146,7 @@ func TestRetrieveDataset(t *testing.T) {
 
 	// Pre-populate with test data
 	testPlayers := []Player{
-		{UID: 1, Name: "Test Player", Age: "25"},
+		newPlayer(PlayerFields{UID: 1, Name: "Test Player", Age: "25"}),
 	}
 	testCurrency := "€"
 	testDatasetID := "test-retrieve"
@@ -357,12 +357,12 @@ func TestStoreDatasetValidation(t *testing.T) {
 
 func TestNumericAttributesPopulation(t *testing.T) {
 	// Create a player with string attributes but no numeric attributes
-	player := Player{
+	player := newPlayer(PlayerFields{
 		UID:      123,
 		Name:     "Test Player",
 		Position: "ST",
 		// Empty initially
-	}.WithMaps(PlayerMaps{Raw: map[string]string{
+	}).WithMaps(PlayerMaps{Raw: map[string]string{
 		"Pac": "15",
 		"Fin": "18",
 		"Pas": "12",
@@ -413,12 +413,12 @@ func TestNumericAttributesPopulation(t *testing.T) {
 
 func TestSetPlayerDataNumericAttributes(t *testing.T) {
 	// Create a player with string attributes but no numeric attributes
-	player := Player{
+	player := newPlayer(PlayerFields{
 		UID:      456,
 		Name:     "Async Test Player",
 		Position: "CM",
 		// Empty initially
-	}.WithMaps(PlayerMaps{Raw: map[string]string{
+	}).WithMaps(PlayerMaps{Raw: map[string]string{
 		"Pac": "12",
 		"Fin": "14",
 		"Pas": "18",

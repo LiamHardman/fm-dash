@@ -32,38 +32,6 @@ describe('playerService', () => {
     return { value, message: reason?.message, status: reason?.status }
   }
 
-  describe('getPlayersByDatasetId', () => {
-    it('sends only the filters in use', async () => {
-      fetch.mockResolvedValue(Response.json({ players: [] }))
-      await playerService.getPlayersByDatasetId('a b', 'ST', null, { min: 18, max: null })
-      const [[, url]] = requests()
-      expect(url).toBe('/api/players/a%20b?position=ST&minAge=18')
-    })
-
-    it('waits for a dataset that is not there yet', async () => {
-      fetch
-        .mockResolvedValueOnce(status(404))
-        .mockResolvedValueOnce(Response.json({ players: [1] }))
-      expect((await settle(playerService.getPlayersByDatasetId('x'))).value).toEqual({
-        players: [1],
-      })
-    })
-
-    it('says which dataset is missing, after a few attempts', async () => {
-      fetch.mockImplementation(async () => status(404))
-      const { message } = await settle(playerService.getPlayersByDatasetId('x'))
-      expect(message).toBe('Player data not found for ID: x.')
-      expect(fetch).toHaveBeenCalledTimes(4)
-    })
-
-    it('does not repeat other failures', async () => {
-      fetch.mockImplementation(async () => status(500))
-      const { message } = await settle(playerService.getPlayersByDatasetId('x'))
-      expect(message).toBe('HTTP 500: Nope')
-      expect(fetch).toHaveBeenCalledTimes(1)
-    })
-  })
-
   describe('uploadPlayerFile', () => {
     const form = () => {
       const formData = new FormData()

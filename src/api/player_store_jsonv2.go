@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"sync"
 )
 
@@ -38,4 +39,15 @@ func (s pctStore) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 func (s roleStore) MarshalJSONTo(enc *jsontext.Encoder) error {
 	return writeStoreJSON(enc, s.appendJSON)
+}
+
+var playerFieldsScratch = sync.Pool{New: func() any { return new(PlayerFields) }}
+
+func (p Player) MarshalJSONTo(enc *jsontext.Encoder) error {
+	f := playerFieldsScratch.Get().(*PlayerFields)
+	defer playerFieldsScratch.Put(f)
+	p.fields(f)
+	err := jsonv2.MarshalEncode(enc, f) // with enc's options: encoding/json's rules
+	*f = PlayerFields{}                 // keep no player's data alive
+	return err
 }

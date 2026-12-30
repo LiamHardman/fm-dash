@@ -85,13 +85,13 @@ func playerMatchesQuery(player *Player, queryLower string, searchFields []string
 		case "name":
 			fieldValue = strings.ToLower(player.Name)
 		case "club":
-			fieldValue = strings.ToLower(player.Club)
+			fieldValue = strings.ToLower(player.Club())
 		case "position":
-			fieldValue = strings.ToLower(player.Position)
+			fieldValue = strings.ToLower(player.Position())
 		case "nationality":
-			fieldValue = strings.ToLower(player.Nationality)
+			fieldValue = strings.ToLower(player.Nationality())
 		case "division":
-			fieldValue = strings.ToLower(player.Division)
+			fieldValue = strings.ToLower(player.Division())
 		default:
 			continue
 		}

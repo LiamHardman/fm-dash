@@ -23,17 +23,3 @@ export const OUTFIELD_POSITIONS = [
   { label: 'Left winger (AML)', value: 'AML' },
   { label: 'Striker (ST)', value: 'ST' },
 ]
-
-/**
- * A test for players in the selected divisions and positions. Nothing selected means any.
- * @param {string[]} divisions Division names
- * @param {string[]} positions Short positions, or the names of position groups
- */
-export function createPlayerMatcher(divisions, positions, getPlayerDivision) {
-  const wantedDivisions = new Set(divisions)
-  const wantedPositions = new Set(positions.flatMap((name) => POSITION_GROUPS[name] ?? [name]))
-  return (player) =>
-    (wantedDivisions.size === 0 || wantedDivisions.has(getPlayerDivision(player))) &&
-    (wantedPositions.size === 0 ||
-      (player.shortPositions || []).some((position) => wantedPositions.has(position)))
-}

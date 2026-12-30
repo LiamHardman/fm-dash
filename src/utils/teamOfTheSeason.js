@@ -261,22 +261,17 @@ const averagesOf = (players) => ({
 /**
  * Team of the Year cards for a lineup, with the upgrade a Team of the Season card gets but up to 99.
  * @param {{player: Object, displayPosition: string}[]} lineup Position as on a card, such as "CB"
- * @param {Array} allPlayers The whole Dataset: every player is measured against their own division
+ * @param {Object} leagueAverages { overall, rating } of each player's league, by
+ *   "division|country", as leagues of different countries can share a name
  * @returns {Array} The upgraded players, in the same order
  */
-export function createTeamOfTheYear(lineup, allPlayers) {
-  // Leagues of different countries can share a name.
-  const leagueOf = (player) => `${player.division}|${player.basedIn ?? ''}`
-  const leagues = new Map(lineup.map(({ player }) => [leagueOf(player), []]))
-  for (const player of allPlayers) leagues.get(leagueOf(player))?.push(player)
-  const averages = new Map([...leagues].map(([league, players]) => [league, averagesOf(players)]))
-
+export function createTeamOfTheYear(lineup, leagueAverages) {
   return lineup.map(({ player, displayPosition }) => ({
     ...upgradePlayer(
       player,
       displayPosition,
       getAverageRating(player),
-      averages.get(leagueOf(player)),
+      leagueAverages[`${player.division}|${player.basedIn ?? ''}`] ?? averagesOf([]),
       99
     ),
     cardEdition: 'toty',

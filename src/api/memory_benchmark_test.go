@@ -13,15 +13,15 @@ func BenchmarkPlayerCreation(b *testing.B) {
 	b.Run("WithoutObjectPool", func(b *testing.B) {
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
-			player := ptrTo(Player{
+			player := ptrTo(newPlayer(PlayerFields{
 				ParsedPositions: make([]string, 0, 4),
 				ShortPositions:  make([]string, 0, 4),
 				PositionGroups:  make([]string, 0, 2),
-			}.WithRoles(make([]RoleOverallScore, 0, 10)).WithMaps(PlayerMaps{Raw: make(map[string]string, defaultAttributeCapacity), Attrs: make(map[string]int, defaultAttributeCapacity), Stats: make(map[string]float64, 50), Percentiles: make(map[string]map[string]float64)}))
+			}).WithRoles(make([]RoleOverallScore, 0, 10)).WithMaps(PlayerMaps{Raw: make(map[string]string, defaultAttributeCapacity), Attrs: make(map[string]int, defaultAttributeCapacity), Stats: make(map[string]float64, 50), Percentiles: make(map[string]map[string]float64)}))
 			// Simulate some work
 			player.Name = "Test Player"
-			player.Position = "ST"
-			player.Club = "Test Club"
+			player.SetPosition("ST")
+			player.SetClub("Test Club")
 		}
 	})
 }
@@ -120,7 +120,7 @@ func createTestPlayers(count int) []Player {
 }
 
 func createTestPlayer() Player {
-	return Player{
+	return newPlayer(PlayerFields{
 		UID:                 int64(123456 + len("test")),
 		Name:                "Test Player",
 		Position:            "ST",
@@ -143,7 +143,7 @@ func createTestPlayer() Player {
 		PositionGroups:      []string{"Attack"},
 		TransferValueAmount: 10000000,
 		WageAmount:          50000,
-	}.WithRoles([]RoleOverallScore{
+	}).WithRoles([]RoleOverallScore{
 		{RoleName: "Advanced Forward", Score: 87},
 		{RoleName: "Complete Forward", Score: 85},
 	}).WithMaps(PlayerMaps{Raw: map[string]string{

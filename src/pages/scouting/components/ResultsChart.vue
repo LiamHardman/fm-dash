@@ -2,14 +2,14 @@
   <section class="chart" :aria-label="title">
     <h2>{{ title }}</h2>
     <div ref="root" class="chart__plot">
-      <p v-if="points.length === 0">None of them has a fee in the save.</p>
+      <p v-if="placed.length === 0">None of them has a fee in the save.</p>
       <template v-else>
         <svg
           :viewBox="`0 0 ${width} ${HEIGHT}`"
           :height="HEIGHT"
           role="img"
           :aria-label="title"
-          @pointermove="$emit('hover', nearest($event)?.player ?? null)"
+          @pointermove="$emit('hover', nearest($event)?.uid ?? null)"
           @pointerleave="$emit('hover', null)"
           @click="onClick"
         >
@@ -40,13 +40,13 @@
               :x="chosen.x + (chosen.x > width * 0.6 ? -13 : 13)"
               :y="chosen.y - 6"
               :text-anchor="chosen.x > width * 0.6 ? 'end' : 'start'"
-            >{{ surname(chosen.player.name) }}</text>
+            >{{ surname(chosen.name) }}</text>
           </template>
           <circle v-if="pointed" class="ring" :cx="pointed.x" :cy="pointed.y" r="8" />
         </svg>
         <div v-if="pointed" class="chart__tip" :style="tipStyle">
-          <b>{{ pointed.player.name }}</b>
-          <span>{{ pointed.rating }}, age {{ pointed.player.age || '–' }}, {{ feeText(pointed.player, currencySymbol) }}</span>
+          <b>{{ pointed.name }}</b>
+          <span>{{ pointed.rating }}, age {{ pointed.age || '–' }}, {{ feeOfPoint(pointed) }}</span>
         </div>
       </template>
     </div>
@@ -56,8 +56,9 @@
 <script>
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { formatCurrency } from '../../../utils/currencyUtils'
+import { hasNoClub } from '../../../utils/playerFilter'
 import { axisTicks } from '../../performance/ranking'
-import { feeOf, feeText, surname } from '../need'
+import { feeOf, surname } from '../need'
 
 const PAD = { top: 12, right: 18, bottom: 28, left: 26 }
 const HEIGHT = 236
@@ -79,11 +80,12 @@ function feeTicks(low, high) {
 export default defineComponent({
   name: 'ResultsChart',
   props: {
-    results: { type: Array, required: true },
+    points: { type: Array, required: true }, // { uid, name, rating, age, fee, isFree, at }
+    listed: { type: Array, required: true }, // those the table has, as { player, rating }
     byAge: { type: Boolean, default: false }, // instead of by fee
     base: { type: Object, default: null },
-    selected: { type: Object, default: null },
-    hovered: { type: Object, default: null },
+    selected: { type: [Number, String], default: null }, // uids
+    hovered: { type: [Number, String], default: null },
     currencySymbol: { type: String, required: true },
   },
   emits: ['select', 'hover'],
@@ -100,23 +102,17 @@ export default defineComponent({
     })
     onBeforeUnmount(() => observer?.disconnect())
 
-    const values = computed(() => {
-      if (props.byAge) {
-        return props.results
-          .filter(({ player }) => player.age > 0)
-          .map(({ player, rating }) => ({ player, rating, value: player.age }))
-      }
-      const priced = props.results
-        .map(({ player, rating }) => ({ player, rating, fee: feeOf(player) }))
-        .filter(({ fee }) => fee !== null)
-      // Free players go at the left edge.
-      const lowest = priced.reduce(
-        (low, { fee }) => (fee > 0 && fee < low ? fee : low),
-        Number.POSITIVE_INFINITY
-      )
-      const floor = lowest === Number.POSITIVE_INFINITY ? 1 : lowest
-      return priced.map((point) => ({ ...point, value: Math.log10(Math.max(floor, point.fee)) }))
-    })
+    // Free players go at the left edge.
+    const cheapest = computed(() =>
+      props.points.reduce((low, { fee }) => (fee > 0 && fee < low ? fee : low), Infinity)
+    )
+    const positionOf = ({ age, fee }) =>
+      props.byAge
+        ? age
+        : Math.log10(Math.max(cheapest.value === Infinity ? 1 : cheapest.value, fee))
+    const values = computed(() =>
+      props.points.map((point) => ({ ...point, value: positionOf(point) }))
+    )
 
     const bounds = (key, margin, extra = []) => {
       let low = Math.min(...extra)
@@ -143,17 +139,27 @@ export default defineComponent({
       return HEIGHT - PAD.bottom - ((rating - low) / (high - low)) * (HEIGHT - PAD.bottom - PAD.top)
     }
 
-    const points = computed(() =>
-      values.value.map((point) => ({
-        ...point,
-        x: Math.round(xAt(point.value)),
-        y: Math.round(yAt(point.rating)),
-      }))
-    )
+    const place = (point) => ({
+      ...point,
+      x: Math.round(xAt(point.value)),
+      y: Math.round(yAt(point.rating)),
+    })
+    const placed = computed(() => values.value.map(place))
     const dots = computed(() =>
-      [...new Set(points.value.map(({ x, y }) => `M${x} ${y}h0`))].join('')
+      [...new Set(placed.value.map(({ x, y }) => `M${x} ${y}h0`))].join('')
     )
-    const find = (player) => player && points.value.find((point) => point.player === player)
+    // Of players in the same place only one is a point; the others are looked up in the table.
+    const find = (uid) => {
+      if (uid === null) return null
+      const point = placed.value.find((other) => other.uid === uid)
+      if (point) return point
+      const listed = props.listed.find(({ player }) => player.uid === uid)
+      if (!listed) return null
+      const { player, rating } = listed
+      const own = { uid, name: player.name, rating, age: player.age, fee: feeOf(player) }
+      if (props.byAge ? !(own.age > 0) : own.fee === null) return null
+      return place({ ...own, isFree: hasNoClub(player), value: positionOf(own) })
+    }
     const pointed = computed(() => find(props.hovered))
 
     const xTicks = computed(() => {
@@ -181,7 +187,7 @@ export default defineComponent({
       const y = ((event.clientY - box.top) * HEIGHT) / box.height
       let best = null
       let bestDistance = HOVER_RADIUS ** 2
-      for (const point of points.value) {
+      for (const point of placed.value) {
         const distance = (point.x - x) ** 2 + (point.y - y) ** 2
         if (distance < bestDistance) {
           best = point
@@ -192,7 +198,7 @@ export default defineComponent({
     }
     const onClick = (event) => {
       const point = nearest(event)
-      if (point) emit('select', point.player)
+      if (point) emit('select', point.uid, point.at)
     }
 
     return {
@@ -201,7 +207,7 @@ export default defineComponent({
       root,
       width,
       title: computed(() => (props.byAge ? 'Rating by age' : 'Rating by fee')),
-      points,
+      placed,
       dots,
       chosen: computed(() => find(props.selected)),
       pointed,
@@ -215,7 +221,10 @@ export default defineComponent({
         top: `${pointed.value.y + 14}px`,
       })),
       surname,
-      feeText,
+      feeOfPoint: ({ fee, isFree }) => {
+        if (isFree) return 'Free'
+        return fee === null ? 'Unknown' : formatCurrency(fee, props.currencySymbol)
+      },
     }
   },
 })

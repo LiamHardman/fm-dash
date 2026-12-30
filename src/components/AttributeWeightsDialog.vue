@@ -292,7 +292,7 @@ export default defineComponent({
         await playerService.updateConfig({ attributeWeights: weights })
 
         if (playerStore.currentDatasetId) {
-          await playerStore.fetchPlayersByDatasetId(playerStore.currentDatasetId)
+          await playerStore.refreshDataset()
         }
 
         $q.notify({

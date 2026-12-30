@@ -165,7 +165,7 @@ func (img *PlayerImage) shows(p *Player) bool {
 
 // playerAge is 0 when the Dataset doesn't give one.
 func playerAge(p *Player) int {
-	age, err := strconv.Atoi(p.Age)
+	age, err := strconv.Atoi(p.Age())
 	if err != nil {
 		return 0
 	}

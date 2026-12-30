@@ -79,6 +79,7 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 		cells = append(cells, padding...)
 	}
 
+	var f PlayerFields // the plain fields, packed into player once at the end
 	player := Player{}
 	player.InitRawAttrs(defaultAttributeCapacity)
 	player.InitAttrs(defaultAttributeCapacity)
@@ -106,10 +107,10 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 				// Log the error or handle it as needed. For now, we'll default to 0.
 				uid = 0
 			}
-			player.UID = uid
+			f.UID = uid
 			isAnAttributeField = false
 		case "Name":
-			player.Name = cellValue
+			f.Name = cellValue
 			if cellValue != "" {
 				foundName = true
 			}
@@ -118,42 +119,42 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 			// The FM27 CSV mod appends the best role ("D (C) Centre-Back");
 			// keep the role as an attribute so position parsing sees only codes.
 			position, role := SplitPositionAndRole(cellValue)
-			player.Position = position
+			f.Position = position
 			if role != "" {
 				player.SetRawAttr("Role", role)
 			}
 			isAnAttributeField = false
 		case "Age":
-			player.Age = cellValue
+			f.Age = cellValue
 			isAnAttributeField = false
 		case "Club":
-			player.Club = cellValue
+			f.Club = cellValue
 			isAnAttributeField = false
 		case "Division":
-			player.Division = cellValue
+			f.Division = cellValue
 			isAnAttributeField = false
 		case "Based in":
-			player.BasedIn = cellValue
+			f.BasedIn = cellValue
 			isAnAttributeField = false
 		case "Transfer Value":
 			originalDisplay, numericValue, _ := ParseMonetaryValueGo(cellValue)
-			player.TransferValue = originalDisplay
-			player.TransferValueAmount = numericValue
+			f.TransferValue = originalDisplay
+			f.TransferValueAmount = numericValue
 			isAnAttributeField = false
 		case "Wage":
-			player.Wage, player.WageAmount, _ = ParseMonetaryValueGo(cellValue)
+			f.Wage, f.WageAmount, _ = ParseMonetaryValueGo(cellValue)
 			isAnAttributeField = false
 		case "wage", "Salary", "salary", "Wages", "wages":
-			player.Wage, player.WageAmount, _ = ParseMonetaryValueGo(cellValue)
+			f.Wage, f.WageAmount, _ = ParseMonetaryValueGo(cellValue)
 			isAnAttributeField = false
 		case "Personality":
-			player.Personality = cellValue
+			f.Personality = cellValue
 			isAnAttributeField = false
 		case "Media Handling":
-			player.MediaHandling = cellValue
+			f.MediaHandling = cellValue
 			isAnAttributeField = false
 		case "Nationality":
-			player.Nationality = cellValue
+			f.Nationality = cellValue
 			isAnAttributeField = false
 		case "Nat": // This header is ambiguous: could be Nationality (3-letter code) or Natural Fitness (attribute)
 			// Handle masked Natural Fitness attribute first
@@ -174,23 +175,23 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 					isAnAttributeField = true
 				} else {
 					// Only process as Nationality if we haven't already set nationality from a previous "Nat" column
-					if player.Nationality == "" && player.NationalityFIFACode == "" {
+					if f.Nationality == "" && f.NationalityFIFACode == "" {
 						// Assume it's Nationality (FIFA code)
 						fifaCode := strings.ToUpper(cellValue)
-						player.NationalityFIFACode = fifaCode
+						f.NationalityFIFACode = fifaCode
 						if fullName, ok := FifaCountryCodes[fifaCode]; ok {
-							player.Nationality = fullName
+							f.Nationality = fullName
 						} else {
-							player.Nationality = cellValue // Fallback to the provided value if code not found
+							f.Nationality = cellValue // Fallback to the provided value if code not found
 						}
 						if isoCode, ok := FifaToISO2[fifaCode]; ok {
-							player.NationalityISO = isoCode
+							f.NationalityISO = isoCode
 						} else {
 							// Basic fallback for ISO code if FIFA code is unknown
 							if len(fifaCode) >= 2 {
-								player.NationalityISO = strings.ToLower(fifaCode[:2])
+								f.NationalityISO = strings.ToLower(fifaCode[:2])
 							} else {
-								player.NationalityISO = strings.ToLower(fifaCode)
+								f.NationalityISO = strings.ToLower(fifaCode)
 							}
 						}
 						isAnAttributeField = false // Processed as Nationality
@@ -203,52 +204,52 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 				}
 			}
 		case "CA":
-			player.SaveCA = parseBoundedInt(cellValue, 1, 200)
+			f.SaveCA = parseBoundedInt(cellValue, 1, 200)
 			isAnAttributeField = false
 		case "PA":
-			player.PA = parseBoundedInt(cellValue, 1, 200)
+			f.PA = parseBoundedInt(cellValue, 1, 200)
 			isAnAttributeField = false
 		case "Inf":
-			player.Inf = cellValue
+			f.Inf = cellValue
 			isAnAttributeField = false
 		case "Contract End":
 			if _, err := time.Parse(time.DateOnly, cellValue); err == nil {
-				player.ContractEnd = cellValue
+				f.ContractEnd = cellValue
 			}
 			isAnAttributeField = false
 		case "Contract Days":
-			player.ContractDays = parseBoundedInt(cellValue, 1, math.MaxInt32)
+			f.ContractDays = parseBoundedInt(cellValue, 1, math.MaxInt32)
 			isAnAttributeField = false
 		case "Condition %":
-			player.Condition = parseBoundedInt(cellValue, 1, 100)
+			f.Condition = parseBoundedInt(cellValue, 1, 100)
 			isAnAttributeField = false
 		case "Sharpness %":
-			player.Sharpness = parseBoundedInt(cellValue, 1, 100)
+			f.Sharpness = parseBoundedInt(cellValue, 1, 100)
 			isAnAttributeField = false
 		case "Team Slot":
-			player.TeamSlot = parseBoundedInt(cellValue, 1, 100)
+			f.TeamSlot = parseBoundedInt(cellValue, 1, 100)
 			isAnAttributeField = false
 		case "Club Join Date":
 			if _, err := time.Parse(time.DateOnly, cellValue); err == nil {
-				player.ClubJoinDate = cellValue
+				f.ClubJoinDate = cellValue
 			}
 			isAnAttributeField = false
 		case "Second Nations":
-			player.SecondNationalities = parseSecondNations(cellValue)
+			f.SecondNationalities = parseSecondNations(cellValue)
 			isAnAttributeField = false
 		case "Parent Club":
-			player.ParentClub = cellValue
+			f.ParentClub = cellValue
 			isAnAttributeField = false
 		case "Parent Division":
-			player.ParentDivision = cellValue
+			f.ParentDivision = cellValue
 			isAnAttributeField = false
 		case "Loan End":
 			if _, err := time.Parse(time.DateOnly, cellValue); err == nil {
-				player.LoanEnd = cellValue
+				f.LoanEnd = cellValue
 			}
 			isAnAttributeField = false
 		case "Gender", "Ethnicity", "Skin Tone", "Hair Colour", "Hair Length":
-			player.setAppearanceCell(headerNameClean, cellValue)
+			f.Appearance.setCell(headerNameClean, cellValue)
 			isAnAttributeField = false
 		case "Consistency", "Dirtiness", "Important Matches", "Injury Proneness", "Versatility",
 			"Adaptability", "Ambition", "Controversy", "Loyalty", "Pressure", "Professionalism",
@@ -302,6 +303,8 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 		return Player{}, apperrors.ErrSkippedRowEmpty
 	}
 
+	f.Name = strings.Clone(f.Name) // the cells are cut from the whole row's text
+	player.setFields(&f)
 	return player, nil
 }
 
@@ -328,17 +331,6 @@ func enhancePlayerWithCalculations(player *Player, roleSet RoleSet) (processingE
 	if !player.HasStats() {
 		player.InitStats(len(PerformanceStatKeys))
 	}
-
-	// Apply string interning optimization for memory efficiency (after all map operations)
-	// Use enhanced version with compression for better memory savings
-	if memOptConfig.UseStringInterning {
-		EnhancedOptimizePlayerStrings(player)
-	}
-
-	// Note: OptimizedPlayer conversion disabled here as it's inefficient to convert back immediately
-	// OptimizedPlayer should be used in storage and processing layers, not during enhancement
-	// The conversion happens in storage layers where memory benefits are actually realized
-	// Converting here and back would negate the memory savings
 
 	// Convert string attributes to numeric and parse performance stats
 	for key, valStr := range player.RawAttrs() {
@@ -460,26 +452,26 @@ func enhancePlayerWithCalculations(player *Player, roleSet RoleSet) (processingE
 	var numericAttrsCopy attrSource = player
 
 	// Parse positions
-	player.ParsedPositions = ParsePlayerPositionsGo(player.Position)          // from positions.go
-	player.PositionGroups = GetPlayerPositionGroupsGo(player.ParsedPositions) // from positions.go
+	parsedPositions := ParsePlayerPositionsGo(player.Position()) // from positions.go
+	positionGroups := GetPlayerPositionGroupsGo(parsedPositions) // from positions.go
 
 	// Derive short positions (e.g., DC, ST)
 	shortPosSet := make(map[string]struct{})
-	for _, pPos := range player.ParsedPositions { // e.g., pPos = "Centre Back"
+	for _, pPos := range parsedPositions { // e.g., pPos = "Centre Back"
 		if shortKey, ok := parsedPositionToBaseRoleKeyGo[pPos]; ok && shortKey != "" { // parsedPositionToBaseRoleKeyGo from positions.go
 			shortPosSet[shortKey] = struct{}{}
 		} else if pPos == "Goalkeeper" { // Explicit fallback for GK if map somehow misses it
 			shortPosSet["GK"] = struct{}{}
 		}
 	}
-	player.ShortPositions = make([]string, 0, len(shortPosSet))
+	shortPositions := make([]string, 0, len(shortPosSet))
 	for sp := range shortPosSet {
-		player.ShortPositions = append(player.ShortPositions, sp)
+		shortPositions = append(shortPositions, sp)
 	}
 	// Sort short positions according to display preference
-	sort.Slice(player.ShortPositions, func(i, j int) bool {
-		orderI, okI := ShortPositionOrderMap[player.ShortPositions[i]] // ShortPositionOrderMap from positions.go
-		orderJ, okJ := ShortPositionOrderMap[player.ShortPositions[j]]
+	sort.Slice(shortPositions, func(i, j int) bool {
+		orderI, okI := ShortPositionOrderMap[shortPositions[i]] // ShortPositionOrderMap from positions.go
+		orderJ, okJ := ShortPositionOrderMap[shortPositions[j]]
 		if !okI {
 			orderI = len(ShortPositionDisplayOrder) + i // Place unknown ones at the end (ShortPositionDisplayOrder from positions.go)
 		}
@@ -489,9 +481,11 @@ func enhancePlayerWithCalculations(player *Player, roleSet RoleSet) (processingE
 		return orderI < orderJ
 	})
 
+	player.SetPositionLists(parsedPositions, shortPositions, positionGroups)
+
 	// Determine if player is a goalkeeper first
 	isGoalkeeper := false
-	for _, posGroup := range player.PositionGroups {
+	for _, posGroup := range positionGroups {
 		if posGroup == "Goalkeepers" {
 			isGoalkeeper = true
 			break
@@ -499,21 +493,21 @@ func enhancePlayerWithCalculations(player *Player, roleSet RoleSet) (processingE
 	}
 
 	// Calculate TotalStats (sum of all physical, mental, and technical attributes)
-	player.TotalStats = CalculateTotalStats(numericAttrsCopy)
+	player.SetTotalStats(CalculateTotalStats(numericAttrsCopy))
 
 	// --- START: Overall Calculation ---
 	setRoleRatings(player, numericAttrsCopy, roleSet)
-	if player.RoleOverallCount() == 0 && len(player.ShortPositions) > 0 {
-		LogWarn("Warning: Player with ShortPositions found no matching roles. Role-based overall will be 0. - player_name: %s, short_positions: %v", player.Name, player.ShortPositions)
+	if player.RoleOverallCount() == 0 && len(player.ShortPositions()) > 0 {
+		LogWarn("Warning: Player with ShortPositions found no matching roles. Role-based overall will be 0. - player_name: %s, short_positions: %v", player.Name, player.ShortPositions())
 	}
 	setCardStats(player, numericAttrsCopy, isGoalkeeper)
 
 	// Current Ability: the save's true CA when the import carries one (the CA source is then
 	// "save"), otherwise the fm21-cas estimate - AFTER ShortPositions are derived.
-	player.CA = currentAbility(player)
+	player.SetCA(currentAbility(player))
 
 	// Calculate Moneyball Rating (MBR) - AFTER Overall and CA are calculated
-	player.MBR = CalculateMoneyballRating(player)
+	player.SetMBR(CalculateMoneyballRating(player))
 
 	// --- END: Overall Calculation ---
 
@@ -553,13 +547,13 @@ func enhancePlayerWithCalculations(player *Player, roleSet RoleSet) (processingE
 // BestRoleOverall and AttributeMasked from the player's numeric attributes and the current
 // rating settings. It writes struct fields and new role slices only.
 func recalculateRatingFields(player *Player, roleSet RoleSet) {
-	if player.AttrCount() == 0 && player.RawAttrCount() == 0 && player.Overall > 0 {
+	if player.AttrCount() == 0 && player.RawAttrCount() == 0 && player.Overall() > 0 {
 		return
 	}
 
 	// Determine if player is a goalkeeper first
 	isGoalkeeper := false
-	for _, posGroup := range player.PositionGroups {
+	for _, posGroup := range player.PositionGroups() {
 		if posGroup == "Goalkeepers" {
 			isGoalkeeper = true
 			break
@@ -623,7 +617,7 @@ func parseSecondNations(cell string) []string {
 		if name, ok := FifaCountryCodes[strings.ToUpper(part)]; ok {
 			part = name
 		}
-		nations = append(nations, safeNationalityInterning.SafeIntern(part))
+		nations = append(nations, part)
 	}
 	return nations
 }
@@ -639,8 +633,8 @@ func parseBoundedInt(cell string, minimum, maximum int) int {
 
 // currentAbility is the CA every consumer reads: SaveCA when present, else the estimate.
 func currentAbility(player *Player) int {
-	if player.SaveCA > 0 {
-		return player.SaveCA
+	if player.SaveCA() > 0 {
+		return player.SaveCA()
 	}
 	return CalculateCAS(player)
 }

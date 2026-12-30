@@ -18,7 +18,9 @@ func playersWithClubMetadata(players []Player) []Player {
 func CanonicalizePlayerClubMetadata(players []Player) {
 	clubs := newClubMetadata(players)
 	for i := range players {
-		players[i].Division, players[i].BasedIn = clubs.of(&players[i])
+		division, basedIn := clubs.of(&players[i])
+		players[i].SetDivision(division)
+		players[i].SetBasedIn(basedIn)
 	}
 }
 
@@ -63,25 +65,25 @@ func newClubMetadata(players []Player) clubMetadata {
 	clubs := make(clubMetadata)
 	for i := range players {
 		p := &players[i]
-		if p.Club == "" {
+		if p.Club() == "" {
 			continue
 		}
-		votes := clubs[p.Club]
+		votes := clubs[p.Club()]
 		if votes == nil {
 			votes = &clubVotes{}
-			clubs[p.Club] = votes
+			clubs[p.Club()] = votes
 		}
-		votes.division.add(p.Division)
-		votes.basedIn.add(p.BasedIn)
+		votes.division.add(p.Division())
+		votes.basedIn.add(p.BasedIn())
 	}
 	return clubs
 }
 
 // of returns p's club's Division and BasedIn, or p's own where the club has none.
 func (c clubMetadata) of(p *Player) (division, basedIn string) {
-	votes := c[p.Club]
+	votes := c[p.Club()]
 	if votes == nil {
-		return p.Division, p.BasedIn
+		return p.Division(), p.BasedIn()
 	}
-	return votes.division.winner(p.Division), votes.basedIn.winner(p.BasedIn)
+	return votes.division.winner(p.Division()), votes.basedIn.winner(p.BasedIn())
 }

@@ -93,7 +93,7 @@
 <script>
 import { computed, defineComponent, onUnmounted, ref, watch } from 'vue'
 import SegmentedControl from '../pages/performance/components/SegmentedControl.vue'
-import { usePlayerStore } from '../stores/playerStore'
+import { fetchPlayer } from '../services/datasetPlayers'
 import { useScoutReportStore } from '../stores/scoutReportStore'
 import { useUiStore } from '../stores/uiStore'
 import { llmRequestHeaders } from '../utils/llmHeaders'
@@ -137,7 +137,6 @@ export default defineComponent({
   setup(props, { emit }) {
     const uiStore = useUiStore()
     const scoutReportStore = useScoutReportStore()
-    const playerStore = usePlayerStore()
 
     const playerUid = computed(() => props.player.uid ?? props.player.UID)
     const report = ref(null)
@@ -214,9 +213,8 @@ export default defineComponent({
       return GRADE_COLORS[grade] || '#64748b'
     }
 
-    function openComparablePlayer(uid) {
-      const target = String(uid)
-      const found = (playerStore.allPlayers || []).find((p) => String(p.uid ?? p.UID) === target)
+    async function openComparablePlayer(uid) {
+      const found = await fetchPlayer(props.datasetId, uid)
       if (found) emit('open', found)
     }
 

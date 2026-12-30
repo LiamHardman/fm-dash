@@ -21,7 +21,7 @@ export default defineComponent({
   setup() {
     const playerStore = usePlayerStore()
 
-    const playerCount = computed(() => playerStore.allPlayers?.length || 0)
+    const playerCount = computed(() => playerStore.summary?.playerCount || 0)
     const clubCount = computed(() => playerStore.uniqueClubs?.length || 0)
     const nationCount = computed(() => playerStore.uniqueNationalities?.length || 0)
     const divisionCount = computed(() => playerStore.uniqueDivisions?.length || 0)

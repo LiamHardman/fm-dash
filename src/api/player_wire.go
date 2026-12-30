@@ -26,14 +26,12 @@ const (
 	wireHasOutOfPossessionRoles
 )
 
-// wireInts are the Player integers StoredPlayer.ints carries, in order. Only ever append:
-// Datasets stored with fewer still read, leaving the rest 0.
-func wireInts(p *Player) [24]*int {
-	return [24]*int{&p.PAC, &p.SHO, &p.PAS, &p.DRI, &p.DEF, &p.PHY, &p.GK, &p.DIV, &p.HAN, &p.REF,
-		&p.KIC, &p.SPD, &p.POS, &p.Overall, &p.TotalStats, &p.MBR, &p.CA, &p.SaveCA, &p.PA,
-		&p.ContractDays, &p.Condition, &p.Sharpness, &p.TeamSlot,
-		(*int)(&p.Appearance)}
-}
+// wireNums are the Player numbers StoredPlayer.ints carries, in order, before the Appearance.
+// Only ever append, after the Appearance: Datasets stored with fewer still read, leaving the
+// rest 0.
+var wireNums = [...]playerNum{numPAC, numSHO, numPAS, numDRI, numDEF, numPHY, numGK, numDIV, numHAN, numREF,
+	numKIC, numSPD, numPOS, numOverall, numTotalStats, numMBR, numCA, numSaveCA, numPA,
+	numContractDays, numCondition, numSharpness, numTeamSlot}
 
 // ---- encoding ----
 
@@ -188,20 +186,23 @@ func encodeIntStore(s *intStore, t *wireTable, mask, vals []byte, wide []int64) 
 // record returns p as a StoredPlayer. The record is reused: it is valid until the next call.
 func (e *wireEncoder) record(p *Player) *pb.StoredPlayer {
 	r := &e.rec
-	r.Uid, r.Name, r.Position, r.Age = p.UID, p.Name, p.Position, p.Age
-	r.Club, r.Division, r.BasedIn = p.Club, p.Division, p.BasedIn
-	r.TransferValue, r.Wage, r.Personality, r.MediaHandling = p.TransferValue, p.Wage, p.Personality, p.MediaHandling
-	r.Nationality, r.NationalityIso, r.NationalityFifaCode = p.Nationality, p.NationalityISO, p.NationalityFIFACode
+	r.Uid, r.Name, r.Position, r.Age = p.UID, p.Name, p.Position(), p.Age()
+	club, nation, character, loan := p.club.value(), p.nation.value(), p.character.value(), p.loan.value()
+	r.Club, r.Division, r.BasedIn = club.name, club.division, club.basedIn
+	r.TransferValue, r.Wage = p.TransferValue(), p.Wage()
+	r.Personality, r.MediaHandling = character.personality, character.mediaHandling
+	r.Nationality, r.NationalityIso, r.NationalityFifaCode = nation.name, nation.iso, nation.fifa
 	r.AttributeMasked = p.AttributeMasked
-	r.ParsedPositions, r.ShortPositions, r.PositionGroups = p.ParsedPositions, p.ShortPositions, p.PositionGroups
+	r.ParsedPositions, r.ShortPositions, r.PositionGroups = p.ParsedPositions(), p.ShortPositions(), p.PositionGroups()
 	r.Ints = r.Ints[:0]
-	for _, v := range wireInts(p) {
-		r.Ints = append(r.Ints, int64(*v))
+	for _, n := range wireNums {
+		r.Ints = append(r.Ints, int64(p.num(n)))
 	}
-	r.BestRoleOverall, r.TransferValueAmount, r.WageAmount, r.Inf = p.BestRoleOverall, p.TransferValueAmount, p.WageAmount, p.Inf
-	r.ContractEnd = p.ContractEnd
-	r.ClubJoinDate, r.SecondNationalities = p.ClubJoinDate, p.SecondNationalities
-	r.ParentClub, r.ParentDivision, r.LoanEnd = p.ParentClub, p.ParentDivision, p.LoanEnd
+	r.Ints = append(r.Ints, int64(p.Appearance))
+	r.BestRoleOverall, r.TransferValueAmount, r.WageAmount, r.Inf = p.BestRoleOverall(), p.TransferValueAmount, p.WageAmount, p.Inf()
+	r.ContractEnd = p.ContractEnd()
+	r.ClubJoinDate, r.SecondNationalities = p.ClubJoinDate(), p.SecondNationalities()
+	r.ParentClub, r.ParentDivision, r.LoanEnd = loan.club, loan.division, loan.end
 
 	var present uint32
 	flag := func(bit uint32, on bool) {
@@ -215,9 +216,9 @@ func (e *wireEncoder) record(p *Player) *pb.StoredPlayer {
 	flag(wireHasPct, p.PerformancePercentiles.has)
 	flag(wireHasHidden, p.HiddenAttributes.has)
 	flag(wireHasRoles, p.RoleSpecificOveralls.has)
-	flag(wireHasParsedPositions, p.ParsedPositions != nil)
-	flag(wireHasShortPositions, p.ShortPositions != nil)
-	flag(wireHasPositionGroups, p.PositionGroups != nil)
+	flag(wireHasParsedPositions, p.ParsedPositions() != nil)
+	flag(wireHasShortPositions, p.ShortPositions() != nil)
+	flag(wireHasPositionGroups, p.PositionGroups() != nil)
 	flag(wireHasOutOfPossessionRoles, p.OutOfPossessionRoles.has)
 	r.Present = present
 
@@ -583,41 +584,38 @@ func (d *wireDecoder) rawStore(has bool, r *pb.StoredPlayer) (rawStore, error) {
 
 // player fills p from r. p must be a zero Player.
 func (d *wireDecoder) player(r *pb.StoredPlayer, p *Player) error {
-	p.UID, p.Name, p.Position, p.Age = r.GetUid(), r.GetName(), r.GetPosition(), r.GetAge()
-	p.Club, p.Division, p.BasedIn = r.GetClub(), r.GetDivision(), r.GetBasedIn()
-	p.TransferValue, p.Wage, p.Personality, p.MediaHandling = r.GetTransferValue(), r.GetWage(), r.GetPersonality(), r.GetMediaHandling()
-	p.Nationality, p.NationalityISO, p.NationalityFIFACode = r.GetNationality(), r.GetNationalityIso(), r.GetNationalityFifaCode()
-	p.AttributeMasked = r.GetAttributeMasked()
+	p.UID, p.Name, p.AttributeMasked = r.GetUid(), r.GetName(), r.GetAttributeMasked()
+	p.TransferValueAmount, p.WageAmount = r.GetTransferValueAmount(), r.GetWageAmount()
+	p.club = share(sharedClub{r.GetClub(), r.GetDivision(), r.GetBasedIn()})
+	p.nation = share(sharedNation{r.GetNationality(), r.GetNationalityIso(), r.GetNationalityFifaCode()})
+	p.character = share(sharedCharacter{r.GetPersonality(), r.GetMediaHandling()})
+	p.loan = share(sharedLoan{r.GetParentClub(), r.GetParentDivision(), r.GetLoanEnd()})
+	p.age, p.transferValue, p.wage = share(r.GetAge()), share(r.GetTransferValue()), share(r.GetWage())
+	p.bestRole, p.inf = share(r.GetBestRoleOverall()), share(r.GetInf())
+	p.contractEnd, p.clubJoinDate = share(r.GetContractEnd()), share(r.GetClubJoinDate())
 	present := r.GetPresent()
-	positions := func(bit uint32, s []string) []string {
+	list := func(bit uint32, s []string) []string {
 		if present&bit == 0 {
 			return nil
 		}
 		if s == nil {
 			return []string{}
 		}
-		return slices.Clip(s)
+		return s
 	}
-	p.ParsedPositions = positions(wireHasParsedPositions, r.GetParsedPositions())
-	p.ShortPositions = positions(wireHasShortPositions, r.GetShortPositions())
-	p.PositionGroups = positions(wireHasPositionGroups, r.GetPositionGroups())
-	for i, v := range wireInts(p) {
-		if i < len(r.GetInts()) {
-			x := r.GetInts()[i]
-			if x < math.MinInt || x > math.MaxInt {
-				return errStoredRecord
-			}
-			*v = int(x)
-		}
-	}
-	p.BestRoleOverall, p.TransferValueAmount, p.WageAmount, p.Inf = r.GetBestRoleOverall(), r.GetTransferValueAmount(), r.GetWageAmount(), r.GetInf()
-	p.ContractEnd = r.GetContractEnd()
-	p.ClubJoinDate = r.GetClubJoinDate()
-	p.ParentClub, p.ParentDivision, p.LoanEnd = r.GetParentClub(), r.GetParentDivision(), r.GetLoanEnd()
+	p.positions = sharePositions(r.GetPosition(), list(wireHasParsedPositions, r.GetParsedPositions()),
+		list(wireHasShortPositions, r.GetShortPositions()), list(wireHasPositionGroups, r.GetPositionGroups()))
 	if nations := r.GetSecondNationalities(); len(nations) > 0 {
-		p.SecondNationalities = make([]string, len(nations))
-		for i, n := range nations {
-			p.SecondNationalities[i] = safeNationalityInterning.SafeIntern(n)
+		p.otherNations = shareNations(nations)
+	}
+	for i, x := range r.GetInts() {
+		switch {
+		case x < math.MinInt || x > math.MaxInt:
+			return errStoredRecord
+		case i < len(wireNums):
+			p.setNum(wireNums[i], int(x))
+		case i == len(wireNums):
+			p.Appearance = Appearance(x)
 		}
 	}
 

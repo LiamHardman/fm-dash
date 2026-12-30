@@ -36,9 +36,9 @@
   </q-expansion-item>
 </template>
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { fetchManagedSquad } from '../services/playerService'
 import { usePlayerStore } from '../stores/playerStore'
-import { apiUrl } from '../utils/apiEndpoint'
 import { randomId } from '../utils/randomId'
 import { evaluateScenario, referenceKey } from '../utils/recruitmentScenario'
 
@@ -48,31 +48,20 @@ const props = defineProps({
 })
 const playerStore = usePlayerStore()
 const newName = ref('')
-const managedClub = ref(null)
+const managedClub = shallowRef(null) // with its players
 const scenarios = computed(() => props.store.activeList?.scenarios || [])
 const currency = computed(() => props.store.activeList?.currency || 'USD')
 // biome-ignore lint/correctness/noUnusedVariables: used in template
 const period = computed(() => props.store.activeList?.wagePeriod || 'week')
-const squad = computed(() =>
-  playerStore.allPlayers.filter(
-    (p) =>
-      p.club === managedClub.value?.club &&
-      (!managedClub.value?.division || p.division === managedClub.value.division)
-  )
-)
+const squad = computed(() => managedClub.value?.players ?? [])
 watch(
   () => playerStore.currentDatasetId,
-  async (id, _, onCleanup) => {
+  async (id) => {
     managedClub.value = null
     if (!id) return
-    const controller = new AbortController()
-    onCleanup(() => controller.abort())
     try {
-      const r = await fetch(apiUrl(`/api/managed-team/${encodeURIComponent(id)}`), {
-        signal: controller.signal,
-      })
-      const value = r.ok ? await r.json() : null
-      if (!controller.signal.aborted) managedClub.value = value
+      const loaded = await fetchManagedSquad(id)
+      if (id === playerStore.currentDatasetId) managedClub.value = loaded
     } catch {
       /* Setup remains available on the Dataset page. */
     }

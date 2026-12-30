@@ -98,53 +98,54 @@ func setCardStats(player *Player, attrs attrSource, isGoalkeeper bool) {
 		calculate = CalculateFifaStatGo
 	}
 
-	player.PAC, player.SHO, player.PAS, player.DRI, player.DEF, player.PHY = 0, 0, 0, 0, 0, 0
-	player.GK, player.DIV, player.HAN, player.REF, player.KIC, player.SPD, player.POS = 0, 0, 0, 0, 0, 0, 0
-
+	var goalkeeping int
+	var outfield, keeper [6]int // in the order of outfieldCardWeights and goalkeeperCardWeights
 	if isGoalkeeper {
-		player.GK = calculate(attrs, "GK")
-		player.DIV = calculate(attrs, "DIV")
-		player.HAN = calculate(attrs, "HAN")
-		player.KIC = calculate(attrs, "KIC")
-		player.REF = calculate(attrs, "REF")
-		player.SPD = calculate(attrs, "SPD")
-		player.POS = calculate(attrs, "POS")
+		goalkeeping = calculate(attrs, "GK")
+		for i, name := range [6]string{"DIV", "HAN", "KIC", "REF", "SPD", "POS"} {
+			keeper[i] = calculate(attrs, name)
+		}
 		if scaled {
-			alignCardStatsToOverall(player.Overall, goalkeeperCardWeights,
-				[6]*int{&player.DIV, &player.HAN, &player.KIC, &player.REF, &player.SPD, &player.POS})
+			alignCardStatsToOverall(player.Overall(), goalkeeperCardWeights, &keeper)
 		}
-		return
-	}
-
-	player.PAC = calculate(attrs, "PAC")
-	player.SHO = calculate(attrs, "SHO")
-	player.PAS = calculate(attrs, "PAS")
-	player.DRI = calculate(attrs, "DRI")
-	player.DEF = calculate(attrs, "DEF")
-	player.PHY = calculate(attrs, "PHY")
-	if scaled {
-		position, _, _ := strings.Cut(player.BestRoleOverall, " - ")
-		if weights, ok := outfieldCardWeights[position]; ok {
-			alignCardStatsToOverall(player.Overall, weights,
-				[6]*int{&player.PAC, &player.SHO, &player.PAS, &player.DRI, &player.DEF, &player.PHY})
+	} else {
+		for i, name := range [6]string{"PAC", "SHO", "PAS", "DRI", "DEF", "PHY"} {
+			outfield[i] = calculate(attrs, name)
+		}
+		position, _, _ := strings.Cut(player.BestRoleOverall(), " - ")
+		if weights, ok := outfieldCardWeights[position]; ok && scaled {
+			alignCardStatsToOverall(player.Overall(), weights, &outfield)
 		}
 	}
+	player.SetPAC(outfield[0])
+	player.SetSHO(outfield[1])
+	player.SetPAS(outfield[2])
+	player.SetDRI(outfield[3])
+	player.SetDEF(outfield[4])
+	player.SetPHY(outfield[5])
+	player.SetGK(goalkeeping)
+	player.SetDIV(keeper[0])
+	player.SetHAN(keeper[1])
+	player.SetKIC(keeper[2])
+	player.SetREF(keeper[3])
+	player.SetSPD(keeper[4])
+	player.SetPOS(keeper[5])
 }
 
 // alignCardStatsToOverall closes the gap between Overall and the overall the stats imply, by the
 // smallest change to the stats: each moves in proportion to its weight, up to
 // maxCardStatAlignment. Players without an Overall, or missing a weighted stat, are left alone.
-func alignCardStatsToOverall(overall int, weights [6]float64, stats [6]*int) {
+func alignCardStatsToOverall(overall int, weights [6]float64, stats *[6]int) {
 	if overall <= 0 {
 		return
 	}
 	var total, implied, squares float64
 	for i, weight := range weights {
-		if weight > 0 && *stats[i] == 0 {
+		if weight > 0 && stats[i] == 0 {
 			return
 		}
 		total += weight
-		implied += weight * float64(*stats[i])
+		implied += weight * float64(stats[i])
 		squares += weight * weight
 	}
 	gap := float64(overall) - implied/total
@@ -154,6 +155,6 @@ func alignCardStatsToOverall(overall int, weights [6]float64, stats [6]*int) {
 		}
 		move := gap * weight * total / squares
 		move = min(max(move, -maxCardStatAlignment), maxCardStatAlignment)
-		*stats[i] = Clamp(int(math.Round(float64(*stats[i])+move)), 1, 99)
+		stats[i] = Clamp(int(math.Round(float64(stats[i])+move)), 1, 99)
 	}
 }

@@ -174,10 +174,10 @@ func playerDataHandler(w http.ResponseWriter, r *http.Request) {
 		list.rows = make([]int32, 0, len(players))
 		for i := range players {
 			p := &players[i]
-			if filterPosition != "" && !slices.Contains(p.ShortPositions, filterPosition) {
+			if filterPosition != "" && !slices.Contains(p.ShortPositions(), filterPosition) {
 				continue
 			}
-			playerAgeVal, ageErr := strconv.Atoi(p.Age)
+			playerAgeVal, ageErr := strconv.Atoi(p.Age())
 			if ageErr == nil {
 				if minAge != -1 && playerAgeVal < minAge {
 					continue
@@ -186,7 +186,7 @@ func playerDataHandler(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 			} else if minAge != -1 || maxAge != -1 {
-				logWarn(ctx, "Skipping player due to unparsable age while age filters are active", "player_name", p.Name, "age", p.Age)
+				logWarn(ctx, "Skipping player due to unparsable age while age filters are active", "player_name", p.Name, "age", p.Age())
 				continue
 			}
 			if minTransferValue != -1 && p.TransferValueAmount < minTransferValue {
@@ -208,7 +208,8 @@ func playerDataHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	list.overlay = func(row *Player) {
 		if filterRole != "" {
-			row.Overall, _ = roleOverall(row) // the role's overall, shown as the main overall
+			overall, _ := roleOverall(row)
+			row.SetOverall(overall) // the role's, shown as the main overall
 		}
 		if percentileDists != nil {
 			applyPercentileOverlay(unsafe.Slice(row, 1), percentileDists)
@@ -329,14 +330,14 @@ func fullPlayerStatsHandler(w http.ResponseWriter, r *http.Request) {
 
 		// Filter players by the same division as the target player
 		var filteredPlayers []Player
-		targetDivision := targetPlayer.Division
+		targetDivision := targetPlayer.Division()
 
 		// Add the target player first
 		filteredPlayers = append(filteredPlayers, *targetPlayer)
 
 		// Add players in the same division for comparison
 		for _, player := range players {
-			if player.UID != targetPlayer.UID && player.Division == targetDivision {
+			if player.UID != targetPlayer.UID && player.Division() == targetDivision {
 				filteredPlayers = append(filteredPlayers, player)
 				// Limit to 50 players for faster processing
 				if len(filteredPlayers) >= 50 {
@@ -361,7 +362,7 @@ func fullPlayerStatsHandler(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 
-				if !alreadyIncluded && player.Position == targetPlayer.Position {
+				if !alreadyIncluded && player.Position() == targetPlayer.Position() {
 					filteredPlayers = append(filteredPlayers, player)
 				}
 			}

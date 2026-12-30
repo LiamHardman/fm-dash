@@ -208,7 +208,7 @@ func cliSavedSearch(ctx context.Context, command string, o cliOptions, w *cliWor
 		if o.id != "" && o.name != "" && fmt.Sprint(p.UID) != o.name {
 			continue
 		}
-		evidence = append(evidence, map[string]any{"playerRef": ShortlistPlayerRef{d.ID, p.UID}, "criteria": filters, "matched": true, "age": p.Age, "overall": p.Overall})
+		evidence = append(evidence, map[string]any{"playerRef": ShortlistPlayerRef{d.ID, p.UID}, "criteria": filters, "matched": true, "age": p.Age(), "overall": p.Overall()})
 	}
 	return map[string]any{"criteria": filters, "matches": evidence}, nil
 }
@@ -236,9 +236,9 @@ func EvaluateRecruitmentScenario(scenario RecruitmentScenario, targets []Shortli
 			result.UnresolvedPlayers++
 			return
 		}
-		positions := p.ParsedPositions
+		positions := p.ParsedPositions()
 		if len(positions) == 0 {
-			position := p.Position
+			position := p.Position()
 			if position == "" {
 				position = "Unknown"
 			}

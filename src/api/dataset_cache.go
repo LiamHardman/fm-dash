@@ -148,8 +148,8 @@ func (c *datasetLRU) snapshot() []*Dataset {
 //
 // Dataset sizes are counted when a Dataset is published: array and slice capacities and string
 // lengths (the per-player stores count themselves: Player.dataSizeBytes), every allocation
-// rounded up by the allocator's worst size-class waste. Counting every string's bytes, even
-// where interning shares them, keeps the count at or above the real heap
+// rounded up by the allocator's worst size-class waste. What players share is counted once per
+// Dataset, even where Datasets share it too, which keeps the count at or above the real heap
 // (TestDatasetSizeIsNotBelowRealHeap checks both bounds).
 
 const stringHeaderBytes = int64(unsafe.Sizeof(""))
@@ -191,18 +191,69 @@ func stringSliceBytes(s []string) int64 {
 	return b
 }
 
-// sizeBytes bounds the heap a player holds beyond its own struct.
-func (p *Player) sizeBytes() int64 {
-	var b int64
-	for _, s := range [...]string{p.Name, p.Position, p.Age, p.Club, p.Division, p.BasedIn, p.TransferValue,
-		p.Wage, p.Personality, p.MediaHandling, p.Nationality, p.NationalityISO, p.NationalityFIFACode,
-		p.BestRoleOverall, p.Inf, p.ContractEnd, p.ClubJoinDate,
-		p.ParentClub, p.ParentDivision, p.LoanEnd} {
-		b += allocBytes(len(s))
+// sharedSizer counts what a Dataset's players share (player.go), each value once.
+type sharedSizer struct {
+	seen  map[any]struct{}
+	bytes int64
+}
+
+// first reports whether handle has not been counted yet. The pool entry behind a handle (key,
+// weak pointer, cleanup) is counted here.
+func (s *sharedSizer) first(handle any) bool {
+	if _, ok := s.seen[handle]; ok {
+		return false
 	}
-	b += p.dataSizeBytes()
-	b += stringSliceBytes(p.ParsedPositions) + stringSliceBytes(p.ShortPositions) + stringSliceBytes(p.PositionGroups)
-	b += stringSliceBytes(p.SecondNationalities)
+	s.seen[handle] = struct{}{}
+	s.bytes += sharedEntryBytes
+	return true
+}
+
+const sharedEntryBytes = 200
+
+func (s *sharedSizer) text(handles ...shared[string]) {
+	for _, h := range handles {
+		if h != (shared[string]{}) && s.first(h) {
+			s.strings(h.value())
+		}
+	}
+}
+
+func (s *sharedSizer) strings(values ...string) {
+	s.bytes += int64(len(values)) * stringHeaderBytes
+	for _, v := range values {
+		s.bytes += allocBytes(len(v))
+	}
+}
+
+func (s *sharedSizer) player(p *Player) {
+	s.text(p.age, p.transferValue, p.wage, p.bestRole, p.inf, p.contractEnd, p.clubJoinDate)
+	if v := p.club.value(); v != (sharedClub{}) && s.first(p.club) {
+		s.strings(v.name, v.division, v.basedIn)
+	}
+	if v := p.nation.value(); v != (sharedNation{}) && s.first(p.nation) {
+		s.strings(v.name, v.iso, v.fifa)
+	}
+	if v := p.character.value(); v != (sharedCharacter{}) && s.first(p.character) {
+		s.strings(v.personality, v.mediaHandling)
+	}
+	if v := p.loan.value(); v != (sharedLoan{}) && s.first(p.loan) {
+		s.strings(v.club, v.division, v.end)
+	}
+	if v := p.positions; v != nil && s.first(v) {
+		// Twice: the pool key spells the lists out too.
+		s.bytes += 2 * (allocBytes(len(v.text)) + stringSliceBytes(v.parsed) + stringSliceBytes(v.short) + stringSliceBytes(v.groups))
+	}
+	if v := p.otherNations; v != nil && s.first(v) {
+		s.bytes += 2 * stringSliceBytes(v.names)
+	}
+}
+
+// sizeBytes bounds the heap that only this player holds, beyond its own struct.
+func (p *Player) sizeBytes() int64 {
+	b := allocBytes(len(p.Name)) + p.dataSizeBytes()
+	if p.wideNums != nil {
+		b += allocBytes(24) + allocBytes(int(unsafe.Sizeof(wideNum{}))*cap(*p.wideNums))
+	}
 	return b
 }
 
@@ -210,8 +261,10 @@ func (p *Player) sizeBytes() int64 {
 // players reference.
 func computeDatasetSize(ds *Dataset) int64 {
 	b := int64(unsafe.Sizeof(*ds)) + int64(cap(ds.Players))*int64(unsafe.Sizeof(Player{}))
+	common := sharedSizer{seen: map[any]struct{}{}}
 	for i := range ds.Players {
 		b += ds.Players[i].sizeBytes()
+		common.player(&ds.Players[i])
 	}
-	return b
+	return b + common.bytes
 }

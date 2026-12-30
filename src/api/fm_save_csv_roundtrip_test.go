@@ -49,28 +49,28 @@ func TestFMSaveExportCSVRoundTrip(t *testing.T) {
 		field, got, want string
 	}{
 		{"name", outfield.Name, "Bruno Costa"},
-		{"club", outfield.Club, "Arsenal"},
-		{"division", outfield.Division, "Premier League"},
-		{"based in", outfield.BasedIn, "England"},
-		{"nationality", outfield.Nationality, "England"},
-		{"FIFA code", outfield.NationalityFIFACode, "ENG"},
-		{"position", outfield.Position, "D (RC), DM"},
-		{"age", outfield.Age, "26"},
-		{"keeper nationality", keeper.Nationality, "Zanzibar"},
-		{"keeper position", keeper.Position, "GK"},
-		{"personality", outfield.Personality, "Leader"},
-		{"media handling", outfield.MediaHandling, "Volatile, Media-friendly"},
+		{"club", outfield.Club(), "Arsenal"},
+		{"division", outfield.Division(), "Premier League"},
+		{"based in", outfield.BasedIn(), "England"},
+		{"nationality", outfield.Nationality(), "England"},
+		{"FIFA code", outfield.NationalityFIFACode(), "ENG"},
+		{"position", outfield.Position(), "D (RC), DM"},
+		{"age", outfield.Age(), "26"},
+		{"keeper nationality", keeper.Nationality(), "Zanzibar"},
+		{"keeper position", keeper.Position(), "GK"},
+		{"personality", outfield.Personality(), "Leader"},
+		{"media handling", outfield.MediaHandling(), "Volatile, Media-friendly"},
 	}
 	for _, check := range checks {
 		if check.got != check.want {
 			t.Errorf("%s: got %q, want %q", check.field, check.got, check.want)
 		}
 	}
-	if outfield.ClubJoinDate != "2026-07-01" || keeper.ClubJoinDate != "" {
-		t.Errorf("club join dates: got %q / %q", outfield.ClubJoinDate, keeper.ClubJoinDate)
+	if outfield.ClubJoinDate() != "2026-07-01" || keeper.ClubJoinDate() != "" {
+		t.Errorf("club join dates: got %q / %q", outfield.ClubJoinDate(), keeper.ClubJoinDate())
 	}
-	if len(outfield.SecondNationalities) != 1 || outfield.SecondNationalities[0] != "Spain" || keeper.SecondNationalities != nil {
-		t.Errorf("second nationalities: got %v / %v", outfield.SecondNationalities, keeper.SecondNationalities)
+	if len(outfield.SecondNationalities()) != 1 || outfield.SecondNationalities()[0] != "Spain" || keeper.SecondNationalities() != nil {
+		t.Errorf("second nationalities: got %v / %v", outfield.SecondNationalities(), keeper.SecondNationalities())
 	}
 	looks := AppearanceLabels{Gender: "Male", Ethnicity: "Mixed Race", SkinTone: "Medium brown", HairColour: "Black", HairLength: "Short"}
 	if got := outfield.Appearance.labels(); got != looks {
@@ -99,13 +99,13 @@ func TestFMSaveExportCSVRoundTrip(t *testing.T) {
 	if outfield.AttributeMasked {
 		t.Error("save exports carry exact attributes and must not be marked masked")
 	}
-	if len(outfield.ParsedPositions) == 0 || outfield.Overall == 0 {
-		t.Errorf("ratings were not calculated: positions %v, overall %d", outfield.ParsedPositions, outfield.Overall)
+	if len(outfield.ParsedPositions()) == 0 || outfield.Overall() == 0 {
+		t.Errorf("ratings were not calculated: positions %v, overall %d", outfield.ParsedPositions(), outfield.Overall())
 	}
 
 	// Save-only columns.
-	if outfield.SaveCA != 152 || outfield.PA != 171 || outfield.HiddenCount() != 13 {
-		t.Errorf("save-only fields: CA %d PA %d hidden %v", outfield.SaveCA, outfield.PA, outfield.HiddenCopy())
+	if outfield.SaveCA() != 152 || outfield.PA() != 171 || outfield.HiddenCount() != 13 {
+		t.Errorf("save-only fields: CA %d PA %d hidden %v", outfield.SaveCA(), outfield.PA(), outfield.HiddenCopy())
 	}
 
 	// Season stats: the save export's 42 stat headers land in PerformanceStatsNumeric.
@@ -156,7 +156,7 @@ func TestFMSaveExportCSVRealSave(t *testing.T) {
 			return nil
 		}
 		EnhancePlayerWithCalculations(&player, RoleSetFM24)
-		if len(player.ParsedPositions) == 0 || player.Overall == 0 {
+		if len(player.ParsedPositions()) == 0 || player.Overall() == 0 {
 			unrated++
 		}
 		return nil

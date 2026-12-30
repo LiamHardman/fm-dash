@@ -348,11 +348,8 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     if (response.detectedCurrencySymbol) {
       playerStore.setCurrencySymbol(response.detectedCurrencySymbol)
     }
-    // Anything loaded from the Partial dataset is only the squad: drop it so pages refetch.
-    if (playerStore.currentDatasetId === id) playerStore.releasePlayers()
-    try {
-      sessionStorage.removeItem(`dataset_${id}`)
-    } catch (_e) {}
+    // Pages that show the Partial dataset have only the squad.
+    if (playerStore.currentDatasetId === id) playerStore.refreshDataset().catch(() => {})
     useRecentDatasetsStore().recordDataset({
       datasetId: id,
       label: run.label,
@@ -443,8 +440,6 @@ export const useSaveImportStore = defineStore('saveImport', () => {
     error.value = ''
     setRunning(true)
 
-    // Nothing shows the previous Dataset's players during an import: let them go first.
-    usePlayerStore().releasePlayers()
     const maxUploadBytes = await getMaxUploadBytes()
     if (run !== currentRun) return
 

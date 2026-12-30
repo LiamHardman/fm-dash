@@ -1,7 +1,7 @@
 <template>
     <q-page class="dataset-page full-height">
         <!-- Top bar: dataset, actions and filters -->
-        <div class="top-bar" v-if="!pageLoading && !pageLoadingError && allPlayersData.length > 0">
+        <div class="top-bar" v-if="!pageLoading && !pageLoadingError && playerCount > 0">
             <div class="top-bar-content">
                 <!-- Left section: Dataset info and stats -->
                 <div class="dataset-info">
@@ -10,7 +10,7 @@
                         FM Data Hub
                     </div>
                     <div class="dataset-stats">
-                        <span class="stat-item">{{ formatNumber(allPlayersData.length) }} Players</span>
+                        <span class="stat-item">{{ formatNumber(playerCount) }} Players</span>
                         <span class="stat-separator">•</span>
                         <span class="stat-item">{{ formatNumber(uniqueClubs.length) }} Clubs</span>
                         <span class="stat-separator">•</span>
@@ -57,7 +57,7 @@
                         color="grey-6"
                         outline
                         @click="openExportOptions"
-                        :disable="loading || !filteredPlayers?.length"
+                        :disable="!matches?.total"
                         class="action-btn"
                         size="sm"
                     />
@@ -99,8 +99,8 @@
                 :roles="allAvailableRoles"
                 :currency-symbol="detectedCurrencySymbol"
                 :inf-available="infAvailable"
-                :result-count="filteredPlayers.length"
-                :total-count="browsablePlayers.length"
+                :result-count="matches?.total ?? 0"
+                :total-count="matches?.browsable ?? playerCount"
                 @update="updateFilters"
                 @remove="removeFilter"
                 @clear="clearAllFilters"
@@ -140,7 +140,7 @@
         </div>
 
         <!-- No Data State -->
-        <div v-if="!pageLoading && !pageLoadingError && allPlayersData.length === 0" class="no-data-container">
+        <div v-if="!pageLoading && !pageLoadingError && playerCount === 0" class="no-data-container">
             <EmptyState
                 icon="warning"
                 title="No player data found"
@@ -154,17 +154,24 @@
 
         <!-- Full Screen Player Data Table -->
         <div
-            v-if="!pageLoading && !pageLoadingError && allPlayersData.length > 0"
+            v-if="!pageLoading && !pageLoadingError && playerCount > 0"
             class="table-container"
         >
             <div class="table-wrapper">
+                <q-banner v-if="matchesError" dense class="matches-error">
+                    The players could not be loaded: {{ matchesError }}.
+                    <template #action><q-btn flat no-caps label="Try again" @click="reload" /></template>
+                </q-banner>
                 <PlayerDataTable
+                    v-if="matches"
                     ref="playerTable"
-                    :players="filteredPlayers"
-                    :loading="loading"
+                    :players="matches.players"
+                    :served="served"
+                    :loading="isSlow"
+                    @update:sort="sortBy"
                     @player-selected="handlePlayerSelected"
                     @team-selected="handleTeamSelected"
-                    :is-goalkeeper-view="isGoalkeeperView"
+                    :is-goalkeeper-view="matches.goalkeeperView"
                     :currency-symbol="detectedCurrencySymbol"
                     :dataset-id="currentDatasetId"
                     :match-filters="activeFilters"
@@ -173,6 +180,9 @@
                 >
                     <template #title><span class="table-title">Players</span></template>
                 </PlayerDataTable>
+                <div v-else-if="!matchesError" class="loading-container">
+                    <q-spinner-dots color="primary" size="3em" />
+                </div>
             </div>
             <StatFilterPanel
                 v-if="statsOpen && statsFitBeside"
@@ -208,7 +218,6 @@
             :show="showManagedTeamDialog"
             :dataset-id="currentDatasetId"
             :clubs="uniqueClubs"
-            :players="allPlayersData"
             :initial-club="managedTeam ? managedTeam.club : ''"
             :initial-division="managedTeam ? managedTeam.division : ''"
             @close="showManagedTeamDialog = false"
@@ -217,7 +226,7 @@
         />
         <ExportOptionsDialog
             :show="showExportOptions"
-            :player-count="filteredPlayers ? filteredPlayers.length : 0"
+            :player-count="matches?.total ?? 0"
             @close="showExportOptions = false"
             @export="handleExportWithOptions"
         />
@@ -252,7 +261,7 @@
 
 <script>
 import { useQuasar } from 'quasar'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ExportOptionsDialog from '../components/ExportOptionsDialog.vue'
 import PlayerFilterBar from '../components/filters/PlayerFilterBar.vue'
@@ -264,17 +273,16 @@ import PlayerComparisonTray from '../components/PlayerComparisonTray.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
 import { useAnalytics } from '../composables/useAnalytics'
 import { usePlayerFilters } from '../composables/usePlayerFilters'
+import { usePlayerQuery } from '../composables/usePlayerQuery'
+import { queryPlayers } from '../services/datasetPlayers'
 import { useComparisonStore } from '../stores/comparisonStore'
 import { usePlayerStore } from '../stores/playerStore'
 import { useSavedSearchStore } from '../stores/savedSearchStore'
 import { useUiStore } from '../stores/uiStore'
 import { useWishlistStore } from '../stores/wishlistStore'
-import { caLabel, caSourceOf, paAvailableIn } from '../utils/caSource.js'
+import { caLabel } from '../utils/caSource.js'
 import { exportPlayersToCSV } from '../utils/csvExport'
-import { hasHiddenAttributes } from '../utils/hiddenAttributes.js'
-import { infFlagsAvailable } from '../utils/infFlags.js'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
-import { createOverallView, createPlayerFilter } from '../utils/playerFilter.js'
 import { decodeSearchRecipe, encodeSearchRecipe } from '../utils/savedSearch'
 import { isStatIn, statColumn, statGroupsOf } from '../utils/statCatalogue.js'
 
@@ -317,12 +325,12 @@ export default {
       return `scoutReport:managedTeamSkipped:${datasetId}`
     }
 
-    async function checkManagedTeam(datasetId) {
-      if (!datasetId) return
+    async function checkManagedTeam(datasetId, isCurrent) {
       try {
         const res = await fetch(`/api/managed-team/${encodeURIComponent(datasetId)}`)
         if (res.ok) {
           const savedTeam = await res.json()
+          if (!isCurrent()) return
           if (uniqueClubs.value.includes(savedTeam?.club)) {
             managedTeam.value = savedTeam
             managedTeamStale.value = false
@@ -337,6 +345,7 @@ export default {
       } catch (e) {
         console.error('[DatasetPage] failed to check managed team', e)
       }
+      if (!isCurrent()) return
       managedTeam.value = null
       managedTeamStale.value = false
       managedTeamDismissed.value = localStorage.getItem(managedTeamSkipKey(datasetId)) === '1'
@@ -368,7 +377,7 @@ export default {
     const showExportOptions = ref(false)
     const showComparisonDialog = ref(false)
     // The Dataset has true potential abilities (save imports).
-    const paAvailable = computed(() => paAvailableIn(allPlayersData.value))
+    const paAvailable = computed(() => Boolean(summary.value?.pa))
     const {
       filters,
       activeFilters,
@@ -383,7 +392,7 @@ export default {
       applyPreset,
     } = usePlayerFilters({
       paAvailable,
-      highestValue: () => playerStore.initialDatasetTransferValueRange?.max,
+      highestValue: () => playerStore.datasetTransferValueRange.max,
     })
 
     // The stats panel sits beside the table while stats are being filtered by, or on request.
@@ -433,11 +442,10 @@ export default {
     )
 
     // Computed properties from store
-    const allPlayersData = computed(() => playerStore.allPlayers)
-    // Removed normalization/calibration; use raw FIFA-based overall from weights
+    const summary = computed(() => playerStore.summary)
+    const playerCount = computed(() => summary.value?.playerCount ?? 0)
     const detectedCurrencySymbol = computed(() => playerStore.detectedCurrencySymbol)
     const currentDatasetId = computed(() => playerStore.currentDatasetId)
-    const loading = computed(() => playerStore.loading)
     const uniqueClubs = computed(() => playerStore.uniqueClubs)
     const uniqueNationalities = computed(() => playerStore.uniqueNationalities)
     const uniqueDivisions = computed(() => {
@@ -455,26 +463,22 @@ export default {
     }))
 
     const allAvailableRoles = computed(() => playerStore.allAvailableRoles)
-    // Hidden attributes can be filtered by only while the Settings toggle shows them.
-    const hiddenAttributesAvailable = computed(
-      () => uiStore.showHiddenAttributes && hasHiddenAttributes(allPlayersData.value)
-    )
-    const infAvailable = computed(() => infFlagsAvailable(allPlayersData.value))
+    const infAvailable = computed(() => Boolean(summary.value?.inf))
+    const caName = computed(() => caLabel(summary.value?.saveCa ? 'save' : 'estimated'))
 
-    // Read only while the panel is open: it goes through every player's stats.
     const statGroups = computed(() =>
-      statGroupsOf(allPlayersData.value, {
-        caLabel: caLabel(caSourceOf(allPlayersData.value)),
-        showHidden: uiStore.showHiddenAttributes,
-      })
+      summary.value
+        ? statGroupsOf(summary.value, {
+            caLabel: caName.value,
+            showHidden: uiStore.showHiddenAttributes,
+          })
+        : []
     )
     const statColumns = computed(() =>
       activeStats.value
         .filter(({ key }) => !idleStats.value.includes(key))
         .map((stat) =>
-          stat.key === 'minCA'
-            ? { ...statColumn(stat), label: caLabel(caSourceOf(allPlayersData.value)) }
-            : statColumn(stat)
+          stat.key === 'minCA' ? { ...statColumn(stat), label: caName.value } : statColumn(stat)
         )
     )
     // A shared or saved search may ask for stats this Dataset does not have, where nobody would
@@ -485,7 +489,7 @@ export default {
         .filter(
           (stat) =>
             (stat.isHidden && !uiStore.showHiddenAttributes) ||
-            !isStatIn(stat, allPlayersData.value)
+            !(summary.value && isStatIn(stat, summary.value))
         )
         .map(({ key }) => key)
       return previous?.join() === idle.join() ? previous : idle
@@ -496,195 +500,85 @@ export default {
       )
     )
 
-    // The managed club's own players live on the My Team page, so the players table leaves them out.
-    const browsablePlayers = computed(() => {
-      const players = allPlayersData.value || []
-      const team = managedTeam.value
-      if (!team?.club) return players
-      return players.filter(
-        (player) =>
-          !(player.club === team.club && (!team.division || player.division === team.division))
-      )
-    })
-    const matchingPlayers = computed(() =>
-      browsablePlayers.value.filter(
-        createPlayerFilter(applicableFilters.value, {
-          infAvailable: infAvailable.value,
-          paAvailable: paAvailable.value,
-          hiddenAttributesAvailable: hiddenAttributesAvailable.value,
-        })
-      )
+    // The server filters and sorts, and sends the first players of the order.
+    const sort = ref({ field: 'Overall', direction: 'desc' })
+    const sortBy = ({ key, direction }) => {
+      sort.value = { field: key, direction }
+    }
+    const isReady = ref(false)
+    const {
+      result: matches,
+      error: matchesError,
+      isSlow,
+      reload,
+    } = usePlayerQuery(
+      () =>
+        isReady.value && playerCount.value > 0
+          ? {
+              datasetId: currentDatasetId.value,
+              revision: playerStore.revision,
+              query: {
+                filters: applicableFilters.value,
+                role: filters.value.role || '',
+                statSummary: uiStore.useStatSummaryForOverall,
+                // The managed club's own players live on the My Team page.
+                without: managedTeam.value && {
+                  club: managedTeam.value.club,
+                  division: managedTeam.value.division || '',
+                },
+                sort: sort.value,
+              },
+            }
+          : null,
+      ({ datasetId, query }, options) => queryPlayers(datasetId, query, options)
     )
-    const applyOverallView = createOverallView()
-    const filteredPlayers = computed(() =>
-      applyOverallView(matchingPlayers.value, {
-        role: filters.value.role,
-        useStatSummary: uiStore.useStatSummaryForOverall,
-      })
-    )
+    const served = computed(() => ({
+      total: matches.value.total,
+      maxTotalStats: matches.value.maxTotalStats,
+      summary: summary.value,
+    }))
 
-    const isGoalkeeperView = computed(() => {
-      // First check explicit position or role filters
-      if (filters.value.position.includes('GK') || filters.value.role?.includes('Goalkeeper')) {
-        return true
-      }
-
-      // If we have filtered players, check if majority are goalkeepers
-      if (filteredPlayers.value && filteredPlayers.value.length > 0) {
-        const goalkeeperCount = filteredPlayers.value.filter((player) => {
-          const playerPositions = player.short_positions || player.shortPositions || []
-          const isGK =
-            player.position?.includes('GK') ||
-            playerPositions.includes('GK') ||
-            player.position_groups?.includes('Goalkeepers')
-          return isGK
-        }).length
-
-        // Show goalkeeper view if more than 50% of filtered players are goalkeepers
-        // and we have at least one goalkeeper
-        return goalkeeperCount > 0 && goalkeeperCount > filteredPlayers.value.length / 2
-      }
-
-      return false
-    })
-
-    const fetchDataset = async (datasetId, signal = null) => {
+    // Opens a Dataset, and shows its players once it is known which to leave out.
+    let requestedId = null
+    const openDataset = async (datasetId) => {
+      requestedId = datasetId
+      const isCurrent = () => requestedId === datasetId
+      isReady.value = false
       pageLoading.value = true
       pageLoadingError.value = ''
       try {
-        // Check if we already have data for this dataset in the store
-        const hasExistingData =
-          playerStore.allPlayers.length > 0 && playerStore.currentDatasetId === datasetId
-
-        if (hasExistingData) {
-          console.log('Using existing data from store for dataset:', datasetId)
-          // Data is already available, just ensure roles are loaded
-          await playerStore.fetchAllAvailableRoles()
-        } else {
-          // Fetch data from API
-          await playerStore.fetchPlayersByDatasetId(
-            datasetId,
-            null,
-            null,
-            null,
-            null,
-            null,
-            'all',
-            null,
-            'all',
-            { signal }
-          )
-          if (signal?.aborted || route.params.datasetId !== datasetId) return
-
-          // Add logging to see what data was received
-          console.log('=== DATASET LOADED DEBUG ===')
-          console.log('Dataset ID:', datasetId)
-          console.log('Total players loaded:', playerStore.allPlayers.length)
-          console.log('Current dataset ID in store:', playerStore.currentDatasetId)
-
-          // Log details of first few players to see their data structure
-          const samplePlayers = playerStore.allPlayers.slice(0, 3)
-          samplePlayers.forEach((player, index) => {
-            console.log(`--- Sample Player ${index + 1}: ${player.name} ---`)
-            console.log('Player UID:', player.uid || player.UID)
-            console.log('Player Position:', player.position || player.Position)
-            console.log('Player ShortPositions:', player.shortPositions || player.ShortPositions)
-            console.log('Player roleSpecificOveralls:', player.roleSpecificOveralls)
-            console.log('Player roleSpecificOveralls type:', typeof player.roleSpecificOveralls)
-            console.log(
-              'Player roleSpecificOveralls length:',
-              Array.isArray(player.roleSpecificOveralls)
-                ? player.roleSpecificOveralls.length
-                : 'N/A'
-            )
-            console.log(
-              'Player NumericAttributes:',
-              player.numericAttributes || player.NumericAttributes
-            )
-            console.log(
-              'Player PerformanceStatsNumeric:',
-              player.performanceStatsNumeric || player.PerformanceStatsNumeric
-            )
-            console.log('Player Overall:', player.overall || player.Overall)
-            console.log('Player Attributes:', player.attributes || player.Attributes)
-            console.log('--- End Sample Player ---')
-          })
-          console.log('=== END DATASET LOADED DEBUG ===')
-
-          await playerStore.fetchAllAvailableRoles()
-        }
-
-        if (signal?.aborted || route.params.datasetId !== datasetId) return
-        await wishlistStore.initializeWishlistForDataset(datasetId)
-        if (signal?.aborted) return
+        await playerStore.openDataset(datasetId)
+        await Promise.all([
+          playerStore.fetchAllAvailableRoles(),
+          wishlistStore.initializeWishlistForDataset(datasetId),
+          checkManagedTeam(datasetId, isCurrent),
+        ])
       } catch (err) {
-        if (signal?.aborted || route.params.datasetId !== datasetId) return
-        pageLoadingError.value = `Failed to load dataset: ${err.message || 'Unknown server error'}.`
-      } finally {
-        if (!signal?.aborted && route.params.datasetId === datasetId) pageLoading.value = false
+        if (isCurrent()) {
+          pageLoadingError.value = `Failed to load dataset: ${err.message || 'Unknown server error'}.`
+        }
       }
+      if (!isCurrent()) return
+      isReady.value = !pageLoadingError.value
+      pageLoading.value = false
     }
 
     onMounted(async () => {
-      await savedSearchStore.load().catch(() => {})
-      const datasetIdFromRoute = route.params.datasetId
-      if (datasetIdFromRoute) {
-        // Check if we have cached data for this dataset
-        const hasCachedData =
-          playerStore.allPlayers.length > 0 && playerStore.currentDatasetId === datasetIdFromRoute
-
-        if (hasCachedData) {
-          console.log('Using cached data for dataset:', datasetIdFromRoute)
-          console.log('=== CACHED DATA DEBUG ===')
-          console.log('Total cached players:', playerStore.allPlayers.length)
-          console.log('Current dataset ID in store:', playerStore.currentDatasetId)
-
-          // Log details of first few cached players to see their data structure
-          const sampleCachedPlayers = playerStore.allPlayers.slice(0, 3)
-          sampleCachedPlayers.forEach((player, index) => {
-            console.log(`--- Cached Player ${index + 1}: ${player.name} ---`)
-            console.log('Player UID:', player.uid || player.UID)
-            console.log('Player Position:', player.position || player.Position)
-            console.log('Player ShortPositions:', player.shortPositions || player.ShortPositions)
-            console.log('Player roleSpecificOveralls:', player.roleSpecificOveralls)
-            console.log('Player roleSpecificOveralls type:', typeof player.roleSpecificOveralls)
-            console.log(
-              'Player roleSpecificOveralls length:',
-              Array.isArray(player.roleSpecificOveralls)
-                ? player.roleSpecificOveralls.length
-                : 'N/A'
-            )
-            console.log(
-              'Player NumericAttributes:',
-              player.numericAttributes || player.NumericAttributes
-            )
-            console.log(
-              'Player PerformanceStatsNumeric:',
-              player.performanceStatsNumeric || player.PerformanceStatsNumeric
-            )
-            console.log('Player Overall:', player.overall || player.Overall)
-            console.log('Player Attributes:', player.attributes || player.Attributes)
-            console.log('--- End Cached Player ---')
-          })
-          console.log('=== END CACHED DATA DEBUG ===')
-
-          pageLoading.value = false // Don't show loading if we have cached data
-        }
-
-        await fetchDataset(datasetIdFromRoute)
-        await checkManagedTeam(datasetIdFromRoute)
-        await nextTick()
-        const savedSearchId = route.query.savedSearchId
-        const savedSearch =
-          typeof savedSearchId === 'string' ? savedSearchStore.getById(savedSearchId) : null
-        if (savedSearch) openSearch(savedSearch.filters)
-        const recipe =
-          typeof route.query.recipe === 'string' ? decodeSearchRecipe(route.query.recipe) : null
-        if (recipe) openSearch(recipe)
-      } else {
+      const { datasetId } = route.params
+      if (!datasetId) {
         pageLoadingError.value = 'No dataset ID provided in URL.'
         pageLoading.value = false
+        return
       }
+      // Before the first players are asked for, so that they are those of the search.
+      await savedSearchStore.load().catch(() => {})
+      const { savedSearchId, recipe } = route.query
+      const savedSearch =
+        typeof savedSearchId === 'string' ? savedSearchStore.getById(savedSearchId) : null
+      const shared = typeof recipe === 'string' ? decodeSearchRecipe(recipe) : null
+      if (savedSearch) openSearch(savedSearch.filters)
+      if (shared) openSearch(shared)
+      await openDataset(datasetId)
     })
 
     const shareDataset = async () => {
@@ -831,18 +725,13 @@ export default {
 
     const hasFilters = computed(() => Object.keys(activeFilters.value).length > 0)
 
-    let datasetFetchController = null
-    onUnmounted(() => datasetFetchController?.abort())
-
+    onUnmounted(() => {
+      requestedId = null
+    })
     watch(
       () => route.params.datasetId,
-      async (newId, oldId) => {
-        if (!newId || newId === oldId) return
-        datasetFetchController?.abort()
-        datasetFetchController = new AbortController()
-        await fetchDataset(newId, datasetFetchController.signal)
-        if (!datasetFetchController.signal.aborted && route.params.datasetId === newId)
-          await checkManagedTeam(newId)
+      (datasetId) => {
+        if (datasetId && datasetId !== requestedId) openDataset(datasetId)
       }
     )
 
@@ -877,18 +766,20 @@ export default {
       clearAllFilters,
       choosePreset,
       removeFilter,
-      browsablePlayers,
+      matches,
+      matchesError,
+      isSlow,
+      reload,
+      served,
+      sortBy,
       pageLoading,
       pageLoadingError,
-      allPlayersData,
+      playerCount,
       detectedCurrencySymbol,
       currentDatasetId,
-      loading,
       uniqueClubs,
       uniqueNationalities,
       allAvailableRoles,
-      isGoalkeeperView,
-      filteredPlayers,
       playerForDetailView,
       showPlayerDetailDialog,
       showManagedTeamDialog,

@@ -24,7 +24,7 @@ func TestAppearanceColumns(t *testing.T) {
 		t.Errorf("labels = %+v, want %+v", got, want)
 	}
 	without := saveOnlyRow(t, nil, nil)
-	if p.Overall != without.Overall || p.RawAttrCount() != without.RawAttrCount() {
+	if p.Overall() != without.Overall() || p.RawAttrCount() != without.RawAttrCount() {
 		t.Error("appearance columns reached the ratings or the raw attributes")
 	}
 	for _, cells := range [][]string{{"", "", "", "", ""}, {"x", "Martian", "21", "Plaid", "-1"}} {
@@ -38,21 +38,21 @@ func TestAppearanceColumns(t *testing.T) {
 }
 
 func TestPlayerImagePrompt(t *testing.T) {
-	p := &Player{Name: "Secret Name", Age: "23", Nationality: "Brazil"}
+	p := new(newPlayer(PlayerFields{Name: "Secret Name", Age: "23", Nationality: "Brazil"}))
 	for header, cell := range map[string]string{"Gender": "Male", "Ethnicity": "Mixed Race", "Skin Tone": "13", "Hair Colour": "Black", "Hair Length": "Short"} {
-		p.setAppearanceCell(header, cell)
+		p.Appearance.setCell(header, cell)
 	}
 	pose, _ := playerImagePose("arms-folded")
 	prompt := playerImagePrompt(p, pose, nil)
 	if want := "a 23-year-old man from Brazil, mixed-race, with medium brown skin and short black hair."; !strings.Contains(prompt, want) {
 		t.Errorf("prompt lacks %q:\n%s", want, prompt)
 	}
-	p.setAppearanceCell("Hair Length", "Bald")
+	p.Appearance.setCell("Hair Length", "Bald")
 	bald := playerImagePrompt(p, pose, nil)
 	if !strings.Contains(bald, "completely bald") || strings.Contains(bald, "black hair") {
 		t.Errorf("a bald player's prompt: %s", bald)
 	}
-	unknown := playerImagePrompt(&Player{Name: "Secret Name", Nationality: "Brazil"}, pose, nil)
+	unknown := playerImagePrompt(new(newPlayer(PlayerFields{Name: "Secret Name", Nationality: "Brazil"})), pose, nil)
 	if !strings.Contains(unknown, "Person: a footballer from Brazil.") {
 		t.Errorf("a prompt without appearance: %s", unknown)
 	}
@@ -79,7 +79,7 @@ func TestPlayerImagePoses(t *testing.T) {
 	offered := func(positions ...string) map[string]bool {
 		ids := map[string]bool{}
 		for _, pose := range playerImagePoses {
-			if pose.offeredTo(&Player{ShortPositions: positions}) {
+			if pose.offeredTo(new(newPlayer(PlayerFields{ShortPositions: positions}))) {
 				ids[pose.ID] = true
 			}
 		}
@@ -172,7 +172,7 @@ func TestPlayerImagesHandler(t *testing.T) {
 	configStorage = &localConfigStorage{dir: t.TempDir()}
 	t.Cleanup(func() { configStorage = originalConfig })
 	datasetID := uuid.NewString()
-	SetPlayerData(datasetID, []Player{{UID: 7, Name: "Seven", Age: "20", Nationality: "Spain", ShortPositions: []string{"ST"}}}, "£")
+	SetPlayerData(datasetID, []Player{newPlayer(PlayerFields{UID: 7, Name: "Seven", Age: "20", Nationality: "Spain", ShortPositions: []string{"ST"}})}, "£")
 
 	call := func(method, path, body, key string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, "/api/player-images/"+datasetID+"/"+path, strings.NewReader(body))
@@ -270,7 +270,7 @@ func TestPlayerImagesHandler(t *testing.T) {
 
 func TestPlayerImagePromptAgesACarriedFace(t *testing.T) {
 	pose, _ := playerImagePose("arms-folded")
-	p := &Player{Age: "23"}
+	p := new(newPlayer(PlayerFields{Age: "23"}))
 	older := playerImagePrompt(p, pose, &PlayerImage{Age: 19})
 	if !strings.Contains(older, "4 years older. They are 19 in the input image and 23 now.") || strings.Contains(older, "age, build") {
 		t.Errorf("an older player's edit: %s", older)
@@ -297,8 +297,8 @@ func TestPlayerImagesCarryOver(t *testing.T) {
 		return id
 	}
 	player := func(name, age, ethnicity string) *Player {
-		p := &Player{UID: 2000000001, Name: name, Age: age}
-		p.setAppearanceCell("Ethnicity", ethnicity)
+		p := new(newPlayer(PlayerFields{UID: 2000000001, Name: name, Age: age}))
+		p.Appearance.setCell("Ethnicity", ethnicity)
 		return p
 	}
 	draw := func(datasetID string) {
@@ -340,7 +340,7 @@ func TestPlayerImagesCarryOver(t *testing.T) {
 	}
 	for _, p := range []*Player{player("Someone Else", "23", "Mixed Race"), player("Regen", "23", "Asian"), player("Regen", "18", "Mixed Race")} {
 		if from(second, p) != "" {
-			t.Errorf("%s, %s, got another person's image", p.Name, p.Age)
+			t.Errorf("%s, %s, got another person's image", p.Name, p.Age())
 		}
 	}
 

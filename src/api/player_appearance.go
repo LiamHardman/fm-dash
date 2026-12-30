@@ -8,10 +8,10 @@ import (
 )
 
 // Appearance is what a save says a player looks like, packed into one integer so that it costs
-// every player 8 bytes and rides in StoredPlayer.ints. 0 means nothing is known, as for CSV
+// every player 4 bytes and rides in StoredPlayer.ints. 0 means nothing is known, as for CSV
 // imports and saves imported before the columns existed. Each part is stored as its value + 1,
 // with 0 for absent. The bit layout is persisted: do not move a part.
-type Appearance int
+type Appearance int32
 
 type appearancePart struct{ shift, bits int }
 
@@ -82,11 +82,11 @@ var (
 
 const hairLengthBald = 4
 
-// setAppearanceCell reads one appearance column of a save export. An unknown label is left out.
-func (p *Player) setAppearanceCell(header, cell string) {
+// setCell reads one appearance column of a save export. An unknown label is left out.
+func (a *Appearance) setCell(header, cell string) {
 	set := func(part appearancePart, terms []appearanceTerm) {
 		if i := slices.IndexFunc(terms, func(t appearanceTerm) bool { return t.label == cell }); i >= 0 {
-			p.Appearance = p.Appearance.with(part, i)
+			*a = a.with(part, i)
 		}
 	}
 	switch header {
@@ -100,7 +100,7 @@ func (p *Player) setAppearanceCell(header, cell string) {
 		set(appearanceHairLength, hairLengthTerms)
 	case "Skin Tone":
 		if tone, err := strconv.Atoi(cell); err == nil && tone >= 0 && tone <= maxSkinTone {
-			p.Appearance = p.Appearance.with(appearanceSkinTone, tone)
+			*a = a.with(appearanceSkinTone, tone)
 		}
 	}
 }

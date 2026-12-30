@@ -44,11 +44,11 @@ type ProgressionAnalyzeResponse struct {
 // data is split between typed struct fields and the NumericAttributes map, and a lookup
 // table makes that split explicit instead of hiding it behind reflect.
 var progressionFieldAccessors = map[string]func(Player) (float64, bool){
-	"Overall": func(p Player) (float64, bool) { return float64(p.Overall), true },
+	"Overall": func(p Player) (float64, bool) { return float64(p.Overall()), true },
 	"Value":   func(p Player) (float64, bool) { return float64(p.TransferValueAmount), true },
 	"Wage":    func(p Player) (float64, bool) { return float64(p.WageAmount), true },
 	"Age": func(p Player) (float64, bool) {
-		age, err := strconv.Atoi(p.Age)
+		age, err := strconv.Atoi(p.Age())
 		if err != nil {
 			return 0, false
 		}
@@ -95,7 +95,7 @@ func determineSnapshotOrder(datasetIDs []string, datasetPlayers map[string][]Pla
 	for i, id := range datasetIDs {
 		sum, count := 0, 0
 		for _, p := range datasetPlayers[id] {
-			if age, err := strconv.Atoi(p.Age); err == nil {
+			if age, err := strconv.Atoi(p.Age()); err == nil {
 				sum += age
 				count++
 			}
@@ -250,8 +250,8 @@ func progressionAnalyzeHandler(w http.ResponseWriter, r *http.Request) {
 		players = append(players, ProgressionPlayer{
 			UID:       uid,
 			Name:      latest.Name,
-			Position:  latest.Position,
-			Club:      latest.Club,
+			Position:  latest.Position(),
+			Club:      latest.Club(),
 			Snapshots: snapshots,
 		})
 	}

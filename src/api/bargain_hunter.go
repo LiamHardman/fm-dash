@@ -164,8 +164,8 @@ func processBargainHunter(players []Player, maxBudget, maxSalary, minAge, maxAge
 
 		// Skip free transfers and "Not for Sale" players entirely
 		if player.TransferValueAmount == 0 ||
-			player.TransferValue == "Not for Sale" ||
-			strings.Contains(strings.ToLower(player.TransferValue), "not for sale") {
+			player.TransferValue() == "Not for Sale" ||
+			strings.Contains(strings.ToLower(player.TransferValue()), "not for sale") {
 			continue
 		}
 
@@ -179,7 +179,7 @@ func processBargainHunter(players []Player, maxBudget, maxSalary, minAge, maxAge
 
 		// Skip players outside age constraints
 		if minAge > 0 || maxAge > 0 {
-			playerAge, ageErr := strconv.Atoi(player.Age)
+			playerAge, ageErr := strconv.Atoi(player.Age())
 			if ageErr != nil {
 				continue // Skip players with unparseable age
 			}
@@ -192,13 +192,13 @@ func processBargainHunter(players []Player, maxBudget, maxSalary, minAge, maxAge
 		}
 
 		// Skip players below minimum overall
-		if minOverall > 0 && int64(player.Overall) < minOverall {
+		if minOverall > 0 && int64(player.Overall()) < minOverall {
 			continue
 		}
 
 		// Calculate value score using improved algorithm
 		var valueScore float64
-		overall := float64(player.Overall)
+		overall := float64(player.Overall())
 		transferValueMillions := float64(player.TransferValueAmount) / 1000000.0
 
 		// Prevent division by zero

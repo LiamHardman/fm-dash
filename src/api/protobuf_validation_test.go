@@ -19,7 +19,7 @@ func TestProtobufStorageValidation(t *testing.T) {
 
 	// Test data integrity between JSON and Protobuf storage
 	testData := []Player{
-		Player{
+		newPlayer(PlayerFields{
 			UID:             12345,
 			Name:            "Test Player",
 			Position:        "GK",
@@ -31,7 +31,7 @@ func TestProtobufStorageValidation(t *testing.T) {
 			Overall:         15,
 			ParsedPositions: []string{"GK"},
 			ShortPositions:  []string{"GK"},
-		}.WithMaps(PlayerMaps{Raw: map[string]string{
+		}).WithMaps(PlayerMaps{Raw: map[string]string{
 			"Ability":   "15",
 			"Potential": "18",
 		}, Attrs: map[string]int{
@@ -143,8 +143,8 @@ func validateDataIntegrity(t *testing.T, backend string, original []Player, retr
 			t.Errorf("%s: Player %d Name mismatch: original=%s, retrieved=%s", backend, i, originalPlayer.Name, retrievedPlayer.Name)
 		}
 
-		if originalPlayer.Position != retrievedPlayer.Position {
-			t.Errorf("%s: Player %d Position mismatch: original=%s, retrieved=%s", backend, i, originalPlayer.Position, retrievedPlayer.Position)
+		if originalPlayer.Position() != retrievedPlayer.Position() {
+			t.Errorf("%s: Player %d Position mismatch: original=%s, retrieved=%s", backend, i, originalPlayer.Position(), retrievedPlayer.Position())
 		}
 
 		// Overall is intentionally recalculated from role-based ratings by
@@ -161,8 +161,8 @@ func validateDataIntegrity(t *testing.T, backend string, original []Player, retr
 		}
 
 		// Check slices
-		if len(originalPlayer.ParsedPositions) != len(retrievedPlayer.ParsedPositions) {
-			t.Errorf("%s: Player %d ParsedPositions count mismatch: original=%d, retrieved=%d", backend, i, len(originalPlayer.ParsedPositions), len(retrievedPlayer.ParsedPositions))
+		if len(originalPlayer.ParsedPositions()) != len(retrievedPlayer.ParsedPositions()) {
+			t.Errorf("%s: Player %d ParsedPositions count mismatch: original=%d, retrieved=%d", backend, i, len(originalPlayer.ParsedPositions()), len(retrievedPlayer.ParsedPositions()))
 		}
 	}
 
@@ -178,8 +178,8 @@ func comparePlayerData(t *testing.T, jsonPlayer, protobufPlayer Player) {
 		t.Errorf("Cross-backend Name mismatch: JSON=%s, Protobuf=%s", jsonPlayer.Name, protobufPlayer.Name)
 	}
 
-	if jsonPlayer.Overall != protobufPlayer.Overall {
-		t.Errorf("Cross-backend Overall mismatch: JSON=%d, Protobuf=%d", jsonPlayer.Overall, protobufPlayer.Overall)
+	if jsonPlayer.Overall() != protobufPlayer.Overall() {
+		t.Errorf("Cross-backend Overall mismatch: JSON=%d, Protobuf=%d", jsonPlayer.Overall(), protobufPlayer.Overall())
 	}
 
 	// Compare attributes
@@ -206,7 +206,7 @@ func comparePlayerData(t *testing.T, jsonPlayer, protobufPlayer Player) {
 // TestProtobufConversionDirectly tests the protobuf conversion functions directly
 func TestProtobufConversionDirectly(t *testing.T) {
 	// Test player conversion
-	originalPlayer := Player{
+	originalPlayer := newPlayer(PlayerFields{
 		UID:             67890,
 		Name:            "Direct Test Player",
 		Position:        "D (C)",
@@ -216,7 +216,7 @@ func TestProtobufConversionDirectly(t *testing.T) {
 		Overall:         16,
 		ParsedPositions: []string{"DC"},
 		ShortPositions:  []string{"DC"},
-	}.WithMaps(PlayerMaps{Raw: map[string]string{
+	}).WithMaps(PlayerMaps{Raw: map[string]string{
 		"Personality": "Balanced",
 		"Media":       "Evasive",
 	}, Attrs: map[string]int{
@@ -248,8 +248,8 @@ func TestProtobufConversionDirectly(t *testing.T) {
 		t.Errorf("Name conversion failed: original=%s, converted=%s", originalPlayer.Name, convertedPlayer.Name)
 	}
 
-	if originalPlayer.Overall != convertedPlayer.Overall {
-		t.Errorf("Overall conversion failed: original=%d, converted=%d", originalPlayer.Overall, convertedPlayer.Overall)
+	if originalPlayer.Overall() != convertedPlayer.Overall() {
+		t.Errorf("Overall conversion failed: original=%d, converted=%d", originalPlayer.Overall(), convertedPlayer.Overall())
 	}
 
 	// Test attributes
@@ -269,7 +269,7 @@ func TestProtobufSerializationSize(t *testing.T) {
 	// Create test data
 	players := make([]Player, 10)
 	for i := 0; i < 10; i++ {
-		players[i] = Player{
+		players[i] = newPlayer(PlayerFields{
 			UID:             int64(i + 1000),
 			Name:            fmt.Sprintf("Size Test Player %d", i),
 			Position:        "M (C)",
@@ -279,7 +279,7 @@ func TestProtobufSerializationSize(t *testing.T) {
 			Overall:         15 + i,
 			ParsedPositions: []string{"MC"},
 			ShortPositions:  []string{"MC"},
-		}.WithMaps(PlayerMaps{Raw: map[string]string{
+		}).WithMaps(PlayerMaps{Raw: map[string]string{
 			"Personality": "Balanced",
 			"Media":       "Evasive",
 			"Ability":     fmt.Sprintf("%d", 15+i),

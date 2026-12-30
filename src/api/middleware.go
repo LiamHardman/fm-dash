@@ -358,14 +358,22 @@ var playerListZstdPool = sync.Pool{
 	},
 }
 
-// playerListBody reports whether r answers with a whole player list: GET /api/players/{id}
-// or the upload echo.
+// playerListPaths are the endpoints that answer with many players of a Dataset.
+var playerListPaths = []string{
+	"/api/players/", "/api/player-query/", "/api/performance-players/", "/api/scouting/", "/api/save-analysis/",
+}
+
+// playerListBody reports whether r answers with many players: a list, or the upload echo.
 func playerListBody(r *http.Request) bool {
 	if r.URL.Path == "/api/upload" {
 		return r.Method == http.MethodPost
 	}
-	rest, ok := strings.CutPrefix(r.URL.Path, "/api/players/")
-	return ok && rest != "" && !strings.Contains(rest, "/")
+	for _, prefix := range playerListPaths {
+		if rest, ok := strings.CutPrefix(r.URL.Path, prefix); ok {
+			return rest != "" && !strings.Contains(rest, "/")
+		}
+	}
+	return false
 }
 
 // acceptsEncoding reports whether an Accept-Encoding value lists coding without q=0.

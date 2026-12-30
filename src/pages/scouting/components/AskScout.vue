@@ -12,7 +12,7 @@
       :report="report"
       :budget="reportBudget"
       :team="team.club"
-      :players="players"
+      :players="reportPlayers"
       :currency-symbol="currencySymbol"
       :dataset-id="datasetId"
       @open="$emit('open', $event)"
@@ -95,6 +95,7 @@
 <script>
 import { computed, defineComponent, inject, reactive, ref, shallowRef } from 'vue'
 import { useSelectStyle } from '../../../composables/useSelectStyle'
+import { fetchPlayersByUid } from '../../../services/datasetPlayers'
 import { useUiStore } from '../../../stores/uiStore'
 import { apiUrl } from '../../../utils/apiEndpoint'
 import { llmRequestHeaders } from '../../../utils/llmHeaders'
@@ -171,7 +172,6 @@ export default defineComponent({
     wage: { type: Number, default: null },
     maxFee: { type: Number, required: true },
     maxWage: { type: Number, required: true },
-    players: { type: Array, required: true },
     currencySymbol: { type: String, required: true },
   },
   emits: ['open', 'compare'],
@@ -182,6 +182,7 @@ export default defineComponent({
     const report = shallowRef(null)
     const reportView = ref(null)
     const reportBudget = shallowRef(null)
+    const reportPlayers = shallowRef(new Map()) // those the report names, by uid
     const brief = reactive({
       squadStatus: 'regular_starter',
       positions: [],
@@ -198,6 +199,23 @@ export default defineComponent({
       if (props.fee === 0 || props.wage === 0) return 'The scout needs a fee and a wage above zero.'
       return ''
     })
+
+    // The texts of the report stand on their own when the players cannot be loaded.
+    async function loadReportPlayers() {
+      const uids = report.value.recommendations
+        .flatMap((r) => [
+          r.mainPick,
+          r.closestSquadPlayer,
+          ...(r.runnersUp || []),
+          ...(r.playersConsidered || []),
+        ])
+        .flatMap((named) => named?.uid ?? [])
+      try {
+        reportPlayers.value = await fetchPlayersByUid(props.datasetId, uids)
+      } catch (e) {
+        console.error('The players of the report could not be loaded', e)
+      }
+    }
 
     async function ask() {
       if (blocker.value || phase.value === 'loading') return
@@ -236,6 +254,7 @@ export default defineComponent({
           done: (data) => {
             answered = true
             if (data?.recommendations?.length) {
+              reportPlayers.value = new Map()
               report.value = data
               reportBudget.value = budget
             } else fail('The scout found nobody to recommend. Try a wider brief.')
@@ -245,6 +264,7 @@ export default defineComponent({
             fail(payload.message || 'Something went wrong.')
           },
         })
+        if (report.value && !error.value) await loadReportPlayers()
         if (!answered) fail('The scout stopped before answering. Try again.')
       } catch (e) {
         console.error('Asking the scout failed', e)
@@ -267,6 +287,7 @@ export default defineComponent({
       reportView,
       openBeside: (player, step) => reportView.value?.openBeside(player, step),
       reportBudget,
+      reportPlayers,
       brief,
       addPosition,
       blocker,

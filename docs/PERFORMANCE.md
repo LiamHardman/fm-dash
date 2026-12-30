@@ -52,7 +52,7 @@ curl http://localhost:8092/api/debug/memory/analysis
 - **CI enforces a size budget** for the scripts and styles that every page loads: `node scripts/check-bundle-size.mjs`, after `npm run build`. Prefer loading code on demand to raising the budget.
 - **Brotli and gzip files are built ahead** and served by nginx (`brotli_static`, `gzip_static`).
 - **File names contain a hash**, so browsers keep them for a year without asking again (`immutable`). `index.html` and `config.js` are always revalidated.
-- **Pages share one player list.** Use `playerStore.ensurePlayers`, which only downloads it when another Dataset is loaded.
+- **No page loads every player.** `playerStore.openDataset` loads a summary, and `src/services/datasetPlayers.js` asks for the players a page shows: the server filters and sorts ([API.md](API.md#players)). Calculations over everyone belong on the server too, as in `src/api/scouting.go`. Put new per-player data in the player's details, not in the lists.
 - **Save files are decompressed by WebAssembly** (`src/utils/fmSave/zstd.js`), with fzstd as the fallback.
 - **Career history comes after the players.** A save import is usable once the player table is uploaded; the worker then reads careers, the user's own team first.
 - **A save import can be a part of the save.** The user can import only the best 50%, 25% or 10% of players besides their own club, and careers for their team only. On a save with 324,000 players, the best 10% took 8 s to import in Chromium, and everyone 31 s.

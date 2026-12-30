@@ -18,9 +18,9 @@ func TestCreateConcurrentLeagueProcessor(t *testing.T) {
 	// Test functionality with sample data
 	ctx := context.Background()
 	testPlayers := []Player{
-		{Name: "Player1", Division: "League1", Overall: 75},
-		{Name: "Player2", Division: "League1", Overall: 80},
-		{Name: "Player3", Division: "League2", Overall: 85},
+		newPlayer(PlayerFields{Name: "Player1", Division: "League1", Overall: 75}),
+		newPlayer(PlayerFields{Name: "Player2", Division: "League1", Overall: 80}),
+		newPlayer(PlayerFields{Name: "Player3", Division: "League2", Overall: 85}),
 	}
 
 	leagues := processor.ProcessLeaguesAsync(ctx, testPlayers)
@@ -44,32 +44,32 @@ func TestProcessLeaguesAsync(t *testing.T) {
 
 	// Arsenal players (Premier League)
 	for i := 1; i <= 11; i++ {
-		testPlayers = append(testPlayers, Player{
+		testPlayers = append(testPlayers, newPlayer(PlayerFields{
 			Name:     fmt.Sprintf("Arsenal Player %d", i),
 			Division: "Premier League",
 			Club:     "Arsenal",
 			Overall:  75 + i,
-		})
+		}))
 	}
 
 	// Chelsea players (Premier League)
 	for i := 1; i <= 11; i++ {
-		testPlayers = append(testPlayers, Player{
+		testPlayers = append(testPlayers, newPlayer(PlayerFields{
 			Name:     fmt.Sprintf("Chelsea Player %d", i),
 			Division: "Premier League",
 			Club:     "Chelsea",
 			Overall:  80 + i,
-		})
+		}))
 	}
 
 	// Leeds United players (Championship)
 	for i := 1; i <= 11; i++ {
-		testPlayers = append(testPlayers, Player{
+		testPlayers = append(testPlayers, newPlayer(PlayerFields{
 			Name:     fmt.Sprintf("Leeds Player %d", i),
 			Division: "Championship",
 			Club:     "Leeds United",
 			Overall:  70 + i,
-		})
+		}))
 	}
 
 	leagues := processor.ProcessLeaguesAsync(ctx, testPlayers)
@@ -103,38 +103,38 @@ func TestConcurrentProcessing(t *testing.T) {
 
 	// Team1 players (League1)
 	for i := 1; i <= 11; i++ {
-		testPlayers = append(testPlayers, Player{
+		testPlayers = append(testPlayers, newPlayer(PlayerFields{
 			Name:           fmt.Sprintf("Team1 Player %d", i),
 			Division:       "League1",
 			Club:           "Team1",
 			Position:       "ST",
 			ShortPositions: []string{"ST"},
 			Overall:        75 + i,
-		})
+		}))
 	}
 
 	// Team2 players (League1)
 	for i := 1; i <= 11; i++ {
-		testPlayers = append(testPlayers, Player{
+		testPlayers = append(testPlayers, newPlayer(PlayerFields{
 			Name:           fmt.Sprintf("Team2 Player %d", i),
 			Division:       "League1",
 			Club:           "Team2",
 			Position:       "GK",
 			ShortPositions: []string{"GK"},
 			Overall:        80 + i,
-		})
+		}))
 	}
 
 	// Team3 players (League2)
 	for i := 1; i <= 11; i++ {
-		testPlayers = append(testPlayers, Player{
+		testPlayers = append(testPlayers, newPlayer(PlayerFields{
 			Name:           fmt.Sprintf("Team3 Player %d", i),
 			Division:       "League2",
 			Club:           "Team3",
 			Position:       "ST",
 			ShortPositions: []string{"ST"},
 			Overall:        85 + i,
-		})
+		}))
 	}
 
 	// Run multiple operations concurrently

@@ -30,10 +30,10 @@ type referencedPlayer struct {
 
 func newReferencedPlayer(p *Player) *referencedPlayer {
 	return &referencedPlayer{
-		UID: p.UID, Name: p.Name, Age: p.Age, Club: p.Club,
-		Position: p.Position, ParsedPositions: p.ParsedPositions, Overall: p.Overall,
-		TransferValue: p.TransferValue, TransferValueAmount: p.TransferValueAmount,
-		Wage: p.Wage, WageAmount: p.WageAmount,
+		UID: p.UID, Name: p.Name, Age: p.Age(), Club: p.Club(),
+		Position: p.Position(), ParsedPositions: p.ParsedPositions(), Overall: p.Overall(),
+		TransferValue: p.TransferValue(), TransferValueAmount: p.TransferValueAmount,
+		Wage: p.Wage(), WageAmount: p.WageAmount,
 	}
 }
 

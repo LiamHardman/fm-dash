@@ -12,7 +12,6 @@ import (
 
 // MemoryOptimizationConfig controls which optimizations to use
 type MemoryOptimizationConfig struct {
-	UseStringInterning  bool // Enable string interning
 	UseOptimizedStructs bool // Use OptimizedPlayer struct
 	UseCopyOnWrite      bool // Use copy-on-write for operations
 	UseObjectPooling    bool // Use object pools
@@ -25,7 +24,6 @@ var memOptConfig MemoryOptimizationConfig
 // DefaultMemoryOptimizationConfig returns recommended settings
 func DefaultMemoryOptimizationConfig() MemoryOptimizationConfig {
 	return MemoryOptimizationConfig{
-		UseStringInterning:  true,
 		UseOptimizedStructs: true,  // ENABLED - provides significant memory savings (~66% reduction)
 		UseCopyOnWrite:      false, // Keep disabled - race conditions and overhead
 		UseObjectPooling:    true,  // ENABLED - reduces GC pressure with proper lifecycle management
@@ -35,13 +33,12 @@ func DefaultMemoryOptimizationConfig() MemoryOptimizationConfig {
 
 // MemoryStats tracks memory usage statistics
 type MemoryStats struct {
-	TotalAllocMB      float64
-	SysMemoryMB       float64
-	NumGC             uint32
-	GCPauseMS         float64
-	PlayerMemoryMB    float64
-	StringInterningMB float64
-	LastUpdated       time.Time
+	TotalAllocMB   float64
+	SysMemoryMB    float64
+	NumGC          uint32
+	GCPauseMS      float64
+	PlayerMemoryMB float64
+	LastUpdated    time.Time
 }
 
 var (
@@ -51,7 +48,6 @@ var (
 // SetMemoryOptimizationConfig updates the global configuration
 func SetMemoryOptimizationConfig(ctx context.Context, config MemoryOptimizationConfig) {
 	logDebug(ctx, "Updating memory optimization configuration",
-		"string_interning", config.UseStringInterning,
 		"optimized_structs", config.UseOptimizedStructs,
 		"copy_on_write", config.UseCopyOnWrite,
 		"object_pooling", config.UseObjectPooling,
@@ -84,14 +80,13 @@ func GetCurrentMemoryStats() MemoryStats {
 
 // MemoryOptimizationReport generates a comprehensive memory optimization report
 type MemoryOptimizationReport struct {
-	PlayerCount                int                         `json:"player_count"`
-	EstimatedOriginalMemoryMB  float64                     `json:"estimated_original_memory_mb"`
-	EstimatedOptimizedMemoryMB float64                     `json:"estimated_optimized_memory_mb"`
-	EstimatedSavingsPercent    float64                     `json:"estimated_savings_percent"`
-	StringInterningStats       map[string]map[string]int64 `json:"string_interning_stats"`
-	CurrentMemoryStats         MemoryStats                 `json:"current_memory_stats"`
-	OptimizationsEnabled       MemoryOptimizationConfig    `json:"optimizations_enabled"`
-	GeneratedAt                time.Time                   `json:"generated_at"`
+	PlayerCount                int                      `json:"player_count"`
+	EstimatedOriginalMemoryMB  float64                  `json:"estimated_original_memory_mb"`
+	EstimatedOptimizedMemoryMB float64                  `json:"estimated_optimized_memory_mb"`
+	EstimatedSavingsPercent    float64                  `json:"estimated_savings_percent"`
+	CurrentMemoryStats         MemoryStats              `json:"current_memory_stats"`
+	OptimizationsEnabled       MemoryOptimizationConfig `json:"optimizations_enabled"`
+	GeneratedAt                time.Time                `json:"generated_at"`
 }
 
 // GenerateMemoryOptimizationReport creates a detailed optimization report
@@ -103,7 +98,6 @@ func GenerateMemoryOptimizationReport(players []Player) MemoryOptimizationReport
 		EstimatedOriginalMemoryMB:  originalMB,
 		EstimatedOptimizedMemoryMB: optimizedMB,
 		EstimatedSavingsPercent:    savingsPercent,
-		StringInterningStats:       GetSafeStringInterningStats(),
 		CurrentMemoryStats:         GetCurrentMemoryStats(),
 		OptimizationsEnabled:       memoryOptConfig,
 		GeneratedAt:                time.Now(),
@@ -138,11 +132,11 @@ func GetMemoryOptimizationHandler() func(w http.ResponseWriter, r *http.Request)
 		if totalPlayers == 0 {
 			logDebug(ctx, "No real player data found, using sample data for estimation")
 			// Create a representative sample for estimation
-			samplePlayers = []Player{Player{
+			samplePlayers = []Player{newPlayer(PlayerFields{
 				UID: 123456789, Name: "Sample Player", Position: "Centre Back",
 				Age: "25", Club: "Sample FC", Division: "Premier League",
 				Nationality: "England",
-			}.WithMaps(PlayerMaps{Raw: make(map[string]string, 100), Attrs: make(map[string]int, 100)})}
+			}).WithMaps(PlayerMaps{Raw: make(map[string]string, 100), Attrs: make(map[string]int, 100)})}
 			totalPlayers = 10000 // Estimate for 10k players
 		}
 
@@ -183,7 +177,6 @@ func InitializeMemoryOptimizations() {
 	}
 
 	logDebug(ctx, "Memory optimizations initialized successfully",
-		"string_interning", config.UseStringInterning,
 		"optimized_structs", config.UseOptimizedStructs,
 		"copy_on_write", config.UseCopyOnWrite,
 		"object_pooling", config.UseObjectPooling,

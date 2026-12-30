@@ -94,7 +94,7 @@ func TestParserPreservesPlayerMetadataAtEveryStage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p.Players[1].Division != "League B" || p.Players[1].BasedIn != "Country B" {
+		if p.Players[1].Division() != "League B" || p.Players[1].BasedIn() != "Country B" {
 			t.Errorf("%s rewrites source metadata: %+v", stage, p.Players[1])
 		}
 	}
@@ -131,9 +131,9 @@ func TestMonetaryValuesRoundToWholeCurrencyUnits(t *testing.T) {
 
 func TestTeamAggregationPreservesSourceMetadata(t *testing.T) {
 	players := []Player{
-		{Name: "Loan", Club: "Example", Division: "Other", BasedIn: "Elsewhere"},
-		{Name: "First", Club: "Example", Division: "Home", BasedIn: "Here"},
-		{Name: "Second", Club: "Example", Division: "Home", BasedIn: "Here"},
+		newPlayer(PlayerFields{Name: "Loan", Club: "Example", Division: "Other", BasedIn: "Elsewhere"}),
+		newPlayer(PlayerFields{Name: "First", Club: "Example", Division: "Home", BasedIn: "Here"}),
+		newPlayer(PlayerFields{Name: "Second", Club: "Example", Division: "Home", BasedIn: "Here"}),
 	}
 	before := make([]Player, len(players))
 	copy(before, players)
@@ -141,7 +141,7 @@ func TestTeamAggregationPreservesSourceMetadata(t *testing.T) {
 	if len(teams) != 1 || teams[0].PlayerCount != 3 {
 		t.Fatalf("club aggregation split loan rows: %+v", teams)
 	}
-	if teams[0].Players[0].Division != "Other" {
+	if teams[0].Players[0].Division() != "Other" {
 		t.Error("team player response lost source Division")
 	}
 	leagues := CreateConcurrentLeagueProcessor(1).ProcessLeaguesAsync(context.Background(), players)
@@ -176,7 +176,7 @@ func TestStoragePreservesPlayerSourceMetadata(t *testing.T) {
 		t.Fatal("stored Dataset is unavailable")
 	}
 	for _, players := range [][]Player{stored, served} {
-		if players[1].Division != "League B" || players[1].BasedIn != "Country B" {
+		if players[1].Division() != "League B" || players[1].BasedIn() != "Country B" {
 			t.Error("storage rewrote source metadata")
 		}
 	}

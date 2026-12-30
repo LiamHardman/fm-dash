@@ -58,7 +58,7 @@ func (b *responseBuffer) Write(data []byte) (int, error) {
 func playerFacePicture(ctx context.Context, p *Player) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, playerFaceTimeout)
 	defer cancel()
-	query := url.Values{"uid": {strconv.FormatInt(p.UID, 10)}, "nationality": {p.NationalityFIFACode}}
+	query := url.Values{"uid": {strconv.FormatInt(p.UID, 10)}, "nationality": {p.NationalityFIFACode()}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "/api/faces?"+query.Encode(), http.NoBody)
 	if err != nil {
 		return nil, err

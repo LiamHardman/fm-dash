@@ -3,23 +3,23 @@ package main
 import "testing"
 
 func nationTestPlayer(uid int64, name string, positions []string, overall int) Player {
-	return Player{
+	return newPlayer(PlayerFields{
 		UID:            uid,
 		Name:           name,
 		Nationality:    "England",
 		ShortPositions: positions,
 		Overall:        overall,
-	}
+	})
 }
 
 func TestSelectTopNationPlayersCapsAndDedupesPositionPool(t *testing.T) {
 	players := []Player{
-		{UID: 1, Name: "Keeper 1", Nationality: "England", ShortPositions: []string{"GK"}, Overall: 80},
-		{UID: 2, Name: "Keeper 2", Nationality: "England", ShortPositions: []string{"GK"}, Overall: 79},
-		{UID: 3, Name: "Centre Back", Nationality: "England", ShortPositions: []string{"DC"}, Overall: 82},
-		{UID: 4, Name: "Versatile Mid", Nationality: "England", ShortPositions: []string{"MC", "AMC"}, Overall: 85},
-		{UID: 5, Name: "Striker", Nationality: "England", ShortPositions: []string{"ST"}, Overall: 88},
-		{UID: 6, Name: "Other Nation", Nationality: "France", ShortPositions: []string{"ST"}, Overall: 99},
+		newPlayer(PlayerFields{UID: 1, Name: "Keeper 1", Nationality: "England", ShortPositions: []string{"GK"}, Overall: 80}),
+		newPlayer(PlayerFields{UID: 2, Name: "Keeper 2", Nationality: "England", ShortPositions: []string{"GK"}, Overall: 79}),
+		newPlayer(PlayerFields{UID: 3, Name: "Centre Back", Nationality: "England", ShortPositions: []string{"DC"}, Overall: 82}),
+		newPlayer(PlayerFields{UID: 4, Name: "Versatile Mid", Nationality: "England", ShortPositions: []string{"MC", "AMC"}, Overall: 85}),
+		newPlayer(PlayerFields{UID: 5, Name: "Striker", Nationality: "England", ShortPositions: []string{"ST"}, Overall: 88}),
+		newPlayer(PlayerFields{UID: 6, Name: "Other Nation", Nationality: "France", ShortPositions: []string{"ST"}, Overall: 99}),
 	}
 
 	selected := selectTopNationPlayers(players, "England", 4)
@@ -30,8 +30,8 @@ func TestSelectTopNationPlayersCapsAndDedupesPositionPool(t *testing.T) {
 
 	seen := map[int64]bool{}
 	for _, player := range selected {
-		if player.Nationality != "England" {
-			t.Fatalf("selected player from wrong nation: %s", player.Nationality)
+		if player.Nationality() != "England" {
+			t.Fatalf("selected player from wrong nation: %s", player.Nationality())
 		}
 		if seen[player.UID] {
 			t.Fatalf("selected duplicate player UID %d", player.UID)
@@ -72,7 +72,7 @@ func TestSelectTopNationPlayersPreservesBestFormationDepth(t *testing.T) {
 
 	counts := map[string]int{}
 	for _, player := range selected {
-		for _, position := range player.ShortPositions {
+		for _, position := range player.ShortPositions() {
 			counts[position]++
 		}
 	}
@@ -96,7 +96,7 @@ func TestSelectTopNationPlayersPreservesBestFormationDepth(t *testing.T) {
 
 func TestSelectTopNationPlayersReturnsEmptyForUnknownNation(t *testing.T) {
 	selected := selectTopNationPlayers([]Player{
-		{UID: 1, Name: "Keeper", Nationality: "England", ShortPositions: []string{"GK"}, Overall: 80},
+		newPlayer(PlayerFields{UID: 1, Name: "Keeper", Nationality: "England", ShortPositions: []string{"GK"}, Overall: 80}),
 	}, "France", 35)
 
 	if len(selected) != 0 {

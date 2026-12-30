@@ -301,18 +301,18 @@ func TestDatasetDataToProto(t *testing.T) {
 			name: "valid dataset conversion",
 			dataset: &PlayerDataWithCurrency{
 				Players: []Player{
-					{
+					newPlayer(PlayerFields{
 						UID:      1,
 						Name:     "Player 1",
 						Position: "ST",
 						Overall:  80,
-					},
-					{
+					}),
+					newPlayer(PlayerFields{
 						UID:      2,
 						Name:     "Player 2",
 						Position: "CM",
 						Overall:  75,
-					},
+					}),
 				},
 				CurrencySymbol: "£",
 			},
@@ -438,7 +438,7 @@ func TestDatasetDataFromProto(t *testing.T) {
 func TestRoundTripConversion(t *testing.T) {
 	ctx := context.Background()
 
-	original := ptrTo(Player{
+	original := ptrTo(newPlayer(PlayerFields{
 		UID:             99999,
 		Name:            "Round Trip Player",
 		Position:        "RW",
@@ -449,7 +449,7 @@ func TestRoundTripConversion(t *testing.T) {
 		PAC:             95,
 		SHO:             82,
 		PAS:             78,
-	}.WithRoles([]RoleOverallScore{
+	}).WithRoles([]RoleOverallScore{
 		{RoleName: "Winger", Score: 90},
 		{RoleName: "Inside Forward", Score: 85},
 	}).WithMaps(PlayerMaps{Raw: map[string]string{
@@ -594,25 +594,25 @@ func TestPlayerEdgeCases(t *testing.T) {
 	}{
 		{
 			name: "player with nil maps",
-			player: ptrTo(Player{
+			player: ptrTo(newPlayer(PlayerFields{
 				UID:             1,
 				Name:            "Test Player",
 				ParsedPositions: nil,
-			}.WithRoles(nil).WithMaps(PlayerMaps{Raw: nil, Attrs: nil, Stats: nil, Percentiles: nil})),
+			}).WithRoles(nil).WithMaps(PlayerMaps{Raw: nil, Attrs: nil, Stats: nil, Percentiles: nil})),
 			wantErr: false,
 		},
 		{
 			name: "player with empty maps",
-			player: ptrTo(Player{
+			player: ptrTo(newPlayer(PlayerFields{
 				UID:             2,
 				Name:            "Empty Maps Player",
 				ParsedPositions: []string{},
-			}.WithRoles([]RoleOverallScore{}).WithMaps(PlayerMaps{Raw: make(map[string]string), Attrs: make(map[string]int), Stats: make(map[string]float64), Percentiles: make(map[string]map[string]float64)})),
+			}).WithRoles([]RoleOverallScore{}).WithMaps(PlayerMaps{Raw: make(map[string]string), Attrs: make(map[string]int), Stats: make(map[string]float64), Percentiles: make(map[string]map[string]float64)})),
 			wantErr: false,
 		},
 		{
 			name: "player with extreme values",
-			player: &Player{
+			player: new(newPlayer(PlayerFields{
 				UID:                 math.MaxInt64,
 				Name:                strings.Repeat("X", 500),
 				TransferValueAmount: math.MaxInt64,
@@ -620,17 +620,17 @@ func TestPlayerEdgeCases(t *testing.T) {
 				PAC:                 math.MaxInt32,
 				SHO:                 math.MinInt32,
 				Overall:             -100,
-			},
+			})),
 			wantErr: false,
 		},
 		{
 			name: "player with special characters",
-			player: ptrTo(Player{
+			player: ptrTo(newPlayer(PlayerFields{
 				UID:         3,
 				Name:        "Jürgen Müller-Øvergård 中文名字 🏆⚽",
 				Club:        "FC Zürich-München",
 				Nationality: "España/Deutschland",
-			}.WithMaps(PlayerMaps{Raw: map[string]string{
+			}).WithMaps(PlayerMaps{Raw: map[string]string{
 				"Técnica":    "18",
 				"Velocità":   "16",
 				"力量":         "14",
@@ -796,7 +796,7 @@ func TestLargeDatasetConversion(t *testing.T) {
 	// Create a large dataset with many players
 	players := make([]Player, 1000)
 	for i := 0; i < 1000; i++ {
-		players[i] = Player{
+		players[i] = newPlayer(PlayerFields{
 			UID:             int64(i + 1),
 			Name:            "Player " + strings.Repeat("X", i%50+1),
 			Position:        []string{"ST", "CM", "CB", "GK"}[i%4],
@@ -807,7 +807,7 @@ func TestLargeDatasetConversion(t *testing.T) {
 			PAC:             i % 20,
 			SHO:             (i + 5) % 20,
 			PAS:             (i + 10) % 20,
-		}.WithRoles([]RoleOverallScore{
+		}).WithRoles([]RoleOverallScore{
 			{RoleName: "Primary", Score: i % 100},
 			{RoleName: "Secondary", Score: (i + 10) % 100},
 		}).WithMaps(PlayerMaps{Raw: map[string]string{
@@ -884,7 +884,7 @@ func TestCompleteRoundTripIntegrity(t *testing.T) {
 	ctx := context.Background()
 
 	// Create a comprehensive test player with all possible field types
-	original := ptrTo(Player{
+	original := ptrTo(newPlayer(PlayerFields{
 		UID:                 123456789,
 		Name:                "Comprehensive Test Player",
 		Position:            "CAM",
@@ -919,7 +919,7 @@ func TestCompleteRoundTripIntegrity(t *testing.T) {
 		BestRoleOverall:     "Advanced Playmaker (Support)",
 		TransferValueAmount: 50000000,
 		WageAmount:          200000,
-	}.WithRoles([]RoleOverallScore{
+	}).WithRoles([]RoleOverallScore{
 		{RoleName: "Advanced Playmaker (Support)", Score: 89},
 		{RoleName: "Advanced Playmaker (Attack)", Score: 87},
 		{RoleName: "Attacking Midfielder (Support)", Score: 86},
@@ -1013,8 +1013,8 @@ func TestCompleteRoundTripIntegrity(t *testing.T) {
 	if converted.Name != original.Name {
 		t.Errorf("Name mismatch: got %v, want %v", converted.Name, original.Name)
 	}
-	if converted.Position != original.Position {
-		t.Errorf("Position mismatch: got %v, want %v", converted.Position, original.Position)
+	if converted.Position() != original.Position() {
+		t.Errorf("Position mismatch: got %v, want %v", converted.Position(), original.Position())
 	}
 	if converted.AttributeMasked != original.AttributeMasked {
 		t.Errorf("AttributeMasked mismatch: got %v, want %v", converted.AttributeMasked, original.AttributeMasked)
@@ -1037,8 +1037,8 @@ func TestCompleteRoundTripIntegrity(t *testing.T) {
 	}
 
 	// Verify slices
-	if !reflect.DeepEqual(converted.ParsedPositions, original.ParsedPositions) {
-		t.Errorf("ParsedPositions mismatch: got %v, want %v", converted.ParsedPositions, original.ParsedPositions)
+	if !reflect.DeepEqual(converted.ParsedPositions(), original.ParsedPositions()) {
+		t.Errorf("ParsedPositions mismatch: got %v, want %v", converted.ParsedPositions(), original.ParsedPositions())
 	}
 
 	// Verify all individual stats
@@ -1046,13 +1046,13 @@ func TestCompleteRoundTripIntegrity(t *testing.T) {
 		name      string
 		got, want int
 	}{
-		{"PAC", converted.PAC, original.PAC},
-		{"SHO", converted.SHO, original.SHO},
-		{"PAS", converted.PAS, original.PAS},
-		{"DRI", converted.DRI, original.DRI},
-		{"DEF", converted.DEF, original.DEF},
-		{"PHY", converted.PHY, original.PHY},
-		{"Overall", converted.Overall, original.Overall},
+		{"PAC", converted.PAC(), original.PAC()},
+		{"SHO", converted.SHO(), original.SHO()},
+		{"PAS", converted.PAS(), original.PAS()},
+		{"DRI", converted.DRI(), original.DRI()},
+		{"DEF", converted.DEF(), original.DEF()},
+		{"PHY", converted.PHY(), original.PHY()},
+		{"Overall", converted.Overall(), original.Overall()},
 	}
 
 	for _, stat := range statsToCheck {

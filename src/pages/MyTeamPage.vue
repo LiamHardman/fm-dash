@@ -289,7 +289,6 @@
             :show="showClubPicker"
             :dataset-id="datasetId"
             :clubs="playerStore.uniqueClubs"
-            :players="playerStore.allPlayers"
             :initial-club="managedClub?.club ?? ''"
             :initial-division="managedClub?.division ?? ''"
             @close="showClubPicker = false"
@@ -323,6 +322,7 @@ import { getUnifiedRatingClass } from '../utils/colourSets'
 import { formatCurrency } from '../utils/currencyUtils'
 import { LazyPlayerDetailDialog as PlayerDetailDialog } from '../utils/lazyDialog'
 import { uidOf } from '../utils/playerFacts'
+import { playersFromList } from '../utils/playerList'
 import { inferGameYear, squadZipName } from '../utils/squadCardExport'
 import {
   expiringContracts,
@@ -408,8 +408,8 @@ export default {
         const { data } = await fetchTeamData(datasetId, 'team', stored.club, stored.division)
         if (!isCurrent()) return
         if (data.currency_symbol) playerStore.setCurrencySymbol(data.currency_symbol)
-        players.value = playerStore.processPlayersFromAPI(data.players)
-        loanedOut.value = playerStore.processPlayersFromAPI(data.loaned_out)
+        players.value = playersFromList(data.players)
+        loanedOut.value = playersFromList(data.loaned_out)
         team.value = {
           club: stored.club,
           division: stored.division || data.division,
@@ -546,15 +546,13 @@ export default {
       })
     }
 
-    // The picker lists every club in the Dataset, so it needs the full player list.
+    // The picker lists every club in the Dataset, which My Team itself does not load.
     const showClubPicker = ref(false)
     const openingPicker = ref(false)
     const openClubPicker = async () => {
       openingPicker.value = true
       try {
-        if (!playerStore.allPlayers.length) {
-          await playerStore.fetchPlayersByDatasetId(props.datasetId)
-        }
+        await playerStore.openDataset(props.datasetId)
         showClubPicker.value = true
       } catch (error) {
         $q.notify({

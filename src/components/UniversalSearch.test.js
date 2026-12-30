@@ -293,18 +293,14 @@ describe('UniversalSearch', () => {
 
   it('opens the player that was clicked, not a namesake', async () => {
     const wrapper = createWrapper()
-    const players = [
-      { uid: 1, name: 'John Doe', age: 25 },
-      { uid: 2, name: 'John Doe', age: 31 },
-    ]
-    playerStore.allPlayers = players
-    await nextTick()
-
+    const player = { uid: 1, name: 'John Doe', age: 25 }
+    fetchFullPlayerStats.mockResolvedValueOnce({ data: { player } })
     await wrapper.vm.handleResultClick({ type: 'player', uid: 1, name: 'John Doe' })
+    await flushPromises()
 
-    expect(wrapper.vm.playerForDetailView).toEqual(players[0])
+    expect(fetchFullPlayerStats).toHaveBeenCalledWith(playerStore.currentDatasetId, 1)
+    expect(wrapper.vm.playerForDetailView).toEqual(player)
     expect(wrapper.vm.showPlayerDetailDialog).toBe(true)
-    expect(fetchFullPlayerStats).not.toHaveBeenCalled()
   })
 
   it('opens team view in new tab when team result is clicked', async () => {
@@ -350,10 +346,9 @@ describe('UniversalSearch', () => {
     })
   })
 
-  it('fetches a player who is not in the list, which may still be loading', async () => {
+  it('shows the player of the last click, whichever is loaded first', async () => {
     const wrapper = createWrapper()
     playerStore.currentDatasetId = 'test-dataset-123'
-    playerStore.allPlayers = []
     let answerFirst
     fetchFullPlayerStats
       .mockReturnValueOnce(
@@ -378,7 +373,6 @@ describe('UniversalSearch', () => {
 
   it('says so when the player cannot be loaded', async () => {
     const wrapper = createWrapper()
-    playerStore.allPlayers = []
     const notify = vi.fn()
     Notify.create = notify
     fetchFullPlayerStats.mockRejectedValueOnce(new Error('HTTP 500'))

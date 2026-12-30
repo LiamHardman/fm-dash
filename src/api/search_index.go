@@ -123,35 +123,35 @@ func (si *SearchIndex) BuildIndex(players []Player) {
 		player := &players[i]
 		// Pre-compute and store lowercase strings
 		si.playerNames[i] = strings.ToLower(player.Name)
-		si.playerClubs[i] = strings.ToLower(player.Club)
-		si.playerPositions[i] = strings.ToLower(player.Position)
-		si.playerNationalities[i] = strings.ToLower(player.Nationality)
-		si.playerDivisions[i] = strings.ToLower(player.Division)
+		si.playerClubs[i] = strings.ToLower(player.Club())
+		si.playerPositions[i] = strings.ToLower(player.Position())
+		si.playerNationalities[i] = strings.ToLower(player.Nationality())
+		si.playerDivisions[i] = strings.ToLower(player.Division())
 
 		// Index player name
 		si.indexField(si.playerNames[i], i, si.nameIndex)
 		si.addToTrie(si.nameTrie, si.playerNames[i], i)
 
 		// Index club
-		if player.Club != "" {
+		if player.Club() != "" {
 			si.indexField(si.playerClubs[i], i, si.clubIndex)
 			si.addToTrie(si.clubTrie, si.playerClubs[i], i)
 		}
 
 		// Index position
-		if player.Position != "" {
+		if player.Position() != "" {
 			si.indexField(si.playerPositions[i], i, si.positionIndex)
 			si.addToTrie(si.positionTrie, si.playerPositions[i], i)
 		}
 
 		// Index nationality
-		if player.Nationality != "" {
+		if player.Nationality() != "" {
 			si.indexField(si.playerNationalities[i], i, si.nationalityIndex)
 			si.addToTrie(si.nationalityTrie, si.playerNationalities[i], i)
 		}
 
 		// Index division
-		if player.Division != "" {
+		if player.Division() != "" {
 			si.indexField(si.playerDivisions[i], i, si.divisionIndex)
 			si.addToTrie(si.divisionTrie, si.playerDivisions[i], i)
 		}
@@ -238,44 +238,44 @@ func (si *SearchIndex) addToTrie(root *TrieNode, term string, playerIndex int) {
 // buildAggregatedData builds team, league, and nation information
 func (si *SearchIndex) buildAggregatedData(player *Player, playerIndex int) {
 	// Build team data
-	if player.Club != "" {
-		if team, exists := si.teams[player.Club]; exists {
+	if player.Club() != "" {
+		if team, exists := si.teams[player.Club()]; exists {
 			team.Players = append(team.Players, playerIndex)
-			si.teams[player.Club] = team
+			si.teams[player.Club()] = team
 		} else {
-			si.teams[player.Club] = TeamInfo{
-				Name:     player.Club,
-				Division: player.Division,
+			si.teams[player.Club()] = TeamInfo{
+				Name:     player.Club(),
+				Division: player.Division(),
 				Players:  []int{playerIndex},
 			}
 		}
 	}
 
 	// Build league data
-	if player.Division != "" {
-		if league, exists := si.leagues[player.Division]; exists {
+	if player.Division() != "" {
+		if league, exists := si.leagues[player.Division()]; exists {
 			league.Players = append(league.Players, playerIndex)
-			if player.Club != "" {
+			if player.Club() != "" {
 				// Add team to league if not already present
 				teamExists := false
 				for _, team := range league.Teams {
-					if team == player.Club {
+					if team == player.Club() {
 						teamExists = true
 						break
 					}
 				}
 				if !teamExists {
-					league.Teams = append(league.Teams, player.Club)
+					league.Teams = append(league.Teams, player.Club())
 				}
 			}
-			si.leagues[player.Division] = league
+			si.leagues[player.Division()] = league
 		} else {
 			teams := make([]string, 0, 1)
-			if player.Club != "" {
-				teams = append(teams, player.Club)
+			if player.Club() != "" {
+				teams = append(teams, player.Club())
 			}
-			si.leagues[player.Division] = LeagueInfo{
-				Name:    player.Division,
+			si.leagues[player.Division()] = LeagueInfo{
+				Name:    player.Division(),
 				Players: []int{playerIndex},
 				Teams:   teams,
 			}
@@ -283,13 +283,13 @@ func (si *SearchIndex) buildAggregatedData(player *Player, playerIndex int) {
 	}
 
 	// Build nation data
-	if player.Nationality != "" {
-		if nation, exists := si.nations[player.Nationality]; exists {
+	if player.Nationality() != "" {
+		if nation, exists := si.nations[player.Nationality()]; exists {
 			nation.Players = append(nation.Players, playerIndex)
-			si.nations[player.Nationality] = nation
+			si.nations[player.Nationality()] = nation
 		} else {
-			si.nations[player.Nationality] = NationInfo{
-				Name:    player.Nationality,
+			si.nations[player.Nationality()] = NationInfo{
+				Name:    player.Nationality(),
 				Players: []int{playerIndex},
 			}
 		}
@@ -402,7 +402,7 @@ func bestNames[V any](entities map[string]V, queryLower string, matches func(str
 func topPlayerResults(players []Player, indices iter.Seq[int], limit int) []SearchResult {
 	compare := func(a, b int) int {
 		pa, pb := &players[a], &players[b]
-		if c := cmp.Compare(pb.Overall, pa.Overall); c != 0 {
+		if c := cmp.Compare(pb.Overall(), pa.Overall()); c != 0 {
 			return c
 		}
 		return cmp.Or(
@@ -424,7 +424,7 @@ func topPlayerResults(players []Player, indices iter.Seq[int], limit int) []Sear
 			Type:        "player",
 			Description: formatPlayerDescriptionFromPtr(player),
 			URL:         formatPlayerURLFromPtr(player),
-			Overall:     player.Overall,
+			Overall:     player.Overall(),
 		})
 	}
 	return results

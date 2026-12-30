@@ -69,13 +69,10 @@ export default defineComponent({
     const uiStore = useUiStore()
     const showCustomizeDialog = ref(false)
 
-    // If the dashboard is opened directly (e.g. a reload while on "/") the
-    // player store may not have hydrated allPlayers yet even though a
-    // dataset id is present -- reuse the same session-cache-aware loader
-    // DatasetPage relies on rather than duplicating its logic here.
     onMounted(() => {
-      if (playerStore.currentDatasetId && playerStore.allPlayers.length === 0) {
-        playerStore.loadFromSessionStorage()
+      // The widgets say so when it cannot be loaded.
+      if (playerStore.currentDatasetId) {
+        playerStore.openDataset(playerStore.currentDatasetId).catch(() => {})
       }
     })
 

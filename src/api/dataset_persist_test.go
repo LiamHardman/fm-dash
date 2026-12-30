@@ -569,46 +569,55 @@ func TestStoredDatasetRejectsDamage(t *testing.T) {
 	}
 }
 
-// TestStoredPlayerCoversEveryField: every Player field survives the record, so a new field
-// cannot be silently dropped by the persisted format.
+// TestStoredPlayerCoversEveryField: every player field survives packing and the record, so a new
+// field cannot be silently dropped by Player or by the persisted format.
 func TestStoredPlayerCoversEveryField(t *testing.T) {
 	stores := map[string]bool{"Attributes": true, "NumericAttributes": true, "PerformanceStatsNumeric": true,
 		"PerformancePercentiles": true, "HiddenAttributes": true, "RoleSpecificOveralls": true, "OutOfPossessionRoles": true}
-	var p Player
-	v := reflect.ValueOf(&p).Elem()
-	for i := range v.NumField() {
-		f, name := v.Field(i), v.Type().Field(i).Name
-		switch {
-		case stores[name]:
-		case f.Kind() == reflect.String:
-			f.SetString("value of " + name)
-		case f.Kind() == reflect.Int || f.Kind() == reflect.Int64:
-			f.SetInt(int64(1000 + i))
-		case f.Kind() == reflect.Bool:
-			f.SetBool(true)
-		case f.Type() == reflect.TypeFor[[]string]():
-			f.Set(reflect.ValueOf([]string{name, "second"}))
-		default:
-			t.Fatalf("Player.%s (%s) is not covered by this test or by player_wire.go", name, f.Type())
+	// The numbers: ones that fit the packed form, ones at its edges, and ones that do not fit.
+	for _, base := range []int64{1, 200, 32700, 1 << 40, -1 << 40} {
+		var want PlayerFields
+		v := reflect.ValueOf(&want).Elem()
+		for i := range v.NumField() {
+			f, name := v.Field(i), v.Type().Field(i).Name
+			switch {
+			case stores[name]:
+			case name == "Appearance":
+				f.SetInt(int64(1000 + i))
+			case f.Kind() == reflect.String:
+				f.SetString("value of " + name)
+			case f.Kind() == reflect.Int || f.Kind() == reflect.Int64:
+				f.SetInt(base + int64(i))
+			case f.Kind() == reflect.Bool:
+				f.SetBool(true)
+			case f.Type() == reflect.TypeFor[[]string]():
+				f.Set(reflect.ValueOf([]string{name, "second"}))
+			default:
+				t.Fatalf("PlayerFields.%s (%s) is not covered by this test or by player_wire.go", name, f.Type())
+			}
 		}
-	}
-	p = p.WithMaps(PlayerMaps{Attrs: map[string]int{"Acc": 12}})
-	p.SetOutOfPossessionRoles([]RoleOverallScore{{RoleName: "DC - Centre-Back - Out of Possession", Score: 71}})
-	var buf bytes.Buffer
-	if _, err := writeDatasetStream(&buf, publishDataset("fields", []Player{p}, "£", RoleSetFM24, "v")); err != nil {
-		t.Fatal(err)
-	}
-	got, err := readDatasetStream(&buf)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(got.players[0].OutOfPossessionRolesCopy(), p.OutOfPossessionRolesCopy()) {
-		t.Errorf("out-of-possession roles = %v after the round trip", got.players[0].OutOfPossessionRolesCopy())
-	}
-	gv := reflect.ValueOf(&got.players[0]).Elem()
-	for i := range v.NumField() {
-		if name := v.Type().Field(i).Name; !stores[name] && !reflect.DeepEqual(v.Field(i).Interface(), gv.Field(i).Interface()) {
-			t.Errorf("Player.%s = %v after the round trip, want %v", name, gv.Field(i).Interface(), v.Field(i).Interface())
+		p := newPlayer(want).WithMaps(PlayerMaps{Attrs: map[string]int{"Acc": 12}})
+		p.SetOutOfPossessionRoles([]RoleOverallScore{{RoleName: "DC - Centre-Back - Out of Possession", Score: 71}})
+		var buf bytes.Buffer
+		if _, err := writeDatasetStream(&buf, publishDataset("fields", []Player{p}, "£", RoleSetFM24, "v")); err != nil {
+			t.Fatal(err)
+		}
+		got, err := readDatasetStream(&buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got.players[0].OutOfPossessionRolesCopy(), p.OutOfPossessionRolesCopy()) {
+			t.Errorf("out-of-possession roles = %v after the round trip", got.players[0].OutOfPossessionRolesCopy())
+		}
+		for what, player := range map[string]*Player{"packing": &p, "the round trip": &got.players[0]} {
+			var after PlayerFields
+			player.fields(&after)
+			gv := reflect.ValueOf(after)
+			for i := range v.NumField() {
+				if name := v.Type().Field(i).Name; !stores[name] && !reflect.DeepEqual(v.Field(i).Interface(), gv.Field(i).Interface()) {
+					t.Errorf("Player.%s = %v after %s, want %v", name, gv.Field(i).Interface(), what, v.Field(i).Interface())
+				}
+			}
 		}
 	}
 }

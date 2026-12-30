@@ -13,26 +13,6 @@ const readStat = (player, key) =>
 /** The player's average match rating, or null without one. */
 export const averageRatingOf = (player) => readStat(player, 'Av Rat') || null
 
-/**
- * The players of the given leagues who have an average rating and played regularly: at least a
- * quarter of the minutes of whoever played most. Without minutes in the Dataset, all with a rating.
- * @param {Array} players
- * @param {{name: string, country?: string}[]} leagues `country` tells leagues that share a name apart
- */
-export function regularsOf(players, leagues) {
-  const inLeagues = players.filter((player) =>
-    leagues.some(
-      ({ name, country }) => player.division === name && (!country || player.basedIn === country)
-    )
-  )
-  let mostMinutes = 0
-  for (const player of inLeagues) mostMinutes = Math.max(mostMinutes, readStat(player, 'Mins') || 0)
-  return inLeagues.filter(
-    (player) =>
-      averageRatingOf(player) !== null && (readStat(player, 'Mins') || 0) >= mostMinutes / 4
-  )
-}
-
 /** Rates by average match rating; the higher overall wins a tie. */
 export const ratePerformance = (player, slotRole) =>
   averageRatingOf(player) + getPlayerOverallForRole(player, slotRole) / 100000

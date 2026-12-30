@@ -28,6 +28,11 @@ vi.mock('../services/playerService', async (importOriginal) => ({
   ...(await importOriginal()),
   ...api,
 }))
+const datasetPlayers = vi.hoisted(() => ({ fetchSimilarPlayers: vi.fn() }))
+vi.mock('../services/datasetPlayers', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...datasetPlayers,
+}))
 const career = vi.hoisted(() => ({
   fetchCareerHistory: vi.fn(),
   fetchPlayerProgress: vi.fn(),
@@ -595,20 +600,11 @@ describe('PlayerDetailDialog', () => {
   })
 
   it('offers cheaper players for the role, and opens them on top', async () => {
-    const store = usePlayerStore()
-    store.currentDatasetId = 'ds'
-    const other = (uid, extra) => listed(uid, { transferValueAmount: uid * 1000, ...extra })
-    store.allPlayers = [
-      listed(1),
-      other(12),
-      other(11),
-      other(13, { age: '24' }),
-      other(14, { club: 'Lazio' }),
-      other(15, { transferValueAmount: 0 }),
-      other(16, { performanceStatsNumeric: { Mins: 100 } }),
-      other(17, { roleSpecificOveralls: [{ roleName: MEZZALA, score: 77 }] }),
-    ]
+    datasetPlayers.fetchSimilarPlayers.mockResolvedValue([listed(11), listed(12)])
     await open({ initialTab: 'scoutReport' })
+    expect(datasetPlayers.fetchSimilarPlayers.mock.lastCall[1]).toMatchObject({
+      ...{ role: MEZZALA, minScore: 78, maxAge: 23, uid: 1 },
+    })
     expect(wrapper.text()).toContain('Others rated 78+ as Mezzala, support')
     const names = wrapper.findAll('.detail-table .detail-link').map((b) => b.text())
     expect(names).toEqual(['Player 11', 'Player 12'])

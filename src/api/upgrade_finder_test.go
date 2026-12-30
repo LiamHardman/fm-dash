@@ -7,9 +7,9 @@ import (
 )
 
 func upgradePlayer(uid int64, score int) Player {
-	return Player{
+	return newPlayer(PlayerFields{
 		UID: uid, Name: fmt.Sprintf("P%d", uid), Club: "Lazio", Overall: 70, ShortPositions: []string{"ST"},
-	}.WithRoles([]RoleOverallScore{
+	}).WithRoles([]RoleOverallScore{
 		{RoleName: "ST - Poacher", Score: score},
 		{RoleName: "ST - Target Man", Score: score - 5},
 		{RoleName: "STX - Other", Score: 99},

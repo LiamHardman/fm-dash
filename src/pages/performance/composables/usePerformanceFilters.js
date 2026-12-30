@@ -1,51 +1,70 @@
 import { debounce } from 'quasar'
 import { computed, ref, watch } from 'vue'
-import { getMinutesPlayed, getPlayerDivision } from '../../../utils/playerUtils'
+import { usePlayerQuery } from '../../../composables/usePlayerQuery'
+import { fetchPerformancePlayers } from '../../../services/datasetPlayers'
+import { POSITION_GROUPS } from '../positions'
 
-// A loop, not Math.max(...values): a full save has more players than a call can take arguments.
-const highest = (players, read, floor) =>
-  players.reduce((max, player) => Math.max(max, read(player)), floor)
-
-export function usePerformanceFilters(allPlayersData) {
-  // The sliders move at once; the filters that follow them wait for a pause.
-  const sliderValue = ref(0)
-  const selectedMinutes = ref(0)
-  const overallSliderValue = ref(0)
-  const selectedOverall = ref(0)
+/**
+ * The filters of the Performance page, and the players of a Dataset that pass them.
+ * @param {() => { datasetId: string, revision: number } | null} dataset The one to show, if any;
+ *   the revision goes up when its players change
+ */
+export function usePerformanceFilters(dataset) {
   const selectedDivisions = ref([])
+  // Short positions, or the names of position groups. Nothing selected means any.
   const selectedPositions = ref([])
+  const sliderValue = ref(0)
+  const overallSliderValue = ref(0)
+  // Null while the server chooses, from the leagues and positions.
+  const minimums = ref(null)
 
-  const maxMinutes = computed(() => highest(allPlayersData.value, getMinutesPlayed, 2000))
-  const maxOverall = computed(() => highest(allPlayersData.value, (p) => p.Overall || 0, 100))
-
-  const availableDivisions = computed(() =>
-    [...new Set(allPlayersData.value.map(getPlayerDivision).filter(Boolean))].sort()
+  const { result, error } = usePlayerQuery(
+    () =>
+      dataset() && {
+        ...dataset(),
+        params: {
+          division: selectedDivisions.value,
+          position: selectedPositions.value.flatMap((name) => POSITION_GROUPS[name] ?? [name]),
+          ...minimums.value,
+        },
+      },
+    ({ datasetId, params }, { signal }) => fetchPerformancePlayers(datasetId, { ...params, signal })
   )
-
-  const follow = (slider, selected) =>
-    watch(
-      slider,
-      debounce(() => {
-        selected.value = slider.value
-      }, 300)
-    )
-  follow(sliderValue, selectedMinutes)
-  follow(overallSliderValue, selectedOverall)
-
-  // Keep selected divisions within available
-  watch(availableDivisions, (divisions) => {
-    selectedDivisions.value = selectedDivisions.value.filter((d) => divisions.includes(d))
+  watch(result, (answer) => {
+    if (!answer || minimums.value) return
+    sliderValue.value = answer.minMinutes
+    overallSliderValue.value = answer.minOverall
   })
+
+  // The sliders move at once; the players follow when they pause.
+  const commit = debounce(() => {
+    minimums.value = { minMinutes: sliderValue.value, minOverall: overallSliderValue.value }
+  }, 300)
 
   return {
     sliderValue,
-    selectedMinutes,
     overallSliderValue,
-    selectedOverall,
     selectedDivisions,
     selectedPositions,
-    availableDivisions,
-    maxMinutes,
-    maxOverall,
+    result,
+    error,
+    filteredPlayers: computed(() => result.value?.players ?? []),
+    playerCount: computed(() => result.value?.playerCount ?? 0),
+    availableDivisions: computed(() => result.value?.divisions ?? []),
+    maxMinutes: computed(() => result.value?.maxMinutes ?? 0),
+    maxOverall: computed(() => result.value?.maxOverall ?? 0),
+    setMinutes: (value) => {
+      sliderValue.value = value
+      commit()
+    },
+    setOverall: (value) => {
+      overallSliderValue.value = value
+      commit()
+    },
+    reset: () => {
+      commit.cancel()
+      minimums.value = null
+      selectedDivisions.value = []
+    },
   }
 }

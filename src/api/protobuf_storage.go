@@ -316,7 +316,7 @@ func protobufBytesFromDataset(ctx context.Context, datasetID string, dataset Dat
 
 	// Fallback to legacy base64 format for backwards compatibility
 	if dataset.CurrencySymbol == "__PROTOBUF_MARKER__" && len(dataset.Players) == 1 && dataset.Players[0].UID == -1 && dataset.Players[0].Name == "__PROTOBUF_DATA__" {
-		encodedData := dataset.Players[0].Position
+		encodedData := dataset.Players[0].Position()
 		data, err := base64.StdEncoding.DecodeString(encodedData)
 		if err != nil {
 			logError(ctx, "Failed to decode legacy protobuf data", "error", err, "dataset_id", datasetID)

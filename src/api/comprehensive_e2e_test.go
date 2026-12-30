@@ -347,10 +347,10 @@ func validateE2EDataIntegrity(t *testing.T, players []Player, backendName string
 		if player.Name == "" {
 			t.Errorf("Player %d has empty name with %s backend", i, backendName)
 		}
-		if player.Position == "" {
+		if player.Position() == "" {
 			t.Errorf("Player %d has empty position with %s backend", i, backendName)
 		}
-		if player.Club == "" {
+		if player.Club() == "" {
 			t.Errorf("Player %d has empty club with %s backend", i, backendName)
 		}
 

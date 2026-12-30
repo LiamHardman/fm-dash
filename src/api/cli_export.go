@@ -49,10 +49,10 @@ func cliExport(ctx context.Context, players []Player, d *cliDataset, o cliOption
 	for _, p := range players {
 		row := map[string]any{}
 		if options.Options["basicInfo"] {
-			row = map[string]any{"name": p.Name, "age": p.Age, "nationality": p.Nationality, "nationalityIso": p.NationalityISO, "nationality_fifa_code": p.NationalityFIFACode, "club": p.Club, "division": p.Division, "position": p.Position, "shortPositions": p.ShortPositions, "parsedPositions": p.ParsedPositions, "positionGroups": p.PositionGroups}
+			row = map[string]any{"name": p.Name, "age": p.Age(), "nationality": p.Nationality(), "nationalityIso": p.NationalityISO(), "nationality_fifa_code": p.NationalityFIFACode(), "club": p.Club(), "division": p.Division(), "position": p.Position(), "shortPositions": p.ShortPositions(), "parsedPositions": p.ParsedPositions(), "positionGroups": p.PositionGroups()}
 		}
 		if options.Options["fifahStats"] {
-			for key, value := range map[string]int{"Overall": p.Overall, "PAC": p.PAC, "SHO": p.SHO, "PAS": p.PAS, "DRI": p.DRI, "DEF": p.DEF, "PHY": p.PHY, "GK": p.GK} {
+			for key, value := range map[string]int{"Overall": p.Overall(), "PAC": p.PAC(), "SHO": p.SHO(), "PAS": p.PAS(), "DRI": p.DRI(), "DEF": p.DEF(), "PHY": p.PHY(), "GK": p.GK()} {
 				row[key] = value
 			}
 		}
@@ -66,14 +66,14 @@ func cliExport(ctx context.Context, players []Player, d *cliDataset, o cliOption
 			row["performancePercentiles"] = p.PercentilesCopy()
 		}
 		if options.Options["contractInfo"] {
-			row["transferValue"] = p.TransferValue
+			row["transferValue"] = p.TransferValue()
 			row["transferValueAmount"] = p.TransferValueAmount
-			row["wage"] = p.Wage
+			row["wage"] = p.Wage()
 			row["wageAmount"] = p.WageAmount
 		}
 		if options.Options["personalInfo"] {
-			row["personality"] = p.Personality
-			row["media_handling"] = p.MediaHandling
+			row["personality"] = p.Personality()
+			row["media_handling"] = p.MediaHandling()
 			row["attributeMasked"] = p.AttributeMasked
 			for _, key := range []string{"foot", "height", "weight"} {
 				if value, ok := p.RawAttr(key); ok {

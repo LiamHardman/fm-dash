@@ -136,8 +136,8 @@ func (p *ConcurrentLeagueProcessor) processLeagueSync(divisionName, country stri
 	// Group players by team within this division
 	teamMap := make(map[string][]*Player)
 	for i := range divisionPlayers {
-		if divisionPlayers[i].Club != "" {
-			teamMap[divisionPlayers[i].Club] = append(teamMap[divisionPlayers[i].Club], divisionPlayers[i])
+		if divisionPlayers[i].Club() != "" {
+			teamMap[divisionPlayers[i].Club()] = append(teamMap[divisionPlayers[i].Club()], divisionPlayers[i])
 		}
 	}
 

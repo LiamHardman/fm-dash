@@ -39,15 +39,15 @@ func TestChatEvalFixtureFacts(t *testing.T) {
 		t.Fatalf("%d players", len(players))
 	}
 	okafor := playerByUID(t, players, 1003)
-	if !isInjured(okafor) || okafor.Condition != 70 || okafor.Sharpness != 40 {
-		t.Errorf("Okafor: inf %q condition %d sharpness %d", okafor.Inf, okafor.Condition, okafor.Sharpness)
+	if !isInjured(okafor) || okafor.Condition() != 70 || okafor.Sharpness() != 40 {
+		t.Errorf("Okafor: inf %q condition %d sharpness %d", okafor.Inf(), okafor.Condition(), okafor.Sharpness())
 	}
-	if !slices.Equal(okafor.SecondNationalities, []string{"Nigeria"}) || okafor.ClubJoinDate != "2024-01-15" {
-		t.Errorf("Okafor: second nationalities %v, joined %q", okafor.SecondNationalities, okafor.ClubJoinDate)
+	if !slices.Equal(okafor.SecondNationalities(), []string{"Nigeria"}) || okafor.ClubJoinDate() != "2024-01-15" {
+		t.Errorf("Okafor: second nationalities %v, joined %q", okafor.SecondNationalities(), okafor.ClubJoinDate())
 	}
 	cole := playerByUID(t, players, 1005)
-	if cole.Inf != "Loa" || cole.TeamSlot != 2 || cole.PA != 165 || cole.SaveCA != 110 || cole.HiddenValue("Professionalism") != 17 {
-		t.Errorf("Cole: %q slot %d PA %d CA %d prof %d", cole.Inf, cole.TeamSlot, cole.PA, cole.SaveCA, cole.HiddenValue("Professionalism"))
+	if cole.Inf() != "Loa" || cole.TeamSlot() != 2 || cole.PA() != 165 || cole.SaveCA() != 110 || cole.HiddenValue("Professionalism") != 17 {
+		t.Errorf("Cole: %q slot %d PA %d CA %d prof %d", cole.Inf(), cole.TeamSlot(), cole.PA(), cole.SaveCA(), cole.HiddenValue("Professionalism"))
 	}
 	if v, ok := playerByUID(t, players, 1001).Stat("Mins"); !ok || v != 1620 {
 		t.Errorf("Archer minutes = %v %v", v, ok)
@@ -76,12 +76,12 @@ func TestClubTrainedStatus(t *testing.T) {
 	}
 
 	// Exactly 36 months between 15 and 21 qualifies; a day short does not.
-	p := Player{ClubJoinDate: "2015-01-01"}
+	p := newPlayer(PlayerFields{ClubJoinDate: "2015-01-01"})
 	p.SetRawAttr("DoB", "1/1/2000")
 	if got := clubTrainedStatus(&p, "2018-01-01"); got != "yes" {
 		t.Errorf("36 months: %q", got)
 	}
-	p.ClubJoinDate = "2018-01-02"
+	p.SetClubJoinDate("2018-01-02")
 	if got := clubTrainedStatus(&p, "2025-01-01"); got != "no" {
 		t.Errorf("joined at 18 and a day: %q", got)
 	}

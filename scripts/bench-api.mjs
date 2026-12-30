@@ -79,7 +79,7 @@ const uploadMs = performance.now() - started
 const id = upload.datasetId
 for (;;) {
   const status = await (await fetch(`${base}/api/percentiles-status/${id}`)).json()
-  if (status.ready ?? status.status === 'ready' ?? false) break
+  if (status.ready) break
   if (performance.now() - started > 90_000) { console.error('percentiles never ready', status); break }
   await sleep(100)
 }
@@ -89,7 +89,11 @@ await sleep(4000) // let the background save finish
 const leagues = JSON.parse((await get(`/api/leagues/${id}`)).body)
 const division = encodeURIComponent('Bulgarian First League')
 const requests = {
-  'players (Dataset, Performance)': `/api/players/${id}`,
+  'players (scripts and exports)': `/api/players/${id}`,
+  'summary (every page)': `/api/dataset-summary/${id}`,
+  'performance players (Performance)': `/api/performance-players/${id}?position=ST`,
+  'save analysis (charts)': `/api/save-analysis/${id}?part=charts`,
+  'world xi (Dashboard)': `/api/world-xi/${id}?by=performance`,
   'top teams (Teams page)': `/api/top-teams/${id}?limit=100`,
   'team data (Team view)': `/api/team-data/${id}/team/PFK%20Montana`,
   'nations summary (Nations page)': `/api/nations-summary/${id}`,
@@ -109,7 +113,7 @@ for (const [name, path] of Object.entries(requests)) {
   let bytes
   let wireBytes
   // The whole-database lists take seconds each and are not cached server-side: fewer runs.
-  const large = path.startsWith('/api/players/') || path.startsWith('/api/performance/')
+  const large = /^\/api\/(players|performance)\//.test(path)
   const n = large ? Math.min(runs, 3) : runs
   for (let i = 0; i < n + 1; i++) {
     await clear()

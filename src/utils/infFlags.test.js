@@ -1,13 +1,7 @@
 import { expect, it } from 'vitest'
 import { ref } from 'vue'
 import { usePlayerTableColumns } from '../composables/usePlayerTableColumns'
-import {
-  describeInfCode,
-  hasInfFlags,
-  infFlagsAvailable,
-  passesInfFilters,
-  splitInfCodes,
-} from './infFlags.js'
+import { describeInfCode, hasInfFlags, infFlagsAvailable, splitInfCodes } from './infFlags.js'
 
 it('splits codes on commas and whitespace', () => {
   expect(splitInfCodes('Inj, Loa')).toEqual(['Inj', 'Loa'])
@@ -50,19 +44,4 @@ it('makes Inf available only for save imports with flags', () => {
   // A save import where nobody is flagged.
   expect(infFlagsAvailable([{ saveCa: 140, inf: '' }])).toBe(false)
   expect(infFlagsAvailable(undefined)).toBe(false)
-})
-
-it('filters out injured players and keeps only loan-listed ones', () => {
-  const injured = { inf: 'Inj' }
-  const listed = { inf: 'Loa' }
-  const both = { inf: 'Inj, Loa' }
-  const none = {}
-  const keep = (filters) =>
-    [injured, listed, both, none]
-      .filter((p) => passesInfFilters(p, filters))
-      .map((p) => p.inf ?? '-')
-  expect(keep({})).toEqual(['Inj', 'Loa', 'Inj, Loa', '-'])
-  expect(keep({ hideInjured: true })).toEqual(['Loa', '-'])
-  expect(keep({ loanListedOnly: true })).toEqual(['Loa', 'Inj, Loa'])
-  expect(keep({ hideInjured: true, loanListedOnly: true })).toEqual(['Loa'])
 })

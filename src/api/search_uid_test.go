@@ -6,8 +6,8 @@ import "testing"
 func TestSearchResultsTellNamesakesApart(t *testing.T) {
 	const id = "search-namesakes"
 	publishPlayers(id, []Player{
-		{UID: 11, Name: "João Silva", Club: "A"},
-		{UID: 12, Name: "João Silva", Club: "B"},
+		newPlayer(PlayerFields{UID: 11, Name: "João Silva", Club: "A"}),
+		newPlayer(PlayerFields{UID: 12, Name: "João Silva", Club: "B"}),
 	}, "£")
 	t.Cleanup(func() { DeletePlayerData(id) })
 	for _, query := range []string{"sil", "silva"} { // by the index, then by the wider search

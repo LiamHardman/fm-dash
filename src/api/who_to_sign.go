@@ -108,15 +108,15 @@ func buildScoutPlayerSummary(player Player, attributeLongNames []string) ScoutPl
 	return ScoutPlayerSummary{
 		UID:                 player.UID,
 		Name:                player.Name,
-		Club:                player.Club,
-		Age:                 player.Age,
-		ShortPositions:      player.ShortPositions,
-		Overall:             player.Overall,
-		CA:                  player.CA,
-		BestRoleOverall:     player.BestRoleOverall,
+		Club:                player.Club(),
+		Age:                 player.Age(),
+		ShortPositions:      player.ShortPositions(),
+		Overall:             player.Overall(),
+		CA:                  player.CA(),
+		BestRoleOverall:     player.BestRoleOverall(),
 		TransferValueAmount: player.TransferValueAmount,
 		WageAmount:          player.WageAmount,
-		Nationality:         player.Nationality,
+		Nationality:         player.Nationality(),
 		Attributes:          attrs,
 	}
 }
@@ -186,7 +186,7 @@ func getSquadForTeam(datasetID, team string) ([]Player, error) {
 	}
 	squad := make([]Player, 0)
 	for _, player := range players {
-		if player.Club == team {
+		if player.Club() == team {
 			squad = append(squad, player)
 		}
 	}
@@ -213,7 +213,7 @@ func buildSquadSummaries(squad []Player, req WhoToSignRequest) []ScoutPlayerSumm
 	for _, player := range squad {
 		var attrs []string
 		matched := false
-		for _, shortPos := range player.ShortPositions {
+		for _, shortPos := range player.ShortPositions() {
 			if requestedPositions[strings.ToUpper(shortPos)] {
 				matched = true
 				attrs = positionAttrs[strings.ToUpper(shortPos)]
@@ -324,7 +324,7 @@ func findClosestSquadPlayer(squad []Player, upperShortPosition string, attribute
 	for i := range squad {
 		player := squad[i]
 		hasPosition := false
-		for _, pos := range player.ShortPositions {
+		for _, pos := range player.ShortPositions() {
 			if strings.EqualFold(pos, upperShortPosition) {
 				hasPosition = true
 				break
@@ -333,7 +333,7 @@ func findClosestSquadPlayer(squad []Player, upperShortPosition string, attribute
 		if !hasPosition {
 			continue
 		}
-		if best == nil || player.Overall > best.Overall {
+		if best == nil || player.Overall() > best.Overall() {
 			best = &player
 		}
 	}

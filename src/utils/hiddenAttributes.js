@@ -58,33 +58,3 @@ const keyOf = (name) => name.replace(/\s+/g, '')
 export function hiddenFilterKey(name) {
   return `${LOWER_IS_BETTER.has(name) ? 'max' : 'min'}Hidden${keyOf(name)}`
 }
-
-/** Filter defaults (all off): minimums 0, maximums 20. */
-export function defaultHiddenFilters() {
-  return Object.fromEntries(
-    HIDDEN_ATTRIBUTES.map((name) => [hiddenFilterKey(name), LOWER_IS_BETTER.has(name) ? 20 : 0])
-  )
-}
-
-/** The active hidden filters as [name, kind, bound] entries. */
-export function activeHiddenFilters(filters) {
-  const active = []
-  for (const name of HIDDEN_ATTRIBUTES) {
-    const bound = filters?.[hiddenFilterKey(name)]
-    if (bound === undefined || bound === null) continue
-    if (LOWER_IS_BETTER.has(name) ? bound < 20 : bound > 0) {
-      active.push([name, LOWER_IS_BETTER.has(name) ? 'max' : 'min', bound])
-    }
-  }
-  return active
-}
-
-/** A player missing a value fails any active hidden filter on it. */
-export function passesHiddenFilters(player, active) {
-  for (const [name, kind, bound] of active) {
-    const value = hiddenAttributeValue(player, name)
-    if (value === undefined || value === null) return false
-    if (kind === 'min' ? value < bound : value > bound) return false
-  }
-  return true
-}

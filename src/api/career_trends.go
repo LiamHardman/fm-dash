@@ -70,7 +70,7 @@ func unroundedOverall(stored map[string]int, shortPositions []string, set RoleSe
 // move the whole number, so each month is today's Overall less what unroundedOverall says changed
 // since. That leaves the last value the Overall that is shown everywhere else.
 func overallTrend(player *Player, attributes []string, snapshots [][]int, set RoleSet) []float64 {
-	if player.Overall == 0 || len(snapshots) == 0 {
+	if player.Overall() == 0 || len(snapshots) == 0 {
 		return nil
 	}
 	snapshots = snapshots[max(0, len(snapshots)-overallTrendMonths):]
@@ -82,13 +82,13 @@ func overallTrend(player *Player, attributes []string, snapshots [][]int, set Ro
 				stored[code] = values[j]
 			}
 		}
-		if trend[i] = unroundedOverall(stored, player.ShortPositions, set); trend[i] == 0 {
+		if trend[i] = unroundedOverall(stored, player.ShortPositions(), set); trend[i] == 0 {
 			return nil
 		}
 	}
 	now := trend[len(trend)-1]
 	for i, then := range trend {
-		overall := min(max(float64(player.Overall)+then-now, 0), 99)
+		overall := min(max(float64(player.Overall())+then-now, 0), 99)
 		trend[i] = math.Round(overall*10) / 10
 	}
 	return trend

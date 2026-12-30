@@ -21,7 +21,7 @@
 
             <!-- No Data State -->
             <EmptyState
-                v-else-if="!currentDatasetId || allPlayers.length === 0"
+                v-else-if="!currentDatasetId || playerCount === 0"
                 icon="warning"
                 title="No player data found"
                 description="Please upload a dataset first."
@@ -35,7 +35,7 @@
             <div v-else>
                 <PageHeader
                     title="Performance"
-                    :subtitle="`${formatNumber(filteredPlayers.length)} of ${formatNumber(allPlayers.length)} players shown`"
+                    :subtitle="`${formatNumber(filteredPlayers.length)} of ${formatNumber(playerCount)} players shown`"
                 >
                     <template #actions>
                         <SegmentedControl v-model="view" :options="viewOptions" label="View" />
@@ -102,7 +102,7 @@
         <!-- Export Options Dialog -->
         <DynamicExportOptionsDialog
             :show="showExportOptions"
-            :player-count="allPlayers.length"
+            :player-count="playerCount"
             export-type="csv"
             @close="showExportOptions = false"
             @export="exportDataset"
@@ -121,19 +121,14 @@ import { usePlayerStore } from '../stores/playerStore'
 import { apiUrl } from '../utils/apiEndpoint'
 import { exportPlayersToCSV } from '../utils/csvExport.js'
 import { formatNumber } from '../utils/currencyUtils.js'
-import { getPlayerDivision } from '../utils/playerUtils'
 import ExplorerView from './performance/components/ExplorerView.vue'
 import SegmentedControl from './performance/components/SegmentedControl.vue'
 import StatTableView from './performance/components/StatTableView.vue'
-import { useFiltering } from './performance/composables/useFiltering'
 import { usePerformanceFilters } from './performance/composables/usePerformanceFilters'
-import { useThresholds } from './performance/composables/useThresholds'
 import { CATEGORIES } from './performance/config/categories'
 import PerformanceFilters from './performance/PerformanceFilters.vue'
 
 const VIEW_KEY = 'performanceView'
-// Enough players for percentiles to mean something, without the ones who barely played.
-const DEFAULT_TARGETS = { overall: 1000, minutes: 400 }
 
 const { DynamicPlayerDetailDialog, DynamicExportOptionsDialog, initializePreloading } =
   useDynamicComponents()
@@ -157,9 +152,8 @@ export default defineComponent({
     const playerStore = usePlayerStore()
     initializePreloading(route)
 
-    const pageLoading = ref(true)
-    const pageLoadingError = ref('')
-    const allPlayers = computed(() => playerStore.allPlayers)
+    const openedId = ref(null) // the dataset, once it is known
+    const openingError = ref('')
     const currentDatasetId = computed(() => playerStore.currentDatasetId)
     const detectedCurrencySymbol = computed(() => playerStore.detectedCurrencySymbol)
 
@@ -170,39 +164,19 @@ export default defineComponent({
     const category = computed(() => CATEGORIES.find(({ id }) => id === categoryId.value))
     const selectedPlayer = shallowRef(null)
 
-    const filters = usePerformanceFilters(allPlayers)
-    const { filteredPlayers } = useFiltering(allPlayers, { ...filters, getPlayerDivision })
-    const { calculateThresholds } = useThresholds(
-      allPlayers,
-      filters,
-      getPlayerDivision,
-      DEFAULT_TARGETS
+    const { result, error, reset, ...filters } = usePerformanceFilters(
+      () => openedId.value && { datasetId: openedId.value, revision: playerStore.revision }
     )
-
-    // The minimums follow the leagues and positions until the user sets one.
-    let minimumsSet = false
-    const applyDefaultMinimums = () => {
-      if (minimumsSet || allPlayers.value.length === 0) return
-      const { minutes, overall } = calculateThresholds()
-      filters.sliderValue.value = minutes
-      filters.selectedMinutes.value = minutes
-      filters.overallSliderValue.value = overall
-      filters.selectedOverall.value = overall
-    }
-    const setMinutes = (value) => {
-      minimumsSet = true
-      filters.sliderValue.value = value
-    }
-    const setOverall = (value) => {
-      minimumsSet = true
-      filters.overallSliderValue.value = value
-    }
+    const pageLoadingError = computed(() => {
+      const reason = openingError.value || error.value
+      return reason && `Failed to load performance data: ${reason}. Please try uploading again.`
+    })
+    const pageLoading = computed(() => !pageLoadingError.value && !result.value)
     filters.selectedPositions.value = category.value.positions
     watch(category, ({ positions }) => {
       filters.selectedPositions.value = positions
       selectedPlayer.value = null
     })
-    watch([filters.selectedDivisions, filters.selectedPositions], applyDefaultMinimums)
 
     const ownClub = ref('')
     const loadOwnClub = async (datasetId) => {
@@ -216,31 +190,24 @@ export default defineComponent({
       }
     }
 
-    const loadDataset = async (datasetId) => {
-      pageLoading.value = true
-      pageLoadingError.value = ''
-      selectedPlayer.value = null
-      try {
-        // The shared player list has every stat this page shows. The player dialog loads
-        // percentiles itself.
-        await playerStore.ensurePlayers(datasetId)
-        loadOwnClub(datasetId)
-        minimumsSet = false
-        filters.selectedDivisions.value = []
-        applyDefaultMinimums()
-      } catch (err) {
-        pageLoadingError.value = `Failed to load performance data: ${err.message || 'Unknown server error'}. Please try uploading again.`
-      } finally {
-        pageLoading.value = false
-      }
-    }
-
     let requestedDatasetId = null
     const openDataset = async (datasetId) => {
       if (datasetId === requestedDatasetId) return
       requestedDatasetId = datasetId
       sessionStorage.setItem('currentDatasetId', datasetId)
-      await loadDataset(datasetId)
+      openedId.value = null
+      openingError.value = ''
+      selectedPlayer.value = null
+      try {
+        await playerStore.openDataset(datasetId)
+        if (requestedDatasetId !== datasetId) return
+        loadOwnClub(datasetId)
+        reset()
+        openedId.value = datasetId
+      } catch (err) {
+        if (requestedDatasetId === datasetId)
+          openingError.value = err.message || 'Unknown server error'
+      }
     }
     watch(
       () => route.query.datasetId,
@@ -254,8 +221,7 @@ export default defineComponent({
         route.query.datasetId ||
         sessionStorage.getItem('currentDatasetId')
       if (!datasetId) {
-        pageLoadingError.value = 'No dataset available. Please upload a dataset first.'
-        pageLoading.value = false
+        openingError.value = 'No dataset is open'
         return
       }
       const loading = openDataset(datasetId)
@@ -308,7 +274,6 @@ export default defineComponent({
       router,
       pageLoading,
       pageLoadingError,
-      allPlayers,
       currentDatasetId,
       detectedCurrencySymbol,
       view,
@@ -316,9 +281,6 @@ export default defineComponent({
       category,
       selectedPlayer,
       ...filters,
-      filteredPlayers,
-      setMinutes,
-      setOverall,
       ownClub,
       showPlayerDetailDialog,
       playerForDetailView,

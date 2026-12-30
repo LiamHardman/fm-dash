@@ -25,14 +25,18 @@ const (
 	playerAccessFile  = "player_access.go"
 	playerHelpersFile = "player_access_helpers_test.go"
 	playerWireFile    = "player_wire.go"
+	playerFile        = "player.go"        // packs and reads the plain fields
+	datasetSizeFile   = "dataset_cache.go" // counts what they share
 )
 
-// playerMapFields are the Player fields whose storage the accessors hide: the five maps and the
-// role-overall slice (impl 06 of .scratch/import-memory-impl replaces them with compact arrays).
-var playerMapFields = []string{"Attributes", "NumericAttributes", "PerformanceStatsNumeric", "PerformancePercentiles", "HiddenAttributes", "RoleSpecificOveralls", "OutOfPossessionRoles"}
+// playerMapFields are the Player fields whose storage the accessors hide: the compact stores (impl
+// 06 of .scratch/import-memory-impl) and the packed plain fields of player.go.
+var playerMapFields = []string{"Attributes", "NumericAttributes", "PerformanceStatsNumeric", "PerformancePercentiles", "HiddenAttributes", "RoleSpecificOveralls", "OutOfPossessionRoles",
+	"positions", "otherNations", "club", "nation", "character", "loan", "age", "transferValue", "wage", "bestRole", "inf",
+	"contractEnd", "clubJoinDate", "wideNums", "byteNums", "shortNums"}
 
 // TestPlayerMapsOnlyThroughAccessors type-checks the package, tests included, and fails on any
-// use of a Player map field (a selector or a struct-literal key) outside player_access.go.
+// use of a Player map field (a selector or a struct-literal key) outside the files above.
 func TestPlayerMapsOnlyThroughAccessors(t *testing.T) {
 	if testing.Short() {
 		t.Skip("type-checks the package; skipped in -short mode")
@@ -103,7 +107,8 @@ func playerMapFieldUses() ([]string, error) {
 	var out []string
 	report := func(pos token.Pos, name string) {
 		p := fset.Position(pos)
-		if base := filepath.Base(p.Filename); base == playerAccessFile || base == playerWireFile || base == playerHelpersFile {
+		switch filepath.Base(p.Filename) {
+		case playerAccessFile, playerWireFile, playerHelpersFile, playerFile, datasetSizeFile:
 			return
 		}
 		v := fmt.Sprintf("%s:%d: %s", filepath.Base(p.Filename), p.Line, name)

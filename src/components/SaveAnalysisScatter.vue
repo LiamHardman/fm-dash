@@ -25,7 +25,8 @@ import { roleLabel } from '../utils/playerRoles'
 ChartJS.register(Title, Tooltip, Legend, PointElement, LinearScale)
 
 const props = defineProps({
-  players: { type: Array, required: true },
+  // The first player in each place, as columns (analysisPoints in src/api/save_analysis.go).
+  points: { type: Object, required: true },
   isDarkMode: { type: Boolean, default: false },
   // 'CA' (true CA, save imports) or 'Est. CA' (CSV/HTML estimate)
   caLabel: { type: String, default: 'Est. CA' },
@@ -33,54 +34,39 @@ const props = defineProps({
 
 const emit = defineEmits(['player-click'])
 
-// Matches the exact strings GetPlayerPositionGroupsGo (src/api/positions.go) assigns to
-// player.positionGroups.
-const GROUP_ORDER = ['Goalkeepers', 'Defenders', 'Wing-Backs', 'Midfielders', 'Attackers']
-
-const GROUP_STYLES = {
-  Goalkeepers: { label: 'GK', light: 'rgba(245,158,11,0.75)', dark: 'rgba(252,211,77,0.8)' },
-  Defenders: { label: 'DEF', light: 'rgba(59,130,246,0.75)', dark: 'rgba(147,197,253,0.8)' },
-  'Wing-Backs': { label: 'WB', light: 'rgba(20,184,166,0.75)', dark: 'rgba(94,234,212,0.8)' },
-  Midfielders: { label: 'MID', light: 'rgba(34,197,94,0.75)', dark: 'rgba(134,239,172,0.8)' },
-  Attackers: { label: 'ATT', light: 'rgba(239,68,68,0.75)', dark: 'rgba(252,165,165,0.8)' },
-}
-
-const getPrimaryGroup = (player) => {
-  const groups = player.positionGroups || player.PositionGroups || []
-  return GROUP_ORDER.find((g) => groups.includes(g)) || 'Midfielders'
-}
-
-const getCA = (player) => Number(player.ca ?? player.CA)
-const getOverall = (player) => Number(player.overall ?? player.Overall)
-const getBestRole = (player) =>
-  roleLabel(player.bestRoleOverall || player.BestRoleOverall) || 'Unknown'
+// In the order of the server's analysisGroups.
+const GROUP_STYLES = [
+  { label: 'GK', light: 'rgba(245,158,11,0.75)', dark: 'rgba(252,211,77,0.8)' },
+  { label: 'DEF', light: 'rgba(59,130,246,0.75)', dark: 'rgba(147,197,253,0.8)' },
+  { label: 'WB', light: 'rgba(20,184,166,0.75)', dark: 'rgba(94,234,212,0.8)' },
+  { label: 'MID', light: 'rgba(34,197,94,0.75)', dark: 'rgba(134,239,172,0.8)' },
+  { label: 'ATT', light: 'rgba(239,68,68,0.75)', dark: 'rgba(252,165,165,0.8)' },
+]
 
 const chartData = computed(() => {
-  const buckets = Object.fromEntries(GROUP_ORDER.map((g) => [g, []]))
-
-  for (const player of props.players) {
-    const x = getCA(player)
-    const y = getOverall(player)
-    if (!x || !y) continue
-    buckets[getPrimaryGroup(player)].push({ x, y, player })
-  }
+  const { groups, ca, overall, uids, names, clubs, roles, counts } = props.points
+  const buckets = GROUP_STYLES.map(() => [])
+  groups.forEach((group, i) => {
+    const player = { uid: uids[i], name: names[i], club: clubs[i], role: roles[i] }
+    buckets[group].push({ x: ca[i], y: overall[i], player, others: counts[i] - 1 })
+  })
 
   const colorKey = props.isDarkMode ? 'dark' : 'light'
   return {
-    datasets: GROUP_ORDER.filter((g) => buckets[g].length > 0).map((g) => ({
-      label: GROUP_STYLES[g].label,
-      data: buckets[g],
-      backgroundColor: GROUP_STYLES[g][colorKey],
-      borderColor: GROUP_STYLES[g][colorKey].replace('0.75', '1').replace('0.8', '1'),
+    datasets: GROUP_STYLES.map((style, group) => ({
+      label: style.label,
+      data: buckets[group],
+      backgroundColor: style[colorKey],
+      borderColor: style[colorKey].replace('0.75', '1').replace('0.8', '1'),
       borderWidth: 1,
       pointRadius: 4,
       pointHoverRadius: 7,
-    })),
+    })).filter(({ data }) => data.length > 0),
   }
 })
 
 // biome-ignore lint/correctness/noUnusedVariables: used in template
-const hasNoData = computed(() => chartData.value.datasets.every((ds) => ds.data.length === 0))
+const hasNoData = computed(() => chartData.value.datasets.length === 0)
 
 const theme = computed(() =>
   props.isDarkMode
@@ -144,10 +130,10 @@ const chartOptions = computed(() => ({
       callbacks: {
         title: () => '',
         label: (ctx) => {
-          const p = ctx.raw.player
+          const { player: p, others } = ctx.raw
           return [
-            p.name,
-            `${p.club || '—'}  •  Best role: ${getBestRole(p)}`,
+            others ? `${p.name} and ${others.toLocaleString()} more` : p.name,
+            `${p.club || '—'}  •  Best role: ${roleLabel(p.role) || 'Unknown'}`,
             `CA: ${ctx.raw.x}  •  Overall: ${ctx.raw.y}`,
           ]
         },

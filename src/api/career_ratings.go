@@ -85,13 +85,13 @@ func (p *attributeProgress) snapshotOf(uid int64, month string) []int {
 // ratePlayerMonth rates the player on other attribute values, in the positions they have now:
 // the save keeps no earlier ones. It leaves player alone.
 func ratePlayerMonth(player *Player, attributes []string, values []int, roleSet RoleSet) *Player {
-	rated := &Player{
+	rated := new(newPlayer(PlayerFields{
 		UID:             player.UID,
-		Position:        player.Position,
-		ParsedPositions: player.ParsedPositions,
-		ShortPositions:  player.ShortPositions,
-		PositionGroups:  player.PositionGroups,
-	}
+		Position:        player.Position(),
+		ParsedPositions: player.ParsedPositions(),
+		ShortPositions:  player.ShortPositions(),
+		PositionGroups:  player.PositionGroups(),
+	}))
 	rated.InitAttrs(len(attributes))
 	for i, name := range attributes {
 		if code, ok := progressAttributeCodes[name]; ok {
@@ -99,7 +99,7 @@ func ratePlayerMonth(player *Player, attributes []string, values []int, roleSet 
 		}
 	}
 	recalculateRatingFields(rated, roleSet)
-	rated.TotalStats = CalculateTotalStats(rated)
+	rated.SetTotalStats(CalculateTotalStats(rated))
 	return rated
 }
 
@@ -109,7 +109,7 @@ func ratePlayerMonth(player *Player, attributes []string, values []int, roleSet 
 // of what the formula gets wrong for a player. Checked on 45 players of two saves a year apart, it
 // was 1.8 off on average, and the formula alone 3.9.
 func abilityInMonth(player *Player, attributes []string, values, valuesNow []int) int {
-	if player.SaveCA == 0 {
+	if player.SaveCA() == 0 {
 		return 0
 	}
 	estimate := func(values []int) float64 {
@@ -118,7 +118,7 @@ func abilityInMonth(player *Player, attributes []string, values, valuesNow []int
 			stored[progressAttributeCodes[name]] = values[i]
 		}
 		best := math.Inf(-1)
-		for _, position := range player.ShortPositions {
+		for _, position := range player.ShortPositions() {
 			// Stored values have five steps to each one shown.
 			ca, ok := casForPosition(func(code string) float64 { return float64(stored[code]) / 5 }, position)
 			if ok {
@@ -131,9 +131,9 @@ func abilityInMonth(player *Player, attributes []string, values, valuesNow []int
 	if math.IsInf(then, -1) || math.IsInf(now, -1) {
 		return 0
 	}
-	ability := boundedAbility(float64(player.SaveCA) + then - now)
-	if player.PA > 0 {
-		ability = min(ability, player.PA)
+	ability := boundedAbility(float64(player.SaveCA()) + then - now)
+	if player.PA() > 0 {
+		ability = min(ability, player.PA())
 	}
 	return ability
 }
@@ -177,16 +177,16 @@ func careerHistoryMonthHandler(w http.ResponseWriter, r *http.Request, datasetID
 	_ = json.NewEncoder(w).Encode(PlayerMonthResponse{
 		Month:                month,
 		NumericAttributes:    rated.AttrsCopy(),
-		Overall:              rated.Overall,
-		TotalStats:           rated.TotalStats,
-		BestRoleOverall:      rated.BestRoleOverall,
+		Overall:              rated.Overall(),
+		TotalStats:           rated.TotalStats(),
+		BestRoleOverall:      rated.BestRoleOverall(),
 		RoleSpecificOveralls: rated.RoleOverallsCopy(),
 		OutOfPossessionRoles: rated.OutOfPossessionRolesCopy(),
 		SaveCAEstimate: abilityInMonth(&dataset.Players[i], h.Progress.Attributes, values,
 			h.Progress.snapshotOf(uid, h.Progress.End)),
-		PAC: rated.PAC, SHO: rated.SHO, PAS: rated.PAS,
-		DRI: rated.DRI, DEF: rated.DEF, PHY: rated.PHY,
-		GK: rated.GK, DIV: rated.DIV, HAN: rated.HAN, REF: rated.REF,
-		KIC: rated.KIC, SPD: rated.SPD, POS: rated.POS,
+		PAC: rated.PAC(), SHO: rated.SHO(), PAS: rated.PAS(),
+		DRI: rated.DRI(), DEF: rated.DEF(), PHY: rated.PHY(),
+		GK: rated.GK(), DIV: rated.DIV(), HAN: rated.HAN(), REF: rated.REF(),
+		KIC: rated.KIC(), SPD: rated.SPD(), POS: rated.POS(),
 	})
 }

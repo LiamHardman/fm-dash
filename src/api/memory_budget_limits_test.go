@@ -62,8 +62,6 @@ func (b memoryBudgetLimits) check(m memoryMeasurement) []string {
 // ticket 11's "resident Dataset ≤ 3,100 B per player" target (measured 2,000): the heap kept
 // after persist less the stand-in object store, which is S3 in production. load1 is unchanged
 // (its allocation is the response encode, which now renders the raw strings: impl 09's to cut).
-const impl06 = "impl 06 (compact Player storage) 2026-12-10"
-
 // Impl 07 (streamed compact persistence), 2026-12-10: one persist per upload, after percentiles,
 // streamed from the published Dataset; cold loads stream the compact object into the builder.
 // Upload peak fell from 26k to 11k B/player (no snapshot, no ToProto tree, no marshal buffer
@@ -95,6 +93,12 @@ const impl06 = "impl 06 (compact Player storage) 2026-12-10"
 // (about 830 B/player), so 2,650 still fails any whole-Dataset buffer (about 30k).
 const impl09 = "impl 09 (streamed player lists) 2026-12-10"
 
+// Packed Player struct (player.go), 2026-12-30: the struct went from 1,056 to 600 B, and the
+// shared text and position lists behind it are kept once instead of per player. One Dataset copy
+// fell from 1,999 to 1,443 B/player, resident from 2,237 to 1,667. Upload, resident and cold peak:
+// the highest of three runs × 1.1. Allocation lines are unchanged.
+const packedPlayer = "packed Player struct 2026-12-30"
+
 // byBuild picks a limit for the build: json/v2 (production, CI) or plain encoding/json.
 func byBuild(jsonv2, jsonv1 uint64) uint64 {
 	if storeJSONStreamed {
@@ -104,11 +108,11 @@ func byBuild(jsonv2, jsonv1 uint64) uint64 {
 }
 
 var memoryBudget = memoryBudgetLimits{
-	uploadPeak:  budgetLine{perPlayer: 5_300, setBy: impl09},
+	uploadPeak:  budgetLine{perPlayer: 4_000, setBy: packedPlayer},
 	persistPeak: budgetLine{perPlayer: 2_650, setBy: impl09},
-	resident:    budgetLine{perPlayer: 3_100, setBy: impl06},
+	resident:    budgetLine{perPlayer: 1_900, setBy: packedPlayer},
 	load1Peak:   budgetLine{perPlayer: byBuild(450, 1_420), setBy: impl09},
 	load1Alloc:  budgetLine{perPlayer: byBuild(450, 4_700), setBy: impl09},
-	coldPeak:    budgetLine{perPlayer: byBuild(3_000, 4_100), setBy: impl09},
+	coldPeak:    budgetLine{perPlayer: byBuild(2_450, 2_800), setBy: packedPlayer},
 	coldAlloc:   budgetLine{perPlayer: byBuild(4_550, 9_200), setBy: impl09},
 }

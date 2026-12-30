@@ -78,7 +78,7 @@ func TestImportMemoryBreakdown(t *testing.T) {
 		}
 		cHidden += p.HiddenCount()
 		cRoles += p.RoleOverallCount()
-		cPos += len(p.ParsedPositions) + len(p.ShortPositions) + len(p.PositionGroups)
+		cPos += len(p.ParsedPositions()) + len(p.ShortPositions()) + len(p.PositionGroups())
 	}
 
 	type group struct {
@@ -94,12 +94,26 @@ func TestImportMemoryBreakdown(t *testing.T) {
 		{"HiddenAttributes", fmt.Sprintf("%.1f entries", avg(cHidden, n)), func(p *Player) { p.ClearHidden() }},
 		{"RoleSpecificOveralls", fmt.Sprintf("%.1f roles", avg(cRoles, n)), func(p *Player) { p.SetRoleOveralls(nil) }},
 		{"Position slices (Parsed/Short/Groups)", fmt.Sprintf("%.1f strings", avg(cPos, n)), func(p *Player) {
-			p.ParsedPositions, p.ShortPositions, p.PositionGroups = nil, nil, nil
+			p.SetParsedPositions(nil)
+			p.SetShortPositions(nil)
+			p.SetPositionGroups(nil)
 		}},
 		{"String fields", "", func(p *Player) {
-			p.Name, p.Position, p.Age, p.Club, p.Division, p.BasedIn = "", "", "", "", "", ""
-			p.TransferValue, p.Wage, p.Personality, p.MediaHandling = "", "", "", ""
-			p.Nationality, p.NationalityISO, p.NationalityFIFACode, p.BestRoleOverall, p.Inf = "", "", "", "", ""
+			p.Name = ""
+			p.SetPosition("")
+			p.SetAge("")
+			p.SetClub("")
+			p.SetDivision("")
+			p.SetBasedIn("")
+			p.SetTransferValue("")
+			p.SetWage("")
+			p.SetPersonality("")
+			p.SetMediaHandling("")
+			p.SetNationality("")
+			p.SetNationalityISO("")
+			p.SetNationalityFIFACode("")
+			p.SetBestRoleOverall("")
+			p.SetInf("")
 		}},
 	}
 

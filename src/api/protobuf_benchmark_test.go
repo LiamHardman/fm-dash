@@ -444,7 +444,7 @@ func createBenchmarkPlayers(count int) []Player {
 	players := make([]Player, count)
 
 	for i := 0; i < count; i++ {
-		players[i] = Player{
+		players[i] = newPlayer(PlayerFields{
 			UID:                 int64(i + 1),
 			Name:                fmt.Sprintf("Benchmark Player %d", i+1),
 			Position:            []string{"ST", "CM", "CB", "GK", "RW", "LW", "CAM", "CDM"}[i%8],
@@ -479,7 +479,7 @@ func createBenchmarkPlayers(count int) []Player {
 			BestRoleOverall:     fmt.Sprintf("Best Role %d", i%10),
 			TransferValueAmount: int64((i%50 + 1) * 1000000),
 			WageAmount:          int64((i%100 + 10) * 1000),
-		}.WithRoles([]RoleOverallScore{
+		}).WithRoles([]RoleOverallScore{
 			{RoleName: fmt.Sprintf("Primary Role %d", i%5), Score: 60 + (i % 30)},
 			{RoleName: fmt.Sprintf("Secondary Role %d", i%5), Score: 55 + (i % 35)},
 			{RoleName: fmt.Sprintf("Tertiary Role %d", i%3), Score: 50 + (i % 40)},

@@ -196,7 +196,8 @@ type rowEncoder struct {
 	env  *rawFormats
 	buf  bytes.Buffer
 	json *json.Encoder
-	row  [1]Player // the response's copy of the current row
+	row  Player // the response's copy of the current row
+	out  PlayerFields
 	raw  []byte
 }
 
@@ -224,13 +225,14 @@ func (e *rowEncoder) chunk(ctx context.Context, b []byte, from int) (out []byte,
 		if l.rows != nil {
 			i = int(l.rows[k])
 		}
-		e.row[0] = l.players[i]
-		e.row[0].SetOutOfPossessionRoles(nil) // served with the player's details
+		e.row = l.players[i]
+		e.row.SetOutOfPossessionRoles(nil) // served with the player's details
 		if l.overlay != nil {
-			l.overlay(&e.row[0])
+			l.overlay(&e.row)
 		}
 		e.buf.Reset()
-		if err := e.json.Encode(&e.row[0]); err != nil {
+		e.row.fields(&e.out)
+		if err := e.json.Encode(&e.out); err != nil {
 			return nil, err
 		}
 		if k > 0 {

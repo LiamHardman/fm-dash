@@ -32,9 +32,9 @@ func roleTestPlayers() []Player {
 		return m
 	}
 	return []Player{
-		Player{UID: 1, Name: "Keeper", Position: "GK", ShortPositions: []string{"GK"}, PositionGroups: []string{"Goalkeepers"}}.WithMaps(PlayerMaps{Attrs: attrs(3), Stats: map[string]float64{}}),
-		Player{UID: 2, Name: "Defender", Position: "D (C)", ShortPositions: []string{"DC"}, PositionGroups: []string{"Defenders"}}.WithMaps(PlayerMaps{Attrs: attrs(9), Stats: map[string]float64{}}),
-		Player{UID: 3, Name: "Forward", Position: "AM (R), ST (C)", ShortPositions: []string{"AMR", "ST"}, PositionGroups: []string{"Attackers"}}.WithMaps(PlayerMaps{Attrs: attrs(14), Stats: map[string]float64{}}),
+		newPlayer(PlayerFields{UID: 1, Name: "Keeper", Position: "GK", ShortPositions: []string{"GK"}, PositionGroups: []string{"Goalkeepers"}}).WithMaps(PlayerMaps{Attrs: attrs(3), Stats: map[string]float64{}}),
+		newPlayer(PlayerFields{UID: 2, Name: "Defender", Position: "D (C)", ShortPositions: []string{"DC"}, PositionGroups: []string{"Defenders"}}).WithMaps(PlayerMaps{Attrs: attrs(9), Stats: map[string]float64{}}),
+		newPlayer(PlayerFields{UID: 3, Name: "Forward", Position: "AM (R), ST (C)", ShortPositions: []string{"AMR", "ST"}, PositionGroups: []string{"Attackers"}}).WithMaps(PlayerMaps{Attrs: attrs(14), Stats: map[string]float64{}}),
 	}
 }
 
@@ -58,11 +58,11 @@ func checkRoleSet(t *testing.T, where string, players []Player, set RoleSet) {
 		} else if len(in) == 0 || rolesEndIn(in, " Possession") || out != nil {
 			t.Errorf("%s: %s is not on FM24 roles: %v, %v", where, p.Name, in, out)
 		}
-		if p.BestRoleOverall != in[0].RoleName {
-			t.Errorf("%s: %s: best role %q, want %q", where, p.Name, p.BestRoleOverall, in[0].RoleName)
+		if p.BestRoleOverall() != in[0].RoleName {
+			t.Errorf("%s: %s: best role %q, want %q", where, p.Name, p.BestRoleOverall(), in[0].RoleName)
 		}
-		if want := CalculateMeanCategoryOverall(in); p.Overall != want {
-			t.Errorf("%s: %s: Overall %d, want %d", where, p.Name, p.Overall, want)
+		if want := CalculateMeanCategoryOverall(in); p.Overall() != want {
+			t.Errorf("%s: %s: Overall %d, want %d", where, p.Name, p.Overall(), want)
 		}
 	}
 }
@@ -124,12 +124,12 @@ func TestOutOfPossessionRolesDoNotCount(t *testing.T) {
 		EnhancePlayerWithCalculations(&players[i], RoleSetFM27)
 	}
 	checkRoleSet(t, "enhanced", players, RoleSetFM27)
-	overalls := []int{players[0].Overall, players[1].Overall, players[2].Overall}
+	overalls := []int{players[0].Overall(), players[1].Overall(), players[2].Overall()}
 	for i := range players {
 		recalculateRatingFields(&players[i], RoleSetFM27)
 	}
 	checkRoleSet(t, "recalculated", players, RoleSetFM27)
-	if again := []int{players[0].Overall, players[1].Overall, players[2].Overall}; !slices.Equal(overalls, again) {
+	if again := []int{players[0].Overall(), players[1].Overall(), players[2].Overall()}; !slices.Equal(overalls, again) {
 		t.Errorf("recalculating changed Overall from %v to %v", overalls, again)
 	}
 	// Rating a player on FM24 roles again leaves nothing of the FM27 ones.

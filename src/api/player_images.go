@@ -106,7 +106,7 @@ var playerImagePoses = []PlayerImagePose{
 // offeredTo is whether a player can have the pose. One with several positions gets the poses of
 // them all.
 func (pose *PlayerImagePose) offeredTo(p *Player) bool {
-	return len(pose.Positions) == 0 || containsAnyPosition(p.ShortPositions, pose.Positions)
+	return len(pose.Positions) == 0 || containsAnyPosition(p.ShortPositions(), pose.Positions)
 }
 
 // goalkeeper is whether the pose is a goalkeeper's, drawn in their kit.
@@ -264,8 +264,8 @@ func appearancePerson(p *Player) string {
 		fmt.Fprintf(&b, "%d-year-old ", age)
 	}
 	b.WriteString(who)
-	if p.Nationality != "" {
-		b.WriteString(" from " + p.Nationality)
+	if p.Nationality() != "" {
+		b.WriteString(" from " + p.Nationality())
 	}
 	if ethnicity := p.Appearance.term(appearanceEthnicity, ethnicityTerms).prompt; ethnicity != "" {
 		b.WriteString(", " + ethnicity)
@@ -585,7 +585,7 @@ func writePlayerImageResponse(w http.ResponseWriter, status int, datasetID strin
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(PlayerImageResponse{
 		Image: img, CarriedOver: img != nil && img.DatasetID != datasetID,
-		Nationality: p.Nationality, Appearance: p.Appearance.labels(), Poses: poses,
+		Nationality: p.Nationality(), Appearance: p.Appearance.labels(), Poses: poses,
 	})
 }
 
@@ -704,7 +704,7 @@ func playerImagePostHandler(w http.ResponseWriter, r *http.Request, datasetID st
 		DatasetID: datasetID, PlayerUID: uid, PlayerName: player.Name, Age: playerAge(player),
 		Pose: pose.ID, Mode: req.Mode, Model: playerImageModel, Quality: playerImageQuality,
 		Width: playerImageWidth, Height: playerImageHeight,
-		Nationality: player.Nationality, Appearance: player.Appearance.labels(), Prompt: prompt,
+		Nationality: player.Nationality(), Appearance: player.Appearance.labels(), Prompt: prompt,
 		InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens,
 		GeneratedAt: time.Now().UTC(),
 	}

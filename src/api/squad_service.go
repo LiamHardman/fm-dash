@@ -27,7 +27,7 @@ type SquadComposition struct {
 
 func squadRoleScore(p Player, role string) int {
 	if p.RoleOverallCount() == 0 {
-		return p.Overall
+		return p.Overall()
 	}
 	exact, fallback, matchers, prefixes := nationSelectionRoleMaps()
 	best := func(positions []string) int {
@@ -44,7 +44,7 @@ func squadRoleScore(p Player, role string) int {
 	}
 	intersect := func(positions []string) []string {
 		found := []string{}
-		for _, pos := range p.ShortPositions {
+		for _, pos := range p.ShortPositions() {
 			for _, v := range positions {
 				if pos == v {
 					found = append(found, pos)
@@ -58,13 +58,13 @@ func squadRoleScore(p Player, role string) int {
 		if score := best(matches); score > 0 {
 			return score
 		}
-		return max(10, p.Overall)
+		return max(10, p.Overall())
 	}
 	if matches := intersect(fallback[role]); len(matches) > 0 {
 		if score := best(matches); score > 0 {
 			return score
 		}
-		return max(0, p.Overall-5)
+		return max(0, p.Overall()-5)
 	}
 	targets := []string{}
 	for _, m := range matchers[role] {
@@ -75,7 +75,7 @@ func squadRoleScore(p Player, role string) int {
 	if score := best(targets); score > 0 {
 		return score
 	}
-	return max(0, p.Overall-10)
+	return max(0, p.Overall()-10)
 }
 
 // ComputeSquadComposition follows useBestXI.js: scarce exact positions first,
@@ -105,7 +105,7 @@ func ComputeSquadComposition(players []Player, slots []FormationSlot) SquadCompo
 	// here; durable Player references continue to use Dataset ID + unique UID.
 	positions := map[string][]string{}
 	for _, p := range players {
-		positions[p.Name] = p.ShortPositions
+		positions[p.Name] = p.ShortPositions()
 	}
 	for _, slot := range slots {
 		result.Slots[slot.ID] = []SquadAssignment{}
@@ -130,7 +130,7 @@ func ComputeSquadComposition(players []Player, slots []FormationSlot) SquadCompo
 	count := func(slot FormationSlot) int {
 		n := 0
 		for _, p := range players {
-			if intersects(p.ShortPositions, exact[strings.ToUpper(slot.Role)]) {
+			if intersects(p.ShortPositions(), exact[strings.ToUpper(slot.Role)]) {
 				n++
 			}
 		}
@@ -170,7 +170,7 @@ func ComputeSquadComposition(players []Player, slots []FormationSlot) SquadCompo
 		}
 		bestIndex, bestScore := -1, -1
 		for i, p := range players {
-			if used[p.Name] || !intersects(p.ShortPositions, fallback[strings.ToUpper(slot.Role)]) {
+			if used[p.Name] || !intersects(p.ShortPositions(), fallback[strings.ToUpper(slot.Role)]) {
 				continue
 			}
 			if score := squadRoleScore(p, slot.Role); score > bestScore {

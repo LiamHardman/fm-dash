@@ -87,14 +87,14 @@ func TestFM27ModCSVParses(t *testing.T) {
 	if fuentes == nil {
 		t.Fatal("Joseph Fuentes not parsed")
 	}
-	if fuentes.Position != "D (L)" || fuentes.RawAttrValue("Role") != "Full-Back" {
-		t.Errorf("position/role = %q/%q", fuentes.Position, fuentes.RawAttrValue("Role"))
+	if fuentes.Position() != "D (L)" || fuentes.RawAttrValue("Role") != "Full-Back" {
+		t.Errorf("position/role = %q/%q", fuentes.Position(), fuentes.RawAttrValue("Role"))
 	}
-	if fuentes.UID != 2002198107 || fuentes.Club != "CD Universitario (Panama)" || fuentes.BasedIn != "Panama" {
-		t.Errorf("identity fields wrong: uid=%d club=%q basedIn=%q", fuentes.UID, fuentes.Club, fuentes.BasedIn)
+	if fuentes.UID != 2002198107 || fuentes.Club() != "CD Universitario (Panama)" || fuentes.BasedIn() != "Panama" {
+		t.Errorf("identity fields wrong: uid=%d club=%q basedIn=%q", fuentes.UID, fuentes.Club(), fuentes.BasedIn())
 	}
-	if fuentes.NationalityFIFACode != "PAN" {
-		t.Errorf("nationality code = %q, want PAN", fuentes.NationalityFIFACode)
+	if fuentes.NationalityFIFACode() != "PAN" {
+		t.Errorf("nationality code = %q, want PAN", fuentes.NationalityFIFACode())
 	}
 	// Natural Fitness is the second "Nat" column and must not clobber nationality.
 	if fuentes.AttrValue("Nat") != 5 || fuentes.AttrValue("Ant") != 11 || fuentes.AttrValue("Tec") != 13 {
@@ -106,17 +106,17 @@ func TestFM27ModCSVParses(t *testing.T) {
 	if fuentes.StatValue("Av Rat") != 6.76 || fuentes.StatValue("Mins") != 3960 || fuentes.StatValue("K Ps/90") != 0.77 {
 		t.Errorf("performance stats: %+v", fuentes.StatsCopy())
 	}
-	if len(fuentes.ShortPositions) == 0 {
+	if len(fuentes.ShortPositions()) == 0 {
 		t.Error("expected parsed short positions for D (L)")
 	}
 
 	keeper := byName["Prince Chisanga"]
-	if keeper == nil || keeper.Position != "GK" {
+	if keeper == nil || keeper.Position() != "GK" {
 		t.Fatalf("goalkeeper not parsed with stripped role: %+v", keeper)
 	}
 
 	multi := byName["Lindell Sween"]
-	if multi == nil || multi.Position != "M (C), AM (RLC), ST (C)" || multi.RawAttrValue("Role") != "Inside Forward" {
+	if multi == nil || multi.Position() != "M (C), AM (RLC), ST (C)" || multi.RawAttrValue("Role") != "Inside Forward" {
 		t.Fatalf("quoted multi-position cell not parsed: %+v", multi)
 	}
 }
@@ -134,8 +134,8 @@ func TestFM27ModCSVFullExport(t *testing.T) {
 	}
 	for i := range parsed.Players {
 		p := &parsed.Players[i]
-		if len(p.ShortPositions) == 0 {
-			t.Errorf("%s: position %q produced no short positions", p.Name, p.Position)
+		if len(p.ShortPositions()) == 0 {
+			t.Errorf("%s: position %q produced no short positions", p.Name, p.Position())
 		}
 	}
 }
