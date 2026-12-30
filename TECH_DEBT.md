@@ -62,7 +62,7 @@ The workflow runs no tests and restarts the deployment on every push to `main` o
 - [x] Handle SIGTERM in `main.go` with `server.Shutdown`.
 - [x] Track background saves and wait for them before exiting, within the Kubernetes grace period.
 
-`uploadHandler` answers the client, then calculates percentiles and saves the dataset in a goroutine (`src/api/handlers.go:748`). Nothing waits for that goroutine on exit. Each push to `main` restarts the app, and `kube/` also contains CronJobs that restart it every 8 hours (not listed in `kustomization.yaml`, so check whether they are applied).
+`uploadHandler` answers the client, then calculates percentiles and saves the dataset in a goroutine (`src/api/handlers.go:748`). Nothing waits for that goroutine on exit. Each push to `main` restarts the app.
 
 This was found by reading the code, not reproduced.
 
