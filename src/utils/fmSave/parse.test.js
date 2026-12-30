@@ -33,9 +33,9 @@ function pools(first, sur, common) {
   const u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, v >>> 24]
   for (const list of [first, sur, common]) {
     out.push(...u32(list.length))
-    list.forEach((name, id) =>
+    list.forEach((name, id) => {
       out.push(...u32(id), ...u32(enc.encode(name).length), ...enc.encode(name))
-    )
+    })
   }
   return out
 }

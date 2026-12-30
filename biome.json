@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.1.1/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -17,26 +17,23 @@
       "*.js",
       "*.ts",
       "*.vue",
-      "*.json"
-    ],
-    "experimentalScannerIgnores": [
-      "dist/**",
-      "node_modules/**",
-      "build/**",
-      "coverage/**",
-      ".git/**",
-      "*.min.js",
-      "*.min.css",
-      "*.md",
-      "docs/**/*.md",
-      "testdata.html",
-      "package-lock.json",
-      "vite.config.js",
-      "dev-utils/**",
-      "scripts/**",
-      "test/**",
-      "tests/**",
-      "__tests__/**"
+      "*.json",
+      "!!**/dist",
+      "!!**/node_modules",
+      "!!**/build",
+      "!!**/coverage",
+      "!!**/.git",
+      "!!**/*.min.js",
+      "!!**/*.min.css",
+      "!!**/*.md",
+      "!!**/docs/**/*.md",
+      "!!**/testdata.html",
+      "!!**/package-lock.json",
+      "!!**/dev-utils",
+      "!!**/scripts",
+      "!!**/test",
+      "!!**/tests",
+      "!!**/__tests__"
     ]
   },
   "formatter": {
@@ -49,7 +46,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "suspicious": {
         "noConsole": "off",
         "noDebugger": "warn"

@@ -35,7 +35,9 @@ function clubIndex(specs) {
   }))
   const teamToClub = new Map()
   for (const club of clubs)
-    club.teams.forEach((team, slot) => teamToClub.set(team, [club.uid, slot]))
+    club.teams.forEach((team, slot) => {
+      teamToClub.set(team, [club.uid, slot])
+    })
   return {
     clubs,
     teamToClub,

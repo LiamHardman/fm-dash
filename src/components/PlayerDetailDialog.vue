@@ -8,10 +8,10 @@
         :maximized="$q.screen.width <= 860"
         @hide="$emit('close')"
     >
-        <q-card class="player-detail" :aria-label="player?.name || 'Player details'">
-            <template v-if="player?.name">
+        <q-card class="player-detail" :aria-label="details.player?.name || 'Player details'">
+            <template v-if="details.player?.name">
                 <PlayerBar
-                    :player="player"
+                    :player="details.player"
                     :club="details.club"
                     :managed-club="details.managedClub?.club"
                     :currency="currencySymbol"
@@ -107,7 +107,7 @@
                             v-model:position="details.position"
                             :positions="details.positions"
                             :managed-team-missing="details.managedTeamMissing"
-                            :player="player"
+                            :player="details.player"
                             :dataset-id="datasetId"
                             :currency-symbol="currencySymbol"
                             @open="openOther"
@@ -145,18 +145,18 @@
                                 v-if="!bars"
                                 :dataset-id="datasetId"
                                 :uid="details.uid"
-                                :name="player.name"
+                                :name="details.player.name"
                                 :goalkeeper="details.isGoalkeeper"
                                 class="overview__career"
                             />
                             <div v-else-if="hasHidden" class="overview__hidden" :class="{ 'as-of-now': details.monthShown }">
-                                <HiddenAttributes name="Personality" :player="player" :opponent="details.opponent" />
-                                <HiddenAttributes name="Hidden" :player="player" :opponent="details.opponent" />
+                                <HiddenAttributes name="Personality" :player="details.player" :opponent="details.opponent" />
+                                <HiddenAttributes name="Hidden" :player="details.player" :opponent="details.opponent" />
                             </div>
                         </AttributesView>
                         <div v-if="hasHidden && !bars" :class="{ 'as-of-now': details.monthShown }">
-                            <HiddenAttributes name="Personality" :player="player" :opponent="details.opponent" />
-                            <HiddenAttributes name="Hidden" :player="player" :opponent="details.opponent" class="overview__next" />
+                            <HiddenAttributes name="Personality" :player="details.player" :opponent="details.opponent" />
+                            <HiddenAttributes name="Hidden" :player="details.player" :opponent="details.opponent" class="overview__next" />
                         </div>
                     </div>
 
@@ -210,7 +210,7 @@
     </q-dialog>
 
     <CardGeneratorDialog
-        v-if="player && showCardGenerator"
+        v-if="details.player && showCardGenerator"
         :show="showCardGenerator"
         :player="details.monthShown ? cardPlayer : props.player"
         :dataset-id="datasetId"
@@ -220,9 +220,9 @@
     />
     <!-- After the card generator, which it can open from, so that it shows on top. -->
     <DynamicImageDialog
-        v-if="player && showDynamicImage"
+        v-if="details.player && showDynamicImage"
         :show="showDynamicImage"
-        :player="details.monthShown ? cardPlayer : player"
+        :player="details.monthShown ? cardPlayer : details.player"
         :card-props="cardPanelProps.cardProps"
         :state="dynamicImage"
         @close="showDynamicImage = false"
@@ -368,7 +368,6 @@ const dynamicImage = reactive(
 const logoVersion = ref(0)
 
 const details = reactive(usePlayerDetails(props, () => then.value))
-const player = computed(() => details.player)
 
 // Another player opens on the first tab, unless the arrow keys led to them. Another snapshot of the
 // same one stays where it was.
@@ -392,11 +391,11 @@ watch(
 const cardPlayer = computed(() => {
   // The save has the attributes of then because the player was the club's, on loan or not.
   if (details.monthShown) {
-    return { ...player.value, club: player.value.parentClub || player.value.club }
+    return { ...details.player, club: details.player.parentClub || details.player.club }
   }
-  if (!props.player.totsDisplayPosition) return player.value
-  const { attributes, numericAttributes } = player.value
-  return { ...player.value, ...props.player, attributes, numericAttributes }
+  if (!props.player.totsDisplayPosition) return details.player
+  const { attributes, numericAttributes } = details.player
+  return { ...details.player, ...props.player, attributes, numericAttributes }
 })
 
 const cardPanelProps = computed(() => ({
@@ -412,12 +411,12 @@ const cardPanelProps = computed(() => ({
   canGenerateImage: !!props.datasetId,
   club: details.club,
   // The check is of today's club.
-  hidesLogoCheck: !!details.monthShown && cardPlayer.value.club !== player.value.club,
+  hidesLogoCheck: !!details.monthShown && cardPlayer.value.club !== details.player.club,
   logoVersion: logoVersion.value,
 }))
 
 const hasHidden = computed(
-  () => uiStore.showHiddenAttributes && hasHiddenAttributes([player.value])
+  () => uiStore.showHiddenAttributes && hasHiddenAttributes([details.player])
 )
 
 function toggleOverview() {

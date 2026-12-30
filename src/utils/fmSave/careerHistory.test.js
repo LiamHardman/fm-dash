@@ -50,7 +50,9 @@ function historyRow({ team = -1, year = 2030, ...stats } = {}) {
 function historySection(rows) {
   const out = new Uint8Array(HISTORY_HEADER.length + rows.length * HISTORY_ROW_BYTES)
   out.set(HISTORY_HEADER, 0)
-  rows.forEach((row, i) => out.set(row, HISTORY_HEADER.length + i * HISTORY_ROW_BYTES))
+  rows.forEach((row, i) => {
+    out.set(row, HISTORY_HEADER.length + i * HISTORY_ROW_BYTES)
+  })
   return out
 }
 

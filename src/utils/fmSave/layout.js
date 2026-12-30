@@ -173,7 +173,9 @@ const NAME_POOL_WORDS = [46421, 0, 1024, 256, 2048, 0]
 export const NAME_POOL_SIGNATURE = (() => {
   const out = new Uint8Array(24)
   const view = new DataView(out.buffer)
-  NAME_POOL_WORDS.forEach((word, i) => view.setUint32(i * 4, word, true))
+  NAME_POOL_WORDS.forEach((word, i) => {
+    view.setUint32(i * 4, word, true)
+  })
   return out
 })()
 export const NAME_POOL_PREFIX = new Uint8Array([0x55, 0xb5, 0x00, 0x00, 0x00]) // 46421 = 0xB555
