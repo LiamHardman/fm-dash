@@ -116,7 +116,8 @@ tmp/
 temp/
 
 # Claude Code
-.claude/
+.claude/*
+!.claude/skills/
 
 # CodeQL databases and results
 codeql-databases/

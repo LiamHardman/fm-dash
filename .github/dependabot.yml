@@ -7,6 +7,12 @@ updates:
       interval: "weekly"
       day: "monday" 
       time: "09:00"
+    # Give a bad release time to be found. Security updates are not delayed.
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
     open-pull-requests-limit: 5
     reviewers:
       - "LiamHardman"
@@ -34,6 +40,12 @@ updates:
       interval: "weekly"
       day: "tuesday"
       time: "09:00"
+    # Give a bad release time to be found. Security updates are not delayed.
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
     open-pull-requests-limit: 3
     reviewers:
       - "LiamHardman"
@@ -54,6 +66,12 @@ updates:
       interval: "weekly"
       day: "tuesday"
       time: "09:00"
+    # Give a bad release time to be found. Security updates are not delayed.
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
     open-pull-requests-limit: 3
     reviewers:
       - "LiamHardman"
@@ -74,6 +92,12 @@ updates:
       interval: "weekly"
       day: "tuesday" 
       time: "09:00"
+    # Give a bad release time to be found. Security updates are not delayed.
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
     open-pull-requests-limit: 3
     reviewers:
       - "LiamHardman"
@@ -94,6 +118,9 @@ updates:
       interval: "weekly"
       day: "wednesday"
       time: "09:00"
+    # Give a bad release time to be found. Security updates are not delayed.
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     reviewers:
       - "LiamHardman"
