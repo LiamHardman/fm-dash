@@ -57,6 +57,16 @@ fmdash datasets upload ./career/players.csv.gz --save-context ./career/save-cont
 
 The script writes `players.csv.gz` (the same FM-style CSV the browser uploads, including the save-only columns), `save-context.json` (save name, build, in-game date, coverage counts and parser warnings), and `league-tables.json` (the active leagues' tables, when the save has any; `fmdash` does not read it), and prints the import summary on stdout. It refuses to overwrite earlier output without `--overwrite`; exit 2 is a usage error, 3 an unreadable or unsupported save. `parse players`, `parse preflight` and `datasets import` read `.csv.gz` exports directly. A workspace Dataset keeps its Save context (`datasets show` returns it); the label defaults to the save's name. Players are rated on the FM27 roles when the Save context's build is FM27, and otherwise on the FM24 roles ([fm27.md](fm27.md)).
 
+## Check card stats against Overall
+
+```text
+node scripts/card-audit.mjs career.fm other.fm --out card-audit
+python3 -m http.server 8089 --bind 0.0.0.0 --directory card-audit
+fmdash cards audit ./career/players.csv.gz --save-context ./career/save-context.json --limit 25
+```
+
+`cards audit` works out the overall that a FIFA 23 card with each player's card stats would have, and lists the players furthest from their Overall in each rating band, with the share of the band that is 5 or more points off. It needs no workspace Dataset and reads the export row by row, so the largest saves fit in little memory. It also lists the players furthest above and below the average Overall of players with the same CA, and those with the highest CA. `--limit` is the number of players per list (0 for all). The script does the whole job for native saves and writes a website with the players' cards and FM attributes (needs Go, Node and `npm install`). FIFA 23 has no card below 46: for lower ratings the model is extended in a straight line.
+
 ## Accuracy manifests and benchmarks
 
 The shipped corpus has independent expected counts and values for equivalent CSV/HTML exports. A case has this shape:

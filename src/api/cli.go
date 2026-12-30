@@ -68,7 +68,8 @@ var cliCommands = map[string]string{
 	"help": "Describe commands and common flags", "version": "Build and runtime information",
 	"capabilities": "Machine-readable command inventory", "schema": "Describe flags and envelope",
 	"parse preflight": "Validate CSV/HTML export headers", "parse players": "Parse CSV/HTML without a server",
-	"parse fm": "Inspect bounded strings from a native .fm archive", "parse validate": "Check an annotated corpus manifest",
+	"cards audit": "List the players whose card stats least fit their Overall, judged by FIFA 23 cards",
+	"parse fm":    "Inspect bounded strings from a native .fm archive", "parse validate": "Check an annotated corpus manifest",
 	"parse diff": "Compare semantic parser output", "parse bench": "Benchmark a validated corpus",
 	"datasets import": "Persist a parsed Dataset in a workspace", "datasets list": "List workspace Datasets",
 	"datasets upload": "Upload an export to an existing backend (returns a backend Dataset ID)",
@@ -350,7 +351,7 @@ func RunCLI(parent context.Context, args []string, stdin io.Reader, stdout, stde
 	if err == nil && (o.maxBytes < 1 || o.maxBytes > 1<<40 || o.workers < 1 || o.workers > 256 || o.limit < 0 || o.offset < 0) {
 		err = cliFail(2, "invalid bounds: max-bytes 1..1TiB, workers 1..256, limit/offset nonnegative")
 	}
-	if err == nil && command != "api" && command != "schema" && command != "datasets import" && command != "datasets upload" && !strings.HasPrefix(command, "parse ") && len(rest) > 0 {
+	if err == nil && command != "api" && command != "schema" && command != "datasets import" && command != "datasets upload" && command != "cards audit" && !strings.HasPrefix(command, "parse ") && len(rest) > 0 {
 		err = cliFail(2, "unexpected arguments for %s", command)
 	}
 	if err == nil && o.format != "json" && o.format != "jsonl" && o.format != "table" && (command != "datasets export" || o.format != "csv") {
@@ -475,6 +476,9 @@ func cliExecute(ctx context.Context, command string, args []string, o cliOptions
 	e.Provenance["configurationSha256"] = cliHash(configData)
 	if strings.HasPrefix(command, "parse ") {
 		return cliParse(ctx, command, args, o, stdin, e)
+	}
+	if command == "cards audit" {
+		return cliCardAudit(ctx, args, o, stdin)
 	}
 	return cliWorkflow(ctx, command, args, o, stdin, e)
 }
