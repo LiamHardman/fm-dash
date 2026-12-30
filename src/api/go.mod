@@ -6,7 +6,7 @@ toolchain go1.26.10
 
 require (
 	github.com/google/uuid v1.6.0
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/minio/minio-go/v7 v7.2.0
 	github.com/openai/openai-go/v3 v3.44.0
 	github.com/stretchr/testify v1.12.1
