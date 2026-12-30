@@ -23,7 +23,7 @@ COPY index.html vite.config.js ./
 RUN npm run build
 
 # Alpine's nginx rather than the nginx image, which has no Brotli module
-FROM alpine:3.23
+FROM alpine:3.25
 LABEL stage=final-frontend
 
 RUN apk add --no-cache nginx nginx-mod-http-brotli
