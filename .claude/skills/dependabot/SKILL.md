@@ -39,8 +39,8 @@ calls in the same turn so they run side by side; keep git steps in order.
    - `package-lock.json` conflict: resolve `package.json` keeping both bumps, take our lockfile with
      `git checkout --ours package-lock.json`, then `npm install --package-lock-only --legacy-peer-deps`.
    - `go.mod`/`go.sum` conflict: keep the higher versions, then `go mod tidy` in that module.
-4. **Install.** `HUSKY=0 npm ci --legacy-peer-deps`. `HUSKY=0` matters: without it the install
-   rewrites the hooks path that the main checkout shares.
+4. **Install.** `npm ci --legacy-peer-deps --ignore-scripts`. Without `--ignore-scripts`, husky
+   rewrites the hooks path that the main checkout shares, and new packages can run code on install.
 5. **Check.** These mirror `.github/workflows/checks.yml`; if that file has changed, follow it.
    Run all of them, in two rounds: first everything except the race detector and the Docker builds
    (frontend and Go side by side), then those two together. The race build is heavy, and the plain
@@ -61,8 +61,11 @@ calls in the same turn so they run side by side; keep git steps in order.
    pre-push hook runs the checks again. If only the second push fails, retry it once and say clearly
    that the remotes differ.
 8. **Finish.** In the main checkout, if it is on `main`, run `git merge --ff-only github/main`; if
-   git refuses, leave it alone and mention it. Remove the worktree. Confirm that the PRs show as
-   merged and that both remotes are on the same commit. Find the `Dev Build & Release` run for that
+   git refuses, leave it alone and mention it. If that brought in a new `package-lock.json`, run the
+   install from step 4 there too, or its git hooks run the old tools. Remove the worktree and any
+   `fm-dash-dependabot-check` Docker images (`docker rmi`). Confirm that the PRs show as
+   merged (Dependabot may close one first if it regroups it; then check that its commit is on main)
+   and that both remotes are on the same commit. Find the `Dev Build & Release` run for that
    commit with `gh run list --commit <sha>` and follow it with `gh run watch <id> --exit-status`.
 
 ## Report

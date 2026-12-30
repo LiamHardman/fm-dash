@@ -11,6 +11,15 @@ work="$HOME/.cache/fm-dash-dependabot"
 mkdir -p "$state" "$work"
 cd "$repo"
 
+# Optional: CLAUDE_CODE_OAUTH_TOKEN=... from `claude setup-token`, which outlasts a normal sign-in.
+env_file="$HOME/.config/fm-dash-dependabot/env"
+if [ -f "$env_file" ]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$env_file"
+  set +a
+fi
+
 exec 9>"$state/lock"
 flock -n 9 || { echo "Another run is in progress."; exit 0; }
 
@@ -31,6 +40,7 @@ timeout 3h claude -p "/dependabot" \
     "Read" "Edit" "Write" "Glob" "Grep" \
     "Bash(git *)" "Bash(cd *)" "Bash(npm *)" "Bash(npx biome *)" "Bash(node scripts/*)" \
     "Bash(go *)" "Bash(golangci-lint *)" "Bash(./scripts/check-dead-go.sh)" "Bash(docker build *)" \
+    "Bash(docker rmi fm-dash-dependabot-check*)" \
     "Bash(gh pr list *)" "Bash(gh pr view *)" "Bash(gh pr diff *)" "Bash(gh pr checks *)" \
     "Bash(gh run list *)" "Bash(gh run view *)" "Bash(gh run watch *)" \
     "Bash(ls *)" "Bash(cat *)" "Bash(head *)" "Bash(tail *)" "Bash(grep *)" "Bash(echo *)" \
