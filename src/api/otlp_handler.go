@@ -17,9 +17,9 @@ type OTLPHandler struct {
 	fallbackHandler slog.Handler
 }
 
-// CreateOTLPHandler creates a new OTLP handler
-func CreateOTLPHandler(loggerProvider *sdklog.LoggerProvider) *OTLPHandler {
-	if !otelEnabled {
+// CreateOTLPHandler creates a new OTLP handler. When enabled is false, it only logs to the console.
+func CreateOTLPHandler(loggerProvider *sdklog.LoggerProvider, enabled bool) *OTLPHandler {
+	if !enabled {
 		// Return a standard text handler when OTEL is disabled
 		handler := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
 			Level: slog.LevelDebug,
@@ -60,7 +60,7 @@ func (h *OTLPHandler) Handle(ctx context.Context, record slog.Record) error {
 	}
 
 	// If OTEL is disabled, just use fallback handler
-	if !otelEnabled || h.logger == nil {
+	if h.logger == nil {
 		return nil
 	}
 

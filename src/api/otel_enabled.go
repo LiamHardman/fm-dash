@@ -121,7 +121,7 @@ func initOTel() func(context.Context) error {
 			LogInfo("🟢 OTEL: Logger provider created successfully")
 
 			// Set up slog with OTLP handler
-			handler := CreateOTLPHandler(loggerProvider)
+			handler := CreateOTLPHandler(loggerProvider, otelEnabled)
 			logger := slog.New(handler)
 			slog.SetDefault(logger)
 

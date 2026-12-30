@@ -29,9 +29,6 @@ func (*recordingLogExporter) Shutdown(context.Context) error   { return nil }
 func (*recordingLogExporter) ForceFlush(context.Context) error { return nil }
 
 func TestOTLPHandlerPreservesLogContent(t *testing.T) {
-	previousEnabled := otelEnabled
-	t.Cleanup(func() { otelEnabled = previousEnabled })
-
 	spanContext := trace.NewSpanContext(trace.SpanContextConfig{
 		TraceID: trace.TraceID{1},
 		SpanID:  trace.SpanID{2},
@@ -47,12 +44,11 @@ func TestOTLPHandlerPreservesLogContent(t *testing.T) {
 		{name: "disabled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			otelEnabled = tc.enabled
 			exporter := &recordingLogExporter{}
 			provider := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewSimpleProcessor(exporter)))
 			t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
 			var console bytes.Buffer
-			handler := CreateOTLPHandler(provider)
+			handler := CreateOTLPHandler(provider, tc.enabled)
 			handler.fallbackHandler = slog.NewTextHandler(&console, nil)
 			ctx := context.Background()
 			if tc.traced {
