@@ -36,9 +36,8 @@ func configureRuntimeMemory() {
 		slog.Debug("Set memory limit", "limit", memLimit)
 	}
 
-	// Configure maximum number of OS threads
-	runtime.GOMAXPROCS(runtime.NumCPU())
-
+	// GOMAXPROCS is left to the runtime, which follows the container's CPU limit. Setting it to
+	// NumCPU, the node's cores, gets the process throttled.
 	slog.Debug("Runtime configured",
 		"GOMAXPROCS", runtime.GOMAXPROCS(0),
 		"NumCPU", runtime.NumCPU())

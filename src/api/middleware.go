@@ -335,6 +335,7 @@ var compressionWriterPool = sync.Pool{
 type pooledCompressor interface {
 	io.WriteCloser
 	Reset(io.Writer)
+	Flush() error
 }
 
 // playerListZstdPool pools the zstd encoders of the two player-list bodies (see
@@ -386,7 +387,7 @@ func acceptsEncoding(header, coding string) bool {
 }
 
 // CompressionMiddleware compresses responses: zstd for the player-list bodies when the client
-// accepts it, otherwise gzip.
+// accepts it, otherwise gzip. Images are passed on as they are.
 func CompressionMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The same URL answers in protobuf or JSON depending on Accept (ContentNegotiator), and
@@ -402,10 +403,8 @@ func CompressionMiddleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		// The chatbot endpoint streams Server-Sent Events and needs each status/done
-		// event flushed to the client as it's written. gzip.Writer buffers internally
-		// and gzipResponseWriter below doesn't implement http.Flusher, so compressing
-		// this route would silently defeat the staged-status streaming entirely.
+		// The chatbot endpoint streams many small Server-Sent Events, which are not worth
+		// compressing.
 		if strings.HasPrefix(r.URL.Path, "/api/chatbot/") {
 			next.ServeHTTP(w, r)
 			return
@@ -420,8 +419,8 @@ func CompressionMiddleware(next http.Handler) http.Handler {
 		cw.Reset(w)
 		var gzipWriter *gzipResponseWriter
 		defer func() {
-			if gzipWriter.bodyless {
-				cw.Reset(io.Discard) // a 304 or 204 has no body, not even a trailer
+			if gzipWriter.uncompressed {
+				cw.Reset(io.Discard) // not even a trailer
 			}
 			if err := cw.Close(); err != nil {
 				span.RecordError(err)
@@ -455,22 +454,52 @@ func CompressionMiddleware(next http.Handler) http.Handler {
 // gzipResponseWriter wraps http.ResponseWriter with the pooled compressor (gzip or zstd)
 type gzipResponseWriter struct {
 	http.ResponseWriter
-	Writer   io.Writer
-	bodyless bool // the status allows no body: nothing is compressed
+	Writer       pooledCompressor
+	wroteHeader  bool
+	uncompressed bool // the status allows no body, or the body is an image
 }
 
 func (gzw *gzipResponseWriter) Write(data []byte) (int, error) {
+	if !gzw.wroteHeader {
+		gzw.WriteHeader(http.StatusOK)
+	}
+	if gzw.uncompressed {
+		return gzw.ResponseWriter.Write(data)
+	}
 	return gzw.Writer.Write(data)
 }
 
 func (gzw *gzipResponseWriter) WriteHeader(statusCode int) {
 	// Remove Content-Length header as it will be incorrect after compression
-	gzw.ResponseWriter.Header().Del("Content-Length")
-	if statusCode == http.StatusNotModified || statusCode == http.StatusNoContent {
-		gzw.bodyless = true
-		gzw.ResponseWriter.Header().Del("Content-Encoding")
+	gzw.wroteHeader = true
+	header := gzw.Header()
+	header.Del("Content-Length")
+	if statusCode == http.StatusNotModified || statusCode == http.StatusNoContent || compressedImage(header.Get("Content-Type")) {
+		gzw.uncompressed = true
+		header.Del("Content-Encoding")
 	}
 	gzw.ResponseWriter.WriteHeader(statusCode)
+}
+
+// Flush sends what has been written so far, which the compressor would otherwise hold back: the
+// progress events of Who to Sign and scout reports have to arrive as they happen.
+func (gzw *gzipResponseWriter) Flush() {
+	if !gzw.wroteHeader {
+		gzw.WriteHeader(http.StatusOK)
+	}
+	if !gzw.uncompressed {
+		if err := gzw.Writer.Flush(); err != nil {
+			return
+		}
+	}
+	if f, ok := gzw.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// compressedImage reports whether a Content-Type is an image format that is already compressed.
+func compressedImage(contentType string) bool {
+	return strings.HasPrefix(contentType, "image/") && !strings.HasPrefix(contentType, "image/svg")
 }
 
 // timeoutWriter passes a handler's response straight through to w (nothing is buffered, so a

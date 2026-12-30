@@ -98,7 +98,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	roleSet := roleSetOfSave(options.saveContext)
 	parseTimer := CreateParseTimerWithContext(ctx, "file_parsing")
 	parsed, err := ParsePlayers(ctx, bytes.NewReader(file.content), ParseOptions{
-		Format: file.format, Stage: "enhanced", Workers: min(runtime.NumCPU(), 256),
+		Format: file.format, Stage: "enhanced", Workers: min(runtime.GOMAXPROCS(0), 256),
 		RoleSet: roleSet,
 	})
 	if parsed != nil {

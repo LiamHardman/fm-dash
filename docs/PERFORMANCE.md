@@ -11,6 +11,10 @@ How FM-Dash stays fast, and how to measure it. Settings are in [CONFIGURATION.md
 - **Browsers revalidate** with an `ETag` and get `304 Not Modified` while the dataset is unchanged.
 - **Player lists are streamed**, so a large list is never held in memory as one JSON document.
 
+### CPU limit
+
+The Go runtime follows the container's CPU limit. Do not set `GOMAXPROCS` to the number of cores: the kernel then stops the whole process for part of each 100 ms, and every request waits. nginx's `worker_processes auto` counts the node's cores as well, so `nginx.conf` sets a number.
+
 ### Memory
 
 A full-database save import is the peak. Set `GOMEMLIMIT` below the container's limit, so that the garbage collector works harder before the container is killed. Lower `DATASET_CACHE_MAX_BYTES` on small machines.
@@ -46,8 +50,8 @@ curl http://localhost:8092/api/debug/memory/analysis
 
 - **Each page is its own chunk.** Dialogs, charts and protobufjs are downloaded when first needed: see `src/utils/lazyDialog.js`.
 - **CI enforces a size budget** for the scripts and styles that every page loads: `node scripts/check-bundle-size.mjs`, after `npm run build`. Prefer loading code on demand to raising the budget.
-- **Brotli files are built ahead** and served by nginx (`brotli_static`).
-- **File names contain a hash**, so browsers keep them for a year. `index.html` and `config.js` are always revalidated.
+- **Brotli and gzip files are built ahead** and served by nginx (`brotli_static`, `gzip_static`).
+- **File names contain a hash**, so browsers keep them for a year without asking again (`immutable`). `index.html` and `config.js` are always revalidated.
 - **Pages share one player list.** Use `playerStore.ensurePlayers`, which only downloads it when another Dataset is loaded.
 - **Save files are decompressed by WebAssembly** (`src/utils/fmSave/zstd.js`), with fzstd as the fallback.
 - **Career history comes after the players.** A save import is usable once the player table is uploaded; the worker then reads careers, the user's own team first.

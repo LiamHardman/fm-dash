@@ -54,28 +54,22 @@ RUN apk add --no-cache \
 
 COPY nginx.conf /etc/nginx/nginx.conf
 
-RUN rm -f /etc/nginx/sites-enabled/default
+# Create application user with Alpine-compatible commands. nginx logs to the container's output.
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup -h /app -s /sbin/nologin \
+    && chown -R nginx:nginx /var/log/nginx /var/lib/nginx \
+    && touch /run/nginx.pid && chown nginx:nginx /run/nginx.pid \
+    && ln -sf /dev/stdout /var/log/nginx/access.log \
+    && ln -sf /dev/stderr /var/log/nginx/error.log
 
-COPY --from=vue-builder /app-vue/dist /var/www/html/
-
-COPY --from=go-builder /app-go/v2fmdash-server .
-
-COPY --from=go-builder /app-go/public ./public/
+# Set owners while copying: a later chown would store every file a second time.
+COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY --from=go-builder --chown=appuser:appgroup /app-go/public ./public/
 
 # Copy the utils directory containing teams_data.json
 COPY --from=go-builder /app-go/utils ./utils/
 
-# Create application user with Alpine-compatible commands
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup -h /app -s /sbin/nologin
-RUN chown -R appuser:appgroup /app/public
-RUN chown appuser:appgroup /app/v2fmdash-server
-RUN chown -R nginx:nginx /var/www/html
-RUN chown -R nginx:nginx /var/log/nginx
-RUN chown -R nginx:nginx /var/lib/nginx
-RUN touch /run/nginx.pid && chown nginx:nginx /run/nginx.pid
-
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+COPY --from=vue-builder --chown=nginx:nginx /app-vue/dist /var/www/html/
+COPY --from=go-builder --chown=appuser:appgroup /app-go/v2fmdash-server .
 
 EXPOSE 8080
 

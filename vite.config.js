@@ -1,9 +1,34 @@
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { quasar, transformAssetUrls } from '@quasar/vite-plugin'
 import vue from '@vitejs/plugin-vue'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { defineConfig } from 'vite'
 import viteCompression from 'vite-plugin-compression'
+
+// Writes a .gz file next to each script, style and page of the build. vite-plugin-compression
+// cannot: it skips every file that its Brotli run has already compressed.
+function gzipOutput() {
+  let outDir
+  return {
+    name: 'gzip-output',
+    apply: 'build',
+    enforce: 'post',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir)
+    },
+    closeBundle() {
+      for (const name of readdirSync(outDir, { recursive: true })) {
+        if (!/\.(js|css|html)$/.test(name)) continue
+        const content = readFileSync(path.join(outDir, name))
+        if (content.length >= 1024) {
+          writeFileSync(path.join(outDir, `${name}.gz`), gzipSync(content, { level: 9 }))
+        }
+      }
+    },
+  }
+}
 
 // Custom plugin for chunk size analysis and warnings
 function chunkSizeAnalyzer() {
@@ -81,15 +106,15 @@ export default defineConfig({
     }),
     // Chunk size analyzer for build optimization
     chunkSizeAnalyzer(),
-    // Pre-compress build output to .br files so the server can skip on-the-fly compression.
-    // Only takes effect if the serving layer prefers a pre-built .br over compressing itself —
-    // see docs/PERFORMANCE_FIXES_2026-07-08.md #10 for the nginx follow-up check.
+    // Pre-compress build output to .br and .gz files, which nginx serves as they are
+    // (brotli_static and gzip_static in nginx.conf). Browsers ask for Brotli only over HTTPS.
     viteCompression({
       algorithm: 'brotliCompress',
       ext: '.br',
       threshold: 1024,
       deleteOriginFile: false,
     }),
+    gzipOutput(),
     // Bundle analyzer - only in development or when explicitly requested
     (process.env.ANALYZE === 'true' || process.env.NODE_ENV === 'development') &&
       visualizer({
