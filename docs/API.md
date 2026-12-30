@@ -66,7 +66,7 @@ An upload answers before the dataset has been stored. Poll `/api/dataset-status/
 |---|---|---|
 | GET | `/api/players/{datasetId}` | All players (see below) |
 | GET | `/api/fullplayerstats/{datasetId}/{playerUid}` | Every attribute and statistic of one player. For FM27 saves it includes `outOfPossessionRoles`, which player lists leave out |
-| GET | `/api/search/{datasetId}?q=` | Search players (with their `uid`), teams, leagues and nations |
+| GET | `/api/search/{datasetId}?q=` | Search clubs, leagues, nations and players (with their `uid`), in that order: names by best match, players by highest overall, at most 100 of each |
 | GET | `/api/leagues/{datasetId}` | Divisions with team counts and ratings |
 | GET | `/api/top-leagues/{datasetId}` | The top five leagues (see below), best first: `leagues` of `{name, country}`, where `country` is only there for leagues that may share their name |
 | GET | `/api/league-tables/{datasetId}` | The tables of the save's active leagues ([FM27_LEAGUE_TABLES.md](FM27_LEAGUE_TABLES.md)): `leagues` of `{id, name, country, women, phases}`, empty for a Dataset without them. A phase is a list of tables, a table a list of `{club, reserves, all, home, away}` from the top down, and the last three are `[played, won, drawn, lost, goals for, goals against, points]` |

@@ -221,6 +221,27 @@ describe('UniversalSearch', () => {
     expect(resultItems.length).toBeGreaterThan(0)
   })
 
+  it('keeps the order of the results from the server', async () => {
+    const wrapper = createWrapper()
+    playerStore.currentDatasetId = 'test-dataset-123'
+    const ordered = [
+      { type: 'team', id: 'Roma', name: 'Roma' },
+      { type: 'league', id: 'Liga Roma', name: 'Liga Roma' },
+      { type: 'nation', id: 'Romania', name: 'Romania' },
+      { type: 'player', id: 'Zed', uid: 2, name: 'Zed Roma', overall: 90 },
+      { type: 'player', id: 'Abe', uid: 1, name: 'Abe Roma', overall: 60 },
+    ]
+    global.fetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(ordered) })
+    await nextTick()
+
+    await wrapper.findComponent({ name: 'QInput' }).vm.$emit('update:modelValue', 'rom')
+    vi.advanceTimersByTime(300)
+    await flushPromises()
+
+    const names = wrapper.findAll('.q-item').map((item) => item.find('.q-item-label').text())
+    expect(names).toEqual(ordered.map((result) => result.name))
+  })
+
   it('clears search when clear button is clicked', async () => {
     const wrapper = createWrapper()
     await nextTick()

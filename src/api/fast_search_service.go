@@ -27,12 +27,12 @@ func NewFastSearchService() *FastSearchService {
 }
 
 // Search performs optimized search using pre-built indexes
-func (fss *FastSearchService) Search(ctx context.Context, datasetID, query string, maxResults int) ([]SearchResult, error) {
+func (fss *FastSearchService) Search(ctx context.Context, datasetID, query string, maxPerType int) ([]SearchResult, error) {
 	index, err := fss.indexFor(ctx, datasetID)
 	if err != nil {
 		return nil, err
 	}
-	return index.FastSearch(query, maxResults), nil
+	return index.FastSearch(query, maxPerType), nil
 }
 
 // indexFor returns the index of the Dataset's current publication, building it if needed.

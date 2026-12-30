@@ -5,10 +5,11 @@ import (
 	"sync"
 )
 
-// ParallelSearchPlayers searches players using parallel processing for large datasets
-func ParallelSearchPlayers(players []Player, query string, searchFields []string) []Player {
+// ParallelSearchPlayers returns the indices of the matching players, in no particular order,
+// using parallel processing for large datasets
+func ParallelSearchPlayers(players []Player, query string, searchFields []string) []int {
 	if len(players) == 0 || query == "" {
-		return []Player{}
+		return []int{}
 	}
 
 	// Results are cached by the caller, per Dataset (derivedCacheKey).
@@ -19,12 +20,12 @@ func ParallelSearchPlayers(players []Player, query string, searchFields []string
 }
 
 // parallelSearch performs search using multiple goroutines
-func parallelSearch(players []Player, query string, searchFields []string) []Player {
+func parallelSearch(players []Player, query string, searchFields []string) []int {
 	queryLower := strings.ToLower(query)
 	numWorkers := Min(8, len(players)/1000+1)
 	chunkSize := (len(players) + numWorkers - 1) / numWorkers
 
-	resultsChan := make(chan []Player, numWorkers)
+	resultsChan := make(chan []int, numWorkers)
 	var wg sync.WaitGroup
 
 	for i := 0; i < numWorkers; i++ {
@@ -35,10 +36,10 @@ func parallelSearch(players []Player, query string, searchFields []string) []Pla
 		go func(start, end int) {
 			defer wg.Done()
 
-			var matches []Player
+			var matches []int
 			for j := start; j < end; j++ {
 				if playerMatchesQuery(&players[j], queryLower, searchFields) {
-					matches = append(matches, players[j])
+					matches = append(matches, j)
 				}
 			}
 
@@ -53,7 +54,7 @@ func parallelSearch(players []Player, query string, searchFields []string) []Pla
 		close(resultsChan)
 	}()
 
-	var allResults []Player
+	var allResults []int
 	for results := range resultsChan {
 		allResults = append(allResults, results...)
 	}
@@ -62,13 +63,13 @@ func parallelSearch(players []Player, query string, searchFields []string) []Pla
 }
 
 // sequentialSearch performs traditional sequential search
-func sequentialSearch(players []Player, query string, searchFields []string) []Player {
+func sequentialSearch(players []Player, query string, searchFields []string) []int {
 	queryLower := strings.ToLower(query)
-	var results []Player
+	var results []int
 
 	for i := range players {
 		if playerMatchesQuery(&players[i], queryLower, searchFields) {
-			results = append(results, players[i])
+			results = append(results, i)
 		}
 	}
 

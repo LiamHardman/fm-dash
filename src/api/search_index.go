@@ -1,7 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
+	"iter"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -311,8 +315,10 @@ func (si *SearchIndex) sortAggregatedData() {
 	}
 }
 
-// FastSearch performs optimized search using the built indexes
-func (si *SearchIndex) FastSearch(query string, maxResults int) []SearchResult {
+// FastSearch searches by name with the built indexes. It returns clubs, then leagues, then
+// nations, each with the best name matches first, then players by overall, highest first. At
+// most maxPerType of each are returned, so that no type crowds out another.
+func (si *SearchIndex) FastSearch(query string, maxPerType int) []SearchResult {
 	si.mutex.RLock()
 	defer si.mutex.RUnlock()
 
@@ -321,95 +327,118 @@ func (si *SearchIndex) FastSearch(query string, maxResults int) []SearchResult {
 	}
 
 	queryLower := strings.ToLower(query)
+	containsQuery := func(name string) bool {
+		return strings.Contains(strings.ToLower(name), queryLower)
+	}
 	var results []SearchResult
+
+	for _, teamName := range bestNames(si.teams, queryLower, containsQuery, maxPerType) {
+		results = append(results, SearchResult{
+			ID:          teamName,
+			Name:        teamName,
+			Type:        "team",
+			Description: si.formatTeamDescription(si.teams[teamName]),
+			URL:         si.formatTeamURL(teamName),
+			Overall:     0,
+		})
+	}
+
+	for _, leagueName := range bestNames(si.leagues, queryLower, containsQuery, maxPerType) {
+		results = append(results, SearchResult{
+			ID:          leagueName,
+			Name:        leagueName,
+			Type:        "league",
+			Description: si.formatLeagueDescription(si.leagues[leagueName]),
+			URL:         si.formatLeagueURL(leagueName),
+			Overall:     0,
+		})
+	}
+
+	matchesNation := func(name string) bool { return si.matchesNationality(name, queryLower) }
+	for _, nationName := range bestNames(si.nations, queryLower, matchesNation, maxPerType) {
+		results = append(results, SearchResult{
+			ID:          nationName,
+			Name:        nationName,
+			Type:        "nation",
+			Description: si.formatNationDescription(si.nations[nationName]),
+			URL:         si.formatNationURL(nationName),
+			Overall:     0,
+		})
+	}
 
 	// For PLAYERS: Only search by name (not nationality, club, etc.)
 	playerResultSet := make(map[int]bool)
 	si.searchInIndex(queryLower, si.nameIndex, playerResultSet)
+	return append(results, topPlayerResults(si.players, maps.Keys(playerResultSet), maxPerType)...)
+}
 
-	// Search nations FIRST (highest priority)
-	for nationName, nation := range si.nations {
-		if si.matchesNationality(nationName, queryLower) {
-			results = append(results, SearchResult{
-				ID:          nationName,
-				Name:        nationName,
-				Type:        "nation",
-				Description: si.formatNationDescription(nation),
-				URL:         si.formatNationURL(nationName),
-				Overall:     0,
-			})
+// bestNames returns up to limit matching keys of entities: the exact match, then names that
+// start with the query, then the others, each alphabetically.
+func bestNames[V any](entities map[string]V, queryLower string, matches func(string) bool, limit int) []string {
+	rank := func(name string) int {
+		switch {
+		case name == queryLower:
+			return 0
+		case strings.HasPrefix(name, queryLower):
+			return 1
+		default:
+			return 2
 		}
 	}
-
-	// Search leagues SECOND (search in division index)
-	for leagueName, league := range si.leagues {
-		if strings.Contains(strings.ToLower(leagueName), queryLower) {
-			results = append(results, SearchResult{
-				ID:          leagueName,
-				Name:        leagueName,
-				Type:        "league",
-				Description: si.formatLeagueDescription(league),
-				URL:         si.formatLeagueURL(leagueName),
-				Overall:     0,
-			})
+	compare := func(a, b string) int {
+		aLower, bLower := strings.ToLower(a), strings.ToLower(b)
+		return cmp.Or(cmp.Compare(rank(aLower), rank(bLower)), cmp.Compare(aLower, bLower), cmp.Compare(a, b))
+	}
+	var best []string
+	for name := range entities {
+		if matches(name) {
+			best = insertBest(best, name, limit, compare)
 		}
 	}
+	return best
+}
 
-	// Search teams THIRD (search in club index)
-	for teamName, team := range si.teams {
-		if strings.Contains(strings.ToLower(teamName), queryLower) {
-			results = append(results, SearchResult{
-				ID:          teamName,
-				Name:        teamName,
-				Type:        "team",
-				Description: si.formatTeamDescription(team),
-				URL:         si.formatTeamURL(teamName),
-				Overall:     0,
-			})
+// topPlayerResults returns the limit best of the players at indices by overall, then by name.
+func topPlayerResults(players []Player, indices iter.Seq[int], limit int) []SearchResult {
+	compare := func(a, b int) int {
+		pa, pb := &players[a], &players[b]
+		if c := cmp.Compare(pb.Overall, pa.Overall); c != 0 {
+			return c
 		}
+		return cmp.Or(
+			cmp.Compare(strings.ToLower(pa.Name), strings.ToLower(pb.Name)),
+			cmp.Compare(pa.UID, pb.UID),
+			cmp.Compare(a, b))
 	}
-
-	// Convert player matches to results LAST (only players with matching names)
-	for playerIndex := range playerResultSet {
-		player := &si.players[playerIndex]
+	var best []int
+	for i := range indices {
+		best = insertBest(best, i, limit, compare)
+	}
+	results := make([]SearchResult, 0, len(best))
+	for _, i := range best {
+		player := &players[i]
 		results = append(results, SearchResult{
 			ID:          player.Name,
 			UID:         player.UID,
 			Name:        player.Name,
 			Type:        "player",
-			Description: si.formatPlayerDescription(player),
-			URL:         si.formatPlayerURL(player),
+			Description: formatPlayerDescriptionFromPtr(player),
+			URL:         formatPlayerURLFromPtr(player),
 			Overall:     player.Overall,
 		})
 	}
-
-	// Apply proper sorting: Nations → Leagues → Teams → Players (by overall rating)
-	sort.Slice(results, func(i, j int) bool {
-		// Define type priority: nations (1), leagues (2), teams (3), players (4)
-		typePriority := map[string]int{"nation": 1, "league": 2, "team": 3, "player": 4}
-
-		// First sort by type priority
-		if typePriority[results[i].Type] != typePriority[results[j].Type] {
-			return typePriority[results[i].Type] < typePriority[results[j].Type]
-		}
-
-		// For players, sort by highest overall rating first
-		if results[i].Type == "player" && results[j].Type == "player" {
-			if results[i].Overall != results[j].Overall {
-				return results[i].Overall > results[j].Overall // Highest overall first
-			}
-		}
-
-		// For non-players or same overall rating, sort alphabetically by name
-		return strings.ToLower(results[i].Name) < strings.ToLower(results[j].Name)
-	})
-
-	// Limit to maxResults for performance
-	if len(results) > maxResults {
-		results = results[:maxResults]
-	}
-
 	return results
+}
+
+// insertBest adds item to best, which is sorted and keeps only its first limit items. Matches
+// that will not be returned are thus never sorted.
+func insertBest[T any](best []T, item T, limit int, compare func(a, b T) int) []T {
+	if len(best) >= limit && (limit <= 0 || compare(item, best[limit-1]) >= 0) {
+		return best
+	}
+	i, _ := slices.BinarySearchFunc(best, item, compare)
+	best = slices.Insert(best, i, item)
+	return best[:min(len(best), limit)]
 }
 
 // searchInIndex searches for a query in a specific inverted index
@@ -434,14 +463,6 @@ func (si *SearchIndex) searchInIndex(query string, index map[string][]int, resul
 }
 
 // Helper methods for formatting results
-func (si *SearchIndex) formatPlayerDescription(player *Player) string {
-	return player.Club + " • " + player.Division + " (" + formatOverall(player.Overall) + " OVR)"
-}
-
-func (si *SearchIndex) formatPlayerURL(player *Player) string {
-	return "/dataset/?search=" + player.Name
-}
-
 func (si *SearchIndex) formatTeamDescription(team TeamInfo) string {
 	return team.Division + " • " + formatInt(len(team.Players)) + " players"
 }
