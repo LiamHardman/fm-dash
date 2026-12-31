@@ -6,10 +6,10 @@
             :key="column.name"
             :class="{ 'attribute-columns__last': column.name === 'Physical' }"
         >
-            <section>
-                <h3 class="detail-heading">{{ column.name }}</h3>
+            <section v-for="group in column.groups" :key="group.name" class="attribute-columns__group">
+                <h3 class="detail-heading">{{ group.name }}</h3>
                 <AttributeRow
-                    v-for="key in column.keys"
+                    v-for="key in group.keys"
                     :key="key"
                     :name="ATTRIBUTE_NAMES[key]"
                     :description="ATTRIBUTE_DESCRIPTIONS[key]"
@@ -25,8 +25,8 @@
                     :loading="isLoading"
                     :bars="bars"
                 />
-                <p v-if="column.keys.length === 0" class="detail-note">
-                    No {{ column.name.toLowerCase() }} attributes in this import.
+                <p v-if="group.keys.length === 0" class="detail-note">
+                    No {{ group.name.toLowerCase() }} attributes in this import.
                 </p>
             </section>
             <RolesList
@@ -62,11 +62,10 @@ import { useUiStore } from '../../stores/uiStore'
 import {
   ATTRIBUTE_DESCRIPTIONS,
   ATTRIBUTE_NAMES,
-  GOALKEEPING_ATTRIBUTES,
+  attributeColumns,
   getAttributeText,
   MENTAL_ATTRIBUTES,
   PHYSICAL_ATTRIBUTES,
-  TECHNICAL_ATTRIBUTES,
 } from '../../utils/attributeInfo'
 import { parseRole } from '../../utils/playerRoles'
 import AttributeRow from './AttributeRow.vue'
@@ -90,15 +89,15 @@ const opponent = computed(() => props.details.opponent)
 const roleName = computed(() => parseRole(props.details.role).name)
 
 const columns = computed(() =>
-  [
-    props.details.isGoalkeeper
-      ? { name: 'Goalkeeping', keys: GOALKEEPING_ATTRIBUTES }
-      : { name: 'Technical', keys: TECHNICAL_ATTRIBUTES },
-    { name: 'Mental', keys: MENTAL_ATTRIBUTES },
-    { name: 'Physical', keys: PHYSICAL_ATTRIBUTES },
-  ].map(({ name, keys }) => ({
+  attributeColumns(props.details.isGoalkeeper).map(({ name, groups }) => ({
     name,
-    keys: isLoading.value ? keys : keys.filter(isListed),
+    groups: groups
+      .map((group) => ({
+        name: group.name,
+        keys: isLoading.value ? group.keys : group.keys.filter(isListed),
+      }))
+      // Only the first group of a column says that it has nothing.
+      .filter(({ keys }, i) => i === 0 || keys.length > 0),
   }))
 )
 // By the player of now, so that an earlier year has the same rows.
@@ -127,6 +126,10 @@ function numberOf({ attributes, numericAttributes }, key) {
     grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
     align-content: start;
     gap: 16px 28px;
+
+    &__group + &__group {
+        margin-top: 14px;
+    }
 
     // Physical and the roles are cells of their own.
     &__last {

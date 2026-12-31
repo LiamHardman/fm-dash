@@ -26,28 +26,30 @@
         </section>
 
         <div class="progress__columns">
-            <section v-for="column in columns" :key="column.name">
-                <h3 class="detail-heading">{{ column.name }}</h3>
-                <button
-                    v-for="row in column.rows"
-                    :key="row.key"
-                    type="button"
-                    class="trend"
-                    :class="{ 'trend--key': details.isKeyAttribute(row.key) }"
-                    :aria-pressed="row.key === selected"
-                    :data-progress="row.key"
-                    @click="chosen = row.key"
-                >
-                    <span class="trend__name">{{ row.name }}</span>
-                    <svg class="trend__line" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
-                        <polyline :points="row.line" />
-                    </svg>
-                    <span class="trend__values">{{ row.from }} → <b>{{ row.to }}</b></span>
-                    <span class="trend__change" :class="{ 'trend__change--none': row.change === 0 }">
-                        {{ changeText(row.change) }}
-                    </span>
-                </button>
-            </section>
+            <div v-for="column in columns" :key="column.name">
+                <section v-for="group in column.groups" :key="group.name" class="progress__group">
+                    <h3 class="detail-heading">{{ group.name }}</h3>
+                    <button
+                        v-for="row in group.rows"
+                        :key="row.key"
+                        type="button"
+                        class="trend"
+                        :class="{ 'trend--key': details.isKeyAttribute(row.key) }"
+                        :aria-pressed="row.key === selected"
+                        :data-progress="row.key"
+                        @click="chosen = row.key"
+                    >
+                        <span class="trend__name">{{ row.name }}</span>
+                        <svg class="trend__line" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
+                            <polyline :points="row.line" />
+                        </svg>
+                        <span class="trend__values">{{ row.from }} → <b>{{ row.to }}</b></span>
+                        <span class="trend__change" :class="{ 'trend__change--none': row.change === 0 }">
+                            {{ changeText(row.change) }}
+                        </span>
+                    </button>
+                </section>
+            </div>
         </div>
         <p class="detail-note">
             From the save, which keeps the attributes of your own players at the start of each month since
@@ -59,13 +61,7 @@
 <script setup>
 import { computed, defineAsyncComponent, ref } from 'vue'
 import SegmentedControl from '../../pages/performance/components/SegmentedControl.vue'
-import {
-  ATTRIBUTE_NAMES,
-  GOALKEEPING_ATTRIBUTES,
-  MENTAL_ATTRIBUTES,
-  PHYSICAL_ATTRIBUTES,
-  TECHNICAL_ATTRIBUTES,
-} from '../../utils/attributeInfo'
+import { ATTRIBUTE_NAMES, attributeColumns } from '../../utils/attributeInfo'
 import { plural } from '../../utils/playerFacts'
 import {
   changeOf,
@@ -96,28 +92,29 @@ const months = computed(() => inPeriod(series.value.months, period.value))
 const valuesOf = (key) => inPeriod(series.value.values[key], period.value)
 
 const columns = computed(() =>
-  [
-    props.details.isGoalkeeper
-      ? { name: 'Goalkeeping', keys: GOALKEEPING_ATTRIBUTES }
-      : { name: 'Technical', keys: TECHNICAL_ATTRIBUTES },
-    { name: 'Mental', keys: MENTAL_ATTRIBUTES },
-    { name: 'Physical', keys: PHYSICAL_ATTRIBUTES },
-  ].map(({ name, keys }) => ({
+  attributeColumns(props.details.isGoalkeeper).map(({ name, groups }) => ({
     name,
-    rows: keys
-      .filter((key) => series.value.values[key])
-      .map((key) => {
-        const values = valuesOf(key)
-        return {
-          key,
-          name: ATTRIBUTE_NAMES[key].replace(' (Tendency)', ''),
-          line: linePoints(values),
-          ...changeOf(values),
-        }
-      }),
+    groups: groups
+      .map((group) => ({ name: group.name, rows: rowsOf(group.keys) }))
+      // Only the first group of a column stays without rows.
+      .filter(({ rows }, i) => i === 0 || rows.length > 0),
   }))
 )
-const rows = computed(() => columns.value.flatMap((column) => column.rows))
+const rowsOf = (keys) =>
+  keys
+    .filter((key) => series.value.values[key])
+    .map((key) => {
+      const values = valuesOf(key)
+      return {
+        key,
+        name: ATTRIBUTE_NAMES[key].replace(' (Tendency)', ''),
+        line: linePoints(values),
+        ...changeOf(values),
+      }
+    })
+const rows = computed(() =>
+  columns.value.flatMap(({ groups }) => groups.flatMap(({ rows }) => rows))
+)
 
 // The chart opens on what changed most since the start.
 const chosen = ref(null)
@@ -180,6 +177,10 @@ function linePoints(values) {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
         gap: 16px 32px;
+    }
+
+    &__group + &__group {
+        margin-top: 14px;
     }
 }
 

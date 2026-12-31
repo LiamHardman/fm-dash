@@ -852,7 +852,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     }
 
     &__career {
-        max-height: 270px;
+        max-height: 264px;
         overflow: auto;
         container-type: inline-size;
         font-size: 0.8125rem;
@@ -869,7 +869,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         }
 
         @media (max-height: 960px) {
-            max-height: 240px;
+            max-height: 224px;
         }
 
         @media (max-height: 940px) {

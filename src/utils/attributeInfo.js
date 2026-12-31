@@ -155,6 +155,25 @@ export const GOALKEEPING_ATTRIBUTES = [
   'TRO',
   'Thr',
 ]
+/** The technical attributes that the game lists under a heading of their own. */
+export const SET_PIECE_ATTRIBUTES = ['Cor', 'Fre', 'L Th', 'Pen']
+
+/** The columns of a player's attributes, each with its groups from top to bottom, as in the game. */
+export function attributeColumns(isGoalkeeper) {
+  return [
+    isGoalkeeper
+      ? [{ name: 'Goalkeeping', keys: GOALKEEPING_ATTRIBUTES }]
+      : [
+          {
+            name: 'Technical',
+            keys: TECHNICAL_ATTRIBUTES.filter((key) => !SET_PIECE_ATTRIBUTES.includes(key)),
+          },
+          { name: 'Set Pieces', keys: SET_PIECE_ATTRIBUTES },
+        ],
+    [{ name: 'Mental', keys: MENTAL_ATTRIBUTES }],
+    [{ name: 'Physical', keys: PHYSICAL_ATTRIBUTES }],
+  ].map((groups) => ({ name: groups[0].name, groups }))
+}
 
 /** The stats on a player's card, and the attributes they are made of. */
 export const OUTFIELD_CARD_STATS = {

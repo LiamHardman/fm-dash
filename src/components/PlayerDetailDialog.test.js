@@ -346,6 +346,24 @@ describe('PlayerDetailDialog', () => {
     expect(row('Dribbling').exists()).toBe(false)
   })
 
+  it('lists set pieces under a heading of their own, below the technical attributes', async () => {
+    const attributes = { Cor: '14', Cro: '13', Fre: '12', 'L Th': '8', Pen: '11', Tec: '13' }
+    await open({ player: listed(1, { attributes, numericAttributes: {} }) })
+    const groups = wrapper.findAll('.attribute-columns__group')
+    const group = (name) => groups.find((g) => g.find('h3').text() === name)
+    const names = (name) =>
+      group(name)
+        .findAllComponents({ name: 'AttributeRow' })
+        .map((r) => r.props('name'))
+    expect(names('Technical')).toEqual(['Crossing', 'Technique'])
+    expect(names('Set Pieces')).toEqual([
+      'Corners',
+      'Free Kick Taking',
+      'Long Throws',
+      'Penalty Taking',
+    ])
+  })
+
   it('shows goalkeeping instead of technical attributes for a goalkeeper', async () => {
     await open({
       player: listed(1, {
