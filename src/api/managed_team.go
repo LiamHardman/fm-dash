@@ -21,6 +21,10 @@ const managedTeamKeyPrefix = "managed-team/"
 type ManagedTeam struct {
 	Club     string `json:"club"`
 	Division string `json:"division"`
+	// What the save says the club can spend: what is left of the transfer budget, and of
+	// the weekly wage budget after the wages paid. Left out when unknown.
+	TransferBudget *int64 `json:"transferBudget,omitempty"`
+	SpareWages     *int64 `json:"spareWages,omitempty"`
 }
 
 func managedTeamStorageKey(datasetID string) string {
@@ -87,6 +91,13 @@ func managedTeamPutHandler(w http.ResponseWriter, r *http.Request, datasetID str
 	if team.Club == "" {
 		WriteErrorResponse(w, r, "club_required", "club is required", nil, http.StatusBadRequest)
 		return
+	}
+
+	// Only a save import knows the budgets: choosing the same club again keeps them.
+	if team.TransferBudget == nil && team.SpareWages == nil {
+		if stored, found := getManagedTeam(datasetID); found && stored.Club == team.Club {
+			team.TransferBudget, team.SpareWages = stored.TransferBudget, stored.SpareWages
+		}
 	}
 
 	encoded, err := json.Marshal(team)

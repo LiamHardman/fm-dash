@@ -64,6 +64,17 @@ describe('resolveManagedClub', () => {
     })
   })
 
+  it('has the budgets of the club, where the save has them', () => {
+    const budgets = { transfer: 0, wage: 9_645 }
+    const rich = { clubByUid: new Map([[353, { ...montana, budgets }]]) }
+    expect(resolveManagedClub(353, rich, players)).toEqual({
+      club: 'PFK Montana',
+      division: 'Vtora Liga',
+      transferBudget: 0,
+      spareWages: 9_645,
+    })
+  })
+
   it('goes by unique id, which can differ from the uid', () => {
     const itabaiana = {
       uid: 301324,

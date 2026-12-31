@@ -13,6 +13,7 @@ import {
   getPlayablePositions,
   groupText,
 } from '../utils/comparisonGroups'
+import { isEstimateText } from '../utils/currencyUtils'
 import { uidOf } from '../utils/playerFacts'
 import {
   hasPhaseRoles,
@@ -56,7 +57,13 @@ export function usePlayerDetails(props, then = () => null) {
     if (!data?.player) throw new Error('The player was not found.')
     return data.player
   })
-  const playerNow = computed(() => props.player && { ...props.player, ...details.value.value })
+  const playerNow = computed(() => {
+    if (!props.player) return props.player
+    const full = { ...props.player, ...details.value.value }
+    // Only lists estimate what a free agent may ask for, as the details do not know at which club.
+    const { wage, wageAmount } = props.player
+    return isEstimateText(wage) ? { ...full, wage, wageAmount } : full
+  })
   const player = computed(() => {
     if (!playerNow.value) return null
     return withAttributes(then() ? playerInYear(playerNow.value, then()) : playerNow.value)

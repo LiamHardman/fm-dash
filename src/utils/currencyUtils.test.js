@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { formatCurrency, parseCurrencyString } from './currencyUtils.js'
 
+it('leaves an estimate as the server words it', () => {
+  expect(formatCurrency(950, '£', '~£950 p/w')).toBe('~£950 p/w')
+})
+
 describe('formatCurrency', () => {
   it('formats large amounts with M suffix', () => {
     expect(formatCurrency(1500000, '$')).toBe('$1.5M')

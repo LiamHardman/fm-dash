@@ -52,7 +52,7 @@
         />
       </FilterPill>
 
-      <FilterPill label="Value" :summary="moneySummary(value, 'M')">
+      <FilterPill label="Value" :summary="valueSummary">
         <h3>Transfer value ({{ currencySymbol }}, millions)</h3>
         <RangeFields
           label="value in millions"
@@ -63,7 +63,7 @@
         />
       </FilterPill>
 
-      <FilterPill label="Salary" :summary="moneySummary(salary, 'K')">
+      <FilterPill label="Salary" :summary="salarySummary">
         <h3>Salary ({{ currencySymbol }}, thousands)</h3>
         <RangeFields
           label="salary in thousands"
@@ -71,6 +71,7 @@
           :max="salary.max"
           @change="setSalary"
         />
+        <p class="filter-bar__hint">Free agents count with what they are likely to ask for, shown with a ~.</p>
       </FilterPill>
 
       <FilterPill label="Club" :summary="listSummary(filters.club, 'clubs')">
@@ -157,6 +158,7 @@
 <script setup>
 import { computed } from 'vue'
 import { regionName } from '../../composables/usePlayerFilters'
+import { formatCurrency } from '../../utils/currencyUtils'
 import { debounce } from '../../utils/debounce'
 import { MAX_AGE, MIN_AGE } from '../../utils/playerFilter'
 import { roleLabel } from '../../utils/playerRoles'
@@ -234,7 +236,7 @@ const age = computed(() => {
 })
 const setAge = ({ min, max }) => update({ ageRange: { min: min ?? MIN_AGE, max: max || MAX_AGE } })
 
-const inUnits = (amount, unit) => (amount > 0 ? Number((amount / unit).toFixed(3)) : null)
+const inUnits = (amount, unit) => (amount > 0 ? Number((amount / unit).toFixed(6)) : null)
 const value = computed(() => {
   const { min, max } = props.filters.transferValueRangeLocal
   return { min: inUnits(min, 1e6), max: inUnits(max, 1e6) }
@@ -260,8 +262,15 @@ const rangeSummary = ({ min, max }, format = String) => {
   return max === null ? '' : `up to ${format(max)}`
 }
 const ageSummary = computed(() => rangeSummary(age.value))
-const moneySummary = (range, unit) =>
-  rangeSummary(range, (amount) => `${props.currencySymbol}${amount}${unit}`)
+const moneySummary = (min, max) =>
+  rangeSummary({ min: min || null, max: max || null }, (amount) =>
+    formatCurrency(amount, props.currencySymbol)
+  )
+const valueSummary = computed(() => {
+  const { min, max } = props.filters.transferValueRangeLocal
+  return moneySummary(min, max)
+})
+const salarySummary = computed(() => moneySummary(props.filters.minSalary, props.filters.maxSalary))
 const listSummary = (selected, noun) =>
   selected.length > 1 ? `${selected.length} ${noun}` : selected[0] || ''
 

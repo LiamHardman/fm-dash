@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { setManagedClubIfAbsent } from './managedClubImport.js'
 
 const response = (status) => ({ status, ok: status >= 200 && status < 300 })
-const detected = { club: 'PFK Montana', division: 'Vtora Liga' }
+const detected = {
+  club: 'PFK Montana',
+  division: 'Vtora Liga',
+  transferBudget: 8_819_827,
+  spareWages: 1_019_748,
+}
 
 describe('setManagedClubIfAbsent', () => {
   it('PUTs the detected club when none is stored (404)', async () => {

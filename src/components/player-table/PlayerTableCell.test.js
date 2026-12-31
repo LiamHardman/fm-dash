@@ -35,6 +35,14 @@ describe('PlayerTableCell', () => {
     expect(mountCell({ transfer_value: '£0', transferValueAmount: 0 }, value).text()).toBe('£0')
   })
 
+  it('explains the wage a free agent may ask for, and no other', () => {
+    const wage = { name: 'wage', field: 'wage', sortField: 'wageAmount' }
+    const hint = (text) =>
+      mountCell({ wage: text, wageAmount: 950 }, wage).find('.money-value').attributes('title')
+    expect(hint('~£950 p/w')).toContain('likely to ask for')
+    expect(hint('£950 p/w')).toBeUndefined()
+  })
+
   it('shows the month a loan ends', () => {
     const column = { name: 'loanEnd', field: 'loanEnd' }
     expect(mountCell({ loanEnd: '2049-05-31' }, column).text()).toBe('May 2049')

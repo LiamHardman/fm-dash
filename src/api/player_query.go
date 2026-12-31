@@ -19,7 +19,8 @@ const (
 type playerQuery struct {
 	// Filters are those of the players page, by its names (player_filter.go).
 	Filters map[string]json.RawMessage `json:"filters"`
-	// Without leaves a club's own players out; an empty division means every division.
+	// Without leaves a club's own players out; an empty division means every division. The wages
+	// that free agents are likely to ask for are those at this club.
 	Without *struct {
 		Club     string `json:"club"`
 		Division string `json:"division"`
@@ -66,7 +67,11 @@ func playerQueryHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	players := ds.Players
-	checks, err := compilePlayerFilters(q.Filters, traitsOf(players))
+	wages := ds.wagesFor("", "")
+	if q.Without != nil {
+		wages = ds.wagesFor(q.Without.Club, q.Without.Division)
+	}
+	checks, err := compilePlayerFilters(q.Filters, traitsOf(players), wages)
 	if err != nil {
 		WriteErrorResponse(w, r, "invalid_filter", err.Error(), nil, http.StatusBadRequest)
 		return
@@ -102,13 +107,14 @@ func playerQueryHandler(w http.ResponseWriter, r *http.Request) {
 		highestTotal = max(highestTotal, p.TotalStats())
 	}
 	goalkeeperView := q.isForGoalkeepers() || goalkeepers*2 > total
-	sortPlayerRows(players, rows, q.Sort, goalkeeperView, q.overall)
+	sortPlayerRows(players, rows, q.Sort, goalkeeperView, q.overall, wages)
 	limit := maxQueryRows
 	if q.Limit > 0 {
 		limit = min(limit, q.Limit)
 	}
 	list := playerList{players: players, rows: rows[:min(limit, total)], overlay: func(row *Player) {
 		row.SetOverall(q.overall(row))
+		wages.show(row, ds.Currency)
 		row.ClearPercentiles()
 	}}
 
@@ -188,12 +194,16 @@ func similarPlayersHandler(w http.ResponseWriter, r *http.Request) {
 		ofB, _ := roleOverallOf(&players[b], role)
 		return ofB - ofA
 	})
-	writePlayers(w, r, ds, rows[:min(len(rows), similarPlayersShown)], nil)
+	writePlayers(w, r, ds, rows[:min(len(rows), similarPlayersShown)], playerWages{}, nil)
 }
 
-// writePlayers answers with rows of a Dataset as a player list, after the given fields.
-func writePlayers(w http.ResponseWriter, r *http.Request, ds *Dataset, rows []int32, fields map[string]any) {
-	list := playerList{players: ds.Players, rows: rows, overlay: func(row *Player) { row.ClearPercentiles() }}
+// writePlayers answers with rows of a Dataset as a player list, after the given fields. The zero
+// playerWages leaves the wages as they are.
+func writePlayers(w http.ResponseWriter, r *http.Request, ds *Dataset, rows []int32, wages playerWages, fields map[string]any) {
+	list := playerList{players: ds.Players, rows: rows, overlay: func(row *Player) {
+		row.ClearPercentiles()
+		wages.show(row, ds.Currency)
+	}}
 	w.Header().Set("Content-Type", "application/json")
 	setCORSHeaders(w, r)
 	out := &jsonObjectWriter{w: w}

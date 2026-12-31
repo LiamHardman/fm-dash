@@ -72,6 +72,11 @@ const FULL_FINANCE_HEAD = [
 // The full finance block ends in a fixed run that is 67 bytes in the 27.0 builds and 72 in
 // 27.2.0+2531741. The counted table walk tries each, so either build reads.
 const FULL_FINANCE_LAYOUTS = [67, 72].map((tail) => [...FULL_FINANCE_HEAD, [0, tail]])
+// Where the full finance block has the money to spend now, unlike the monthly rows further on,
+// which stop at the end of last month (FM-Dash's own decode; docs/FM27_BUDGETS.md).
+const TRANSFER_BUDGET_OFFSET = 4 // i32: what is left of it; the budget as the board set it is at 0
+const WAGES_PAID_OFFSET = 21 // u32, a week
+const WAGE_BUDGET_OFFSET = 62 // u32, a week
 const AFTER_FINANCE = [
   [1, 25],
   [1, 12],
@@ -168,6 +173,7 @@ export class ClubIndex {
         faNationId: record.faNationId,
         gender: teamList.gender,
         teams: teamList.teamIds,
+        budgets: record.budgets,
       })
     }
 
@@ -274,6 +280,7 @@ function readCountedTable(gameDb, anchorRecords) {
       uid,
       rows[ordinal].uniqueId
     )
+    if (record) record.budgets = readBudgets(gameDb, rows[ordinal].fullFinanceStart)
     if (!record) {
       if (ordinal === 0) return undefined
       continue
@@ -336,6 +343,7 @@ function clubTableRecord(gameDb, body, fullFinance) {
   if (cursor === undefined || cursor >= gameDb.length) return undefined
   const finance = gameDb[cursor]
   cursor += 1
+  const fullFinanceStart = finance === 1 ? cursor : undefined
   if (finance === 0) cursor += BASE_FINANCE_BYTES
   else if (finance === 1) cursor = walkSteps(gameDb, cursor, fullFinance)
   else if (finance !== 2) return undefined
@@ -348,7 +356,19 @@ function clubTableRecord(gameDb, body, fullFinance) {
     footerStart: cursor,
     uniqueId: readU32(gameDb, cursor + 4),
     teamCountsStart,
+    fullFinanceStart,
   }
+}
+
+/** What is left to spend, `{transfer, wage}` in pounds, wages a week; undefined for a club without full finances. */
+function readBudgets(gameDb, fullFinanceStart) {
+  if (fullFinanceStart === undefined) return undefined
+  const transfer = readU32(gameDb, fullFinanceStart + TRANSFER_BUDGET_OFFSET)
+  const wagesPaid = readU32(gameDb, fullFinanceStart + WAGES_PAID_OFFSET)
+  const wageBudget = readU32(gameDb, fullFinanceStart + WAGE_BUDGET_OFFSET)
+  if (transfer === undefined || wageBudget === undefined) return undefined
+  // Overspent budgets are below 0.
+  return { transfer: transfer | 0, wage: wageBudget - wagesPaid }
 }
 
 function walkSteps(gameDb, start, steps) {

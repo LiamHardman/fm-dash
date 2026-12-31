@@ -44,7 +44,7 @@
             </div>
           </td>
           <td class="fee">{{ row.fee }}</td>
-          <td class="wide">{{ row.wage }}</td>
+          <td class="wide" :title="row.wageHint">{{ row.wage }}</td>
           <td v-if="showContracts" class="wide">{{ row.contract }}</td>
           <td class="widest">{{ row.player.mbr || '–' }}</td>
           <td :class="valueColumn.class">{{ row.extra }}</td>
@@ -65,9 +65,9 @@
 <script>
 import { computed, defineComponent, ref, watch } from 'vue'
 import { getPlayerShortPositions } from '../../../composables/useBestXI'
-import { formatCurrency } from '../../../utils/currencyUtils'
+import { isEstimateText, WAGE_ESTIMATE_HINT } from '../../../utils/currencyUtils'
 import { describeInfCode, splitInfCodes } from '../../../utils/infFlags'
-import { contractDaysOf, contractText, feeText, gapClass, signed, wageOf } from '../need'
+import { contractDaysOf, contractText, feeText, gapClass, signed, wageText } from '../need'
 
 const PAGE = 12
 const MOST = 1000 // that the server gives
@@ -151,7 +151,6 @@ export default defineComponent({
         const { player, rating, value, peer } = result
         const gain = props.base ? rating - props.base.rating : null
         const width = (Math.abs(gain ?? 0) / scale.value.span) * 100
-        const wage = wageOf(player)
         return {
           ...result,
           key: `${player.uid}-${index}`,
@@ -161,7 +160,8 @@ export default defineComponent({
           gain,
           bar: { left: `${gain < 0 ? zero.value - width : zero.value}%`, width: `${width}%` },
           fee: feeText(player, props.currencySymbol),
-          wage: wage === null ? '–' : formatCurrency(wage, props.currencySymbol),
+          wage: wageText(player, props.currencySymbol),
+          wageHint: isEstimateText(player.wage) ? WAGE_ESTIMATE_HINT : undefined,
           contract: contractText(contractDaysOf(player)),
           extra: props.view === 'wonderkids' ? signed(peer ?? 0) : (value ?? '–'),
         }

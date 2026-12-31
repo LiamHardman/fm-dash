@@ -82,6 +82,7 @@ const mountPage = async (query = {}) => {
         'q-slide-transition': { template: '<div><slot /></div>' },
         PlayerFilterBar: false,
         FilterPill: {
+          name: 'FilterPill',
           props: ['label', 'summary'],
           template: '<div><slot :close="() => {}" /></div>',
         },
@@ -163,6 +164,70 @@ describe('DatasetPage filters', () => {
     usePlayerStore().revision++
     await settle()
     expect(queryPlayers).toHaveBeenCalledTimes(2)
+  })
+
+  describe('with the budgets of the managed club', () => {
+    const team = { club: 'Levski Sofia', division: 'First League' }
+    const manage = (budgets) =>
+      fetch.mockResolvedValue({ ok: true, json: async () => ({ ...team, ...budgets }) })
+    const limits = {
+      transferValueRangeLocal: { min: 0, max: 8819827, userSet: true },
+      maxSalary: 1019748,
+    }
+    beforeEach(() => manage({ transferBudget: 8819827, spareWages: 1019748 }))
+
+    it('opens with them as the limits, which can be cleared', async () => {
+      await mountPage()
+      expect(queryPlayers).toHaveBeenCalledTimes(1)
+      expect(asked().filters).toEqual(limits)
+      const summaries = wrapper
+        .findAllComponents({ name: 'FilterPill' })
+        .map((p) => p.props('summary'))
+      expect(summaries).toEqual(expect.arrayContaining(['up to £8.8M', 'up to £1M']))
+      clear()
+      await settle()
+      expect(asked().filters).toEqual({})
+    })
+
+    it('sets no limit for a budget that is spent', async () => {
+      manage({ transferBudget: -5000, spareWages: 1019748 })
+      await mountPage()
+      expect(asked().filters).toEqual({ maxSalary: 1019748 })
+    })
+
+    it('leaves a shared search and a searched name without them', async () => {
+      await mountPage({ recipe: encodeSearchRecipe({ minOverall: 80 }) })
+      expect(asked().filters).toEqual({ minOverall: 80 })
+      wrapper.unmount()
+      await mountPage({ search: 'Star' })
+      expect(asked().filters).toEqual({ name: 'Star' })
+    })
+
+    it('drops them for a name searched later, but not limits the user set', async () => {
+      await mountPage()
+      await wrapper.vm.router.push({ path: '/dataset/save', query: { search: 'Star' } })
+      await settle()
+      expect(asked().filters).toEqual({ name: 'Star' })
+
+      bar().vm.$emit('update', { name: '', maxSalary: 5000 })
+      await wrapper.vm.router.push({ path: '/dataset/save', query: { search: 'Regular' } })
+      await settle()
+      expect(asked().filters).toEqual({ name: 'Regular', maxSalary: 5000 })
+    })
+
+    it('takes those of the next Dataset, unless the user has set filters', async () => {
+      await mountPage()
+      manage({ transferBudget: 500, spareWages: 0 })
+      await wrapper.vm.router.push('/dataset/next')
+      await settle()
+      const next = { transferValueRangeLocal: { min: 0, max: 500, userSet: true } }
+      expect(asked().filters).toEqual(next)
+
+      bar().vm.$emit('update', { minOverall: 70 })
+      await wrapper.vm.router.push('/dataset/save')
+      await settle()
+      expect(asked().filters).toEqual({ ...next, minOverall: 70 })
+    })
   })
 
   it('offers another try when the players cannot be loaded', async () => {

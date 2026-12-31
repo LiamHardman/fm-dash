@@ -122,7 +122,7 @@ These use the key in the `X-OpenAI-Api-Key` header, or the server's own key when
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET, PUT, DELETE | `/api/managed-team/{datasetId}` | The user's club |
+| GET, PUT, DELETE | `/api/managed-team/{datasetId}` | The user's club: `club`, `division`, and from a save import what it has left to spend in pounds: `transferBudget`, and `spareWages` a week |
 | GET, PUT, DELETE | `/api/wishlists/{datasetId}` | Wishlist of a dataset |
 | GET, PUT | `/api/shortlists` | Shortlists across datasets |
 | GET, PUT | `/api/saved-searches` | Saved filters |
@@ -178,9 +178,11 @@ A save import has hundreds of thousands of players, so the pages ask for a part 
 - **`role`** shows, and sorts by, the rating in that role as each player's `overall`. `statSummary` does so with the rating worked out from the card stats, for players without the role.
 - **`limit`** is at most 1000, which is also the default.
 
+Free agents have no fee, so a highest transfer value never leaves them out. One without a wage is given, and filtered and sorted by, what they are likely to ask for at the club of `without` ([WAGE_ESTIMATES.md](WAGE_ESTIMATES.md)); such a `wage` starts with `~`.
+
 It returns `total` (how many pass), `browsable` (how many there are after `without`), `goalkeeperView`, `maxTotalStats` and `players`, in the same form as the player list.
 
-`POST /api/scouting/{datasetId}` takes the state of the Scouting page (`scoutingRequest` in `src/api/scouting.go`): the `need`, the `view` (`upgrades`, `bargains`, `wonderkids` or `free`), the `sort`, the `squad` to leave out of the market, and the `baseRating` to improve on. It returns the first `limit` players with their rating and value score in `rows`, the `total`, the `counts` of every view, the points of the `chart`, and `relaxations`: the single changes that would find someone when nobody fits.
+`POST /api/scouting/{datasetId}` takes the state of the Scouting page (`scoutingRequest` in `src/api/scouting.go`): the `need`, the `view` (`upgrades`, `bargains`, `wonderkids` or `free`), the `sort`, the `squad` to leave out of the market, and the `baseRating` to improve on. It returns the first `limit` players with their rating and value score in `rows`, the `total`, the `counts` of every view, the points of the `chart`, and `relaxations`: the single changes that would find someone when nobody fits. Free agents have an estimated wage here too, at the club of the `squad`.
 
 ## Dataset player list
 

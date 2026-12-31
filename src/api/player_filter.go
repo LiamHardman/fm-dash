@@ -83,7 +83,7 @@ type filterRange struct {
 
 // compilePlayerFilters turns the page's filters into the checks they switch on. Filters for what
 // the Dataset does not have are left out, as nobody would match.
-func compilePlayerFilters(filters map[string]json.RawMessage, traits datasetTraits) ([]playerPredicate, error) {
+func compilePlayerFilters(filters map[string]json.RawMessage, traits datasetTraits, wages playerWages) ([]playerPredicate, error) {
 	var checks []playerPredicate
 	add := func(check playerPredicate) { checks = append(checks, check) }
 	// Fees and wages are limits like the stats, but go together with others.
@@ -149,7 +149,8 @@ func compilePlayerFilters(filters map[string]json.RawMessage, traits datasetTrai
 	if minSalary > 0 || maxSalary > 0 {
 		// Players without a known wage are never left out.
 		add(func(p *Player) bool {
-			wage := float64(p.WageAmount)
+			known, _ := wages.of(p)
+			wage := float64(known)
 			return wage <= 0 || ((minSalary <= 0 || wage >= minSalary) && (maxSalary <= 0 || wage <= maxSalary))
 		})
 	}
@@ -242,6 +243,10 @@ func rangeFilter(key string, limits filterRange) playerPredicate {
 		return nil
 	}
 	return func(p *Player) bool {
+		// Free agents cost no fee, whatever value an export may have for them.
+		if hasNoClub(p) {
+			return limits.Min <= 0
+		}
 		if p.TransferValue() == "" || p.TransferValue() == "-" ||
 			strings.Contains(strings.ToLower(p.TransferValue()), "not for sale") {
 			return false
@@ -536,7 +541,7 @@ func optionalNumberKey(v int) playerSortKey {
 // sortKeyReader reads the values of a column. missingLast tells that players without one come
 // last in both directions; otherwise they come last only when ascending. overall gives the rating
 // shown as a player's Overall.
-func sortKeyReader(field string, goalkeeperView bool, overall func(*Player) int) (read func(*Player) playerSortKey, missingLast bool) {
+func sortKeyReader(field string, goalkeeperView bool, overall func(*Player) int, wages playerWages) (read func(*Player) playerSortKey, missingLast bool) {
 	if kind, name, ok := strings.Cut(field, ":"); ok {
 		number := func(v float64, ok bool) playerSortKey { return playerSortKey{missing: !ok, number: v} }
 		switch kind {
@@ -582,7 +587,7 @@ func sortKeyReader(field string, goalkeeperView bool, overall func(*Player) int)
 	case "transferValueAmount":
 		return func(p *Player) playerSortKey { return numberKey(p.TransferValueAmount) }, false
 	case "wageAmount":
-		return func(p *Player) playerSortKey { return numberKey(p.WageAmount) }, false
+		return func(p *Player) playerSortKey { wage, _ := wages.of(p); return numberKey(wage) }, false
 	case "Overall":
 		return func(p *Player) playerSortKey { return numberKey(overall(p)) }, false
 	case "ca":
@@ -618,8 +623,8 @@ func sortKeyReader(field string, goalkeeperView bool, overall func(*Player) int)
 
 // sortPlayerRows orders rows by a column; ties keep the Dataset's order. A column that players
 // do not have leaves the rows as they are.
-func sortPlayerRows(players []Player, rows []int32, by playerSort, goalkeeperView bool, overall func(*Player) int) {
-	read, missingLast := sortKeyReader(by.Field, goalkeeperView, overall)
+func sortPlayerRows(players []Player, rows []int32, by playerSort, goalkeeperView bool, overall func(*Player) int, wages playerWages) {
+	read, missingLast := sortKeyReader(by.Field, goalkeeperView, overall, wages)
 	if read == nil {
 		return
 	}

@@ -439,6 +439,7 @@ func (p *Player) SetBasedIn(v string) {
 }
 
 func (p *Player) SetBestRoleOverall(v string) { p.bestRole = share(v) }
+func (p *Player) SetWage(v string)            { p.wage = share(v) }
 
 // SetPositionLists stores copies of the lists parsed from Position.
 func (p *Player) SetPositionLists(parsed, short, groups []string) {

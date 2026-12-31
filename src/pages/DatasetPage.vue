@@ -272,7 +272,7 @@ import PlayerComparisonDialog from '../components/PlayerComparisonDialog.vue'
 import PlayerComparisonTray from '../components/PlayerComparisonTray.vue'
 import PlayerDataTable from '../components/PlayerDataTable.vue'
 import { useAnalytics } from '../composables/useAnalytics'
-import { usePlayerFilters } from '../composables/usePlayerFilters'
+import { budgetFilters, usePlayerFilters } from '../composables/usePlayerFilters'
 import { usePlayerQuery } from '../composables/usePlayerQuery'
 import { queryPlayers } from '../services/datasetPlayers'
 import { useComparisonStore } from '../stores/comparisonStore'
@@ -395,6 +395,8 @@ export default {
       highestValue: () => playerStore.datasetTransferValueRange.max,
     })
 
+    const hasFilters = computed(() => Object.keys(activeFilters.value).length > 0)
+
     // The stats panel sits beside the table while stats are being filtered by, or on request.
     const statsOpen = ref(false)
     const statsFitBeside = computed(() => quasarInstance.screen.width >= 1100)
@@ -424,6 +426,17 @@ export default {
       }
     }
 
+    // The page opens with what the managed club can spend as the limits, unless it was opened
+    // with a search. They are filters like any other: the user can change or clear them.
+    let openingFilters = {}
+    const hasOnlyBudgetFilters = () =>
+      JSON.stringify(activeFilters.value) === JSON.stringify(openingFilters)
+    const limitToBudgets = () => {
+      if (hasFilters.value && !hasOnlyBudgetFilters()) return
+      openingFilters = budgetFilters(managedTeam.value ?? undefined)
+      setFilters(openingFilters)
+    }
+
     // Seeds the free-text search from ?search= whenever it changes (ticket 04,
     // .scratch/llm-refinements/issues/04-chat-query-rewrite-and-navigation.md) — the
     // chat widget's navigate_to_page tool sets this. Watched reactively, not just on
@@ -435,6 +448,8 @@ export default {
       () => route.query.search,
       (search) => {
         if (typeof search === 'string' && search) {
+          // Whoever is searched for may cost more than the club can spend.
+          if (hasOnlyBudgetFilters()) clearFilters()
           updateFilters({ name: search })
         }
       },
@@ -559,6 +574,7 @@ export default {
         }
       }
       if (!isCurrent()) return
+      limitToBudgets()
       isReady.value = !pageLoadingError.value
       pageLoading.value = false
     }
@@ -722,8 +738,6 @@ export default {
         })
       }
     }
-
-    const hasFilters = computed(() => Object.keys(activeFilters.value).length > 0)
 
     onUnmounted(() => {
       requestedId = null

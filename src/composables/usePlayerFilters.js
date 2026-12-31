@@ -31,6 +31,15 @@ export const defaultFilters = () => ({
   loanListedOnly: false,
 })
 
+/** Limits what the players may cost to the budgets of the managed club, those that are known. */
+export const budgetFilters = ({ transferBudget, spareWages } = {}) => ({
+  // A limit of 0 means none, so a club with nothing to spend gets no limit.
+  ...(transferBudget > 0 && {
+    transferValueRangeLocal: { min: 0, max: transferBudget, userSet: true },
+  }),
+  ...(spareWages > 0 && { maxSalary: spareWages }),
+})
+
 const isActive = (key, value) => {
   if (key === 'ageRange') return value.min > MIN_AGE || value.max < MAX_AGE
   if (key === 'transferValueRangeLocal') return value.userSet && (value.min > 0 || value.max > 0)

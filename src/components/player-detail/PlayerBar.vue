@@ -78,6 +78,7 @@ import { useUiStore } from '../../stores/uiStore'
 import { saveAbilityBadgeFor } from '../../utils/caSource'
 import { getPlayablePositions } from '../../utils/comparisonGroups'
 import { copyText } from '../../utils/copyText'
+import { isEstimateText } from '../../utils/currencyUtils'
 import { getFlagUrl } from '../../utils/flagUrl'
 import { monthText, valueText, wageText } from '../../utils/playerFacts'
 import { getBestPlaystyle, getPlaystyleNames } from '../../utils/playstyle'
@@ -182,7 +183,11 @@ const facts = computed(() => {
   return [
     { name: 'Overall', value: player.overall ?? player.Overall ?? '–' },
     { name: 'Value', value: valueText(player, currency), ofNow: true },
-    { name: 'Weekly wage', value: wageText(player, currency), ofNow: true },
+    {
+      name: isEstimateText(player.wage) ? 'Expected wage' : 'Weekly wage',
+      value: wageText(player, currency),
+      ofNow: true,
+    },
     player.contractEnd && { name: 'Contract', value: monthText(player.contractEnd), ofNow: true },
   ].filter(Boolean)
 })

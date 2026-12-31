@@ -21,6 +21,7 @@
   </span>
 
   <span v-else-if="column.name === 'transfer_value' || column.name === 'wage'"
+        :title="column.name === 'wage' && isEstimateText(player.wage) ? WAGE_ESTIMATE_HINT : null"
         :class="[getMoneyClass(player[column.sortField || column.field]), 'money-value']">
     {{ !player[column.field] ? '–' : formatDisplayCurrency(
         player[column.sortField || column.field],
@@ -127,6 +128,7 @@
 <script>
 import { useQuasar } from 'quasar'
 import { computed } from 'vue'
+import { isEstimateText, WAGE_ESTIMATE_HINT } from '../../utils/currencyUtils'
 import { describeInfCode, splitInfCodes, UNCONFIRMED_INF_CODES } from '../../utils/infFlags.js'
 import { formatStat } from '../../utils/performanceStats'
 import { monthText } from '../../utils/playerFacts'
@@ -186,6 +188,8 @@ export default {
     const isDark = computed(() => $q.dark.isActive)
     return {
       isDark,
+      isEstimateText,
+      WAGE_ESTIMATE_HINT,
       splitInfCodes,
       describeInfCode,
       monthText,

@@ -37,6 +37,8 @@ type Dataset struct {
 	// RatingsVersion is the ratingsVersion the rating fields (FIFA stats, role overalls,
 	// Overall, BestRoleOverall, MBR) were computed under.
 	RatingsVersion string
+	// wageModel is fitted when it is first asked for; nil when too few players have a wage.
+	wageModel func() *wageModel
 	// size bounds the heap the Dataset holds, counted once at publication.
 	size int64
 	// version numbers this publication within the process (see listETag).
@@ -88,6 +90,7 @@ func hashWeights(h interface{ Write([]byte) (int, error) }, label string, weight
 // with the roleSet and ratingsVersion its ratings were computed under. The caller must not touch players afterwards.
 func publishDataset(id string, players []Player, currency string, roleSet RoleSet, ratingsVersion string) *Dataset {
 	ds := &Dataset{ID: id, Currency: currency, Players: players, RoleSet: roleSet, RatingsVersion: ratingsVersion, version: datasetVersions.Add(1)}
+	ds.wageModel = lazyWageModel(players)
 	ds.size = computeDatasetSize(ds)
 	return ds
 }

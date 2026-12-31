@@ -133,6 +133,8 @@ func TestPlayerFilters(t *testing.T) {
 		{`{"transferValueRangeLocal":{"min":0,"max":1000000,"userSet":true}}`, nil, everything, false},
 		{`{"transferValueRangeLocal":{"min":1000000,"max":20000000,"userSet":true}}`, nil, everything, true},
 		{`{"transferValueRangeLocal":{"min":0,"max":20000000,"userSet":true}}`, value("Not for Sale"), everything, false},
+		{`{"transferValueRangeLocal":{"min":0,"max":1000,"userSet":true}}`, func(p *Player) { p.SetClub("") }, everything, true},
+		{`{"transferValueRangeLocal":{"min":10,"max":1000,"userSet":true}}`, func(p *Player) { p.SetClub("") }, everything, false},
 		{`{"transferValueRangeLocal":{"min":15000000,"max":0,"userSet":true}}`, value("€14.5M"), everything, false},
 		{`{"maxSalary":10000}`, nil, everything, false},
 		{`{"minSalary":20000,"maxSalary":20000}`, nil, everything, true},
@@ -166,7 +168,7 @@ func TestPlayerFilters(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.filters), &filters); err != nil {
 			t.Fatal(err)
 		}
-		checks, err := compilePlayerFilters(filters, c.traits)
+		checks, err := compilePlayerFilters(filters, c.traits, playerWages{})
 		if err != nil {
 			t.Errorf("%s: %v", c.filters, err)
 			continue
@@ -228,7 +230,7 @@ func TestSortingAndCardStatsAreTheBrowsers(t *testing.T) {
 	}
 	for _, sort := range fixture.Sorts {
 		rows := matchingPlayers(players, nil)
-		sortPlayerRows(players, rows, playerSort{sort.Field, sort.Direction}, sort.GoalkeeperView, func(p *Player) int { return p.Overall() })
+		sortPlayerRows(players, rows, playerSort{sort.Field, sort.Direction}, sort.GoalkeeperView, func(p *Player) int { return p.Overall() }, playerWages{})
 		var got []int64
 		for _, i := range rows {
 			got = append(got, players[i].UID)

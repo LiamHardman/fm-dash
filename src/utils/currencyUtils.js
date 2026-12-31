@@ -1,3 +1,9 @@
+/** Whether an amount's text is an estimate, such as "~£1.2K p/w": what a free agent may ask for. */
+export const isEstimateText = (text) => typeof text === 'string' && text.startsWith('~')
+
+export const WAGE_ESTIMATE_HINT =
+  'What this free agent is likely to ask for at your club, estimated from the wages in this Dataset'
+
 /**
  * Formats a numeric monetary value into a string with a currency symbol and K/M suffix.
  * Example: 1500000 with symbol '€' becomes "€1.5M".
@@ -13,6 +19,9 @@
  */
 export function formatCurrency(amount, symbol, originalDisplayValue) {
   const defaultSymbol = symbol || '$' // Default to '$' if no symbol is provided
+
+  // The server's estimates say so with their "~".
+  if (isEstimateText(originalDisplayValue)) return originalDisplayValue
 
   // If the originalDisplayValue already seems well-formatted (e.g., "€1.5M", "Not for Sale"), return it.
   // This is a simple heuristic. More complex logic might be needed for edge cases.

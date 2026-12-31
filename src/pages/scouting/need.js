@@ -1,5 +1,5 @@
 import { getPlayerShortPositions, getSlotExactPositions } from '../../composables/useBestXI'
-import { formatCurrency } from '../../utils/currencyUtils'
+import { formatCurrency, isEstimateText } from '../../utils/currencyUtils'
 import { hasNoClub } from '../../utils/playerFilter'
 import { getRoleRating } from '../../utils/roleRatings'
 import { OUTFIELD_POSITIONS } from '../performance/positions'
@@ -96,6 +96,12 @@ export function feeText(player, currencySymbol) {
 
 export const wageOf = (player) =>
   player.wageAmount > 0 || /\d/.test(player.wage || '') ? player.wageAmount : null
+
+export function wageText(player, currencySymbol) {
+  if (isEstimateText(player.wage)) return player.wage.replace(' p/w', '')
+  const wage = wageOf(player)
+  return wage === null ? '–' : formatCurrency(wage, currencySymbol)
+}
 
 /** Days left on the contract. The server leaves out a zero. */
 export const contractDaysOf = (player) => player.contractDays ?? (player.contractEnd ? 0 : null)

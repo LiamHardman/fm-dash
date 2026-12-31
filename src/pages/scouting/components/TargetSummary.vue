@@ -25,11 +25,11 @@
 <script>
 import { computed, defineComponent } from 'vue'
 import { getPlayerShortPositions } from '../../../composables/useBestXI'
-import { formatCurrency } from '../../../utils/currencyUtils'
+import { isEstimateText } from '../../../utils/currencyUtils'
 import { roleLabel } from '../../../utils/playerRoles'
 import { getBestRole } from '../../../utils/roleRatings'
 import { readStat } from '../../performance/ranking'
-import { contractDaysOf, contractText, feeText, gapClass, signed, wageOf } from '../need'
+import { contractDaysOf, contractText, feeText, gapClass, signed, wageText } from '../need'
 import StatBars from './StatBars.vue'
 
 export default defineComponent({
@@ -52,7 +52,6 @@ export default defineComponent({
       return `${positions.join(', ')}${best}`
     })
     const facts = computed(() => {
-      const wage = wageOf(props.player)
       return [
         {
           label: 'Rating',
@@ -62,8 +61,8 @@ export default defineComponent({
         { label: 'Age', value: props.player.age || '–' },
         { label: 'Fee', value: feeText(props.player, props.currencySymbol) },
         {
-          label: 'Wage a week',
-          value: wage === null ? '–' : formatCurrency(wage, props.currencySymbol),
+          label: isEstimateText(props.player.wage) ? 'Expected wage a week' : 'Wage a week',
+          value: wageText(props.player, props.currencySymbol),
         },
         { label: 'Contract', value: contractText(contractDaysOf(props.player)) },
         { label: 'Avg rating', value: readStat(props.player, 'Av Rat')?.toFixed(2) ?? '–' },

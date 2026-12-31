@@ -104,7 +104,8 @@ type scouting struct {
 	scoutingRequest
 	players    []Player
 	market     []int32
-	low, high  float64 // the value scale
+	wages      playerWages // as the squad's club would pay them
+	low, high  float64     // the value scale
 	candidates []scoutCandidate
 }
 
@@ -123,7 +124,10 @@ func scoutFee(p *Player) (int64, bool) {
 	return 0, hasDigit(p.TransferValue())
 }
 
-func scoutWage(p *Player) (int64, bool) { return p.WageAmount, p.WageAmount > 0 || hasDigit(p.Wage()) }
+func (s *scouting) wage(p *Player) (int64, bool) {
+	wage, _ := s.wages.of(p)
+	return wage, wage > 0 || hasDigit(p.Wage())
+}
 
 func scoutContractDays(p *Player) (int, bool) {
 	return p.ContractDays(), p.ContractDays() != 0 || p.ContractEnd() != ""
@@ -195,8 +199,8 @@ func clubSquad(players []Player, club, division string) []int32 {
 }
 
 // newScouting sets the market: everyone but the squad, also when it comes from another file.
-func newScouting(q scoutingRequest, players, squadPlayers []Player) *scouting {
-	s := &scouting{scoutingRequest: q, players: players, low: math.Inf(1), high: math.Inf(-1)}
+func newScouting(q scoutingRequest, players, squadPlayers []Player, wages playerWages) *scouting {
+	s := &scouting{scoutingRequest: q, players: players, wages: wages, low: math.Inf(1), high: math.Inf(-1)}
 	own := map[string]bool{}
 	if q.Squad != nil {
 		for _, i := range clubSquad(squadPlayers, q.Squad.Club, q.Squad.Division) {
@@ -250,8 +254,10 @@ func (s *scouting) fitting(need *scoutNeed) []scoutCandidate {
 				continue
 			}
 		}
-		if need.Wage != nil && p.WageAmount > *need.Wage {
-			continue
+		if need.Wage != nil {
+			if wage, _ := s.wage(p); wage > *need.Wage {
+				continue
+			}
 		}
 		if !anyAge {
 			if age := ageOf(p); age < need.AgeFrom || age > need.AgeTo {
@@ -380,7 +386,7 @@ func (s *scouting) sort(results []scoutCandidate) {
 		case "fee":
 			k.key, k.known = k.fee, !math.IsInf(k.fee, 1)
 		case "wage":
-			wage, known := scoutWage(p)
+			wage, known := s.wage(p)
 			number(int(wage), known)
 		case "contract":
 			number(scoutContractDays(p))
@@ -547,7 +553,11 @@ func scoutingHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		squadPlayers = squad.Players
 	}
-	s := newScouting(q, ds.Players, squadPlayers)
+	wages := ds.wagesFor("", "")
+	if q.Squad != nil {
+		wages = ds.wagesFor(q.Squad.Club, q.Squad.Division)
+	}
+	s := newScouting(q, ds.Players, squadPlayers, wages)
 	fit := s.fitting(&s.Need)
 
 	counts := map[string]int{}
@@ -601,7 +611,7 @@ func scoutingHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writePlayers(w, r, ds, rows, map[string]any{
+	writePlayers(w, r, ds, rows, wages, map[string]any{
 		"total":            len(results),
 		"counts":           counts,
 		"roles":            s.roles(),

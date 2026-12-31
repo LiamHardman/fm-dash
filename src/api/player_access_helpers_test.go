@@ -111,8 +111,6 @@ func (p *Player) SetAge(v string) { p.age = share(v) }
 
 func (p *Player) SetTransferValue(v string) { p.transferValue = share(v) }
 
-func (p *Player) SetWage(v string) { p.wage = share(v) }
-
 func (p *Player) SetInf(v string) { p.inf = share(v) }
 
 func (p *Player) SetContractEnd(v string) { p.contractEnd = share(v) }
