@@ -100,12 +100,8 @@ export function mapPlayerCard(player = {}, options = {}) {
       ...cardPositions(player.position),
     ]),
   ]
-  const rolePosition = (
-    selected?.roleName ||
-    bestRole?.roleName ||
-    player.best_role_overall ||
-    ''
-  ).split(' - ')[0]
+  const bestPosition = (bestRole?.roleName || player.best_role_overall || '').split(' - ')[0]
+  const rolePosition = selected?.roleName?.split(' - ')[0] || bestPosition
   const primaryPosition =
     cardPositions(options.positionOverride || rolePosition)[0] || naturalPositions[0] || ''
   const goalkeeper = isCardGoalkeeper(player)
@@ -126,7 +122,11 @@ export function mapPlayerCard(player = {}, options = {}) {
     options.playstylePlus ??
     player.playstylePlus ??
     player.playstyle_plus ??
-    selectPlaystylePlus(player, { goalkeeper, positions: naturalPositions })
+    selectPlaystylePlus(player, {
+      // Where the player is best, so that the badge stays the same whatever role is shown.
+      position: goalkeeper ? 'GK' : cardPositions(bestPosition)[0] || naturalPositions[0],
+      overall: explicitOverall,
+    })
   return {
     name: player.name || '',
     rating,

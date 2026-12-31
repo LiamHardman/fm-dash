@@ -43,7 +43,7 @@ beforeEach(() => vi.clearAllMocks())
 describe('shared player card adapter', () => {
   it('loads missing FM attributes even with a nation flag and exports the assigned badge', async () => {
     fetchFullPlayerStats.mockResolvedValueOnce({
-      data: { player: { numericAttributes: { Fre: 17 } } },
+      data: { player: { numericAttributes: { Fre: 18 } } },
     })
     const wrapper = card({
       datasetId: 'dataset-1',

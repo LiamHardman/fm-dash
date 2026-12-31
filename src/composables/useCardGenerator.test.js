@@ -38,7 +38,7 @@ describe('Card Generator integration', () => {
     state.setStat('pac', 99)
     await nextTick()
     expect(state.playstylePlus.value).toBe('technical')
-    player.value = { ...player.value, numericAttributes: { Fre: 17 } }
+    player.value = { ...player.value, numericAttributes: { Fre: 18 } }
     await nextTick()
     expect(state.playstylePlus.value).toBe('dead-ball')
     state.playstylePlus.value = ''
