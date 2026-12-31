@@ -89,7 +89,8 @@ const IDENTITY_HEADERS = [
 // Save-only columns: true CA/PA, the 5 hidden and 8 personality attributes (1-20), the Inf
 // flags, contract term, condition, sharpness, the club team, the club join date, the
 // player's other nations, for a player on loan the parent club and the loan's end, what the
-// player looks like (for generated card images), and for who also played for reserve or youth teams
+// player looks like (for generated card images), how well known the player and the club are
+// (1-10000), and for who also played for reserve or youth teams
 // the season without those. Go parses them into fields of their own (the last three stay text), never
 // into the attributes that feed ratings. [header, read(player)]
 const SAVE_ONLY_COLUMNS = [
@@ -124,6 +125,8 @@ const SAVE_ONLY_COLUMNS = [
   ['Skin Tone', (p) => p.appearance?.skinTone],
   ['Hair Colour', (p) => p.appearance?.hairColour],
   ['Hair Length', (p) => p.appearance?.hairLength],
+  ['Reputation', (p) => p.reputation || undefined],
+  ['Club Reputation', (p) => p.clubReputation],
   ['First Team Minutes', (p) => p.firstTeamStats?.minutes],
   ['First Team Apps', (p) => p.firstTeamStats && p.firstTeamStats.starts + p.firstTeamStats.subs],
   ['First Team Rating', (p) => p.firstTeamStats && averageRatingCell(p.firstTeamStats)],

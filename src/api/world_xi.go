@@ -47,7 +47,7 @@ func worldXiHandler(w http.ResponseWriter, r *http.Request) {
 		pool = matchingPlayers(players, nil)
 	}
 	rows := bestPerPosition(players, pool, rate)
-	writePlayers(w, r, ds, rows, playerWages{}, map[string]any{
+	writePlayers(w, r, ds, rows, clubView{}, map[string]any{
 		"leagues":        leagues,
 		"leagueAverages": averagesByLeague(players, rows),
 	})

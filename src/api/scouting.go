@@ -45,6 +45,7 @@ type scoutNeed struct {
 	RatingTo   int            `json:"ratingTo"`
 	Tiers      []int          `json:"tiers"`
 	Soon       bool           `json:"soon"`
+	Interest   string         `json:"interest"` // the lowest interestLevel; empty for any
 }
 
 // scoutingRequest is the body of POST /api/scouting/{id}.
@@ -70,7 +71,7 @@ type scoutingRequest struct {
 type scoutCandidate struct {
 	row       int32
 	rating    int
-	value     int // -1 when the player has no fee
+	value     int // -1 when the player's fee is not known
 	projected int // wonderkids: the rating they should reach
 	peer      int // and against the others of their age
 }
@@ -104,8 +105,8 @@ type scouting struct {
 	scoutingRequest
 	players    []Player
 	market     []int32
-	wages      playerWages // as the squad's club would pay them
-	low, high  float64     // the value scale
+	view       clubView // of the squad's club
+	low, high  float64  // the value scale
 	candidates []scoutCandidate
 }
 
@@ -125,7 +126,7 @@ func scoutFee(p *Player) (int64, bool) {
 }
 
 func (s *scouting) wage(p *Player) (int64, bool) {
-	wage, _ := s.wages.of(p)
+	wage, _ := s.view.wage(p)
 	return wage, wage > 0 || hasDigit(p.Wage())
 }
 
@@ -136,7 +137,7 @@ func scoutContractDays(p *Player) (int, bool) {
 // scoutRawValue is the formula of the bargain hunter (processBargainHunter), before scaling.
 func scoutRawValue(p *Player) (float64, bool) {
 	fee, _ := scoutFee(p)
-	if fee == 0 || p.Overall() == 0 {
+	if (fee == 0 && !hasNoClub(p)) || p.Overall() == 0 {
 		return 0, false
 	}
 	rating := float64(p.Overall())
@@ -167,7 +168,7 @@ var (
 
 func roundHalfUp(v float64) int { return int(math.Floor(v + 0.5)) }
 
-// valueScore is 0 to 100, or -1 without a fee. Its scale is the whole market's, so a player keeps
+// valueScore is 0 to 100, or -1 when the fee is not known. Its scale is the whole market's, so a player keeps
 // the same score whatever the filters are.
 func (s *scouting) valueScore(p *Player) int {
 	value, ok := scoutRawValue(p)
@@ -199,8 +200,8 @@ func clubSquad(players []Player, club, division string) []int32 {
 }
 
 // newScouting sets the market: everyone but the squad, also when it comes from another file.
-func newScouting(q scoutingRequest, players, squadPlayers []Player, wages playerWages) *scouting {
-	s := &scouting{scoutingRequest: q, players: players, wages: wages, low: math.Inf(1), high: math.Inf(-1)}
+func newScouting(q scoutingRequest, players, squadPlayers []Player, view clubView) *scouting {
+	s := &scouting{scoutingRequest: q, players: players, view: view, low: math.Inf(1), high: math.Inf(-1)}
 	own := map[string]bool{}
 	if q.Squad != nil {
 		for _, i := range clubSquad(squadPlayers, q.Squad.Club, q.Squad.Division) {
@@ -245,6 +246,7 @@ func (s *scouting) fitting(need *scoutNeed) []scoutCandidate {
 			minimums = append(minimums, minimum{read, value})
 		}
 	}
+	interest := interestLevelOf(need.Interest)
 	anyAge := need.AgeFrom <= scoutMinAge && need.AgeTo >= scoutMaxAge
 	fit := make([]scoutCandidate, 0, 256)
 	for _, c := range s.candidates {
@@ -258,6 +260,9 @@ func (s *scouting) fitting(need *scoutNeed) []scoutCandidate {
 			if wage, _ := s.wage(p); wage > *need.Wage {
 				continue
 			}
+		}
+		if !s.view.allows(p, interest) {
+			continue
 		}
 		if !anyAge {
 			if age := ageOf(p); age < need.AgeFrom || age > need.AgeTo {
@@ -448,6 +453,7 @@ func (s *scouting) relaxations() []scoutRelaxation {
 		{"gain", func(n *scoutNeed) { n.Gain = -10 }},
 		{"fee", func(n *scoutNeed) { n.Fee = nil }},
 		{"wage", func(n *scoutNeed) { n.Wage = nil }},
+		{"interest", func(n *scoutNeed) { n.Interest = "" }},
 		{"age", func(n *scoutNeed) { n.AgeFrom, n.AgeTo = scoutMinAge, scoutMaxAge }},
 		{"rating", func(n *scoutNeed) { n.RatingFrom, n.RatingTo = 0, scoutMaxRating }},
 		{"stats", func(n *scoutNeed) { n.Stats = nil }},
@@ -553,11 +559,11 @@ func scoutingHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		squadPlayers = squad.Players
 	}
-	wages := ds.wagesFor("", "")
+	view := ds.viewFor("", "")
 	if q.Squad != nil {
-		wages = ds.wagesFor(q.Squad.Club, q.Squad.Division)
+		view = ds.viewFor(q.Squad.Club, q.Squad.Division)
 	}
-	s := newScouting(q, ds.Players, squadPlayers, wages)
+	s := newScouting(q, ds.Players, squadPlayers, view)
 	fit := s.fitting(&s.Need)
 
 	counts := map[string]int{}
@@ -611,7 +617,7 @@ func scoutingHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writePlayers(w, r, ds, rows, wages, map[string]any{
+	writePlayers(w, r, ds, rows, view, map[string]any{
 		"total":            len(results),
 		"counts":           counts,
 		"roles":            s.roles(),

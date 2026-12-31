@@ -1,5 +1,6 @@
 import { getPlayerShortPositions, getSlotExactPositions } from '../../composables/useBestXI'
 import { formatCurrency, isEstimateText } from '../../utils/currencyUtils'
+import { INTEREST_CHOICES } from '../../utils/interest'
 import { hasNoClub } from '../../utils/playerFilter'
 import { getRoleRating } from '../../utils/roleRatings'
 import { OUTFIELD_POSITIONS } from '../performance/positions'
@@ -65,6 +66,7 @@ export const defaultExtras = () => ({
   stats: {},
   ratingFrom: 0,
   ratingTo: MAX_RATING,
+  interest: null, // the lowest level of utils/interest.js
 })
 
 export const defaultNeed = () => ({
@@ -77,6 +79,12 @@ export const defaultNeed = () => ({
   ...defaultExtras(),
   tiers: [0, 1, 2],
   soon: false,
+})
+
+/** What the managed club can spend, as limits. A budget that is 0 or not known gives none. */
+export const budgetLimits = ({ transferBudget, spareWages } = {}) => ({
+  fee: transferBudget > 0 ? transferBudget : null,
+  wage: spareWages > 0 ? spareWages : null,
 })
 
 // ── Facts about one player ───────────────────────────────────────────────────
@@ -130,6 +138,7 @@ const relaxations = () => ({
   gain: { label: 'a smaller improvement', change: { gain: -10 } },
   fee: { label: 'any fee', change: { fee: null } },
   wage: { label: 'any wage', change: { wage: null } },
+  interest: { label: 'any interest in joining', change: { interest: null } },
   age: { label: 'any age', change: { ageFrom: MIN_AGE, ageTo: MAX_AGE } },
   rating: { label: 'any rating', change: { ratingFrom: 0, ratingTo: MAX_RATING } },
   stats: { label: 'any stats', change: { stats: {} } },
@@ -242,6 +251,7 @@ export function needToQuery({ view, need, team, basePlayer }) {
     gain: need.gain === defaultExtras().gain ? null : need.gain,
     rating: range(need.ratingFrom, need.ratingTo, 0, MAX_RATING),
     stats: stats.map(([key, min]) => `${key}-${min}`).join(','),
+    interest: need.interest,
     team: team?.club,
     division: team?.division,
   }
@@ -271,6 +281,7 @@ export function queryToNeed(query) {
   range(query.age, MIN_AGE, MAX_AGE, 'age')
   range(query.rating, 0, MAX_RATING, 'rating')
   if (/^-?\d+$/.test(query.gain ?? '')) need.gain = Math.max(-10, Math.min(10, Number(query.gain)))
+  if (known(INTEREST_CHOICES, query.interest)) need.interest = query.interest
   if (query.stats) {
     const known = new Set(statsFor(need.position).map(({ key }) => key))
     need.stats = Object.fromEntries(

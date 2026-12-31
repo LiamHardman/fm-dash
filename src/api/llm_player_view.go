@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
@@ -45,11 +46,20 @@ type llmPromptContext struct {
 	Partial     bool   // only the managed squad of a save import has loaded so far
 	Reveal      llmReveal
 	Coverage    saveFieldCoverage
+	Club        clubView    // the managed club's
+	Budgets     ManagedTeam // what the managed club can spend, where known
 }
 
 func loadLLMPromptContext(datasetID string, players []Player, reveal llmReveal) llmPromptContext {
 	saveCtx := getSaveContext(datasetID)
+	team, _ := getManagedTeam(datasetID)
+	var view clubView
+	if ds, err := GetDatasetContext(context.Background(), datasetID); err == nil {
+		view = ds.viewFor(team.Club, team.Division)
+	}
 	return llmPromptContext{
+		Club:        view,
+		Budgets:     team,
 		SaveContext: saveCtx,
 		GameDate:    datasetGameDate(saveCtx, players),
 		Partial:     isPartialDataset(datasetID),
@@ -124,6 +134,7 @@ type llmView struct {
 	Stats      []string // performance stat keys; with the stats group and none named, llmDefaultStats
 	Reveal     llmReveal
 	GameDate   string
+	Club       clubView // whose estimates the wage and interest columns have
 }
 
 func (v llmView) has(group string) bool { return slices.Contains(v.Groups, group) }
@@ -171,6 +182,14 @@ func isInjured(p *Player) bool {
 	return false
 }
 
+// llmWage marks an estimate, as the pages do.
+func llmWage(wage int64, isEstimate bool) string {
+	if isEstimate {
+		return estimateMark + strconv.FormatInt(wage, 10)
+	}
+	return strconv.FormatInt(wage, 10)
+}
+
 // columns lists the view's columns in output order. Base columns come first.
 func (v llmView) columns() []llmColumn {
 	cols := []llmColumn{
@@ -182,8 +201,10 @@ func (v llmView) columns() []llmColumn {
 		{"ovr", func(p *Player) string { return strconv.Itoa(p.Overall()) }},
 		{"role", func(p *Player) string { return p.BestRoleOverall() }},
 		{"value", func(p *Player) string { return strconv.FormatInt(p.TransferValueAmount, 10) }},
-		{"wage", func(p *Player) string { return strconv.FormatInt(p.WageAmount, 10) }},
+		{"wage", func(p *Player) string { return llmWage(v.Club.wage(p)) }},
 		{"nat", func(p *Player) string { return p.Nationality() }},
+		// Not one of the base columns: left out when nobody's is known.
+		{"interest", func(p *Player) string { return v.Club.interest(p).String() }},
 	}
 	if v.has(llmGroupContract) {
 		cols = append(cols,
@@ -520,6 +541,20 @@ func holdsNationality(p *Player, nation string) bool {
 
 // --- Prompt rules ---
 
+var minInterestProp = map[string]any{
+	"type": "string", "enum": []string{"unlikely", "doubtful", "possible", "likely"},
+	"description": "Lowest interest in joining the manager's club, e.g. \"possible\" for possible and likely. Players whose interest isn't known are kept. Omit for any.",
+}
+
+// renderClubViewRules is the instruction lines on the estimates of a clubView in tool results.
+func renderClubViewRules(knowsInterest bool) string {
+	rules := "- A blank or \"-\" club means the player has no club: they cost no transfer fee, whatever value is shown. A wage starting with \"~\" is this app's estimate of what such a player would ask for at the manager's club, worked out from what the clubs in the data pay: call it an estimate or expected demand, never their wage. Other wages are what players earn now, and one with a higher-paying club may want more.\n"
+	if knowsInterest {
+		rules += "- interest (likely, possible, doubtful, unlikely) is this app's guess at whether the player would join the manager's club. It compares how well known the player and the club are, and knows nothing of the game's own answer, promised playing time or competing offers. Prefer players who are likely or possible, say so when you suggest someone doubtful or unlikely, and always present it as a guess.\n"
+	}
+	return rules
+}
+
 // renderLLMDataRules is the instruction lines (each starting "- ") on CA/PA, hidden attributes
 // and save-only fields, shared by the LLM features so they never disagree about what the
 // manager has chosen to see.
@@ -555,6 +590,7 @@ func renderLLMDataRules(pc llmPromptContext) string {
 	} else {
 		b.WriteString("- Hidden attributes (consistency, important matches, injury proneness, etc.) and personality attributes (professionalism, ambition, etc.) are hidden from the manager: never state, estimate or hint at them. The personality label (e.g. \"Model Citizen\") and media handling are visible in-game and fine to use.\n")
 	}
+	b.WriteString(renderClubViewRules(pc.Club.reputation > 0))
 	if pc.Coverage.IsSave() {
 		b.WriteString("- Save fields: contractDays is whole days left on the contract as of the in-game date; condition and sharpness are percentages; teamSlot 1 is the first team and higher numbers are the club's other teams (reserves, youth sides). inf flags: Inj = injured on the in-game date, Loa = listed for loan by their club. Wnt is decoded from the save but its in-game meaning is unconfirmed — never draw conclusions from it.\n")
 	}

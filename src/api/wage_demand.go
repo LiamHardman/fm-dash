@@ -168,40 +168,8 @@ func (m *wageModel) clubLevel(club, division string) float64 {
 	return level
 }
 
-// playerWages gives wages as one club would see them. Its zero value knows no estimates.
-type playerWages struct {
-	model *wageModel
-	level float64
-}
-
-// wagesFor pitches the estimates at what a club pays; an empty club is an average one.
-func (ds *Dataset) wagesFor(club, division string) playerWages {
-	if ds.wageModel == nil {
-		return playerWages{}
-	}
-	m := ds.wageModel()
-	if m == nil {
-		return playerWages{}
-	}
-	return playerWages{model: m, level: m.clubLevel(club, division)}
-}
-
 func lazyWageModel(players []Player) func() *wageModel {
 	return sync.OnceValue(func() *wageModel { return fitWageModel(players) })
-}
-
-// of is the player's wage, or for a free agent without one what they are likely to ask for.
-// 0 is unknown.
-func (w playerWages) of(p *Player) (wage int64, isEstimate bool) {
-	if p.WageAmount > 0 || w.model == nil || !hasNoClub(p) {
-		return p.WageAmount, false
-	}
-	ca, age := p.CA(), ageOf(p)
-	if ca <= 0 || age <= 0 {
-		return 0, false
-	}
-	ca = min(max(ca, w.model.minCA), w.model.maxCA)
-	return roundEstimate(math.Exp(w.model.logWage(ca, age, isGoalkeeper(p)) + w.level)), true
 }
 
 // roundEstimate keeps two digits: more would look exact.
@@ -211,16 +179,6 @@ func roundEstimate(v float64) int64 {
 	}
 	step := math.Pow(10, math.Floor(math.Log10(v))-1)
 	return int64(math.Round(v/step) * step)
-}
-
-// show puts an estimate in the wage of a row that is sent, with a text that starts with "~".
-func (w playerWages) show(row *Player, currency string) {
-	wage, isEstimate := w.of(row)
-	if !isEstimate {
-		return
-	}
-	row.WageAmount = wage
-	row.SetWage("~" + currency + shortAmount(wage) + " p/w")
 }
 
 // shortAmount is 1200000 as "1.2M" and 1200 as "1.2K".

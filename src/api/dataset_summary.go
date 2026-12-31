@@ -15,6 +15,8 @@ type datasetTraits struct {
 	pa     bool
 	inf    bool // information flags, which count for save imports only
 	hidden bool
+	// reputation: how well known players and clubs are, which their interest in joining is guessed from.
+	reputation bool
 }
 
 func traitsOf(players []Player) datasetTraits {
@@ -25,7 +27,8 @@ func traitsOf(players []Player) datasetTraits {
 		t.pa = t.pa || p.PA() > 0
 		t.inf = t.inf || len(infCodes(p.Inf())) > 0
 		t.hidden = t.hidden || p.HiddenCount() > 0
-		if t.saveCA && t.pa && t.inf && t.hidden {
+		t.reputation = t.reputation || (p.Reputation() > 0 && p.ClubReputation() > 0)
+		if t.saveCA && t.pa && t.inf && t.hidden && t.reputation {
 			break
 		}
 	}
@@ -52,6 +55,8 @@ type datasetSummary struct {
 	SaveCA bool `json:"saveCa"`
 	PA     bool `json:"pa"`
 	Inf    bool `json:"inf"`
+	// Interest tells that players' interest in joining a club can be guessed.
+	Interest bool `json:"interest"`
 	// Contracts tells that the Dataset has the ends of contracts.
 	Contracts bool `json:"contracts"`
 
@@ -80,7 +85,7 @@ func summarizeDataset(ds *Dataset) *datasetSummary {
 	traits := traitsOf(players)
 	s := &datasetSummary{
 		PlayerCount: len(players), CurrencySymbol: ds.Currency,
-		SaveCA: traits.saveCA, PA: traits.pa, Inf: traits.inf,
+		SaveCA: traits.saveCA, PA: traits.pa, Inf: traits.inf, Interest: traits.reputation,
 		Stats: map[string]statSpread{},
 	}
 	names := func() map[string]bool { return map[string]bool{} }

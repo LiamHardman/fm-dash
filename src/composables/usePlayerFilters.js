@@ -5,6 +5,7 @@ import {
   getAllEuropeanCountries,
   getAllSouthAmericanCountries,
 } from '../utils/countryMapping'
+import { interestText } from '../utils/interest.js'
 import { MAX_AGE, MIN_AGE } from '../utils/playerFilter.js'
 import { isBoundSet, statForKey } from '../utils/statCatalogue.js'
 
@@ -26,6 +27,7 @@ export const defaultFilters = () => ({
   transferValueRangeLocal: { min: 0, max: 0, userSet: false },
   minSalary: 0,
   maxSalary: 0,
+  minInterest: null, // the lowest level of utils/interest.js
   freeAgentsOnly: false,
   hideInjured: false,
   loanListedOnly: false,
@@ -59,6 +61,7 @@ function restore(key, value, fallback) {
   }
   if (typeof fallback === 'boolean') return value === true
   if (typeof fallback === 'number') return number(value, undefined)
+  if (key === 'minInterest') return interestText(value) ? value : undefined
   if (key === 'name' || key === 'role') return typeof value === 'string' ? value : undefined
   if (!value || typeof value !== 'object') return undefined
   const range = { min: number(value.min, fallback.min), max: number(value.max, fallback.max) }

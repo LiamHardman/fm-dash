@@ -111,7 +111,7 @@ export const PlayerLayout = Object.freeze({
   UID_COPY_OFFSET: -11,
   OBJECT_KIND_OFFSET: -7,
   HOME_REPUTATION_OFFSET: -6,
-  CURRENT_REPUTATION_OFFSET: -4,
+  CURRENT_REPUTATION_OFFSET: -4, // u16, 1..10000, on the scale of a club's
   WORLD_REPUTATION_OFFSET: -2,
   CA_OFFSET: 0,
   PA_OFFSET: 2,

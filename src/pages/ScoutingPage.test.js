@@ -387,6 +387,34 @@ describe('ScoutingPage', () => {
     expect(strip()).toHaveLength(8)
   })
 
+  it('opens within the budgets of the managed club, and follows a change of club', async () => {
+    managed = json({
+      ...{ club: 'Roma', division: 'Serie A' },
+      ...{ transferBudget: 9360, spareWages: 486 },
+    })
+    const changeClub = async () => {
+      const dialog = wrapper.findComponent({ name: 'ManagedTeamDialog' })
+      dialog.vm.$emit('saved', { club: 'Lazio', division: 'Serie A' })
+      await settle()
+    }
+    await open({})
+    expect(asked().need).toMatchObject({ fee: 9360, wage: 486 })
+    await changeClub()
+    expect(asked().need).toMatchObject({ fee: null, wage: null })
+    wrapper.unmount()
+
+    // A limit of the user stays.
+    await open({})
+    await wrapper.find('input[aria-label^="Fee up to"]').setValue('5m')
+    await changeClub()
+    expect(asked().need).toMatchObject({ fee: 5_000_000, wage: 486 })
+    wrapper.unmount()
+
+    // So does having removed them.
+    await open({ position: 'ST' })
+    expect(asked().need).toMatchObject({ fee: null, wage: null })
+  })
+
   it('starts from the address and keeps it in step', async () => {
     vi.useFakeTimers()
     try {
@@ -495,14 +523,18 @@ describe('ScoutingPage', () => {
       expect(wrapper.find('[role=alert]').text()).toContain('stopped before answering')
     })
 
-    it('does not ask with a budget of nothing', async () => {
+    it('asks without transfer money, but not without wages', async () => {
       await open()
       await wrapper.find('input[aria-label^="Fee up to"]').setValue('0')
+      await click('Ask the scout')
+      await ask()
+      expect(JSON.parse(fetch.mock.calls.at(-1)[1].body).maxTransferBudget).toBe(0)
+      await wrapper.find('input[aria-label^="Wage up to"]').setValue('0')
       await click('Ask the scout')
       const before = fetch.mock.calls.length
       await ask()
       expect(fetch.mock.calls).toHaveLength(before)
-      expect(wrapper.text()).toContain('needs a fee and a wage above zero')
+      expect(wrapper.text()).toContain('needs a wage above zero')
     })
   })
 })

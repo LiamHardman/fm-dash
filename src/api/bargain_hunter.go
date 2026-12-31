@@ -18,6 +18,8 @@ type BargainHunterRequest struct {
 	MinAge     int   `json:"minAge"`
 	MaxAge     int   `json:"maxAge"`
 	MinOverall int   `json:"minOverall"`
+	// MinInterest is the name of an interestLevel; empty for any.
+	MinInterest string `json:"minInterest"`
 }
 
 // BargainHunterResponse represents a player with calculated value score
@@ -68,18 +70,22 @@ func bargainHunterHandler(w http.ResponseWriter, r *http.Request) {
 		"min_overall", req.MinOverall)
 
 	// Get player data from storage
-	players, _, err := GetPlayerDataContext(r.Context(), datasetID)
+	ds, err := GetDatasetContext(ctx, datasetID)
 	if err != nil {
 		logWarn(ctx, "Player data not found", "error", err, "dataset_id", datasetID)
 		writeDatasetError(w, r, err, "dataset_not_found", "Player data not found for the given ID.")
 		return
 	}
 
-	// NEW: Generate cache key and try to load from cache first
-	cacheKey := generateBargainHunterCacheKey(ctx, datasetID, req.MaxBudget, req.MaxSalary, req.MinAge, req.MaxAge, req.MinOverall, players)
+	players := ds.Players
+	view := ds.managedClubView()
+	minInterest := interestLevelOf(req.MinInterest)
+
+	// Generate cache key and try to load from cache first
+	cacheKey := generateBargainHunterCacheKey(ctx, datasetID, req.MaxBudget, req.MaxSalary, req.MinAge, req.MaxAge, req.MinOverall, minInterest, view.club, players)
 
 	// Try to load from cache
-	if cachedResults, found := loadBargainHunterFromCache(ctx, cacheKey, datasetID, req.MaxBudget, req.MaxSalary, req.MinAge, req.MaxAge, req.MinOverall, players); found {
+	if cachedResults, found := loadBargainHunterFromCache(ctx, cacheKey, datasetID, req.MaxBudget, req.MaxSalary, req.MinAge, req.MaxAge, req.MinOverall, minInterest, view.club, players); found {
 		logInfo(ctx, "Returning cached bargain hunter results",
 			"dataset_id", datasetID,
 			"cache_key", cacheKey,
@@ -105,14 +111,17 @@ func bargainHunterHandler(w http.ResponseWriter, r *http.Request) {
 		"cache_key", cacheKey)
 
 	// Process bargain hunter analysis
-	bargainPlayers := processBargainHunter(players, req.MaxBudget, req.MaxSalary, int64(req.MinAge), int64(req.MaxAge), int64(req.MinOverall))
+	bargainPlayers := processBargainHunter(players, view, req.MaxBudget, req.MaxSalary, int64(req.MinAge), int64(req.MaxAge), int64(req.MinOverall), minInterest)
+	for i := range bargainPlayers {
+		view.show(&bargainPlayers[i].Player, ds.Currency)
+	}
 	if bargainHunterResultsCount != nil {
 		bargainHunterResultsCount.Record(ctx, float64(len(bargainPlayers)))
 	}
 
 	// NEW: Save to cache for future requests
 	go func() {
-		saveBargainHunterToCache(ctx, cacheKey, datasetID, req.MaxBudget, req.MaxSalary, req.MinAge, req.MaxAge, req.MinOverall, players, bargainPlayers)
+		saveBargainHunterToCache(ctx, cacheKey, datasetID, req.MaxBudget, req.MaxSalary, req.MinAge, req.MaxAge, req.MinOverall, minInterest, view.club, players, bargainPlayers)
 	}()
 
 	w.Header().Set("Content-Type", "application/json")
@@ -147,8 +156,9 @@ func getExpectedValuePerRating(overall float64) float64 {
 	}
 }
 
-// processBargainHunter calculates value scores and filters players by budget constraints
-func processBargainHunter(players []Player, maxBudget, maxSalary, minAge, maxAge, minOverall int64) []BargainHunterResponse {
+// processBargainHunter calculates value scores and filters players by budget constraints. Free
+// agents cost no fee, and their wage is what they are likely to ask of the view's club.
+func processBargainHunter(players []Player, view clubView, maxBudget, maxSalary, minAge, maxAge, minOverall int64, minInterest interestLevel) []BargainHunterResponse {
 	// Pre-allocate with estimated capacity (typically 10-20% of players match criteria)
 	estimatedResults := len(players) / 8 // Estimate ~12.5% match
 	if estimatedResults < 20 {
@@ -162,18 +172,28 @@ func processBargainHunter(players []Player, maxBudget, maxSalary, minAge, maxAge
 	for i := range players {
 		player := players[i]
 
-		// Skip free transfers and "Not for Sale" players entirely
-		if player.TransferValueAmount == 0 ||
-			player.TransferValue() == "Not for Sale" ||
-			strings.Contains(strings.ToLower(player.TransferValue()), "not for sale") {
+		if player.Overall() == 0 {
+			continue
+		}
+		// Skip players whose club asks an unknown fee, or doesn't sell
+		fee := player.TransferValueAmount
+		if hasNoClub(&player) {
+			fee = 0
+		} else if fee == 0 || strings.Contains(strings.ToLower(player.TransferValue()), "not for sale") {
 			continue
 		}
 
 		// Skip players outside budget constraints
-		if maxBudget > 0 && player.TransferValueAmount > maxBudget {
+		if maxBudget > 0 && fee > maxBudget {
 			continue
 		}
-		if maxSalary > 0 && player.WageAmount > maxSalary {
+		if maxSalary > 0 {
+			if wage, _ := view.wage(&player); wage > maxSalary {
+				continue
+			}
+		}
+
+		if !view.allows(&player, minInterest) {
 			continue
 		}
 
@@ -199,12 +219,7 @@ func processBargainHunter(players []Player, maxBudget, maxSalary, minAge, maxAge
 		// Calculate value score using improved algorithm
 		var valueScore float64
 		overall := float64(player.Overall())
-		transferValueMillions := float64(player.TransferValueAmount) / 1000000.0
-
-		// Prevent division by zero
-		if transferValueMillions == 0 {
-			continue
-		}
+		transferValueMillions := float64(fee) / 1000000.0
 
 		// Calculate value-per-rating ratio (millions per overall point)
 		valuePerRating := transferValueMillions / overall

@@ -1,7 +1,8 @@
 # What free agents may ask for
 
 A save has no wage for most free agents, so a highest wage could not leave out those who are too
-expensive. `src/api/wage_demand.go` estimates it, for the Players and Scouting pages.
+expensive. `src/api/wage_demand.go` estimates it, for the
+Players and Scouting pages, the AI scout, the Scout Assistant and the Bargain Hunter.
 
 ## The estimate
 

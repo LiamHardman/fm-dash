@@ -99,6 +99,7 @@
                 :roles="allAvailableRoles"
                 :currency-symbol="detectedCurrencySymbol"
                 :inf-available="infAvailable"
+                :interest-available="interestAvailable"
                 :result-count="matches?.total ?? 0"
                 :total-count="matches?.browsable ?? playerCount"
                 @update="updateFilters"
@@ -479,6 +480,8 @@ export default {
 
     const allAvailableRoles = computed(() => playerStore.allAvailableRoles)
     const infAvailable = computed(() => Boolean(summary.value?.inf))
+    // Whose interest it is needs a club.
+    const interestAvailable = computed(() => Boolean(summary.value?.interest && managedTeam.value))
     const caName = computed(() => caLabel(summary.value?.saveCa ? 'save' : 'estimated'))
 
     const statGroups = computed(() =>
@@ -761,6 +764,7 @@ export default {
 
     return {
       infAvailable,
+      interestAvailable,
       filters,
       activeFilters,
       activeStats,

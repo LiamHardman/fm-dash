@@ -39,37 +39,37 @@ func TestWageEstimatesFollowAbilityAndClub(t *testing.T) {
 	ds := publishDataset("wages", players, "£", RoleSetFM24, "")
 	free := players[len(players)-3:]
 	for _, club := range []int{0, 20, 39} {
-		wages := ds.wagesFor(fmt.Sprint("Club ", club), "First")
+		view := ds.viewFor(fmt.Sprint("Club ", club), "First")
 		for i, base := range []float64{250, 4000} {
-			got, isEstimate := wages.of(&free[i])
+			got, isEstimate := view.wage(&free[i])
 			if want := base * clubPays(club); !isEstimate || float64(got) < want*0.7 || float64(got) > want*1.4 {
 				t.Errorf("CA %d at club %d: %d (estimate %v), want about %.0f", free[i].CA(), club, got, isEstimate, want)
 			}
 		}
 	}
-	atHome := ds.wagesFor("Club 39", "First")
-	if got, isEstimate := atHome.of(&free[2]); got != 700 || isEstimate {
+	atHome := ds.viewFor("Club 39", "First")
+	if got, isEstimate := atHome.wage(&free[2]); got != 700 || isEstimate {
 		t.Errorf("a known wage became %d", got)
 	}
-	if got, _ := atHome.of(&players[0]); got != players[0].WageAmount {
+	if got, _ := atHome.wage(&players[0]); got != players[0].WageAmount {
 		t.Errorf("a contracted player's wage became %d", got)
 	}
-	if atHome != ds.wagesFor("Club 39", "") {
+	if atHome.wageLevel != ds.viewFor("Club 39", "").wageLevel {
 		t.Error("a club is not found without its division")
 	}
-	if few := publishDataset("few", players[:100], "£", RoleSetFM24, ""); few.wagesFor("Club 1", "First") != (playerWages{}) {
+	if few := publishDataset("few", players[:100], "£", RoleSetFM24, ""); few.viewFor("Club 1", "First").wages != nil {
 		t.Error("100 players are enough for an estimate")
 	}
 }
 
 func TestWageEstimatesNeverFallWithAbility(t *testing.T) {
 	ds := publishDataset("wages", wageWorld(), "£", RoleSetFM24, "")
-	wages := ds.wagesFor("", "")
+	view := ds.viewFor("", "")
 	before := int64(0)
 	for ca := 1; ca <= 200; ca++ {
 		p := newPlayer(PlayerFields{Age: "25", Position: "ST (C)"})
 		p.SetCA(ca)
-		got, _ := wages.of(&p)
+		got, _ := view.wage(&p)
 		if got < before {
 			t.Fatalf("CA %d: %d, less than %d", ca, got, before)
 		}

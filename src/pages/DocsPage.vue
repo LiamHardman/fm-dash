@@ -1039,7 +1039,7 @@ export default defineComponent({
         method: 'POST',
         path: '/api/bargain-hunter/{dataset_id}',
         description:
-          'Analyze player data to find undervalued players (bargains). Request body includes criteria like max budget, max salary, min/max age, and minimum overall rating.',
+          'Analyze player data to find undervalued players (bargains). Request body includes criteria like max budget, max salary, min/max age, minimum overall rating, and minimum interest in joining your club.',
       },
       {
         id: 10,

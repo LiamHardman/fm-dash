@@ -168,7 +168,7 @@ func TestPlayerFilters(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.filters), &filters); err != nil {
 			t.Fatal(err)
 		}
-		checks, err := compilePlayerFilters(filters, c.traits, playerWages{})
+		checks, err := compilePlayerFilters(filters, c.traits, clubView{})
 		if err != nil {
 			t.Errorf("%s: %v", c.filters, err)
 			continue
@@ -230,7 +230,7 @@ func TestSortingAndCardStatsAreTheBrowsers(t *testing.T) {
 	}
 	for _, sort := range fixture.Sorts {
 		rows := matchingPlayers(players, nil)
-		sortPlayerRows(players, rows, playerSort{sort.Field, sort.Direction}, sort.GoalkeeperView, func(p *Player) int { return p.Overall() }, playerWages{})
+		sortPlayerRows(players, rows, playerSort{sort.Field, sort.Direction}, sort.GoalkeeperView, func(p *Player) int { return p.Overall() }, clubView{})
 		var got []int64
 		for _, i := range rows {
 			got = append(got, players[i].UID)

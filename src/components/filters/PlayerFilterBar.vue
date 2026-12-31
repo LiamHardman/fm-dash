@@ -74,6 +74,21 @@
         <p class="filter-bar__hint">Free agents count with what they are likely to ask for, shown with a ~.</p>
       </FilterPill>
 
+      <FilterPill v-if="interestAvailable || filters.minInterest" label="Interest" :summary="interestSummary">
+        <h3>Interest in joining your club</h3>
+        <button
+          v-for="choice in [{ value: null, label: 'Any' }, ...INTEREST_CHOICES]"
+          :key="choice.label"
+          type="button"
+          class="filter-choice filter-bar__preset"
+          :aria-pressed="(filters.minInterest || null) === choice.value"
+          @click="update({ minInterest: choice.value })"
+        >
+          {{ choice.label }}
+        </button>
+        <p class="filter-bar__hint">{{ INTEREST_HINT }}. Players it isn't known for stay in the list.</p>
+      </FilterPill>
+
       <FilterPill label="Club" :summary="listSummary(filters.club, 'clubs')">
         <OptionList
           label="Club"
@@ -160,6 +175,7 @@ import { computed } from 'vue'
 import { regionName } from '../../composables/usePlayerFilters'
 import { formatCurrency } from '../../utils/currencyUtils'
 import { debounce } from '../../utils/debounce'
+import { INTEREST_CHOICES, INTEREST_HINT } from '../../utils/interest'
 import { MAX_AGE, MIN_AGE } from '../../utils/playerFilter'
 import { roleLabel } from '../../utils/playerRoles'
 import { describeBound } from '../../utils/statCatalogue'
@@ -183,6 +199,7 @@ const props = defineProps({
   roles: { type: Array, default: () => [] },
   currencySymbol: { type: String, default: '£' },
   infAvailable: { type: Boolean, default: false },
+  interestAvailable: { type: Boolean, default: false },
   resultCount: { type: Number, required: true },
   totalCount: { type: Number, required: true },
 })
@@ -271,6 +288,9 @@ const valueSummary = computed(() => {
   return moneySummary(min, max)
 })
 const salarySummary = computed(() => moneySummary(props.filters.minSalary, props.filters.maxSalary))
+const interestSummary = computed(
+  () => INTEREST_CHOICES.find(({ value }) => value === props.filters.minInterest)?.label || ''
+)
 const listSummary = (selected, noun) =>
   selected.length > 1 ? `${selected.length} ${noun}` : selected[0] || ''
 

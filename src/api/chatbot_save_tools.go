@@ -27,6 +27,8 @@ type chatSearchPlayersArgs struct {
 	MaxOverall  int      `json:"maxOverall"`
 	MaxValue    int64    `json:"maxValue"`
 	MaxWage     int64    `json:"maxWage"`
+	MinInterest string   `json:"minInterest"`
+	FreeAgents  bool     `json:"freeAgentsOnly"`
 	Attributes  []string `json:"attributes"`
 	Include     []string `json:"include"`
 	Stats       []string `json:"stats"`
@@ -83,20 +85,22 @@ func chatSaveFilterProperties() map[string]any {
 
 func chatSearchPlayersToolSchema() map[string]any {
 	props := map[string]any{
-		"position":    stringProp("Short position code to filter by, e.g. \"ST\", \"DC\", \"DL\", \"MC\". Omit for any position."),
-		"club":        stringProp("Exact club name to scope the search to that club's own players. Omit to search the wider transfer market."),
-		"division":    stringProp("League/division name to filter by. Omit for any division."),
-		"nationality": stringProp("Primary nationality to filter by. Use eligibleNation to include dual nationals."),
-		"personality": stringProp("Personality label to filter by, e.g. \"Model Professional\"."),
-		"minAge":      numberProp("Minimum age. 0 or omitted means no minimum."),
-		"maxAge":      numberProp("Maximum age. 0 or omitted means no maximum."),
-		"minOverall":  numberProp("Minimum overall rating. 0 or omitted means no minimum."),
-		"maxOverall":  numberProp("Maximum overall rating. 0 or omitted means no maximum."),
-		"maxValue":    numberProp("Maximum transfer value, in the dataset's currency. 0 or omitted means no maximum."),
-		"maxWage":     numberProp("Maximum weekly wage, in the dataset's currency. 0 or omitted means no maximum."),
-		"attributes":  stringListProp("Up to 5 attribute names (long form, e.g. \"Finishing\", \"Pace\") to add as columns."),
-		"include":     map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": llmColumnGroups}, "description": llmColumnGroupDescription},
-		"stats":       stringListProp("Current-season stats to add as columns (up to 8), by key: e.g. \"Av Rat\", \"Gls/90\", \"xG/90\", \"Asts/90\", \"Mins\", \"Apps\", \"Pas %\", \"Tck/90\"."),
+		"position":       stringProp("Short position code to filter by, e.g. \"ST\", \"DC\", \"DL\", \"MC\". Omit for any position."),
+		"club":           stringProp("Exact club name to scope the search to that club's own players. Omit to search the wider transfer market."),
+		"division":       stringProp("League/division name to filter by. Omit for any division."),
+		"nationality":    stringProp("Primary nationality to filter by. Use eligibleNation to include dual nationals."),
+		"personality":    stringProp("Personality label to filter by, e.g. \"Model Professional\"."),
+		"minAge":         numberProp("Minimum age. 0 or omitted means no minimum."),
+		"maxAge":         numberProp("Maximum age. 0 or omitted means no maximum."),
+		"minOverall":     numberProp("Minimum overall rating. 0 or omitted means no minimum."),
+		"maxOverall":     numberProp("Maximum overall rating. 0 or omitted means no maximum."),
+		"maxValue":       numberProp("Maximum transfer value, in the dataset's currency. 0 or omitted means no maximum."),
+		"maxWage":        numberProp("Maximum weekly wage, in the dataset's currency. Players without a club count with the wage they are expected to ask for. 0 or omitted means no maximum."),
+		"minInterest":    minInterestProp,
+		"freeAgentsOnly": map[string]any{"type": "boolean", "description": "Only players without a club, who cost no transfer fee."},
+		"attributes":     stringListProp("Up to 5 attribute names (long form, e.g. \"Finishing\", \"Pace\") to add as columns."),
+		"include":        map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": llmColumnGroups}, "description": llmColumnGroupDescription},
+		"stats":          stringListProp("Current-season stats to add as columns (up to 8), by key: e.g. \"Av Rat\", \"Gls/90\", \"xG/90\", \"Asts/90\", \"Mins\", \"Apps\", \"Pas %\", \"Tck/90\"."),
 		"sortBy": map[string]any{
 			"type": "string", "enum": chatSearchSortKeys,
 			"description": "Sort order. Defaults to overall_desc. stat_desc/stat_asc sort by sortStat. contract_days_asc puts the soonest-expiring contracts first. ca_desc, pa_desc and pa_headroom_desc (PA minus CA) need the manager to show CA/PA.",
@@ -127,7 +131,7 @@ func chatSearchPlayers(players []Player, pc llmPromptContext, args chatSearchPla
 	if len(args.Attributes) > 5 {
 		args.Attributes = args.Attributes[:5]
 	}
-	view := llmView{Groups: slices.Clone(args.Include), Attributes: args.Attributes, Stats: slices.Clone(args.Stats), Reveal: pc.Reveal, GameDate: pc.GameDate}
+	view := llmView{Groups: slices.Clone(args.Include), Attributes: args.Attributes, Stats: slices.Clone(args.Stats), Reveal: pc.Reveal, GameDate: pc.GameDate, Club: pc.Club}
 	switch args.SortBy {
 	case "", "overall_desc", "overall_asc", "age_asc", "age_desc", "value_asc", "value_desc", "wage_asc", "wage_desc", "contract_days_asc":
 	case "stat_desc", "stat_asc":
@@ -169,6 +173,11 @@ func chatSearchPlayers(players []Player, pc llmPromptContext, args chatSearchPla
 		return chatSearchResult{Message: msg}
 	}
 
+	least := interestLevelOf(args.MinInterest)
+	if least != interestUnknown && pc.Club.reputation == 0 {
+		return chatSearchResult{Message: "This data doesn't say how well known players and clubs are, so minInterest can't be applied."}
+	}
+	wage := func(p *Player) int64 { w, _ := pc.Club.wage(p); return w }
 	matches := make([]*Player, 0, 32)
 	for i := range players {
 		p := &players[i]
@@ -199,7 +208,13 @@ func chatSearchPlayers(players []Player, pc llmPromptContext, args chatSearchPla
 		if (args.MinOverall > 0 && p.Overall() < args.MinOverall) || (args.MaxOverall > 0 && p.Overall() > args.MaxOverall) {
 			continue
 		}
-		if (args.MaxValue > 0 && p.TransferValueAmount > args.MaxValue) || (args.MaxWage > 0 && p.WageAmount > args.MaxWage) {
+		if args.MaxValue > 0 && !hasNoClub(p) && p.TransferValueAmount > args.MaxValue {
+			continue
+		}
+		if args.MaxWage > 0 && wage(p) > args.MaxWage {
+			continue
+		}
+		if (args.FreeAgents && !hasNoClub(p)) || !pc.Club.allows(p, least) {
 			continue
 		}
 		if !f.matches(p, pc.GameDate) {
@@ -223,9 +238,9 @@ func chatSearchPlayers(players []Player, pc llmPromptContext, args chatSearchPla
 	case "value_desc":
 		less = func(a, b *Player) bool { return a.TransferValueAmount > b.TransferValueAmount }
 	case "wage_asc":
-		less = func(a, b *Player) bool { return a.WageAmount < b.WageAmount }
+		less = func(a, b *Player) bool { return wage(a) < wage(b) }
 	case "wage_desc":
-		less = func(a, b *Player) bool { return a.WageAmount > b.WageAmount }
+		less = func(a, b *Player) bool { return wage(a) > wage(b) }
 	case "contract_days_asc":
 		// Unknown contracts (0) last.
 		key := func(p *Player) int {
@@ -321,7 +336,7 @@ func chatManagedSquad(players []Player, managedClub string, pc llmPromptContext,
 	for _, p := range squad {
 		basedIn = append(basedIn, *p)
 	}
-	view := llmView{Groups: args.Include, Reveal: pc.Reveal, GameDate: pc.GameDate}
+	view := llmView{Groups: args.Include, Reveal: pc.Reveal, GameDate: pc.GameDate, Club: pc.Club}
 	return "basedInNation: " + resolveBasedInNation(basedIn) + "\n" + renderLLMPlayerTable(squad, view)
 }
 
@@ -390,7 +405,7 @@ func chatSquadStatus(players []Player, managedClub string, pc llmPromptContext) 
 		fmt.Fprintf(&b, "%s|%d|%s\n", g.label, len(g.uids), list)
 	}
 	b.WriteString("\nsquad (first team first):\n")
-	view := llmView{Groups: []string{llmGroupContract, llmGroupFitness}, Reveal: pc.Reveal, GameDate: pc.GameDate}
+	view := llmView{Groups: []string{llmGroupContract, llmGroupFitness}, Reveal: pc.Reveal, GameDate: pc.GameDate, Club: pc.Club}
 	table := renderLLMPlayerTable(squad, view)
 	// teamSlot is the one identity column a status view needs.
 	b.WriteString(withTeamSlot(table, squad))
@@ -420,6 +435,7 @@ type chatContractWatchArgs struct {
 	MaxWage         int64  `json:"maxWage"`
 	Division        string `json:"division"`
 	EligibleNation  string `json:"eligibleNation"`
+	MinInterest     string `json:"minInterest"`
 	Limit           int    `json:"limit"`
 }
 
@@ -435,6 +451,7 @@ var chatContractWatchToolSchema = map[string]any{
 		"maxWage":         numberProp("Maximum current weekly wage."),
 		"division":        stringProp("Only players in this division."),
 		"eligibleNation":  stringProp("Only players holding this nationality (primary or second)."),
+		"minInterest":     minInterestProp,
 		"limit":           numberProp("Max results. Defaults to 15, capped at 100."),
 	},
 }
@@ -446,7 +463,7 @@ func chatContractWatch(players []Player, managedClub string, pc llmPromptContext
 	}
 	search := chatSearchPlayersArgs{
 		Position: args.Position, Division: args.Division, MinOverall: args.MinOverall, MaxAge: args.MaxAge,
-		MaxWage: args.MaxWage, Limit: args.Limit, Include: []string{llmGroupContract},
+		MaxWage: args.MaxWage, MinInterest: args.MinInterest, Limit: args.Limit, Include: []string{llmGroupContract},
 		saveFieldFilter: saveFieldFilter{MaxContractDays: days, EligibleNation: args.EligibleNation},
 		excludeClub:     managedClub,
 	}
@@ -511,7 +528,7 @@ func chatGetPlayer(players []Player, pc llmPromptContext, uid int64) string {
 		stats = append(stats, key)
 	}
 	sort.Strings(stats)
-	view := llmView{Groups: groups, Stats: stats, Reveal: pc.Reveal, GameDate: pc.GameDate}
+	view := llmView{Groups: groups, Stats: stats, Reveal: pc.Reveal, GameDate: pc.GameDate, Club: pc.Club}
 
 	var b strings.Builder
 	b.WriteString("field|value")

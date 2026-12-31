@@ -1,3 +1,4 @@
+import { interestRank } from './interest.js'
 import { getStat } from './performanceStats.js'
 
 const gkFields = { pac: 'div', sho: 'han', pas: 'kic', dri: 'ref', def: 'spd', phy: 'pos' }
@@ -25,7 +26,7 @@ export const ATTRIBUTE_FIELD_PREFIX = 'attribute:'
 export const STAT_FIELD_PREFIX = 'stat:'
 
 // Stats that only some players of a save have.
-const OPTIONAL_FIELDS = new Set(['pa', 'condition', 'sharpness'])
+const OPTIONAL_FIELDS = new Set(['pa', 'condition', 'sharpness', 'interest'])
 
 /** The value of a field that is looked up by key; undefined for the player's own fields. */
 export function keyedFieldReader(field) {
@@ -85,6 +86,7 @@ function playerSortKey(player, spec) {
   const value = spec.read ? spec.read(player) : playerSortValue(player, spec.field, spec.goalkeeper)
   if (value == null) return null
   if (spec.field === 'position') return positionRank(value)
+  if (spec.field === 'interest') return interestRank(value)
   return typeof value === 'number' ? value : String(value).toLowerCase()
 }
 

@@ -149,6 +149,7 @@ describe('limits and links', () => {
       gain: -4,
       ratingFrom: 60,
       stats: { pac: 70, phy: 55 },
+      interest: 'possible',
     })
     const basePlayer = { uid: 2002 }
     const read = queryToNeed(needToQuery({ view: 'free', need: wanted, team, basePlayer }))

@@ -295,7 +295,7 @@ func cliWorkflow(ctx context.Context, command string, args []string, o cliOption
 	case "datasets export":
 		return cliExport(ctx, selected, d, o, stdin)
 	case "recruitment bargains":
-		return processBargainHunter(selected, 0, 0, 0, 100, 0), nil
+		return processBargainHunter(selected, clubView{}, 0, 0, 0, 100, 0, interestUnknown), nil
 	case "recruitment free-agents", "recruitment wonderkids":
 		if command == "recruitment wonderkids" {
 			projected := func(p *Player) int {

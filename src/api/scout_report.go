@@ -79,7 +79,7 @@ var findComparablePlayersToolSchema = map[string]any{
 // Built on the same shared searchPlayers as find_players (who_to_sign.go), with its own
 // narrower argument shape — no attributes/freeText params, since Scout Report's pros/cons
 // are grounded in the subject's own percentiles, not per-candidate attribute lookups.
-func findComparablePlayersForScout(datasetID string, args findComparablePlayersArgs, excludeUID int64) []Player {
+func findComparablePlayersForScout(datasetID string, view clubView, args findComparablePlayersArgs, excludeUID int64) []Player {
 	return searchPlayers(datasetID, PlayerSearchCriteria{
 		ShortPosition: args.ShortPosition,
 		MinCA:         args.MinCA,
@@ -88,6 +88,7 @@ func findComparablePlayersForScout(datasetID string, args findComparablePlayersA
 		MaxAge:        args.MaxAge,
 		MaxBudget:     args.MaxBudget,
 		ExcludeUID:    excludeUID,
+		View:          view,
 	}, scoutReportFindPlayersN)
 }
 
@@ -128,6 +129,8 @@ type ScoutReportComparable struct {
 	TransferValueAmount int64    `json:"transferValueAmount"`
 	WageAmount          int64    `json:"wageAmount"`
 	Nationality         string   `json:"nationality"`
+	WageIsEstimate      bool     `json:"wageIsEstimate,omitempty"`
+	Interest            string   `json:"interest,omitempty"`
 	Grade               string   `json:"grade"`
 	Rationale           string   `json:"rationale"`
 	SquadStars          float64  `json:"squadStars"`
@@ -255,7 +258,7 @@ func renderScoutSaveFields(p *Player, pc llmPromptContext) string {
 	if pc.Reveal.CA || pc.Reveal.PA {
 		groups = append(groups, llmGroupAbility)
 	}
-	view := llmView{Groups: groups, Reveal: pc.Reveal, GameDate: pc.GameDate}
+	view := llmView{Groups: groups, Reveal: pc.Reveal, GameDate: pc.GameDate, Club: pc.Club}
 	var lines []string
 	for _, col := range view.columns()[llmBaseColumnCount:] {
 		if v := col.value(p); v != "" {
@@ -443,14 +446,16 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 		return nil, &llmError{http.StatusBadRequest, "set your managed team before generating a Scout Report"}
 	}
 
-	subjectSummary := buildScoutPlayerSummary(*subject, nil)
 	percentiles := getSubjectDivisionPercentiles(players, subject)
 	pc := loadLLMPromptContext(datasetID, players, reveal)
+	shown := *subject
+	pc.Club.show(&shown, "")
+	subjectSummary := buildScoutPlayerSummary(shown, nil)
 	systemPrompt := buildScoutReportSystemPrompt(managedTeam.Club, managedTeam.Division, subjectSummary, position, percentiles, pc, subject)
 
 	logInfo(ctx, "Generating scout report", "dataset_id", datasetID, "player_uid", playerUID, "position", position)
 
-	llmResult, candidates, scoutErr := runScoutReportLoop(ctx, client, datasetID, model, systemPrompt, subject.UID, sendStatus)
+	llmResult, candidates, scoutErr := runScoutReportLoop(ctx, client, datasetID, model, systemPrompt, pc.Club, subject.UID, sendStatus)
 	if scoutErr != nil {
 		return nil, scoutErr
 	}
@@ -482,6 +487,8 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 			TransferValueAmount: candidate.TransferValueAmount,
 			WageAmount:          candidate.WageAmount,
 			Nationality:         candidate.Nationality(),
+			WageIsEstimate:      hasEstimatedWage(&candidate),
+			Interest:            candidate.Interest().String(),
 			Grade:               pick.Grade,
 			Rationale:           pick.Rationale,
 			SquadStars:          squadStars,
@@ -505,7 +512,7 @@ func generateScoutReport(ctx context.Context, client *openai.Client, datasetID, 
 // runScoutReportLoop drives the Responses API tool-calling loop for find_comparable_players,
 // mirroring runWhoToSignLoop's shape exactly (who_to_sign.go) — same retry/error/round-cap
 // handling, reused as-is per this map's Decisions.
-func runScoutReportLoop(ctx context.Context, client *openai.Client, datasetID, model, systemPrompt string, subjectUID int64, sendStatus func(string)) (*llmScoutReportOutput, map[int64]Player, *llmError) {
+func runScoutReportLoop(ctx context.Context, client *openai.Client, datasetID, model, systemPrompt string, view clubView, subjectUID int64, sendStatus func(string)) (*llmScoutReportOutput, map[int64]Player, *llmError) {
 	candidates := make(map[int64]Player)
 	recordCandidates := func(results []Player) {
 		for _, p := range results {
@@ -596,7 +603,7 @@ func runScoutReportLoop(ctx context.Context, client *openai.Client, datasetID, m
 		for i, toolCall := range toolCalls {
 			var args findComparablePlayersArgs
 			_ = json.Unmarshal([]byte(toolCall.Arguments), &args)
-			toolResults := findComparablePlayersForScout(datasetID, args, subjectUID)
+			toolResults := findComparablePlayersForScout(datasetID, view, args, subjectUID)
 			RecordToolCall(ctx, "find_comparable_players", toolCall.Arguments, len(toolResults))
 			RecordScoutReportSearchResults(ctx, len(toolResults))
 			recordCandidates(toolResults)

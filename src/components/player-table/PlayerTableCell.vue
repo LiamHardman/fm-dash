@@ -116,6 +116,8 @@
     </div>
   </div>
 
+  <span v-else-if="column.name === 'interest'" :class="['interest', player.interest]">{{ interestText(player.interest) || '–' }}</span>
+
   <span v-else-if="column.name === 'loanEnd'">{{ monthText(player.loanEnd) || '–' }}</span>
 
   <span v-else>
@@ -130,6 +132,7 @@ import { useQuasar } from 'quasar'
 import { computed } from 'vue'
 import { isEstimateText, WAGE_ESTIMATE_HINT } from '../../utils/currencyUtils'
 import { describeInfCode, splitInfCodes, UNCONFIRMED_INF_CODES } from '../../utils/infFlags.js'
+import { interestText } from '../../utils/interest'
 import { formatStat } from '../../utils/performanceStats'
 import { monthText } from '../../utils/playerFacts'
 import { roleLabel } from '../../utils/playerRoles'
@@ -195,6 +198,7 @@ export default {
       monthText,
       roleLabel,
       formatStat,
+      interestText,
       unconfirmedInfCodes: UNCONFIRMED_INF_CODES,
     }
   },

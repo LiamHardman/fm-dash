@@ -58,7 +58,7 @@
                 v-for="fact in facts"
                 :key="fact.name"
                 :class="{ 'as-of-now': isEarlier && fact.ofNow }"
-                :title="isEarlier && fact.ofNow ? OF_NOW : undefined"
+                :title="isEarlier && fact.ofNow ? OF_NOW : fact.hint"
             >
                 <dt>{{ fact.name }}</dt>
                 <dd>{{ fact.value }}</dd>
@@ -80,6 +80,7 @@ import { getPlayablePositions } from '../../utils/comparisonGroups'
 import { copyText } from '../../utils/copyText'
 import { isEstimateText } from '../../utils/currencyUtils'
 import { getFlagUrl } from '../../utils/flagUrl'
+import { INTEREST_HINT, interestText } from '../../utils/interest'
 import { monthText, valueText, wageText } from '../../utils/playerFacts'
 import { getBestPlaystyle, getPlaystyleNames } from '../../utils/playstyle'
 import TeamLogo from '../TeamLogo.vue'
@@ -189,6 +190,12 @@ const facts = computed(() => {
       ofNow: true,
     },
     player.contractEnd && { name: 'Contract', value: monthText(player.contractEnd), ofNow: true },
+    player.interest && {
+      name: 'Interest',
+      value: interestText(player.interest),
+      hint: INTEREST_HINT,
+      ofNow: true,
+    },
   ].filter(Boolean)
 })
 

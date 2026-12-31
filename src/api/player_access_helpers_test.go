@@ -1,7 +1,5 @@
 package main
 
-import "encoding/json"
-
 // Test helpers that reach into Player's stores, as player_access.go does.
 
 // copyDataFrom gives p its own copy of all of src's per-player data, role overalls included.
@@ -39,16 +37,6 @@ func fastDeepCopyPlayer(original *Player) Player {
 	player := *original
 	player.copyDataFrom(original)
 	return player
-}
-
-// UnmarshalJSON reads the player JSON back; only tests do.
-func (p *Player) UnmarshalJSON(b []byte) error {
-	var f PlayerFields
-	if err := json.Unmarshal(b, &f); err != nil {
-		return err
-	}
-	*p = newPlayer(f)
-	return nil
 }
 
 // The setters only tests use; player.go has the rest.

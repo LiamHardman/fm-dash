@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -95,6 +96,8 @@ type ScoutPlayerSummary struct {
 	TransferValueAmount int64          `json:"transferValueAmount"`
 	WageAmount          int64          `json:"wageAmount"`
 	Nationality         string         `json:"nationality"`
+	WageIsEstimate      bool           `json:"wageIsEstimate,omitempty"` // of what a free agent would ask for
+	Interest            string         `json:"interest,omitempty"`       // interestLevel; empty when unknown
 	Attributes          map[string]int `json:"attributes"`
 }
 
@@ -117,6 +120,8 @@ func buildScoutPlayerSummary(player Player, attributeLongNames []string) ScoutPl
 		TransferValueAmount: player.TransferValueAmount,
 		WageAmount:          player.WageAmount,
 		Nationality:         player.Nationality(),
+		WageIsEstimate:      hasEstimatedWage(&player),
+		Interest:            player.Interest().String(),
 		Attributes:          attrs,
 	}
 }
@@ -129,6 +134,8 @@ type whoToSignFindPlayersArgs struct {
 	MinAge        int      `json:"minAge"`
 	MaxAge        int      `json:"maxAge"`
 	MinOverall    int      `json:"minOverall"`
+	MinInterest   string   `json:"minInterest"`
+	FreeAgents    bool     `json:"freeAgentsOnly"`
 	Attributes    []string `json:"attributes"`
 	FreeText      string   `json:"freeText"`
 }
@@ -140,11 +147,13 @@ var findPlayersToolSchema = map[string]any{
 			"type":        "string",
 			"description": "The short position code to search for, e.g. \"ST\", \"CB\", \"GK\".",
 		},
-		"maxBudget":  map[string]any{"type": "number", "description": "Maximum transfer fee, in the dataset's currency units. 0 or omitted means no cap."},
-		"maxSalary":  map[string]any{"type": "number", "description": "Maximum weekly wage. 0 or omitted means no cap."},
-		"minAge":     map[string]any{"type": "number", "description": "Minimum age. 0 or omitted means no minimum."},
-		"maxAge":     map[string]any{"type": "number", "description": "Maximum age. 0 or omitted means no maximum."},
-		"minOverall": map[string]any{"type": "number", "description": "Minimum overall rating. 0 or omitted means no minimum."},
+		"maxBudget":      map[string]any{"type": "number", "description": "Maximum transfer fee, in the dataset's currency units. 0 or omitted means no cap."},
+		"maxSalary":      map[string]any{"type": "number", "description": "Maximum weekly wage. Players without a club count with the wage they are expected to ask for. 0 or omitted means no cap."},
+		"minAge":         map[string]any{"type": "number", "description": "Minimum age. 0 or omitted means no minimum."},
+		"maxAge":         map[string]any{"type": "number", "description": "Maximum age. 0 or omitted means no maximum."},
+		"minOverall":     map[string]any{"type": "number", "description": "Minimum overall rating. 0 or omitted means no minimum."},
+		"minInterest":    minInterestProp,
+		"freeAgentsOnly": map[string]any{"type": "boolean", "description": "Only players without a club, who cost no transfer fee."},
 		"attributes": map[string]any{
 			"type":        "array",
 			"items":       map[string]any{"type": "string"},
@@ -155,18 +164,29 @@ var findPlayersToolSchema = map[string]any{
 	"required": []string{"shortPosition"},
 }
 
+// scoutMarket is where a Who to Sign request looks for players.
+type scoutMarket struct {
+	datasetID string
+	view      clubView
+	// freeAgentsOnly holds when there is no money for fees: a budget of 0 would mean no limit.
+	freeAgentsOnly bool
+}
+
 // findPlayersForScout is the find_players tool, executed in-process (no HTTP self-hop).
 // Filtering/sorting/trimming itself lives in the shared searchPlayers (scout_search.go, ticket
 // 02 of the Scout Report map) so Scout Report's find_comparable_players tool doesn't duplicate
 // this logic — only the argument translation and attribute-shaped serialization stay here.
-func findPlayersForScout(datasetID string, args whoToSignFindPlayersArgs) []ScoutPlayerSummary {
-	matches := searchPlayers(datasetID, PlayerSearchCriteria{
-		ShortPosition: args.ShortPosition,
-		MaxBudget:     args.MaxBudget,
-		MaxSalary:     args.MaxSalary,
-		MinAge:        args.MinAge,
-		MaxAge:        args.MaxAge,
-		MinOverall:    args.MinOverall,
+func findPlayersForScout(market scoutMarket, args whoToSignFindPlayersArgs) []ScoutPlayerSummary {
+	matches := searchPlayers(market.datasetID, PlayerSearchCriteria{
+		ShortPosition:  args.ShortPosition,
+		MaxBudget:      args.MaxBudget,
+		MaxSalary:      args.MaxSalary,
+		MinAge:         args.MinAge,
+		MaxAge:         args.MaxAge,
+		MinOverall:     args.MinOverall,
+		View:           market.view,
+		MinInterest:    interestLevelOf(args.MinInterest),
+		FreeAgentsOnly: args.FreeAgents || market.freeAgentsOnly,
 	}, whoToSignFindPlayersN)
 
 	summaries := make([]ScoutPlayerSummary, len(matches))
@@ -229,7 +249,7 @@ func buildSquadSummaries(squad []Player, req WhoToSignRequest) []ScoutPlayerSumm
 }
 
 // whoToSignTableColumns are the fixed leading columns of renderPlayerTable's output, in
-// order. Any attribute names present on the given players are appended as extra trailing
+// order. "interest" follows when some player's is known. Any attribute names present on the given players are appended as extra trailing
 // columns (union across all rows, so a mixed-position batch stays one flat table).
 var whoToSignTableColumns = []string{"uid", "name", "club", "age", "pos", "ovr", "ca", "role", "value", "wage", "nat"}
 
@@ -263,9 +283,13 @@ func renderPlayerTable(players []ScoutPlayerSummary) string {
 		}
 	}
 	sort.Strings(attrNames)
+	hasInterest := slices.ContainsFunc(players, func(p ScoutPlayerSummary) bool { return p.Interest != "" })
 
 	cols := make([]string, 0, len(whoToSignTableColumns)+len(attrNames))
 	cols = append(cols, whoToSignTableColumns...)
+	if hasInterest {
+		cols = append(cols, "interest")
+	}
 	cols = append(cols, attrNames...)
 
 	var b strings.Builder
@@ -281,8 +305,11 @@ func renderPlayerTable(players []ScoutPlayerSummary) string {
 			strconv.Itoa(p.CA),
 			tableFieldSafe(p.BestRoleOverall),
 			strconv.FormatInt(p.TransferValueAmount, 10),
-			strconv.FormatInt(p.WageAmount, 10),
+			llmWage(p.WageAmount, p.WageIsEstimate),
 			tableFieldSafe(p.Nationality),
+		}
+		if hasInterest {
+			row = append(row, p.Interest)
 		}
 		for _, name := range attrNames {
 			if v, ok := p.Attributes[name]; ok {
@@ -362,6 +389,9 @@ type ScoutPlayerRecommendation struct {
 	TransferValueAmount int64    `json:"transferValueAmount"`
 	WageAmount          int64    `json:"wageAmount"`
 	Nationality         string   `json:"nationality"`
+	// Never asked of the model (ScoutPlayerSummary has them).
+	WageIsEstimate bool   `json:"wageIsEstimate,omitempty"`
+	Interest       string `json:"interest,omitempty"`
 	// Grade/SigningScore are the model's own holistic judgement of how good a SIGNING
 	// this player would be against the manager's stated requirements — not a restatement
 	// of Overall/CA/MBR (ticket: "we should have the LLM choosing their own grade").
@@ -426,6 +456,8 @@ func overwriteRecommendationFields(rec *ScoutPlayerRecommendation, s ScoutPlayer
 	rec.BestRoleOverall = s.BestRoleOverall
 	rec.TransferValueAmount = s.TransferValueAmount
 	rec.WageAmount = s.WageAmount
+	rec.WageIsEstimate = s.WageIsEstimate
+	rec.Interest = s.Interest
 	rec.Nationality = s.Nationality
 }
 
@@ -506,7 +538,7 @@ var whoToSignResponseSchema = map[string]any{
 
 // --- System prompt (ticket 05) ---
 
-func buildWhoToSignSystemPrompt(req WhoToSignRequest, squadSummaries []ScoutPlayerSummary) string {
+func buildWhoToSignSystemPrompt(req WhoToSignRequest, squadSummaries []ScoutPlayerSummary, knowsInterest bool) string {
 	positionsText := `none specified — review the squad below and identify 1 to 3 positions most in need of improvement before scouting`
 	if len(req.Positions) > 0 {
 		var parts []string
@@ -541,8 +573,12 @@ func buildWhoToSignSystemPrompt(req WhoToSignRequest, squadSummaries []ScoutPlay
 	b.WriteString(". Your goal is to assist the manager in signing the player(s) most aligned to the manager's requirements below.\n\n")
 	b.WriteString("Requirements:\n")
 	b.WriteString("- Squad status target for any signing: " + squadStatusText + "\n")
-	b.WriteString("- Maximum transfer budget: " + strconv.FormatInt(req.MaxTransferBudget, 10) + "\n")
-	b.WriteString("- Maximum wage budget: " + strconv.FormatInt(req.MaxWageBudget, 10) + "\n")
+	if req.MaxTransferBudget > 0 {
+		b.WriteString("- Maximum transfer budget: " + strconv.FormatInt(req.MaxTransferBudget, 10) + "\n")
+	} else {
+		b.WriteString("- Maximum transfer budget: 0. There is no money for transfer fees, so only players without a club can be signed; find_players returns no others.\n")
+	}
+	b.WriteString("- Maximum weekly wage: " + strconv.FormatInt(req.MaxWageBudget, 10) + "\n")
 	b.WriteString("- Positions requested: " + positionsText + "\n")
 	b.WriteString("- Preferred player profile: " + playerProfileText + "\n")
 	b.WriteString("- Manager's own notes: " + freeTextText + "\n\n")
@@ -552,6 +588,7 @@ func buildWhoToSignSystemPrompt(req WhoToSignRequest, squadSummaries []ScoutPlay
 	b.WriteString("Instructions:\n")
 	b.WriteString("- If positions were specified above, scout for exactly those positions. If none were specified, first identify 1-3 positions from the current squad most in need of strengthening, and scout for those instead.\n")
 	b.WriteString("- Use the find_players tool to search the transfer market. It also returns a pipe-delimited table in the same column format as the squad above. You may call it multiple times — once per position, and again with loosened criteria (wider budget/age range, fewer attribute filters) if a search returns few or no suitable options. Only if truly nothing suitable exists after widening the search should you name the closest available player as your pick and say so honestly in your reasoning.\n")
+	b.WriteString(renderClubViewRules(knowsInterest))
 	b.WriteString("- Never state a player's stats, attributes, or attribute-derived claims that didn't come from a find_players result — do not invent numbers.\n")
 	b.WriteString("- Use Football Manager terminology and this app's position/attribute naming conventions, not generic football commentary. When you discuss a player's attributes, only ever reference real Football Manager attribute names (e.g. Finishing, Composure, Tackling, Pace, Work Rate) — never reference FIFA-style aggregate ratings such as PAC, SHO, PAS, DRI, DEF, or PHY; those are not attributes and must not appear in your reasoning.\n")
 	b.WriteString("- For each position scouted, make a conclusive decision on a single player to sign, and highlight 1 to 3 other good options as runners-up.\n")
@@ -604,8 +641,8 @@ func whoToSignHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Error parsing request body: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	if req.Team == "" || req.MaxTransferBudget <= 0 || req.MaxWageBudget <= 0 || req.SquadStatus == "" {
-		writeWhoToSignError(w, r, &llmError{http.StatusBadRequest, "team, maxTransferBudget, maxWageBudget, and squadStatus are all required"})
+	if req.Team == "" || req.MaxTransferBudget < 0 || req.MaxWageBudget <= 0 || req.SquadStatus == "" {
+		writeWhoToSignError(w, r, &llmError{http.StatusBadRequest, "team, maxWageBudget and squadStatus are required, and maxTransferBudget can't be below 0"})
 		return
 	}
 
@@ -619,6 +656,12 @@ func whoToSignHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	llmConfig := readLLMRequestConfig(r)
 
+	ds, err := GetDatasetContext(ctx, datasetID)
+	if err != nil {
+		writeWhoToSignError(w, r, datasetLLMError(err))
+		return
+	}
+	market := scoutMarket{datasetID: datasetID, view: ds.viewFor(req.Team, ""), freeAgentsOnly: req.MaxTransferBudget == 0}
 	squad, err := getSquadForTeam(datasetID, req.Team)
 	if err != nil {
 		writeWhoToSignError(w, r, datasetLLMError(err))
@@ -643,7 +686,7 @@ func whoToSignHandler(w http.ResponseWriter, r *http.Request) {
 	)
 
 	squadSummaries := buildSquadSummaries(squad, req)
-	systemPrompt := buildWhoToSignSystemPrompt(req, squadSummaries)
+	systemPrompt := buildWhoToSignSystemPrompt(req, squadSummaries, market.view.reputation > 0)
 
 	// SSE from here on (Safari fix, see .scratch/llm-refinements/issues/
 	// 05-safari-compatibility-investigation.md): all validation above still fails as
@@ -669,7 +712,7 @@ func whoToSignHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	result, considered, candidates, scoutErr := runWhoToSignLoop(ctx, client, datasetID, llmConfig.resolveModel(whoToSignModel), systemPrompt, sendStatus)
+	result, considered, candidates, scoutErr := runWhoToSignLoop(ctx, client, market, llmConfig.resolveModel(whoToSignModel), systemPrompt, sendStatus)
 	if scoutErr != nil {
 		logWarn(ctx, "who-to-sign request failed", "dataset_id", datasetID, "status", scoutErr.status, "error", scoutErr.message)
 		writeSSEEvent(w, "error", map[string]string{"code": strconv.Itoa(scoutErr.status), "message": scoutErr.message})
@@ -734,7 +777,7 @@ func whoToSignEnvAPIKey() string {
 // executes it in-process on each function_call, and returns once the model produces
 // a final structured answer — capped at whoToSignMaxToolRounds rounds (ticket 08),
 // with one retry on transient OpenAI errors (ticket 10).
-func runWhoToSignLoop(ctx context.Context, client *openai.Client, datasetID, model, systemPrompt string, sendStatus func(string)) (*WhoToSignResponse, map[string][]ScoutPlayerSummary, map[int64]ScoutPlayerSummary, *llmError) {
+func runWhoToSignLoop(ctx context.Context, client *openai.Client, market scoutMarket, model, systemPrompt string, sendStatus func(string)) (*WhoToSignResponse, map[string][]ScoutPlayerSummary, map[int64]ScoutPlayerSummary, *llmError) {
 	// considered accumulates every find_players result across the whole loop, keyed by
 	// the uppercased shortPosition searched, deduped by UID and capped at 10 per
 	// position — purely server-side bookkeeping for the frontend's "other players
@@ -770,7 +813,7 @@ func runWhoToSignLoop(ctx context.Context, client *openai.Client, datasetID, mod
 	tools := []responses.ToolUnionParam{{
 		OfFunction: &responses.FunctionToolParam{
 			Name:        "find_players",
-			Description: openai.String("Search the transfer market for players matching the given position and filters. Returns a pipe-delimited table (header row first): uid|name|club|age|pos|ovr|ca|role|value|wage|nat, plus one column per requested attribute."),
+			Description: openai.String("Search the transfer market for players matching the given position and filters. Returns a pipe-delimited table (header row first): uid|name|club|age|pos|ovr|ca|role|value|wage|nat, interest where it is known, plus one column per requested attribute."),
 			Parameters:  findPlayersToolSchema,
 		},
 	}}
@@ -861,7 +904,7 @@ func runWhoToSignLoop(ctx context.Context, client *openai.Client, datasetID, mod
 		for i, toolCall := range toolCalls {
 			var args whoToSignFindPlayersArgs
 			_ = json.Unmarshal([]byte(toolCall.Arguments), &args)
-			toolResults := findPlayersForScout(datasetID, args)
+			toolResults := findPlayersForScout(market, args)
 			RecordToolCall(ctx, "find_players", toolCall.Arguments, len(toolResults))
 			recordConsidered(args.ShortPosition, toolResults)
 			recordCandidates(toolResults)

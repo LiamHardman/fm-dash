@@ -1,7 +1,7 @@
 // Club records and team lists in `game_db`.
 // Translated from fm27-scout-code (MIT, Copyright (c) 2026 FM27 Scout contributors),
-// crates/fm27-core/src/clubs.rs. The club-status table (reputation, last league
-// position) is not ported: FM-Dash's export has no column for it. See ./THIRD_PARTY.md.
+// crates/fm27-core/src/clubs.rs. Of the club-status table only the reputation
+// is ported (clubStatus.js). See ./THIRD_PARTY.md.
 //
 // Full saves are bounded by the counted club table, which also supplies the initial
 // club (uid 0) and exact record ends. Small fragments fall back to the anchor scan.

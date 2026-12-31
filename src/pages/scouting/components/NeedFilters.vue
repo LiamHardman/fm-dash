@@ -72,6 +72,18 @@
           @update:model-value="need.stats[stat.key] = $event"
         />
       </label>
+      <q-select
+        v-if="interestAvailable || need.interest"
+        v-bind="selectStyle"
+        :model-value="need.interest"
+        :options="interestOptions"
+        :title="INTEREST_HINT"
+        label="Interest in joining"
+        emit-value
+        map-options
+        options-dense
+        @update:model-value="need.interest = $event"
+      />
       <q-btn flat no-caps label="Reset" class="need__reset" @click="$emit('reset-extras')" />
     </div>
   </div>
@@ -80,6 +92,7 @@
 <script>
 import { computed, defineComponent, ref } from 'vue'
 import { useSelectStyle } from '../../../composables/useSelectStyle'
+import { INTEREST_CHOICES, INTEREST_HINT } from '../../../utils/interest'
 import { roleLabel } from '../../../utils/playerRoles'
 import {
   defaultExtras,
@@ -109,6 +122,7 @@ export default defineComponent({
     feeSteps: { type: Array, required: true },
     wageSteps: { type: Array, required: true },
     currencySymbol: { type: String, required: true },
+    interestAvailable: { type: Boolean, default: false },
   },
   emits: ['select-position', 'select-base', 'reset-extras'],
   setup(props) {
@@ -146,11 +160,12 @@ export default defineComponent({
       })
 
     const extraCount = computed(() => {
-      const { gain, stats, ratingFrom, ratingTo } = props.need
+      const { gain, stats, ratingFrom, ratingTo, interest } = props.need
       const usual = defaultExtras()
       return (
         Object.values(stats).filter((min) => min > 0).length +
         (gain !== usual.gain) +
+        Boolean(interest) +
         (ratingFrom !== usual.ratingFrom || ratingTo !== usual.ratingTo)
       )
     })
@@ -173,6 +188,8 @@ export default defineComponent({
       ),
       stats: computed(() => statsFor(props.need.position)),
       extraCount,
+      interestOptions: [{ label: 'Any', value: null }, ...INTEREST_CHOICES],
+      INTEREST_HINT,
       signed,
     }
   },

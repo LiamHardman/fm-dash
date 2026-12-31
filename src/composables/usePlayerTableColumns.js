@@ -1,6 +1,7 @@
 import { computed, toValue } from 'vue'
 import { caLabel } from '../utils/caSource.js'
 import { HIDDEN_ATTRIBUTES } from '../utils/hiddenAttributes.js'
+import { INTEREST_HINT } from '../utils/interest.js'
 import { HIDDEN_FIELD_PREFIX } from '../utils/playerSorting.js'
 
 /**
@@ -13,6 +14,8 @@ import { HIDDEN_FIELD_PREFIX } from '../utils/playerSorting.js'
  *   Datasets.
  * @param showLoanEnd getter/ref: adds the Loan ends column after the club, for a list of
  *   loaned-out players.
+ * @param interestAvailable getter/ref: some player's interest in joining is known; adds its
+ *   column after the wage.
  * @param showTrend getter/ref: adds the Progress column, whose place is before the name.
  */
 export function usePlayerTableColumns(
@@ -24,7 +27,8 @@ export function usePlayerTableColumns(
   infAvailable,
   showPA,
   showLoanEnd,
-  showTrend
+  showTrend,
+  interestAvailable
 ) {
   // Base widths in px; fillColumnWidths turns them into CSS for the columns on show.
   const nameColumn = { width: 200, style: 'overflow: hidden;' }
@@ -106,6 +110,16 @@ export function usePlayerTableColumns(
       align: 'right',
       sortField: 'wageAmount',
       ...moneyColumn,
+    },
+    interest: {
+      name: 'interest',
+      label: 'Interest',
+      tooltip: `Interest in joining. ${INTEREST_HINT}`,
+      field: 'interest',
+      sortable: true,
+      align: 'left',
+      width: 84,
+      style: 'white-space: nowrap;',
     },
     Overall: {
       name: 'Overall',
@@ -319,6 +333,7 @@ export function usePlayerTableColumns(
       ...(toValue(showLoanEnd) ? [baseColumnDefinitions.loanEnd] : []),
       baseColumnDefinitions.transfer_value,
       baseColumnDefinitions.wage,
+      ...(toValue(interestAvailable) ? [baseColumnDefinitions.interest] : []),
       baseColumnDefinitions.Overall,
     ]
 

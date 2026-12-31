@@ -65,6 +65,8 @@ func fastParseFloat(s string) (float64, error) {
 	return strconv.ParseFloat(s, 64)
 }
 
+const maxReputation = 10_000
+
 // parseCellsToPlayer converts a slice of string cells (a row from the HTML table)
 // into a Player struct, based on the provided headers.
 func parseCellsToPlayer(cells, headers []string) (Player, error) {
@@ -225,6 +227,12 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 			isAnAttributeField = false
 		case "Sharpness %":
 			f.Sharpness = parseBoundedInt(cellValue, 1, 100)
+			isAnAttributeField = false
+		case "Reputation":
+			f.Reputation = parseBoundedInt(cellValue, 1, maxReputation)
+			isAnAttributeField = false
+		case "Club Reputation":
+			f.ClubReputation = parseBoundedInt(cellValue, 1, maxReputation)
 			isAnAttributeField = false
 		case "Team Slot":
 			f.TeamSlot = parseBoundedInt(cellValue, 1, 100)

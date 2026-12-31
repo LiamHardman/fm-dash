@@ -573,7 +573,8 @@ func TestStoredDatasetRejectsDamage(t *testing.T) {
 // field cannot be silently dropped by Player or by the persisted format.
 func TestStoredPlayerCoversEveryField(t *testing.T) {
 	stores := map[string]bool{"Attributes": true, "NumericAttributes": true, "PerformanceStatsNumeric": true,
-		"PerformancePercentiles": true, "HiddenAttributes": true, "RoleSpecificOveralls": true, "OutOfPossessionRoles": true}
+		"PerformancePercentiles": true, "HiddenAttributes": true, "RoleSpecificOveralls": true, "OutOfPossessionRoles": true,
+		"Interest": true} // a guess for one club, only ever in the rows of a response
 	// The numbers: ones that fit the packed form, ones at its edges, and ones that do not fit.
 	for _, base := range []int64{1, 200, 32700, 1 << 40, -1 << 40} {
 		var want PlayerFields

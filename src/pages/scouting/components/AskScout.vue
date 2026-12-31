@@ -196,7 +196,7 @@ export default defineComponent({
     const blocker = computed(() => {
       if (props.teamFromFile) return "The scout can only see this save's teams."
       if (!props.team) return 'Choose your team first, at the top of the page.'
-      if (props.fee === 0 || props.wage === 0) return 'The scout needs a fee and a wage above zero.'
+      if (props.wage === 0) return 'The scout needs a wage above zero.'
       return ''
     })
 
@@ -221,7 +221,7 @@ export default defineComponent({
       if (blocker.value || phase.value === 'loading') return
       phase.value = 'loading'
       error.value = ''
-      // The server wants numbers, so no limit is the highest amount in the save.
+      // The server wants numbers, so no limit is the highest amount in the save. A fee of 0 asks for free agents only.
       const budget = {
         fee: Math.round(props.fee ?? Math.max(1, props.maxFee)),
         wage: Math.round(props.wage ?? Math.max(1, props.maxWage)),

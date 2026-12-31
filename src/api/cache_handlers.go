@@ -12,7 +12,7 @@ import (
 )
 
 // Cache version - increment when calculation logic changes
-const cacheVersion = "1.1"
+const cacheVersion = "1.2"
 
 // cacheHandler reads (GET) and clears (DELETE) stored cache entries. Entries are only written by the
 // server itself: clients are not trusted to say what a calculation returned.
@@ -129,6 +129,9 @@ type BargainHunterCacheKey struct {
 	MinAge      int    `json:"minAge"`
 	MaxAge      int    `json:"maxAge"`
 	MinOverall  int    `json:"minOverall"`
+	MinInterest string `json:"minInterest"`
+	Club        string `json:"club"` // the estimates are for
+	Division    string `json:"division"`
 	PlayerCount int    `json:"playerCount"`
 	DataHash    string `json:"dataHash"`
 }
@@ -142,7 +145,7 @@ type BargainHunterCacheData struct {
 }
 
 // generateBargainHunterCacheKey generates a cache key for bargain hunter calculation
-func generateBargainHunterCacheKey(ctx context.Context, datasetID string, maxBudget, maxSalary int64, minAge, maxAge, minOverall int, players []Player) string {
+func generateBargainHunterCacheKey(ctx context.Context, datasetID string, maxBudget, maxSalary int64, minAge, maxAge, minOverall int, minInterest interestLevel, club clubKey, players []Player) string {
 	logDebug(ctx, "Generating bargain hunter cache key", "dataset_id", datasetID, "player_count", len(players), "max_budget", maxBudget)
 	start := time.Now()
 
@@ -150,8 +153,8 @@ func generateBargainHunterCacheKey(ctx context.Context, datasetID string, maxBud
 	dataHash := generateDataHash(ctx, players)
 
 	// Simple hash function
-	cacheInput := fmt.Sprintf("%s:%d:%d:%d:%d:%d:%d:%s",
-		datasetID, maxBudget, maxSalary, minAge, maxAge, minOverall, playerCount, dataHash)
+	cacheInput := fmt.Sprintf("%s:%d:%d:%d:%d:%d:%d:%d:%s:%s:%s",
+		datasetID, maxBudget, maxSalary, minAge, maxAge, minOverall, minInterest, playerCount, dataHash, club.club, club.division)
 
 	hash := 0
 	for i := 0; i < len(cacheInput); i++ {
@@ -167,7 +170,7 @@ func generateBargainHunterCacheKey(ctx context.Context, datasetID string, maxBud
 }
 
 // saveBargainHunterToCache saves bargain hunter calculation to cache
-func saveBargainHunterToCache(ctx context.Context, cacheKey, datasetID string, maxBudget, maxSalary int64, minAge, maxAge, minOverall int, players []Player, results []BargainHunterResponse) {
+func saveBargainHunterToCache(ctx context.Context, cacheKey, datasetID string, maxBudget, maxSalary int64, minAge, maxAge, minOverall int, minInterest interestLevel, club clubKey, players []Player, results []BargainHunterResponse) {
 	logInfo(ctx, "Starting bargain hunter cache save", "cache_key", cacheKey, "dataset_id", datasetID, "player_count", len(players), "results_count", len(results))
 	start := time.Now()
 
@@ -181,6 +184,9 @@ func saveBargainHunterToCache(ctx context.Context, cacheKey, datasetID string, m
 			MinAge:      minAge,
 			MaxAge:      maxAge,
 			MinOverall:  minOverall,
+			MinInterest: minInterest.String(),
+			Club:        club.club,
+			Division:    club.division,
 			PlayerCount: len(players),
 			DataHash:    generateDataHash(ctx, players),
 		},
@@ -211,7 +217,7 @@ func saveBargainHunterToCache(ctx context.Context, cacheKey, datasetID string, m
 }
 
 // loadBargainHunterFromCache loads bargain hunter calculation from cache
-func loadBargainHunterFromCache(ctx context.Context, cacheKey, datasetID string, maxBudget, maxSalary int64, minAge, maxAge, minOverall int, players []Player) ([]BargainHunterResponse, bool) {
+func loadBargainHunterFromCache(ctx context.Context, cacheKey, datasetID string, maxBudget, maxSalary int64, minAge, maxAge, minOverall int, minInterest interestLevel, club clubKey, players []Player) ([]BargainHunterResponse, bool) {
 	logInfo(ctx, "Starting bargain hunter cache load", "cache_key", cacheKey, "dataset_id", datasetID, "player_count", len(players))
 	start := time.Now()
 
@@ -245,7 +251,10 @@ func loadBargainHunterFromCache(ctx context.Context, cacheKey, datasetID string,
 		cacheData.CacheKey.MaxSalary != maxSalary ||
 		cacheData.CacheKey.MinAge != minAge ||
 		cacheData.CacheKey.MaxAge != maxAge ||
-		cacheData.CacheKey.MinOverall != minOverall {
+		cacheData.CacheKey.MinOverall != minOverall ||
+		cacheData.CacheKey.MinInterest != minInterest.String() ||
+		cacheData.CacheKey.Club != club.club ||
+		cacheData.CacheKey.Division != club.division {
 		logDebug(ctx, "Bargain hunter cache key mismatch, recalculating", "cache_key", cacheKey)
 		return nil, false
 	}

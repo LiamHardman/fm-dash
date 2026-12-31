@@ -26,8 +26,8 @@ const (
 	wireHasOutOfPossessionRoles
 )
 
-// wireNums are the Player numbers StoredPlayer.ints carries, in order, before the Appearance.
-// Only ever append, after the Appearance: Datasets stored with fewer still read, leaving the
+// wireNums are the Player numbers StoredPlayer.ints carries, in order, before the Appearance,
+// the player's reputation and the club's. Only ever append, after those: Datasets stored with fewer still read, leaving the
 // rest 0.
 var wireNums = [...]playerNum{numPAC, numSHO, numPAS, numDRI, numDEF, numPHY, numGK, numDIV, numHAN, numREF,
 	numKIC, numSPD, numPOS, numOverall, numTotalStats, numMBR, numCA, numSaveCA, numPA,
@@ -198,7 +198,7 @@ func (e *wireEncoder) record(p *Player) *pb.StoredPlayer {
 	for _, n := range wireNums {
 		r.Ints = append(r.Ints, int64(p.num(n)))
 	}
-	r.Ints = append(r.Ints, int64(p.Appearance))
+	r.Ints = append(r.Ints, int64(p.Appearance), int64(p.Reputation()), int64(club.reputation))
 	r.BestRoleOverall, r.TransferValueAmount, r.WageAmount, r.Inf = p.BestRoleOverall(), p.TransferValueAmount, p.WageAmount, p.Inf()
 	r.ContractEnd = p.ContractEnd()
 	r.ClubJoinDate, r.SecondNationalities = p.ClubJoinDate(), p.SecondNationalities()
@@ -586,7 +586,11 @@ func (d *wireDecoder) rawStore(has bool, r *pb.StoredPlayer) (rawStore, error) {
 func (d *wireDecoder) player(r *pb.StoredPlayer, p *Player) error {
 	p.UID, p.Name, p.AttributeMasked = r.GetUid(), r.GetName(), r.GetAttributeMasked()
 	p.TransferValueAmount, p.WageAmount = r.GetTransferValueAmount(), r.GetWageAmount()
-	p.club = share(sharedClub{r.GetClub(), r.GetDivision(), r.GetBasedIn()})
+	clubReputation := 0
+	if ints := r.GetInts(); len(ints) > len(wireNums)+2 {
+		clubReputation = int(ints[len(wireNums)+2])
+	}
+	p.club = share(sharedClub{r.GetClub(), r.GetDivision(), r.GetBasedIn(), clubReputation})
 	p.nation = share(sharedNation{r.GetNationality(), r.GetNationalityIso(), r.GetNationalityFifaCode()})
 	p.character = share(sharedCharacter{r.GetPersonality(), r.GetMediaHandling()})
 	p.loan = share(sharedLoan{r.GetParentClub(), r.GetParentDivision(), r.GetLoanEnd()})
@@ -616,6 +620,8 @@ func (d *wireDecoder) player(r *pb.StoredPlayer, p *Player) error {
 			p.setNum(wireNums[i], int(x))
 		case i == len(wireNums):
 			p.Appearance = Appearance(x)
+		case i == len(wireNums)+1:
+			p.setNum(numReputation, int(x))
 		}
 	}
 

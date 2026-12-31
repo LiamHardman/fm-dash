@@ -31,7 +31,8 @@ so they miss the signings since.
 ## In the app
 
 - Only the save's managed club has budgets, and only in Datasets imported since they are read.
+- The Players and Scouting pages open with them as limits, and the Scout Assistant is told them.
 - A budget of 0 or less sets no limit, since a limit of 0 means none.
 - Free agents have no fee and stay within any highest transfer value; for the salary they count with
   what they are likely to ask for ([WAGE_ESTIMATES.md](WAGE_ESTIMATES.md)).
-- A saved or shared search, or a link with `?search=`, opens without the budgets.
+- A saved or shared search, a link with `?search=` or a link to a Scouting search opens without the budgets.

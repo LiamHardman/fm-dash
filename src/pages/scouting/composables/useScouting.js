@@ -9,6 +9,7 @@ import {
 } from '../../../services/datasetPlayers'
 import playerService from '../../../services/playerService'
 import {
+  budgetLimits,
   defaultExtras,
   defaultNeed,
   describeRelaxations,
@@ -229,6 +230,15 @@ export function useScouting(dataset) {
     return loadSquad()
   }
 
+  // The limits the page opened with; the user can change them like any other.
+  let openingLimits = budgetLimits()
+  /** Limits the need to what the managed club can spend, unless there are other limits. */
+  function limitToBudgets(managedTeam) {
+    if (need.fee !== openingLimits.fee || need.wage !== openingLimits.wage) return
+    openingLimits = budgetLimits(managedTeam ?? undefined)
+    Object.assign(need, openingLimits)
+  }
+
   /** Starts afresh for a dataset, from the address and the club the user manages. */
   async function start(query, managedTeam) {
     const asked = queryToNeed(query)
@@ -237,10 +247,13 @@ export function useScouting(dataset) {
     chosenSort.value = null
     selectedUid.value = null
     farUid.value = null
+    openingLimits = budgetLimits()
     await setTeam(asked.team ?? managedTeam)
     selectPosition(null)
     view.value = asked.view
     Object.assign(need, defaultNeed(), asked.need)
+    // An address the page wrote always has a position, and has the limits the user left.
+    if (!query.position) limitToBudgets(managedTeam)
     if (!need.position && !asked.anyPosition) need.position = strip.value[0]?.position ?? null
     basePlayer.value = squad.value.find(({ uid }) => String(uid) === asked.against) ?? null
     isStarted.value = true
@@ -308,6 +321,7 @@ export function useScouting(dataset) {
     },
     relaxations: computed(() => describeRelaxations(found.value?.relaxations ?? [])),
     coverOffer,
+    limitToBudgets,
     start,
   }
 }

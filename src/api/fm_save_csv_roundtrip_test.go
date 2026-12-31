@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"strconv"
 	"testing"
 )
 
@@ -49,6 +50,8 @@ func TestFMSaveExportCSVRoundTrip(t *testing.T) {
 		field, got, want string
 	}{
 		{"name", outfield.Name, "Bruno Costa"},
+		{"reputation", strconv.Itoa(outfield.Reputation()), "6400"},
+		{"club reputation", strconv.Itoa(outfield.ClubReputation()), "8650"},
 		{"club", outfield.Club(), "Arsenal"},
 		{"division", outfield.Division(), "Premier League"},
 		{"based in", outfield.BasedIn(), "England"},

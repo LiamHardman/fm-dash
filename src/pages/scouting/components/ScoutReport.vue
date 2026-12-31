@@ -30,6 +30,7 @@
           <span><b>{{ bar.used }}</b> of {{ bar.limit }}</span>
           <div :class="{ over: bar.percent > 100 }"><i :style="{ width: `${Math.min(100, bar.percent)}%` }" /></div>
         </div>
+        <p v-if="pick.interest" :title="INTEREST_HINT">Interest in joining: <b>{{ interestText(pick.interest) }}</b>, a guess from reputations</p>
         <div class="report__points">
           <div>
             <h4>Strengths</h4>
@@ -89,6 +90,7 @@ import PlayerCards from '../../../components/PlayerCards.vue'
 import PlayerDataTable from '../../../components/PlayerDataTable.vue'
 import { formatCurrency } from '../../../utils/currencyUtils'
 import { getFlagUrl } from '../../../utils/flagUrl'
+import { INTEREST_HINT, interestText } from '../../../utils/interest'
 import SegmentedControl from '../../performance/components/SegmentedControl.vue'
 import StatBars from './StatBars.vue'
 
@@ -119,12 +121,16 @@ export default defineComponent({
     const budgetBars = computed(() =>
       [
         ['Fee', pick.value.transferValueAmount || 0, props.budget.fee],
-        ['Wage a week', pick.value.wageAmount || 0, props.budget.wage],
+        [
+          pick.value.wageIsEstimate ? 'Expected wage a week' : 'Wage a week',
+          pick.value.wageAmount || 0,
+          props.budget.wage,
+        ],
       ].map(([label, used, limit]) => ({
         label,
         used: formatCurrency(used, props.currencySymbol),
         limit: formatCurrency(limit, props.currencySymbol),
-        percent: (used / limit) * 100,
+        percent: limit > 0 ? (used / limit) * 100 : used > 0 ? 101 : 0,
       }))
     )
 
@@ -143,6 +149,8 @@ export default defineComponent({
       budgetBars,
       formatCurrency,
       getFlagUrl,
+      INTEREST_HINT,
+      interestText,
     }
   },
 })

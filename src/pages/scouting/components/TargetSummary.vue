@@ -6,7 +6,7 @@
     <dl>
       <div v-for="fact in facts" :key="fact.label">
         <dd>{{ fact.value }} <small v-if="fact.gap" :class="gapClass(fact.gap)">{{ signed(fact.gap) }}</small></dd>
-        <dt>{{ fact.label }}</dt>
+        <dt :title="fact.hint">{{ fact.label }}</dt>
       </div>
     </dl>
     <p class="target__versus">
@@ -26,6 +26,7 @@
 import { computed, defineComponent } from 'vue'
 import { getPlayerShortPositions } from '../../../composables/useBestXI'
 import { isEstimateText } from '../../../utils/currencyUtils'
+import { INTEREST_HINT, interestText } from '../../../utils/interest'
 import { roleLabel } from '../../../utils/playerRoles'
 import { getBestRole } from '../../../utils/roleRatings'
 import { readStat } from '../../performance/ranking'
@@ -65,9 +66,14 @@ export default defineComponent({
           value: wageText(props.player, props.currencySymbol),
         },
         { label: 'Contract', value: contractText(contractDaysOf(props.player)) },
+        props.player.interest && {
+          label: 'Interest',
+          value: interestText(props.player.interest),
+          hint: INTEREST_HINT,
+        },
         { label: 'Avg rating', value: readStat(props.player, 'Av Rat')?.toFixed(2) ?? '–' },
         { label: 'MBR', value: props.player.mbr || '–' },
-      ]
+      ].filter(Boolean)
     })
     return {
       playsText,

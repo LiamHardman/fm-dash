@@ -61,6 +61,7 @@
           :base="base"
           :fee-steps="feeSteps"
           :wage-steps="wageSteps"
+          :interest-available="interestAvailable"
           :currency-symbol="currencySymbol"
           @select-position="selectPosition"
           @select-base="selectBase"
@@ -377,6 +378,7 @@ export default defineComponent({
     const onManagedTeamSaved = (saved) => {
       showManagedTeam.value = false
       managedTeam.value = saved
+      scouting.limitToBudgets(saved)
       setTeam(saved)
     }
     const showPlayer = ref(false)
@@ -392,6 +394,10 @@ export default defineComponent({
       shortlistStore,
       currencySymbol: computed(() => playerStore.detectedCurrencySymbol || '£'),
       hasContracts: computed(() => Boolean(playerStore.summary?.contracts)),
+      // A squad from another file is of a club this Dataset may not know as it is there.
+      interestAvailable: computed(() =>
+        Boolean(playerStore.summary?.interest && team.value && !squadFile.value)
+      ),
       pageLoading,
       pageError,
       viewOptions,

@@ -6,6 +6,7 @@
 import { readAttributeHistory } from './attributeHistory.js'
 import { MISSING_U32, parseError, readI16, readU8, readU16, readU32 } from './bytes.js'
 import { readHistorySlot } from './careerHistory.js'
+import { readClubReputations } from './clubStatus.js'
 import { ClubIndex, clubByUniqueId, clubDisplayName } from './clubs.js'
 import { SaveFile } from './container.js'
 import { ContractDecoder } from './contracts.js'
@@ -204,6 +205,11 @@ export function parseGameDb(
     clubs = undefined
     warnings.push(`club table unavailable: ${error.message}`)
   }
+  if (clubs) {
+    const reputations = readClubReputations(gameDb, clubs.uidByIndex)
+    for (const club of clubs.clubs) club.reputation = reputations.get(club.uid)
+    if (reputations.size === 0) warnings.push('club reputations unavailable')
+  }
   let division = { divisionClubs: 0, divisionMs: 0 }
   if (clubs) {
     try {
@@ -299,6 +305,7 @@ export function parseGameDb(
         : undefined,
       appearance: person?.appearance,
       heightCm: readU8(gameDb, offset + L.HEIGHT_OFFSET) ?? 0,
+      reputation: readU16(gameDb, offset + L.CURRENT_REPUTATION_OFFSET) ?? 0,
       ca: readU16(gameDb, offset + L.CA_OFFSET) ?? 0,
       pa: rawPa < 0 ? undefined : rawPa,
       teamId,
@@ -306,6 +313,7 @@ export function parseGameDb(
       clubName: clubDisplayName(club),
       clubLongName: club?.name,
       clubNationName: club?.nationName,
+      clubReputation: club?.reputation,
       leagueName: club?.leagueName,
       // internal: the Division's competition database id (scripts/fm27-division-names.mjs)
       leagueDatabaseId: club?.leagueCompetition?.databaseId,

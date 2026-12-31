@@ -77,7 +77,7 @@
                                 </td>
                                 <td>{{ p.age }}</td>
                                 <td>{{ valueText(p, currencySymbol) }}</td>
-                                <td>{{ wageText(p, currencySymbol) }}</td>
+                                <td :title="p.wageIsEstimate ? WAGE_ESTIMATE_HINT : null">{{ p.wageIsEstimate ? '~' : '' }}{{ wageText(p, currencySymbol) }}</td>
                                 <td><StarRating tiered :stars="p.squadStars" /></td>
                                 <td><StarRating tiered :stars="p.divisionStars" /></td>
                                 <td><span class="grade grade--small" :style="{ background: gradeColor(p.grade) }">{{ p.grade }}</span></td>
@@ -96,6 +96,7 @@ import SegmentedControl from '../pages/performance/components/SegmentedControl.v
 import { fetchPlayer } from '../services/datasetPlayers'
 import { useScoutReportStore } from '../stores/scoutReportStore'
 import { useUiStore } from '../stores/uiStore'
+import { WAGE_ESTIMATE_HINT } from '../utils/currencyUtils'
 import { llmRequestHeaders } from '../utils/llmHeaders'
 import { valueText, wageText } from '../utils/playerFacts'
 import { consumeSSEStream } from '../utils/sseClient'
@@ -305,6 +306,7 @@ export default defineComponent({
       generateReport,
       valueText,
       wageText,
+      WAGE_ESTIMATE_HINT,
       openComparablePlayer,
     }
   },

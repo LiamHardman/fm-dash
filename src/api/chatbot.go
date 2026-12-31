@@ -585,14 +585,24 @@ func renderScoutReportSummary(report *ScoutReportWithMeta) string {
 
 // --- System prompt (ticket 08) ---
 
+// renderBudgets says what the club can spend, where the save told.
+func renderBudgets(team ManagedTeam) string {
+	if team.TransferBudget == nil || team.SpareWages == nil {
+		return ""
+	}
+	return fmt.Sprintf("When the save was made the club had %d left to spend on transfers and room for %d more in weekly wages. Unless the manager says otherwise, only suggest signings within both: set maxValue and maxWage, or freeAgentsOnly when nothing is left for transfers.\n\n",
+		max(0, *team.TransferBudget), max(0, *team.SpareWages))
+}
+
 func buildChatbotSystemPrompt(managedClub string, pc llmPromptContext) string {
 	var b strings.Builder
 	b.WriteString("You are an Association Football Manager's data-savvy scouting and tactical assistant, embedded as a chat widget in the club's data dashboard. The manager's club is " + managedClub + ".\n\n")
 	if about := renderSaveContextPrompt(pc.SaveContext, pc.GameDate, pc.Partial); about != "" {
 		b.WriteString(about + "\n")
 	}
+	b.WriteString(renderBudgets(pc.Budgets))
 	b.WriteString("Tools available to you:\n")
-	b.WriteString("- search_players: search the transfer market, or a specific club's players (set club to scope it; omit club for the wider market). You may call it multiple times per turn, including chaining calls where a value from one search feeds the next — e.g. to find a player better than a specific club's best at a position, first search that club at that position to find their overall, then search again with club omitted and minOverall set to that value. Add columns with include (column groups) and stats, and sort by value, wage, a stat or contract days as well as overall and age.")
+	b.WriteString("- search_players: search the transfer market, or a specific club's players (set club to scope it; omit club for the wider market). You may call it multiple times per turn, including chaining calls where a value from one search feeds the next — e.g. to find a player better than a specific club's best at a position, first search that club at that position to find their overall, then search again with club omitted and minOverall set to that value. For players a small budget can reach, use freeAgentsOnly and maxWage. Add columns with include (column groups) and stats, and sort by value, wage, a stat or contract days as well as overall and age.")
 	if pc.Coverage.IsSave() {
 		b.WriteString(" This data comes from a save, so it can also filter on contract days left (maxContractDays), injuries (excludeInjured/injuredOnly), inf flags, teamSlot (1 = first team), minCondition, clubTrained and eligibleNation (primary or second nationality).")
 	}
@@ -855,7 +865,7 @@ func chatFunctionTool(name, description string, schema map[string]any) responses
 // save data: elsewhere they could only ever answer "no data".
 func chatbotTools(pc llmPromptContext) []responses.ToolUnionParam {
 	tools := []responses.ToolUnionParam{
-		chatFunctionTool("search_players", "Search the transfer market or a specific club's players. Returns a match count line, then a pipe-delimited table (header row first): uid|name|club|age|pos|ovr|role|value|wage|nat, plus the requested column groups, attributes and stats (columns blank for every row are left out).", chatSearchPlayersToolSchema()),
+		chatFunctionTool("search_players", "Search the transfer market or a specific club's players. Returns a match count line, then a pipe-delimited table (header row first): uid|name|club|age|pos|ovr|role|value|wage|nat, interest where it is known, plus the requested column groups, attributes and stats (columns blank for every row are left out).", chatSearchPlayersToolSchema()),
 		chatFunctionTool("get_player", "Get everything known about one player as field|value lines: profile, every attribute, best roles, current-season stats, and for save data contract, fitness and nationality details.", chatGetPlayerToolSchema),
 		chatFunctionTool("compare_squads", "Compare two clubs' squad composition. Returns a pipe-delimited table of per-position average overall and depth for both clubs, plus a best-XI figure for each.", chatCompareSquadsToolSchema),
 		chatFunctionTool("get_managed_squad", "Get the manager's own current squad (as a pipe-delimited table, same column format as search_players) plus the nation their club is based in.", chatGetManagedSquadToolSchema),

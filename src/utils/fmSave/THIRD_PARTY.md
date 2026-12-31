@@ -6,6 +6,7 @@ The bundled `nation-names.js` and `competition-names.js` tables come from that r
 The season-statistics record walk in `seasonStats.js` is translated from `crates/fm27-core/src/season_stats.rs`
 at commit `6a4b1b8` (v1.4.0); its pressures fields, goalkeeper clearances and CSV display rules are FM-Dash's own,
 measured against an in-game FM27 export.
+`clubStatus.js` (club reputations) is translated from its `crates/fm27-core/src/clubs.rs`.
 The original is distributed under the MIT License, reproduced below.
 
 ```

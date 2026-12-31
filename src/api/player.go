@@ -127,6 +127,11 @@ type PlayerFields struct {
 	ParentClub     string `json:"parentClub,omitempty"`
 	ParentDivision string `json:"parentDivision,omitempty"` // tells parent clubs that share a name apart
 	LoanEnd        string `json:"loanEnd,omitempty"`        // ISO date the loan ends
+	// How well known the player and their club are, 1 to 10,000; 0 = absent. They stay on the
+	// server, which sends Interest, a guess for one club that is never stored (clubView).
+	Reputation     int    `json:"-"`
+	ClubReputation int    `json:"-"`
+	Interest       string `json:"interest,omitempty"`
 	// Appearance is served by /api/player-images only, as labels.
 	Appearance Appearance `json:"-"`
 }
@@ -153,7 +158,11 @@ func (s shared[T]) value() T {
 }
 
 type (
-	sharedClub      struct{ name, division, basedIn string }
+	sharedClub struct {
+		name, division, basedIn string
+		reputation              int
+	}
+
 	sharedNation    struct{ name, iso, fifa string }
 	sharedCharacter struct{ personality, mediaHandling string }
 	sharedLoan      struct{ club, division, end string }
@@ -281,7 +290,10 @@ const (
 	firstShortNum
 	numTotalStats   = firstShortNum
 	numContractDays = firstShortNum + 1
-	numCount        = firstShortNum + 2
+	numReputation   = firstShortNum + 2
+	numCount        = firstShortNum + 3
+	// Always in wideNums, as only the rows of a response have it.
+	numInterest = numCount
 )
 
 // These mark a number that does not fit; it is in wideNums.
@@ -328,14 +340,19 @@ func (p *Player) setNum(n playerNum, v int) {
 	} else {
 		p.shortNums[n-firstShortNum] = shortNumWide
 	}
-	if fits && p.wideNums == nil {
+	p.setWideNum(n, v, !fits)
+}
+
+// setWideNum keeps n in wideNums, or removes it.
+func (p *Player) setWideNum(n playerNum, v int, keep bool) {
+	if !keep && p.wideNums == nil {
 		return
 	}
 	var next []wideNum
 	if p.wideNums != nil {
 		next = slices.DeleteFunc(slices.Clone(*p.wideNums), func(w wideNum) bool { return w.num == n })
 	}
-	if !fits {
+	if keep {
 		next = append(next, wideNum{n, v})
 	}
 	p.wideNums = nil
@@ -349,6 +366,7 @@ func (p *Player) setNum(n playerNum, v int) {
 func (p *Player) Club() string                { return p.club.value().name }
 func (p *Player) Division() string            { return p.club.value().division }
 func (p *Player) BasedIn() string             { return p.club.value().basedIn }
+func (p *Player) ClubReputation() int         { return p.club.value().reputation }
 func (p *Player) Nationality() string         { return p.nation.value().name }
 func (p *Player) NationalityISO() string      { return p.nation.value().iso }
 func (p *Player) NationalityFIFACode() string { return p.nation.value().fifa }
@@ -425,6 +443,7 @@ func (p *Player) Sharpness() int    { return p.num(numSharpness) }
 func (p *Player) TeamSlot() int     { return p.num(numTeamSlot) }
 func (p *Player) TotalStats() int   { return p.num(numTotalStats) }
 func (p *Player) ContractDays() int { return p.num(numContractDays) }
+func (p *Player) Reputation() int   { return p.num(numReputation) }
 
 func (p *Player) SetDivision(v string) {
 	g := p.club.value()
@@ -464,6 +483,22 @@ func (p *Player) SetMBR(v int)        { p.setNum(numMBR, v) }
 func (p *Player) SetCA(v int)         { p.setNum(numCA, v) }
 func (p *Player) SetTotalStats(v int) { p.setNum(numTotalStats, v) }
 
+// Interest is a club's guess, in rows that clubView.show wrote it in; other players have none.
+func (p *Player) Interest() interestLevel {
+	if p.wideNums != nil {
+		for _, w := range *p.wideNums {
+			if w.num == numInterest {
+				return interestLevel(w.v)
+			}
+		}
+	}
+	return interestUnknown
+}
+
+func (p *Player) SetInterest(v interestLevel) {
+	p.setWideNum(numInterest, int(v), v != interestUnknown)
+}
+
 // ---- whole players ----
 
 // MarshalJSON writes p as its PlayerFields.
@@ -471,6 +506,16 @@ func (p Player) MarshalJSON() ([]byte, error) {
 	var f PlayerFields
 	p.fields(&f)
 	return json.Marshal(&f)
+}
+
+// UnmarshalJSON reads what MarshalJSON wrote.
+func (p *Player) UnmarshalJSON(b []byte) error {
+	var f PlayerFields
+	if err := json.Unmarshal(b, &f); err != nil {
+		return err
+	}
+	*p = newPlayer(f)
+	return nil
 }
 
 // newPlayer packs f.
@@ -491,7 +536,7 @@ func newPlayer(f PlayerFields) Player {
 func (p *Player) setFields(f *PlayerFields) {
 	p.UID, p.Name, p.AttributeMasked, p.Appearance = f.UID, f.Name, f.AttributeMasked, f.Appearance
 	p.TransferValueAmount, p.WageAmount = f.TransferValueAmount, f.WageAmount
-	p.club = share(sharedClub{f.Club, f.Division, f.BasedIn})
+	p.club = share(sharedClub{f.Club, f.Division, f.BasedIn, f.ClubReputation})
 	p.nation = share(sharedNation{f.Nationality, f.NationalityISO, f.NationalityFIFACode})
 	p.character = share(sharedCharacter{f.Personality, f.MediaHandling})
 	p.loan = share(sharedLoan{f.ParentClub, f.ParentDivision, f.LoanEnd})
@@ -527,6 +572,8 @@ func (p *Player) setFields(f *PlayerFields) {
 	p.setNum(numTeamSlot, f.TeamSlot)
 	p.setNum(numTotalStats, f.TotalStats)
 	p.setNum(numContractDays, f.ContractDays)
+	p.setNum(numReputation, f.Reputation)
+	p.SetInterest(interestLevelOf(f.Interest))
 }
 
 // fields spells p out into f, sharing its per-player data.
@@ -535,7 +582,7 @@ func (p *Player) fields(f *PlayerFields) {
 	*f = PlayerFields{
 		UID: p.UID, Name: p.Name, AttributeMasked: p.AttributeMasked, Appearance: p.Appearance,
 		TransferValueAmount: p.TransferValueAmount, WageAmount: p.WageAmount,
-		Club: club.name, Division: club.division, BasedIn: club.basedIn,
+		Club: club.name, Division: club.division, BasedIn: club.basedIn, ClubReputation: club.reputation,
 		Nationality: nation.name, NationalityISO: nation.iso, NationalityFIFACode: nation.fifa,
 		Personality: character.personality, MediaHandling: character.mediaHandling,
 		ParentClub: loan.club, ParentDivision: loan.division, LoanEnd: loan.end,
@@ -574,6 +621,8 @@ func (p *Player) fields(f *PlayerFields) {
 		TeamSlot:                p.TeamSlot(),
 		TotalStats:              p.TotalStats(),
 		ContractDays:            p.ContractDays(),
+		Reputation:              p.Reputation(),
+		Interest:                p.Interest().String(),
 		Attributes:              p.Attributes,
 		NumericAttributes:       p.NumericAttributes,
 		HiddenAttributes:        p.HiddenAttributes,

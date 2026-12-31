@@ -97,7 +97,7 @@ An upload answers before the dataset has been stored. Poll `/api/dataset-status/
 | POST | `/api/player-percentiles/{datasetId}` | Percentiles by UID: `playerUID`, `compareDivision`, `comparePosition` |
 | GET | `/api/player-standing/{datasetId}/{uid}?divisions=` | How a player compares with others in their positions (see below) |
 | GET | `/api/percentiles-status/{datasetId}` | Whether the percentiles of an upload have been calculated: `ready` (`true` or `false`), and `status`, `ready` or `calculating`. Players who have not played have none, so `percentile_valid_percent` stays below 100 |
-| POST | `/api/bargain-hunter/{datasetId}` | Best value: `maxBudget`, `maxSalary`, `minAge`, `maxAge`, `minOverall` |
+| POST | `/api/bargain-hunter/{datasetId}` | Best value: `maxBudget`, `maxSalary`, `minAge`, `maxAge`, `minOverall`, `minInterest`. Free agents cost no fee; estimates are for the managed club |
 | POST | `/api/upgrade-finder` | Better players for a team: `datasetId`, `team`, `position`, `role` and limits |
 | POST | `/api/progression/analyze?sortField=&sortDir=` | Compare datasets over time (see [PROGRESSION.md](PROGRESSION.md)) |
 | GET, PUT | `/api/progression/projects` | Saved progression projects |
@@ -109,7 +109,7 @@ These use the key in the `X-OpenAI-Api-Key` header, or the server's own key when
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/api/chatbot/{datasetId}` | Scout Assistant, streamed |
-| POST | `/api/who-to-sign/{datasetId}` | Transfer recommendations, streamed: `team`, `maxTransferBudget`, `maxWageBudget`, `squadStatus` |
+| POST | `/api/who-to-sign/{datasetId}` | Transfer recommendations, streamed: `team`, `maxTransferBudget` (0 finds free agents only), `maxWageBudget`, `squadStatus` |
 | GET, POST, DELETE | `/api/scout-report/{datasetId}` | Read, write or delete a player's scout report |
 | GET | `/api/scout-reports/{datasetId}` | All reports of a dataset |
 | GET | `/api/scout-report-stars/{datasetId}?playerUid=&position=` | `squadStars` and `divisionStars`: CA against others in that position, from 0.5 to 10. The best in the squad gets 10; in the division the best gets 10 and the median of each club's best gets 7. Up to 5 are silver stars; above that, gold (5.5 is half a gold star) |
@@ -156,6 +156,7 @@ A save import has hundreds of thousands of players, so the pages ask for a part 
 - `clubs`, `nationalities`, `divisions`, `personalities` and `mediaHandlings`: every name, in order
 - `minTransferValue` and `maxTransferValue`
 - `saveCa`, `pa` and `inf`: whether the Dataset has the game's own CA, PA and information flags
+- `interest`: whether a player's interest in joining a club can be guessed ([TRANSFER_INTEREST.md](TRANSFER_INTEREST.md))
 - `ratings` and `attributes`: the filters below that some player has a value for
 - `numericAttributes` and `hiddenAttributes`: names
 - `stats`: each match stat with the 1st and 99th percentile of its values, `{"Gls/90": {"low": 0, "high": 0.7}}`
@@ -178,11 +179,13 @@ A save import has hundreds of thousands of players, so the pages ask for a part 
 - **`role`** shows, and sorts by, the rating in that role as each player's `overall`. `statSummary` does so with the rating worked out from the card stats, for players without the role.
 - **`limit`** is at most 1000, which is also the default.
 
-Free agents have no fee, so a highest transfer value never leaves them out. One without a wage is given, and filtered and sorted by, what they are likely to ask for at the club of `without` ([WAGE_ESTIMATES.md](WAGE_ESTIMATES.md)); such a `wage` starts with `~`.
+Free agents have no fee, so a highest transfer value never leaves them out. One without a wage is given, and filtered and sorted by, what they are likely to ask for at the club of `without` ([WAGE_ESTIMATES.md](WAGE_ESTIMATES.md)); such a `wage` starts with `~`. Without `without`, the club is the managed one.
+
+`interest` (`likely`, `possible`, `doubtful` or `unlikely`) is a guess at whether the player would join that club ([TRANSFER_INTEREST.md](TRANSFER_INTEREST.md)). It is left out when unknown. The filter `minInterest` takes the lowest one wanted, and keeps players whose interest is unknown; `interest` is also a field to sort by.
 
 It returns `total` (how many pass), `browsable` (how many there are after `without`), `goalkeeperView`, `maxTotalStats` and `players`, in the same form as the player list.
 
-`POST /api/scouting/{datasetId}` takes the state of the Scouting page (`scoutingRequest` in `src/api/scouting.go`): the `need`, the `view` (`upgrades`, `bargains`, `wonderkids` or `free`), the `sort`, the `squad` to leave out of the market, and the `baseRating` to improve on. It returns the first `limit` players with their rating and value score in `rows`, the `total`, the `counts` of every view, the points of the `chart`, and `relaxations`: the single changes that would find someone when nobody fits. Free agents have an estimated wage here too, at the club of the `squad`.
+`POST /api/scouting/{datasetId}` takes the state of the Scouting page (`scoutingRequest` in `src/api/scouting.go`): the `need`, the `view` (`upgrades`, `bargains`, `wonderkids` or `free`), the `sort`, the `squad` to leave out of the market, and the `baseRating` to improve on. It returns the first `limit` players with their rating and value score in `rows`, the `total`, the `counts` of every view, the points of the `chart`, and `relaxations`: the single changes that would find someone when nobody fits. Free agents have an estimated wage here too, and players their `interest`, for the club of the `squad`; `need.interest` is the lowest one wanted.
 
 ## Dataset player list
 
