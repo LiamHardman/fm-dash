@@ -6,7 +6,7 @@
 import { readAttributeHistory } from './attributeHistory.js'
 import { MISSING_U32, parseError, readI16, readU8, readU16, readU32 } from './bytes.js'
 import { readHistorySlot } from './careerHistory.js'
-import { ClubIndex, clubDisplayName } from './clubs.js'
+import { ClubIndex, clubByUniqueId, clubDisplayName } from './clubs.js'
 import { SaveFile } from './container.js'
 import { ContractDecoder } from './contracts.js'
 import { readInjuredPindexes } from './injuries.js'
@@ -67,7 +67,7 @@ export async function parseSave(source, onProgress = () => {}, { onSquad, topPer
     gameDb,
     clock,
     onProgress,
-    metadata.managedClubUid,
+    metadata.managedClubUniqueId,
     onSquad &&
       ((squad, clubs) => {
         markInjuries(squad)
@@ -180,7 +180,7 @@ export function parseGameDb(
   gameDb,
   clock,
   onProgress = () => {},
-  managedClubUid = undefined,
+  managedClubUniqueId = undefined,
   onSquad = undefined,
   topPercent = 100
 ) {
@@ -213,7 +213,9 @@ export function parseGameDb(
       warnings.push(`club leagues unavailable: ${error.message}`)
     }
   }
-  const clubGender = clubs?.clubByUid.get(managedClubUid)?.gender
+  const managedClub = clubByUniqueId(clubs, managedClubUniqueId)
+  const managedClubUid = managedClub?.uid
+  const clubGender = managedClub?.gender
   const keepGender = clubGender === MALE || clubGender === FEMALE ? clubGender : undefined
   const contracts = new ContractDecoder(clubs, clock)
   const personDecoder = new PersonDecoder(names, clock)
@@ -339,7 +341,7 @@ export function parseGameDb(
     return { player, hasClub: Boolean(club), hasPerson: Boolean(person) }
   }
 
-  if (onSquad && managedClubUid !== undefined && clubs?.clubByUid.has(managedClubUid)) {
+  if (onSquad && managedClub) {
     onProgress({ stage: 'squad' })
     const squad = []
     for (let position = 0; position < total; position++) {

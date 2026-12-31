@@ -22,7 +22,7 @@ import { parseSave } from './parse.js'
  */
 export async function exportPlayers(source, onProgress = () => {}, { onSquad, topPercent } = {}) {
   const sendSquad = (squad, clubs, metadata) => {
-    const managedClub = resolveManagedClub(metadata.managedClubUid, clubs, squad)
+    const managedClub = resolveManagedClub(metadata.managedClubUniqueId, clubs, squad)
     if (!managedClub) return
     const { csv, rows } = playersToCsv(squad)
     if (rows === 0) return
@@ -43,7 +43,7 @@ export async function exportPlayers(source, onProgress = () => {}, { onSquad, to
   const { csv, rows, skipped } = playersToCsv(parsed.players)
   const players = parsed.players
   const count = (predicate) => players.filter(predicate).length
-  const managedClub = resolveManagedClub(parsed.metadata.managedClubUid, parsed.clubs, players)
+  const managedClub = resolveManagedClub(parsed.metadata.managedClubUniqueId, parsed.clubs, players)
 
   /**
    * The career history, which uploads after the CSV (saveImportStore.js).

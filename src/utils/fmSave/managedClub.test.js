@@ -9,7 +9,7 @@ const str = (s) => {
 }
 const BUILD = '27.0.0+2493426'
 // Same shape as the real summary: 8 bytes, save name, build, divisions, 8 bytes, manager,
-// club short name, u32 club uid, then the clock (day-of-year word, year).
+// club short name, u32 club unique id, then the clock (day-of-year word, year).
 const summary = (uid) =>
   new Uint8Array([
     ...new Array(8).fill(0),
@@ -28,16 +28,16 @@ const summary = (uid) =>
   ])
 
 describe('readSummaryTail', () => {
-  it('reads the managed club uid and the clock', () => {
+  it("reads the managed club's unique id and the clock", () => {
     expect(readSummaryTail(summary(353), BUILD)).toEqual({
-      managedClubUid: 353,
+      managedClubUniqueId: 353,
       clock: '2039-08-08',
     })
   })
 
-  it('gives no uid for 0 or the missing marker, and nothing for another build', () => {
-    expect(readSummaryTail(summary(0), BUILD).managedClubUid).toBeUndefined()
-    expect(readSummaryTail(summary(0xffffffff), BUILD).managedClubUid).toBeUndefined()
+  it('gives no id for 0 or the missing marker, and nothing for another build', () => {
+    expect(readSummaryTail(summary(0), BUILD).managedClubUniqueId).toBeUndefined()
+    expect(readSummaryTail(summary(0xffffffff), BUILD).managedClubUniqueId).toBeUndefined()
     expect(readSummaryTail(summary(353), '27.0.0+1')).toBeUndefined()
   })
 })
@@ -62,6 +62,22 @@ describe('resolveManagedClub', () => {
       club: 'PFK Montana',
       division: 'Vtora Liga',
     })
+  })
+
+  it('goes by unique id, which can differ from the uid', () => {
+    const itabaiana = {
+      uid: 301324,
+      uniqueId: 301325,
+      shortName: 'Itabaiana',
+      leagueName: 'Brazilian National Third Division',
+    }
+    const gapped = { clubByUid: new Map([[301324, itabaiana]]) }
+    const squad = [{ name: 'A Player', clubName: 'Itabaiana' }]
+    expect(resolveManagedClub(301325, gapped, squad)).toEqual({
+      club: 'Itabaiana',
+      division: 'Brazilian National Third Division',
+    })
+    expect(resolveManagedClub(301324, gapped, squad)).toBeUndefined()
   })
 
   it('skips a missing uid, an unknown club, a club without players or without a Division', () => {

@@ -92,6 +92,22 @@ export function clubDisplayName(club) {
   return club ? club.shortName || club.name : undefined
 }
 
+/**
+ * The club with the unique id that a save's summary names. That is seldom the `uid` clubs are
+ * keyed by here: a uid is the unique id before it plus one, so they differ after every gap in
+ * the ids. Only clubs read without a unique id (the anchor scan) are matched by uid.
+ * @param {ClubIndex|undefined} clubs
+ * @param {number|undefined} uniqueId
+ */
+export function clubByUniqueId(clubs, uniqueId) {
+  if (!clubs || uniqueId === undefined) return undefined
+  for (const club of clubs.clubByUid.values()) {
+    if (club.uniqueId === uniqueId) return club
+  }
+  const club = clubs.clubByUid.get(uniqueId)
+  return club?.uniqueId === undefined ? club : undefined
+}
+
 export class ClubIndex {
   static read(gameDb) {
     const [anchorRecords, anchorScanEnd] = scanClubRecords(gameDb)

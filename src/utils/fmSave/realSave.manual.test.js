@@ -238,7 +238,7 @@ describe.skipIf(!savePath)('real FM27 save', () => {
       'managedClub',
       JSON.stringify(result.summary.managedClub),
       'uid',
-      result.parsed.metadata.managedClubUid
+      result.parsed.metadata.managedClubUniqueId
     )
     expect(result.summary.managedClub?.club).toBe('PFK Montana')
     expect(result.summary.managedClub?.division).toBeTruthy()

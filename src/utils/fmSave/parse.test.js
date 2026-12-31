@@ -197,9 +197,9 @@ describe('parseGameDb squad first', () => {
 
   afterEach(() => vi.restoreAllMocks())
 
-  const withClubTable = () => {
+  const withClubTable = (uniqueId) => {
     const clubs = new ClubIndex()
-    clubs.clubs = [{ uid: MANAGED_CLUB, name: 'Managed FC', gender: MALE, teams: [] }]
+    clubs.clubs = [{ uid: MANAGED_CLUB, uniqueId, name: 'Managed FC', gender: MALE, teams: [] }]
     clubs.clubByUid = new Map(clubs.clubs.map((club) => [club.uid, club]))
     clubs.teamToClub.set(TEAM_ID, [MANAGED_CLUB, 0])
     vi.spyOn(ClubIndex, 'read').mockReturnValue(clubs)
@@ -223,6 +223,16 @@ describe('parseGameDb squad first', () => {
     expect(events.indexOf('squad')).toBeLessThan(events.indexOf('onSquad'))
     expect(events.indexOf('onSquad')).toBeLessThan(events.indexOf('decoding'))
     expect(result.players).toHaveLength(1)
+  })
+
+  it('finds the managed club by a unique id that differs from its uid', () => {
+    withClubTable(MANAGED_CLUB + 1)
+    const onSquad = vi.fn()
+    const gameDb = buildGameDb({ teamId: TEAM_ID }).gameDb
+    const result = parseGameDb(gameDb, CLOCK, undefined, MANAGED_CLUB + 1, onSquad)
+    expect(onSquad).toHaveBeenCalledTimes(1)
+    expect(result.players[0].managed).toBe(true)
+    expect(result.report.keptGender).toBe(MALE)
   })
 
   it('decodes everyone the same with or without a squad pass', () => {

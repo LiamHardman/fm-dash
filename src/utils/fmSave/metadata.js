@@ -8,7 +8,7 @@ import { decodeDate, GAME } from './layout.js'
 /**
  * @param {import('./container.js').SaveFile} save
  * @returns {Promise<{game: string, build: string, dbVersion: string, gameDate?: string,
- *   managedClubUid?: number}>}
+ *   managedClubUniqueId?: number}>}
  */
 export async function readMetadata(save) {
   const summary = await save.readSection('save_game_summary')
@@ -27,13 +27,13 @@ export async function readMetadata(save) {
   const dbVersion = readLengthString(gameInfo, 8, 64)?.[0] ?? 'unknown'
   const tail = readSummaryTail(summary, build)
   const gameDate = readGameInfoDate(gameInfo) ?? tail?.clock
-  return { game: GAME, build, dbVersion, gameDate, managedClubUid: tail?.managedClubUid }
+  return { game: GAME, build, dbVersion, gameDate, managedClubUniqueId: tail?.managedClubUniqueId }
 }
 
 /**
  * The summary after the build string: division names, the manager's name, the managed
- * club's short name, then a u32 club uid (FM-Dash's own decode, verified on one save)
- * and the clock. With several humans this is the manager who saved.
+ * club's short name, then the club's u32 unique id (FM-Dash's own decode) and
+ * the clock. With several humans this is the manager who saved.
  */
 export function readSummaryTail(summary, build) {
   let read = readLengthString(summary, 8, 65_536)
@@ -56,7 +56,7 @@ export function readSummaryTail(summary, build) {
   if (!read) return undefined
   const uid = readU32(summary, read[1])
   return {
-    managedClubUid: uid && uid !== MISSING_U32 ? uid : undefined,
+    managedClubUniqueId: uid && uid !== MISSING_U32 ? uid : undefined,
     clock: decodeDate(summary, read[1] + 4),
   }
 }
