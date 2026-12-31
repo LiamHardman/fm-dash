@@ -53,7 +53,7 @@ calls in the same turn so they run side by side; keep git steps in order.
    - `npm run lint:check`, `npm run format:check`, `npm run test:run`
    - `npm run build`, `node scripts/check-bundle-size.mjs`
    - in `src/api`, with `GOEXPERIMENT=jsonv2`: `go mod verify`, `go mod tidy -diff`,
-     `golangci-lint run`, `go test -timeout=10m ./...`, `go test -race -timeout=20m ./...`,
+     `golangci-lint run`, `go test -timeout=10m ./...`, `scripts/go-test-race.sh` (from the repository root),
      `go build -o /dev/null .`
    - `./scripts/check-dead-go.sh`
    - if a Dockerfile changed: `docker build -f <file> -t fm-dash-dependabot-check .` for each one

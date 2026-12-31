@@ -87,10 +87,9 @@ jobs:
           cache-dependency-path: |
             src/api/go.sum
             .github/workflows/checks.yml
-      - working-directory: src/api
-        env:
-          CGO_ENABLED: "1"
-        run: go test -race -timeout=20m ./...
+      # All tests, in several processes at once: they share globals, so one process runs them
+      # one by one and leaves most of the runner idle.
+      - run: ./scripts/go-test-race.sh
 
   build:
     name: Build Application
