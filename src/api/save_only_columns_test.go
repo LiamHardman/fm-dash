@@ -64,9 +64,9 @@ func TestSaveOnlyColumnsFillNewFields(t *testing.T) {
 
 func TestSaveSquadColumns(t *testing.T) {
 	headers := []string{"Contract End", "Contract Days", "Condition %", "Sharpness %", "Team Slot", "Club Join Date", "Second Nations",
-		"Parent Club", "Parent Division", "Loan End", "Reputation", "Club Reputation"}
+		"Parent Club", "Parent Division", "Loan End", "Reputation", "Club Reputation", "World Reputation"}
 	player := saveOnlyRow(t, headers, []string{"2049-06-30", "378", "92", "74", "3", "2041-07-01", "ESP, Atlantis",
-		"Everton", "Premier League", "2049-05-31", "7250", "8600"})
+		"Everton", "Premier League", "2049-05-31", "7250", "8600", "6750"})
 	check := func(p Player) {
 		t.Helper()
 		if p.ContractEnd() != "2049-06-30" || p.ContractDays() != 378 || p.Condition() != 92 || p.Sharpness() != 74 || p.TeamSlot() != 3 {
@@ -80,7 +80,7 @@ func TestSaveSquadColumns(t *testing.T) {
 		}
 	}
 	check(player)
-	if player.Reputation() != 7250 || player.ClubReputation() != 8600 {
+	if player.Reputation() != 7250 || player.ClubReputation() != 8600 || player.WorldReputation() != 6750 {
 		t.Errorf("reputations %d %d", player.Reputation(), player.ClubReputation())
 	}
 	check(FastDeepCopyPlayers([]Player{player})[0])
@@ -98,10 +98,23 @@ func TestSaveSquadColumns(t *testing.T) {
 	if player.Overall() != without.Overall() || player.RawAttrCount() != without.RawAttrCount() {
 		t.Errorf("squad columns reached the ratings or the raw attributes")
 	}
-	bad := saveOnlyRow(t, headers, []string{"30/6/2049", "-1", "101", "x", "0", "1/7/2041", " , ", "", "", "31/5/2049", "10001", "0"})
+	bad := saveOnlyRow(t, headers, []string{"30/6/2049", "-1", "101", "x", "0", "1/7/2041", " , ", "", "", "31/5/2049", "10001", "0", "x"})
 	if bad.ContractEnd() != "" || bad.ContractDays() != 0 || bad.Condition() != 0 || bad.Sharpness() != 0 || bad.TeamSlot() != 0 ||
-		bad.ClubJoinDate() != "" || bad.SecondNationalities() != nil || bad.LoanEnd() != "" || bad.Reputation() != 0 || bad.ClubReputation() != 0 {
+		bad.ClubJoinDate() != "" || bad.SecondNationalities() != nil || bad.LoanEnd() != "" || bad.Reputation() != 0 || bad.ClubReputation() != 0 || bad.WorldReputation() != 0 {
 		t.Errorf("invalid cells were kept: %+v", bad)
+	}
+}
+
+func TestDaysWithoutClubColumn(t *testing.T) {
+	free := saveOnlyRow(t, []string{"Days Without Club"}, []string{"178"})
+	if free.DaysWithoutClub() != 178 || free.ContractDays() != 0 {
+		t.Errorf("free for %d days, %d left on a contract", free.DaysWithoutClub(), free.ContractDays())
+	}
+	if contracted := saveOnlyRow(t, []string{"Contract Days"}, []string{"178"}); contracted.DaysWithoutClub() != 0 {
+		t.Errorf("a contracted player is free for %d days", contracted.DaysWithoutClub())
+	}
+	if _, ok := free.RawAttr("Days Without Club"); ok {
+		t.Error("Days Without Club leaked into Attributes")
 	}
 }
 

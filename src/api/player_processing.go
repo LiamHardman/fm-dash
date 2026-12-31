@@ -234,6 +234,12 @@ func parseCellsToPlayer(cells, headers []string) (Player, error) {
 		case "Club Reputation":
 			f.ClubReputation = parseBoundedInt(cellValue, 1, maxReputation)
 			isAnAttributeField = false
+		case "World Reputation":
+			f.WorldReputation = parseBoundedInt(cellValue, 1, maxReputation)
+			isAnAttributeField = false
+		case "Days Without Club":
+			f.DaysWithoutClub = parseBoundedInt(cellValue, 1, math.MaxInt32)
+			isAnAttributeField = false
 		case "Team Slot":
 			f.TeamSlot = parseBoundedInt(cellValue, 1, 100)
 			isAnAttributeField = false

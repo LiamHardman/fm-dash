@@ -30,7 +30,7 @@
           <span><b>{{ bar.used }}</b> of {{ bar.limit }}</span>
           <div :class="{ over: bar.percent > 100 }"><i :style="{ width: `${Math.min(100, bar.percent)}%` }" /></div>
         </div>
-        <p v-if="pick.interest" :title="INTEREST_HINT">Interest in joining: <b>{{ interestText(pick.interest) }}</b>, a guess from reputations</p>
+        <p v-if="pick.interest" :title="INTEREST_HINT">Interest in joining: <b>{{ interestText(pick.interest) }}</b>, a guess</p>
         <div class="report__points">
           <div>
             <h4>Strengths</h4>

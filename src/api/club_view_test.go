@@ -18,7 +18,7 @@ func known(p Player, club string, clubReputation, reputation int) Player {
 }
 
 // joiners is a market around "Home", a club of reputation 4000. Without a club, 1 to 4 are likely,
-// possible, doubtful and unlikely to join; 5 has the reputation of 4 but a contract at Lazio.
+// possible, doubtful and unlikely to join; 5 is as 2, with a contract at Lazio.
 func joiners() []Player {
 	var players []Player
 	add := func(name, club string, clubReputation, reputation int) {
@@ -32,10 +32,10 @@ func joiners() []Player {
 		players = append(players, p)
 	}
 	add("likely", "", 0, 4500)
-	add("possible", "", 0, 5100)
+	add("possible", "", 0, 4900)
 	add("doubtful", "", 0, 5400)
 	add("unlikely", "", 0, 7000)
-	add("contracted", "Lazio", 7000, 4400)
+	add("contracted", "Lazio", 7000, 4900)
 	add("unknown", "Lazio", 7000, 0)
 	add("own", "Home", 4000, 3000)
 	return players
@@ -58,6 +58,72 @@ func TestInterestFollowsTheReputations(t *testing.T) {
 	loaned := newPlayer(PlayerFields{Club: "Lazio", ParentClub: "Home", ParentDivision: "First", Reputation: 3000})
 	if got := view.interest(&loaned); got != interestUnknown {
 		t.Errorf("an own player on loan: %q", got)
+	}
+}
+
+// A club of reputation 4500 in Brazil whose best five have a CA of 100, and one player of each kind.
+func TestInterestCountsMoreThanReputation(t *testing.T) {
+	var players []Player
+	add := func(name string, f PlayerFields) {
+		f.UID, f.Name, f.Reputation = int64(len(players)+1), name, max(f.Reputation, 4500)
+		players = append(players, newPlayer(f))
+	}
+	for i, ca := range []int{120, 110, 100, 90, 80, 30} {
+		add(fmt.Sprint("own", i), PlayerFields{Club: "Home", Division: "Second", BasedIn: "Brazil", ClubReputation: 4500, CA: ca, Nationality: "Brazil PR"})
+	}
+	const abroad = "Portugal"
+	for _, c := range []struct {
+		name   string
+		fields PlayerFields
+		want   interestLevel
+	}{
+		{"as good as the best", PlayerFields{CA: 100, Nationality: "Brazil PR"}, interestLikely},
+		{"better", PlayerFields{CA: 105, Nationality: "Brazil PR"}, interestPossible},
+		{"far better", PlayerFields{CA: 120, Nationality: "Brazil PR"}, interestUnlikely},
+		{"better and long without a club", PlayerFields{CA: 105, Nationality: "Brazil PR", DaysWithoutClub: 180}, interestLikely},
+		{"better and just released", PlayerFields{CA: 105, Nationality: "Brazil PR", DaysWithoutClub: 30}, interestPossible},
+		{"well known", PlayerFields{Reputation: 5400, Nationality: "Brazil PR"}, interestPossible},
+		{"well known and long without a club", PlayerFields{Reputation: 5500, Nationality: "Brazil PR", DaysWithoutClub: 180}, interestLikely},
+		{"a star long without a club", PlayerFields{Reputation: 7500, Nationality: "Brazil PR", DaysWithoutClub: 180}, interestUnlikely},
+		{"from abroad", PlayerFields{Nationality: abroad}, interestUnlikely},
+		{"from abroad, playing here", PlayerFields{Club: "Away", BasedIn: "Brazil", Nationality: abroad}, interestLikely},
+		{"with a second nation", PlayerFields{Nationality: abroad, SecondNationalities: []string{"Brazil PR"}}, interestLikely},
+	} {
+		add(c.name, c.fields)
+		ds := publishDataset("factors", players, "£", RoleSetFM24, "")
+		if got := ds.viewFor("Home", "Second").interest(&players[len(players)-1]); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+
+	famous := clubView{club: clubKey{club: "Home"}, reputation: 8200, nation: "Spain", nationality: "Spain"}
+	if p := newPlayer(PlayerFields{Reputation: 8000, Nationality: abroad}); famous.interest(&p) != interestLikely {
+		t.Error("a famous club should draw players from abroad")
+	}
+}
+
+// What free agents of one save, all long without a club, answered in the game.
+func TestInterestMatchesAnswersFromTheGame(t *testing.T) {
+	view := clubView{club: clubKey{club: "Itabaiana"}, reputation: 4468, level: 96.4, nation: "Brazil", nationality: "Brazil"}
+	for _, c := range []struct {
+		name                  string
+		ca, reputation, world int
+		joins                 bool
+	}{
+		{"Jael", 102, 5400, 0, true}, {"Leandrinho", 104, 5500, 0, true}, {"Bochecha", 104, 5450, 0, true}, {"Magno Cruz", 105, 5600, 0, true},
+		{"Pablo", 106, 5750, 0, true}, {"Dener", 99, 5537, 0, true}, {"Róbson", 104, 5500, 2500, true},
+		{"Fernando Karanga", 105, 5889, 4500, false}, {"Diego Lopes", 105, 5920, 4100, false}, {"Iago", 104, 5500, 4500, false},
+	} {
+		p := newPlayer(PlayerFields{CA: c.ca, Reputation: c.reputation, WorldReputation: c.world, Nationality: "Brazil", DaysWithoutClub: 180})
+		if got := view.interest(&p); (got >= interestPossible) != c.joins {
+			t.Errorf("%s: %q, joins: %t", c.name, got, c.joins)
+		}
+		// A stronger squad does not win over who refuses for another reason.
+		better := view
+		better.level = 120
+		if got := better.interest(&p); (got >= interestPossible) != c.joins {
+			t.Errorf("%s, with a better squad: %q, joins: %t", c.name, got, c.joins)
+		}
 	}
 }
 

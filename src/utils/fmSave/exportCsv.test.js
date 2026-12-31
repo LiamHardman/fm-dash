@@ -139,6 +139,17 @@ describe('playersToCsv', () => {
     expect(cells.Nationality).toBe('Zanzibar')
   })
 
+  it('has a world reputation only for who is better known abroad than at home', () => {
+    const cell = (homeReputation) =>
+      playersToCsv([samplePlayer({ homeReputation, worldReputation: 4500 })])
+        .csv.trim()
+        .split(';')
+        .at(-1)
+    expect(cell(6000)).toBe('4500')
+    expect(cell(6100)).toBe('')
+    expect(cell(6900)).toBe('')
+  })
+
   it('quotes cells holding the delimiter', () => {
     const { csv } = playersToCsv([samplePlayer({ clubName: 'A;B "C"' })])
     expect(csv).toContain('"A;B ""C"""')
@@ -272,6 +283,8 @@ describe('save-only columns', () => {
       'First Team Apps',
       'First Team Rating',
       'Traits',
+      'Days Without Club',
+      'World Reputation',
     ])
     expect(CSV_HEADERS.slice(-SAVE_ONLY_HEADERS.length)).toEqual(SAVE_ONLY_HEADERS)
   })

@@ -599,6 +599,12 @@ func TestStoredPlayerCoversEveryField(t *testing.T) {
 				t.Fatalf("PlayerFields.%s (%s) is not covered by this test or by player_wire.go", name, f.Type())
 			}
 		}
+		// Nobody has both, and neither is below 0.
+		if base == 200 || base < 0 {
+			want.ContractDays, want.DaysWithoutClub = 0, int(max(base, -base))
+		} else {
+			want.DaysWithoutClub = 0
+		}
 		p := newPlayer(want).WithMaps(PlayerMaps{Attrs: map[string]int{"Acc": 12}})
 		p.SetOutOfPossessionRoles([]RoleOverallScore{{RoleName: "DC - Centre-Back - Out of Possession", Score: 71}})
 		var buf bytes.Buffer

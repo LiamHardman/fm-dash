@@ -73,7 +73,7 @@
         />
       </label>
       <q-select
-        v-if="interestAvailable || need.interest"
+        v-if="interestAvailable"
         v-bind="selectStyle"
         :model-value="need.interest"
         :options="interestOptions"
@@ -165,7 +165,7 @@ export default defineComponent({
       return (
         Object.values(stats).filter((min) => min > 0).length +
         (gain !== usual.gain) +
-        Boolean(interest) +
+        (props.interestAvailable && interest !== usual.interest) +
         (ratingFrom !== usual.ratingFrom || ratingTo !== usual.ratingTo)
       )
     })

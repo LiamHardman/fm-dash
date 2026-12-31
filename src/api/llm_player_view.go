@@ -550,7 +550,7 @@ var minInterestProp = map[string]any{
 func renderClubViewRules(knowsInterest bool) string {
 	rules := "- A blank or \"-\" club means the player has no club: they cost no transfer fee, whatever value is shown. A wage starting with \"~\" is this app's estimate of what such a player would ask for at the manager's club, worked out from what the clubs in the data pay: call it an estimate or expected demand, never their wage. Other wages are what players earn now, and one with a higher-paying club may want more.\n"
 	if knowsInterest {
-		rules += "- interest (likely, possible, doubtful, unlikely) is this app's guess at whether the player would join the manager's club. It compares how well known the player and the club are, and knows nothing of the game's own answer, promised playing time or competing offers. Prefer players who are likely or possible, say so when you suggest someone doubtful or unlikely, and always present it as a guess.\n"
+		rules += "- interest (likely, possible, doubtful, unlikely) is this app's guess at whether the player would join the manager's club. It compares the reputation and ability of the player with the club's, and counts whether they are from its nation or play there and how long they have been without a club. It knows nothing of the game's own answer, promised playing time or competing offers. Prefer players who are likely or possible, say so when you suggest someone doubtful or unlikely, and always present it as a guess.\n"
 	}
 	return rules
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -13,6 +14,11 @@ type clubView struct {
 	club      clubKey
 	// reputation is 1 to 10,000; 0 when the Dataset has none, as only save imports do.
 	reputation int
+	// level is the mean ability of the club's best players, 0 when not known.
+	level float64
+	// nation is the club's, as BasedIn has it, and nationality what its people are called in
+	// Nationality, whose names for some nations differ. Empty when not known.
+	nation, nationality string
 }
 
 // viewFor pitches the estimates at what a club pays; an empty club pays like the average one, and
@@ -25,14 +31,49 @@ func (ds *Dataset) viewFor(club, division string) clubView {
 		}
 	}
 	if club != "" {
-		for i := range ds.Players {
-			if p := &ds.Players[i]; p.ClubReputation() > 0 && v.owns(p.Club(), p.Division()) {
-				v.reputation = p.ClubReputation()
-				break
+		v.readClub(ds.Players)
+	}
+	return v
+}
+
+// bestPlayers is how many of a club's players make its level.
+const bestPlayers = 5
+
+// readClub finds what interest needs to know of the club. A club without a reputation needs none of it.
+func (v *clubView) readClub(players []Player) {
+	var abilities []int
+	for i := range players {
+		p := &players[i]
+		if p.ClubReputation() <= 0 || !v.owns(p.Club(), p.Division()) {
+			continue
+		}
+		if v.reputation == 0 {
+			v.reputation, v.nation = p.ClubReputation(), p.BasedIn()
+		}
+		if p.CA() > 0 {
+			abilities = append(abilities, p.CA())
+		}
+	}
+	if len(abilities) > 0 {
+		slices.Sort(abilities)
+		best := abilities[max(0, len(abilities)-bestPlayers):]
+		for _, ability := range best {
+			v.level += float64(ability) / float64(len(best))
+		}
+	}
+	if v.nation == "" {
+		return
+	}
+	counts, most := map[string]int{}, 0
+	for i := range players {
+		if p := &players[i]; p.BasedIn() == v.nation && p.Nationality() != "" {
+			nationality := p.Nationality()
+			counts[nationality]++
+			if n := counts[nationality]; n > most {
+				v.nationality, most = nationality, n
 			}
 		}
 	}
-	return v
 }
 
 // managedClubView is the view of the club the user manages, or of no club when that is not set.
@@ -102,30 +143,64 @@ func interestLevelOf(name string) interestLevel {
 	return interestUnknown
 }
 
-// interestSteps are how far a player's reputation may be above the club's, best level first: about
-// 50%, 80% and 95% of the players who joined a club in two careers were within them. The room
-// shrinks as the club's reputation grows, and free agents accept a bigger step down.
+// What makes a player reluctant to join, in points. The numbers were fitted on the transfers of two
+// careers and rounded, then tried on a third.
+const (
+	// For each point of reputation the player has over the club's and the room on top of it, which
+	// is larger for who has long been without a club.
+	reluctancePerReputation = 3.0 / 1000
+	reputationRoom          = 400
+	reputationRoomIdle      = 1000
+
+	// For a player from the club's nation, who does not play there, is better known abroad than at
+	// home, and whose world reputation is over the club's less some.
+	reluctanceKnownAbroad = 4.0
+	worldBelowClub        = 600
+
+	// For each point of CA over the club's level, less a little.
+	reluctancePerAbility = 0.2
+	abilityBelowLevel    = 2
+
+	// For each point of reputation the club is short of worldFamous, when the player neither is from
+	// its nation nor plays there.
+	reluctanceAbroad = 1.8 / 1000
+	worldFamous      = 8000
+
+	// After so many days without a club a player settles for less.
+	idleDays       = 120
+	idleReluctance = -2.0
+)
+
+// interestSteps are the most reluctance of each level, best level first.
 var interestSteps = [...]struct {
-	level                               interestLevel
-	base, perThousand, freeAgent, least float64
-}{
-	{interestLikely, 750, -170, 700, 0},
-	{interestPossible, 1250, -190, 650, 100},
-	{interestDoubtful, 2050, -260, 400, 300},
-}
+	level interestLevel
+	most  float64
+}{{interestLikely, 0.5}, {interestPossible, 1.8}, {interestDoubtful, 3.3}}
 
 // interest is unknown for the club's own players, out on loan or not.
 func (v clubView) interest(p *Player) interestLevel {
 	if v.reputation <= 0 || p.Reputation() <= 0 || v.owns(p.Club(), p.Division()) || v.owns(p.ParentClub(), p.ParentDivision()) {
 		return interestUnknown
 	}
-	above := float64(p.Reputation() - v.reputation)
-	for _, step := range interestSteps {
-		room := step.base + step.perThousand*float64(v.reputation)/1000
-		if hasNoClub(p) {
-			room += step.freeAgent
+	reluctance, room := 0.0, reputationRoom
+	if hasNoClub(p) && p.DaysWithoutClub() >= idleDays {
+		reluctance, room = idleReluctance, reputationRoomIdle
+	}
+	reluctance += reluctancePerReputation * float64(max(0, p.Reputation()-v.reputation-room))
+	if v.level > 0 {
+		reluctance += reluctancePerAbility * max(0, float64(p.CA()+abilityBelowLevel)-v.level)
+	}
+	switch {
+	case v.nation == "" || p.BasedIn() == v.nation:
+	case p.Nationality() == v.nationality || slices.Contains(p.SecondNationalities(), v.nationality):
+		if world := p.WorldReputation(); world > 0 && world > v.reputation-worldBelowClub {
+			reluctance += reluctanceKnownAbroad
 		}
-		if above <= max(room, step.least) {
+	default:
+		reluctance += reluctanceAbroad * float64(max(0, worldFamous-v.reputation))
+	}
+	for _, step := range interestSteps {
+		if reluctance <= step.most {
 			return step.level
 		}
 	}

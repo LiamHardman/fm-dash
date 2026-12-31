@@ -91,8 +91,11 @@ const IDENTITY_HEADERS = [
 // player's other nations, for a player on loan the parent club and the loan's end, what the
 // player looks like (for generated card images), how well known the player and the club are
 // (1-10000), for who also played for reserve or youth teams
-// the season without those, and the player traits. Go parses them into fields of their own (the first-team ones stay text), never
+// the season without those, the player traits, for who has no club how long that has been so,
+// and how well known in the world the few are who are better known abroad than at home. Go parses them into fields of their own (the first-team ones stay text), never
 // into the attributes that feed ratings. [header, read(player)]
+const KNOWN_ABROAD_BY = 300
+const isKnownAbroad = (p) => p.reputation - p.homeReputation > KNOWN_ABROAD_BY
 const SAVE_ONLY_COLUMNS = [
   ['CA', (p) => (p.ca > 0 ? p.ca : undefined)],
   ['PA', (p) => (p.pa > 0 ? p.pa : undefined)],
@@ -131,6 +134,8 @@ const SAVE_ONLY_COLUMNS = [
   ['First Team Apps', (p) => p.firstTeamStats && p.firstTeamStats.starts + p.firstTeamStats.subs],
   ['First Team Rating', (p) => p.firstTeamStats && averageRatingCell(p.firstTeamStats)],
   ['Traits', (p) => p.traits?.join(', ')],
+  ['Days Without Club', (p) => p.daysWithoutClub],
+  ['World Reputation', (p) => (isKnownAbroad(p) && p.worldReputation) || undefined],
 ]
 /**
  * The Second Nations cell: each other nation's FIFA code, or its name when it has none,

@@ -66,7 +66,7 @@ export const defaultExtras = () => ({
   stats: {},
   ratingFrom: 0,
   ratingTo: MAX_RATING,
-  interest: null, // the lowest level of utils/interest.js
+  interest: 'possible', // the lowest level of utils/interest.js; null means any
 })
 
 export const defaultNeed = () => ({
@@ -251,7 +251,7 @@ export function needToQuery({ view, need, team, basePlayer }) {
     gain: need.gain === defaultExtras().gain ? null : need.gain,
     rating: range(need.ratingFrom, need.ratingTo, 0, MAX_RATING),
     stats: stats.map(([key, min]) => `${key}-${min}`).join(','),
-    interest: need.interest,
+    interest: need.interest === defaultExtras().interest ? null : (need.interest ?? 'any'),
     team: team?.club,
     division: team?.division,
   }
@@ -281,7 +281,8 @@ export function queryToNeed(query) {
   range(query.age, MIN_AGE, MAX_AGE, 'age')
   range(query.rating, 0, MAX_RATING, 'rating')
   if (/^-?\d+$/.test(query.gain ?? '')) need.gain = Math.max(-10, Math.min(10, Number(query.gain)))
-  if (known(INTEREST_CHOICES, query.interest)) need.interest = query.interest
+  if (query.interest === 'any') need.interest = null
+  else if (known(INTEREST_CHOICES, query.interest)) need.interest = query.interest
   if (query.stats) {
     const known = new Set(statsFor(need.position).map(({ key }) => key))
     need.stats = Object.fromEntries(

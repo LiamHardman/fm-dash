@@ -11,6 +11,7 @@ import { ClubIndex, clubByUniqueId, clubDisplayName } from './clubs.js'
 import { SaveFile } from './container.js'
 import { ContractDecoder } from './contracts.js'
 import { readInjuredPindexes } from './injuries.js'
+import { readLastContractEnd } from './lastContract.js'
 import {
   ATTRIBUTE_KEYS,
   decodeDate,
@@ -307,6 +308,8 @@ export function parseGameDb(
       traits: person?.traits,
       heightCm: readU8(gameDb, offset + L.HEIGHT_OFFSET) ?? 0,
       reputation: readU16(gameDb, offset + L.CURRENT_REPUTATION_OFFSET) ?? 0,
+      homeReputation: readU16(gameDb, offset + L.HOME_REPUTATION_OFFSET) ?? 0,
+      worldReputation: readU16(gameDb, offset + L.WORLD_REPUTATION_OFFSET) ?? 0,
       ca: readU16(gameDb, offset + L.CA_OFFSET) ?? 0,
       pa: rawPa < 0 ? undefined : rawPa,
       teamId,
@@ -327,6 +330,13 @@ export function parseGameDb(
       transferValue,
       wage: contract?.wage,
       ...contractTerm(contract?.end, clock),
+      daysWithoutClub:
+        club || !closing
+          ? undefined
+          : daysBetween(
+              readLastContractEnd(gameDb, offset + L.DECODE_EXTENT, closing[0], clock),
+              clock
+            ),
       condition: scalePercent(readU16(gameDb, offset + L.CONDITION_OFFSET)),
       sharpness: scalePercent(readU16(gameDb, offset + L.MATCH_SHARPNESS_OFFSET)),
       // The player's team in the club's own list: 1 is the first team.
@@ -438,8 +448,11 @@ export function parseGameDb(
 /** The contract's end date and the whole days left on it; empty for one already over. */
 function contractTerm(end, clock) {
   if (!end || end < clock) return {}
-  return { contractEnd: end, contractDays: (Date.parse(end) - Date.parse(clock)) / 86_400_000 }
+  return { contractEnd: end, contractDays: daysBetween(clock, end) }
 }
+
+/** Whole days from one ISO date to another, or undefined without the first. */
+const daysBetween = (from, to) => from && (Date.parse(to) - Date.parse(from)) / 86_400_000
 
 /** MALE or FEMALE from the person flags, or undefined without a closing person header. */
 function personGender(gameDb, closingOffset) {

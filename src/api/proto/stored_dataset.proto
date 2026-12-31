@@ -71,7 +71,7 @@ message StoredPlayer {
   repeated string position_groups = 18;
   // The rating fields and the other integers, in Player field order: PAC, SHO, PAS, DRI, DEF,
   // PHY, GK, DIV, HAN, REF, KIC, SPD, POS, Overall, TotalStats, MBR, CA, SaveCA, PA,
-  // ContractDays, Condition, Sharpness, TeamSlot, Appearance, Reputation, ClubReputation, Traits. Append only: older records
+  // ContractDays, Condition, Sharpness, TeamSlot, Appearance, Reputation, ClubReputation, Traits, WorldReputation. Append only: older records
   // hold fewer.
   repeated sint64 ints = 19;
   string best_role_overall = 20;

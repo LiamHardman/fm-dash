@@ -149,13 +149,23 @@ describe('limits and links', () => {
       gain: -4,
       ratingFrom: 60,
       stats: { pac: 70, phy: 55 },
-      interest: 'possible',
+      interest: 'likely',
     })
     const basePlayer = { uid: 2002 }
     const read = queryToNeed(needToQuery({ view: 'free', need: wanted, team, basePlayer }))
     expect(read).toMatchObject({ view: 'free', team, anyPosition: false, against: '2002' })
     expect({ ...defaultNeed(), ...read.need }).toEqual(wanted)
     expect(queryToNeed({ position: 'any' }).anyPosition).toBe(true)
+  })
+
+  it('asks for players who might join, unless told otherwise', () => {
+    const link = (changes) => needToQuery({ view: 'upgrades', need: need(changes) }).interest
+    expect(defaultNeed().interest).toBe('possible')
+    expect(link({})).toBeUndefined()
+    expect(link({ interest: null })).toBe('any')
+    expect(queryToNeed({ interest: 'any' }).need.interest).toBeNull()
+    expect(queryToNeed({ interest: 'likely' }).need.interest).toBe('likely')
+    expect(queryToNeed({}).need).not.toHaveProperty('interest')
   })
 
   it('ignores nonsense in the address', () => {

@@ -130,9 +130,13 @@ type PlayerFields struct {
 	LoanEnd        string `json:"loanEnd,omitempty"`        // ISO date the loan ends
 	// How well known the player and their club are, 1 to 10,000; 0 = absent. They stay on the
 	// server, which sends Interest, a guess for one club that is never stored (clubView).
-	Reputation     int    `json:"-"`
-	ClubReputation int    `json:"-"`
-	Interest       string `json:"interest,omitempty"`
+	Reputation     int `json:"-"`
+	ClubReputation int `json:"-"`
+	// DaysWithoutClub is 0 when it is not known, and for everyone with days left on a contract.
+	DaysWithoutClub int `json:"-"`
+	// WorldReputation is only known for the few who are better known now than in their own nation.
+	WorldReputation int    `json:"-"`
+	Interest        string `json:"interest,omitempty"`
 	// Appearance is served by /api/player-images only, as labels.
 	Appearance Appearance `json:"-"`
 	// Traits are served with the player's details, as labels. Player lists leave them out.
@@ -292,11 +296,13 @@ const (
 	// Two bytes each from here on.
 	firstShortNum
 	numTotalStats   = firstShortNum
-	numContractDays = firstShortNum + 1
+	numContractDays = firstShortNum + 1 // below 0 for the days without a club (DaysWithoutClub)
 	numReputation   = firstShortNum + 2
 	numCount        = firstShortNum + 3
 	// Always in wideNums, as only the rows of a response have it.
 	numInterest = numCount
+	// Always in wideNums, as few players have it.
+	numWorldReputation = numCount + 1
 )
 
 // These mark a number that does not fit; it is in wideNums.
@@ -344,6 +350,18 @@ func (p *Player) setNum(n playerNum, v int) {
 		p.shortNums[n-firstShortNum] = shortNumWide
 	}
 	p.setWideNum(n, v, !fits)
+}
+
+// rareNum reads a number that is always in wideNums; 0 when it is not there.
+func (p *Player) rareNum(n playerNum) int {
+	if p.wideNums != nil {
+		for _, w := range *p.wideNums {
+			if w.num == n {
+				return w.v
+			}
+		}
+	}
+	return 0
 }
 
 // setWideNum keeps n in wideNums, or removes it.
@@ -445,8 +463,12 @@ func (p *Player) Condition() int    { return p.num(numCondition) }
 func (p *Player) Sharpness() int    { return p.num(numSharpness) }
 func (p *Player) TeamSlot() int     { return p.num(numTeamSlot) }
 func (p *Player) TotalStats() int   { return p.num(numTotalStats) }
-func (p *Player) ContractDays() int { return p.num(numContractDays) }
-func (p *Player) Reputation() int   { return p.num(numReputation) }
+func (p *Player) ContractDays() int { return max(0, p.num(numContractDays)) }
+
+// DaysWithoutClub shares its place with ContractDays, as nobody has both.
+func (p *Player) DaysWithoutClub() int { return max(0, -p.num(numContractDays)) }
+func (p *Player) Reputation() int      { return p.num(numReputation) }
+func (p *Player) WorldReputation() int { return p.rareNum(numWorldReputation) }
 
 func (p *Player) SetDivision(v string) {
 	g := p.club.value()
@@ -487,16 +509,7 @@ func (p *Player) SetCA(v int)         { p.setNum(numCA, v) }
 func (p *Player) SetTotalStats(v int) { p.setNum(numTotalStats, v) }
 
 // Interest is a club's guess, in rows that clubView.show wrote it in; other players have none.
-func (p *Player) Interest() interestLevel {
-	if p.wideNums != nil {
-		for _, w := range *p.wideNums {
-			if w.num == numInterest {
-				return interestLevel(w.v)
-			}
-		}
-	}
-	return interestUnknown
-}
+func (p *Player) Interest() interestLevel { return interestLevel(p.rareNum(numInterest)) }
 
 func (p *Player) SetInterest(v interestLevel) {
 	p.setWideNum(numInterest, int(v), v != interestUnknown)
@@ -574,8 +587,13 @@ func (p *Player) setFields(f *PlayerFields) {
 	p.setNum(numSharpness, f.Sharpness)
 	p.setNum(numTeamSlot, f.TeamSlot)
 	p.setNum(numTotalStats, f.TotalStats)
-	p.setNum(numContractDays, f.ContractDays)
+	contractDays := f.ContractDays
+	if contractDays == 0 {
+		contractDays = -f.DaysWithoutClub
+	}
+	p.setNum(numContractDays, contractDays)
 	p.setNum(numReputation, f.Reputation)
+	p.setWideNum(numWorldReputation, f.WorldReputation, f.WorldReputation != 0)
 	p.SetInterest(interestLevelOf(f.Interest))
 }
 
@@ -625,6 +643,8 @@ func (p *Player) fields(f *PlayerFields) {
 		TotalStats:              p.TotalStats(),
 		ContractDays:            p.ContractDays(),
 		Reputation:              p.Reputation(),
+		DaysWithoutClub:         p.DaysWithoutClub(),
+		WorldReputation:         p.WorldReputation(),
 		Interest:                p.Interest().String(),
 		Attributes:              p.Attributes,
 		NumericAttributes:       p.NumericAttributes,
