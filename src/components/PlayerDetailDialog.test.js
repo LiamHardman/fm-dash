@@ -617,6 +617,29 @@ describe('PlayerDetailDialog', () => {
     expect(row('Loyalty').find('.rating-chip').text()).toBe('–')
   })
 
+  it.each([1440, 800])('shows the traits, %i wide', async (width) => {
+    $q.screen.width = width
+    career.fetchPlayerProgress.mockResolvedValue(monthly)
+    career.fetchPlayerMonth.mockResolvedValue(in2047)
+    // Lists leave them out.
+    api.fetchFullPlayerStats.mockImplementation(async (_, uid) => ({
+      data: { player: { uid, traits: String(uid) === '50' ? ['Dictates tempo'] : ['Curls ball'] } },
+    }))
+    await open()
+    const lists = () => wrapper.findAll('.player-traits__list').map((list) => list.text())
+    expect(lists()).toEqual(['Curls ball'])
+    await choose('Compare with', '50')
+    expect(lists()).toEqual(['Curls ball', 'Dictates tempo'])
+    // The save has no others for an earlier year.
+    await choose('Year', '2047')
+    expect(wrapper.find('.player-traits').classes()).toContain('as-of-now')
+  })
+
+  it('has no place for traits when nobody has any', async () => {
+    await open()
+    expect(wrapper.find('.player-traits').exists()).toBe(false)
+  })
+
   it('offers cheaper players for the role, and opens them on top', async () => {
     datasetPlayers.fetchSimilarPlayers.mockResolvedValue([listed(11), listed(12)])
     await open({ initialTab: 'scoutReport' })

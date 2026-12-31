@@ -158,6 +158,7 @@ describe('playersToCsv', () => {
           hairColour: 'Black',
           hairLength: 'Short',
         },
+        traits: ['Curls ball', "Arrives late in opponents' area", 'Will retire at top'],
         firstTeamStats: statLine({ minutes: 450, starts: 4, subs: 2, rated: 5, ratingSum: 330 }),
       }),
       samplePlayer({
@@ -270,6 +271,7 @@ describe('save-only columns', () => {
       'First Team Minutes',
       'First Team Apps',
       'First Team Rating',
+      'Traits',
     ])
     expect(CSV_HEADERS.slice(-SAVE_ONLY_HEADERS.length)).toEqual(SAVE_ONLY_HEADERS)
   })

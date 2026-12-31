@@ -90,8 +90,8 @@ const IDENTITY_HEADERS = [
 // flags, contract term, condition, sharpness, the club team, the club join date, the
 // player's other nations, for a player on loan the parent club and the loan's end, what the
 // player looks like (for generated card images), how well known the player and the club are
-// (1-10000), and for who also played for reserve or youth teams
-// the season without those. Go parses them into fields of their own (the last three stay text), never
+// (1-10000), for who also played for reserve or youth teams
+// the season without those, and the player traits. Go parses them into fields of their own (the first-team ones stay text), never
 // into the attributes that feed ratings. [header, read(player)]
 const SAVE_ONLY_COLUMNS = [
   ['CA', (p) => (p.ca > 0 ? p.ca : undefined)],
@@ -130,6 +130,7 @@ const SAVE_ONLY_COLUMNS = [
   ['First Team Minutes', (p) => p.firstTeamStats?.minutes],
   ['First Team Apps', (p) => p.firstTeamStats && p.firstTeamStats.starts + p.firstTeamStats.subs],
   ['First Team Rating', (p) => p.firstTeamStats && averageRatingCell(p.firstTeamStats)],
+  ['Traits', (p) => p.traits?.join(', ')],
 ]
 /**
  * The Second Nations cell: each other nation's FIFA code, or its name when it has none,

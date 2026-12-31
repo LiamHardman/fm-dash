@@ -47,6 +47,7 @@ type Player struct {
 	byteNums        [firstShortNum]uint8
 	AttributeMasked bool
 	Appearance      Appearance // served by /api/player-images only, as labels
+	Traits          Traits
 
 	Attributes              rawStore
 	NumericAttributes       intStore
@@ -134,6 +135,8 @@ type PlayerFields struct {
 	Interest       string `json:"interest,omitempty"`
 	// Appearance is served by /api/player-images only, as labels.
 	Appearance Appearance `json:"-"`
+	// Traits are served with the player's details, as labels. Player lists leave them out.
+	Traits Traits `json:"traits,omitzero"`
 }
 
 // ---- shared text ----
@@ -534,7 +537,7 @@ func newPlayer(f PlayerFields) Player {
 
 // setFields packs all of f but its per-player data into p.
 func (p *Player) setFields(f *PlayerFields) {
-	p.UID, p.Name, p.AttributeMasked, p.Appearance = f.UID, f.Name, f.AttributeMasked, f.Appearance
+	p.UID, p.Name, p.AttributeMasked, p.Appearance, p.Traits = f.UID, f.Name, f.AttributeMasked, f.Appearance, f.Traits
 	p.TransferValueAmount, p.WageAmount = f.TransferValueAmount, f.WageAmount
 	p.club = share(sharedClub{f.Club, f.Division, f.BasedIn, f.ClubReputation})
 	p.nation = share(sharedNation{f.Nationality, f.NationalityISO, f.NationalityFIFACode})
@@ -580,7 +583,7 @@ func (p *Player) setFields(f *PlayerFields) {
 func (p *Player) fields(f *PlayerFields) {
 	club, nation, character, loan := p.club.value(), p.nation.value(), p.character.value(), p.loan.value()
 	*f = PlayerFields{
-		UID: p.UID, Name: p.Name, AttributeMasked: p.AttributeMasked, Appearance: p.Appearance,
+		UID: p.UID, Name: p.Name, AttributeMasked: p.AttributeMasked, Appearance: p.Appearance, Traits: p.Traits,
 		TransferValueAmount: p.TransferValueAmount, WageAmount: p.WageAmount,
 		Club: club.name, Division: club.division, BasedIn: club.basedIn, ClubReputation: club.reputation,
 		Nationality: nation.name, NationalityISO: nation.iso, NationalityFIFACode: nation.fifa,

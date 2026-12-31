@@ -46,6 +46,7 @@ function buildGameDb({
   closing = true,
   flags = 0,
   teamId = 0xffffffff,
+  traits = [],
 } = {}) {
   const poolBytes = pools(['Ana', 'Bruno'], ['Silva', 'Costa'], ['Brunão'])
   const w = new Writer(poolBytes.length + 64 + 400)
@@ -77,6 +78,13 @@ function buildGameDb({
   // person block: legal name length 0 -> birth = blockStart + 19
   const birth = R + 160
   const block = birth - 19
+  for (const half of [0, 1]) {
+    const bits = traits.filter((bit) => bit >> 5 === half)
+    w.u32(
+      block - 8 + 4 * half,
+      bits.reduce((word, bit) => (word | (1 << (bit & 31))) >>> 0, 0)
+    )
+  }
   w.u32(block, 1) // first name "Bruno"
   w.u32(block + 5, 1) // surname "Costa"
   w.u32(block + 10, commonName)
@@ -162,6 +170,19 @@ describe('parseGameDb gender filter', () => {
   }
 
   // The synthetic player has no club, so these also cover free agents.
+  it('reads traits from both halves of their bits, without those of unknown meaning', () => {
+    const traitsOf = (traits) =>
+      parseGameDb(buildGameDb({ traits }).gameDb, '2036-07-01').players[0].traits
+    expect(traitsOf([0, 11, 31, 35, 48, 53, 63])).toEqual([
+      'Runs with ball down left',
+      'Curls ball',
+      "Arrives late in opponents' area",
+      'Tries tricks',
+      'Will retire at top',
+    ])
+    expect(traitsOf([])).toEqual([])
+  })
+
   it('reads gender from the person flags', () => {
     expect(parse({ flags: 0x22 }).players[0].gender).toBe(MALE)
     expect(parse({ flags: FEMALE_FLAGS }).players[0].gender).toBe(FEMALE)

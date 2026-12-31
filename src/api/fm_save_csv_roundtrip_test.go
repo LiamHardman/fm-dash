@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"slices"
 	"strconv"
 	"testing"
 )
@@ -81,6 +82,9 @@ func TestFMSaveExportCSVRoundTrip(t *testing.T) {
 	}
 	if got := keeper.Appearance.labels(); got != (AppearanceLabels{Gender: "Male"}) {
 		t.Errorf("appearance without the columns filled: got %+v", got)
+	}
+	if got := outfield.Traits.labels(); !slices.Equal(got, []string{"Curls ball", "Arrives late in opponents' area", "Will retire at top"}) || keeper.Traits != 0 {
+		t.Errorf("traits: got %v / %v", got, keeper.Traits.labels())
 	}
 	if outfield.UID != 2002330039 {
 		t.Errorf("UID: got %d", outfield.UID)

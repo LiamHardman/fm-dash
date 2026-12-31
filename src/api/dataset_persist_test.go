@@ -583,6 +583,8 @@ func TestStoredPlayerCoversEveryField(t *testing.T) {
 			f, name := v.Field(i), v.Type().Field(i).Name
 			switch {
 			case stores[name]:
+			case name == "Traits":
+				f.SetUint(1<<63 | 1<<40 | 5) // more than an int64 holds
 			case name == "Appearance":
 				f.SetInt(int64(1000 + i))
 			case f.Kind() == reflect.String:

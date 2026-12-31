@@ -50,7 +50,8 @@
                 @update:model-value="details.selectRole"
             />
         </component>
-        <div v-if="$slots.default" class="attribute-columns__below">
+        <div v-if="$slots.default || hasTraits" class="attribute-columns__below">
+            <PlayerTraits v-if="hasTraits" :details="details" class="attribute-columns__traits" />
             <slot />
         </div>
     </div>
@@ -69,6 +70,7 @@ import {
 } from '../../utils/attributeInfo'
 import { parseRole } from '../../utils/playerRoles'
 import AttributeRow from './AttributeRow.vue'
+import PlayerTraits from './PlayerTraits.vue'
 import RolesList from './RolesList.vue'
 
 const props = defineProps({
@@ -86,6 +88,7 @@ const PHASE_ROLES_SHOWN = 6
 const uiStore = useUiStore()
 const player = computed(() => props.details.player)
 const opponent = computed(() => props.details.opponent)
+const hasTraits = computed(() => [player.value, opponent.value].some((p) => p?.traits?.length > 0))
 const roleName = computed(() => parseRole(props.details.role).name)
 
 const columns = computed(() =>
@@ -134,6 +137,14 @@ function numberOf({ attributes, numericAttributes }, key) {
     // Physical and the roles are cells of their own.
     &__last {
         display: contents;
+    }
+
+    &__below {
+        grid-column: 1 / -1;
+    }
+
+    &__traits:not(:last-child) {
+        margin-bottom: 14px;
     }
 
     &--wide {

@@ -1,12 +1,13 @@
 // Decoding a player's person block: names, birth date, nations and personality.
 // The block is found by its eight-byte personality run.
 // Translated from fm27-scout-code (MIT, Copyright (c) 2026 FM27 Scout contributors),
-// crates/fm27-core/src/persons.rs. Traits and home-grown club names are not ported
+// crates/fm27-core/src/persons.rs. Home-grown club names are not ported
 // (FM-Dash's export has no column for them). See ./THIRD_PARTY.md.
 
 import { readAppearance } from './appearance.js'
 import { decodeUtf8, MISSING_U32, readU8, readU16, readU32 } from './bytes.js'
 import { ageAt, decodeDate, EARLIEST_YEAR, PersonLayout as P } from './layout.js'
+import { readTraits } from './traits.js'
 
 const SECOND_NATION_KEY = (P.SECOND_NATION_PAIR[1] << 8) | P.SECOND_NATION_PAIR[0]
 
@@ -144,6 +145,7 @@ export class PersonDecoder {
       secondNationIds,
       personality,
       appearance: readAppearance(gameDb, birthOffset),
+      traits: readTraits(gameDb, blockStart),
     }
   }
 }

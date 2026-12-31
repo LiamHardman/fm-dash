@@ -72,7 +72,7 @@ An upload answers before the dataset has been stored. Poll `/api/dataset-status/
 | GET | `/api/similar-players/{datasetId}?role=&minScore=&maxAge=&minMinutes=&club=&uid=` | The eight cheapest players rated at least `minScore` in a role. `club` and `uid` are left out |
 | GET | `/api/world-xi/{datasetId}?by=` | Everyone who can be in the World XI, whatever the formation, by `overall` or `performance` (first-team regulars of the top five leagues, without their matches for reserve and youth teams), with the averages of their leagues |
 | GET | `/api/players/{datasetId}` | All players (see below). For scripts and exports: no page loads it |
-| GET | `/api/fullplayerstats/{datasetId}/{playerUid}` | Every attribute and statistic of one player. For FM27 saves it includes `outOfPossessionRoles`, which player lists leave out |
+| GET | `/api/fullplayerstats/{datasetId}/{playerUid}` | Every attribute and statistic of one player. For FM27 saves it includes `outOfPossessionRoles` and `traits`, which player lists leave out |
 | GET | `/api/search/{datasetId}?q=` | Search clubs, leagues, nations and players (with their `uid`), in that order: names by best match, players by highest overall, at most 100 of each |
 | GET | `/api/leagues/{datasetId}` | Divisions with team counts and ratings |
 | GET | `/api/top-leagues/{datasetId}` | The top five leagues (see below), best first: `leagues` of `{name, country}`, where `country` is only there for leagues that may share their name |

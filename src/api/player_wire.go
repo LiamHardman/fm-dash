@@ -27,7 +27,7 @@ const (
 )
 
 // wireNums are the Player numbers StoredPlayer.ints carries, in order, before the Appearance,
-// the player's reputation and the club's. Only ever append, after those: Datasets stored with fewer still read, leaving the
+// the player's reputation, the club's and the Traits. Only ever append, after those: Datasets stored with fewer still read, leaving the
 // rest 0.
 var wireNums = [...]playerNum{numPAC, numSHO, numPAS, numDRI, numDEF, numPHY, numGK, numDIV, numHAN, numREF,
 	numKIC, numSPD, numPOS, numOverall, numTotalStats, numMBR, numCA, numSaveCA, numPA,
@@ -198,7 +198,7 @@ func (e *wireEncoder) record(p *Player) *pb.StoredPlayer {
 	for _, n := range wireNums {
 		r.Ints = append(r.Ints, int64(p.num(n)))
 	}
-	r.Ints = append(r.Ints, int64(p.Appearance), int64(p.Reputation()), int64(club.reputation))
+	r.Ints = append(r.Ints, int64(p.Appearance), int64(p.Reputation()), int64(club.reputation), int64(p.Traits))
 	r.BestRoleOverall, r.TransferValueAmount, r.WageAmount, r.Inf = p.BestRoleOverall(), p.TransferValueAmount, p.WageAmount, p.Inf()
 	r.ContractEnd = p.ContractEnd()
 	r.ClubJoinDate, r.SecondNationalities = p.ClubJoinDate(), p.SecondNationalities()
@@ -622,6 +622,8 @@ func (d *wireDecoder) player(r *pb.StoredPlayer, p *Player) error {
 			p.Appearance = Appearance(x)
 		case i == len(wireNums)+1:
 			p.setNum(numReputation, int(x))
+		case i == len(wireNums)+3:
+			p.Traits = Traits(x)
 		}
 	}
 

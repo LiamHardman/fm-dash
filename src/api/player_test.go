@@ -12,9 +12,10 @@ import (
 
 // TestPlayerStaysSmall: a Dataset holds hundreds of thousands of these. A field that repeats
 // between players, is rarely set or is a small number belongs in one of player.go's packed forms.
+// Traits are not packed: up to a third of the players have some, so wideNums would take more.
 func TestPlayerStaysSmall(t *testing.T) {
-	if size := unsafe.Sizeof(Player{}); size > 600 {
-		t.Errorf("Player takes %d bytes, over the limit of 600", size)
+	if size := unsafe.Sizeof(Player{}); size > 608 {
+		t.Errorf("Player takes %d bytes, over the limit of 608", size)
 	}
 }
 
