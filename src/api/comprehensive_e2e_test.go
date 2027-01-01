@@ -262,7 +262,7 @@ func uploadE2ETestData(t *testing.T, testHTML, backendName string) string {
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	w := httptest.NewRecorder()
 
-	uploadHandler(w, req)
+	uploadAndWait(t, w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("Upload failed with %s backend. Status: %d", backendName, w.Code)

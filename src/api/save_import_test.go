@@ -17,7 +17,8 @@ func saveImportCSV(rows ...string) string {
 	return saveImportCSVHeader + strings.Join(rows, "\n") + "\n"
 }
 
-// postSaveImportUpload posts csv to uploadHandler with the given extra form fields.
+// postSaveImportUpload posts csv to uploadHandler with the given extra form fields, and waits for
+// the background work of the upload.
 func postSaveImportUpload(t *testing.T, filename, csv string, fields map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
 	var body bytes.Buffer
@@ -40,7 +41,7 @@ func postSaveImportUpload(t *testing.T, filename, csv string, fields map[string]
 	req := httptest.NewRequest(http.MethodPost, "/api/upload", &body)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	recorder := httptest.NewRecorder()
-	uploadHandler(recorder, req)
+	uploadAndWait(t, recorder, req)
 	return recorder
 }
 

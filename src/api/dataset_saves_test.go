@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,18 @@ func datasetStatus(t *testing.T, id string) (int, string) {
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
 	return rec.Code, body.Status
+}
+
+// uploadAndWait serves an upload and waits for the work that goes on after the answer (completeUpload).
+// Left running, it would use the globals (caches, storage) that the next test replaces.
+func uploadAndWait(t *testing.T, w http.ResponseWriter, r *http.Request) {
+	t.Helper()
+	uploadHandler(w, r)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if pending := datasetSaves.wait(ctx); pending > 0 {
+		t.Fatalf("%d uploads are still being saved", pending)
+	}
 }
 
 func uploadForStatus(t *testing.T, seed uint64) string {

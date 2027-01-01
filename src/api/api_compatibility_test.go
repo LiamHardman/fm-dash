@@ -133,7 +133,7 @@ func testUploadEndpoint(ctx context.Context, t *testing.T, useProtobuf bool) {
 	w := httptest.NewRecorder()
 
 	// Call handler
-	uploadHandler(w, req)
+	uploadAndWait(t, w, req)
 
 	// Check response status
 	if w.Code != http.StatusOK {

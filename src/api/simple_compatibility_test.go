@@ -249,7 +249,7 @@ func testSimpleUpload(ctx context.Context, t *testing.T, useProtobuf bool) strin
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	w := httptest.NewRecorder()
 
-	uploadHandler(w, req)
+	uploadAndWait(t, w, req)
 
 	if w.Code != http.StatusOK {
 		logError(ctx, "Upload request failed", "error", fmt.Sprintf("status %d", w.Code),
@@ -431,7 +431,7 @@ func testHTMLUploadWithData(ctx context.Context, t *testing.T, testHTML []byte, 
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	w := httptest.NewRecorder()
 
-	uploadHandler(w, req)
+	uploadAndWait(t, w, req)
 
 	if w.Code != http.StatusOK {
 		logError(ctx, "HTML upload request failed", "error", fmt.Sprintf("status %d", w.Code),
