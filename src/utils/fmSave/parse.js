@@ -26,7 +26,7 @@ import {
   storedAttributeIndex,
 } from './layout.js'
 import { resolveClubLeagues } from './leagues.js'
-import { readLeagueTables } from './leagueTables.js'
+import { decodeLeagueTables, readLeagueSections } from './leagueTables.js'
 import { readMetadata } from './metadata.js'
 import { NamePools } from './names.js'
 import { NationIndex } from './nations.js'
@@ -65,6 +65,9 @@ export async function parseSave(source, onProgress = () => {}, { onSquad, topPer
   const markInjuries = (players) => {
     if (injured) for (const player of players) player.injured = injured.has(player.pindex)
   }
+  onProgress({ stage: 'tables' })
+  const tableWarnings = []
+  const leagueSections = await attemptLeagueSections(save, tableWarnings)
   const result = parseGameDb(
     gameDb,
     clock,
@@ -75,14 +78,13 @@ export async function parseSave(source, onProgress = () => {}, { onSquad, topPer
         markInjuries(squad)
         onSquad(squad, clubs, { ...metadata, saveName: save.saveName })
       }),
-    topPercent
+    topPercent,
+    leagueSections
   )
   markInjuries(result.players)
-  result.report.warnings.push(...injuryWarnings)
+  result.report.warnings.push(...injuryWarnings, ...tableWarnings)
   // Drop game_db (~227 MB) before the stats frame (~73 MB) is decompressed.
   gameDb = undefined
-  onProgress({ stage: 'tables' })
-  const leagueTables = await attemptLeagueTables(save, result, result.report.warnings)
   onProgress({ stage: 'stats' })
   Object.assign(
     result.report,
@@ -92,7 +94,6 @@ export async function parseSave(source, onProgress = () => {}, { onSquad, topPer
     save,
     metadata: { ...metadata, saveName: save.saveName },
     ...result,
-    leagueTables,
     report: { ...result.report, elapsedMs: Math.round(performance.now() - started) },
   }
 }
@@ -106,14 +107,13 @@ export async function attachInjuries(save, players, clock, warnings) {
   if (injured) for (const player of players) player.injured = injured.has(player.pindex)
 }
 
-/** The active leagues' tables; none, and a warning, when they can't be read. */
-async function attemptLeagueTables(save, { clubs, nations }, warnings) {
-  if (!clubs) return [] // its own warning says so
+/** What the league tables are decoded from, or undefined (and a warning) when unreadable. */
+async function attemptLeagueSections(save, warnings) {
   try {
-    return await readLeagueTables(save, clubs, nations, warnings)
+    return await readLeagueSections(save)
   } catch (error) {
     warnings.push(`league tables unavailable: ${error.message}`)
-    return []
+    return undefined
   }
 }
 
@@ -177,6 +177,9 @@ export async function attachSeasonStats(save, players, clubs, warnings, onProgre
  * With a topPercent under 100, only that share of the players is decoded: those of highest
  * potential ability, and the managed club's whatever theirs is, on loan or not. The app hides
  * potential unless asked to show it, so it calls them the best players and no more.
+ *
+ * With leagueSections (readLeagueSections), the active leagues' tables are decoded too, and give
+ * a Division to clubs that have played no league match yet.
  */
 export function parseGameDb(
   gameDb,
@@ -184,7 +187,8 @@ export function parseGameDb(
   onProgress = () => {},
   managedClubUniqueId = undefined,
   onSquad = undefined,
-  topPercent = 100
+  topPercent = 100,
+  leagueSections = undefined
 ) {
   const warnings = []
   onProgress({ stage: 'names' })
@@ -211,10 +215,27 @@ export function parseGameDb(
     for (const club of clubs.clubs) club.reputation = reputations.get(club.uid)
     if (reputations.size === 0) warnings.push('club reputations unavailable')
   }
+  let leagueTables = []
+  let leagueByClub
+  if (clubs && leagueSections) {
+    try {
+      const decoded = decodeLeagueTables(leagueSections, clubs, nations, warnings)
+      leagueTables = decoded.leagues
+      leagueByClub = decoded.leagueByClub
+    } catch (error) {
+      warnings.push(`league tables unavailable: ${error.message}`)
+    }
+  }
   let division = { divisionClubs: 0, divisionMs: 0 }
   if (clubs) {
     try {
-      const { divisionClubs, divisionMs } = resolveClubLeagues(gameDb, clubs, nations, clock)
+      const { divisionClubs, divisionMs } = resolveClubLeagues(
+        gameDb,
+        clubs,
+        nations,
+        clock,
+        leagueByClub
+      )
       division = { divisionClubs, divisionMs }
     } catch (error) {
       warnings.push(`club leagues unavailable: ${error.message}`)
@@ -426,7 +447,7 @@ export function parseGameDb(
   return {
     players,
     clubs, // the ClubIndex (undefined when unreadable), for the managed-club lookup
-    nations, // the NationIndex, for the league tables
+    leagueTables, // the active leagues' (decodeLeagueTables); none when unreadable
     report: {
       players: players.length,
       markerless: index.markerless,

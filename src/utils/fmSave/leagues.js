@@ -4,8 +4,9 @@
 //
 // The save stores no competition names; they come from the bundled table keyed on the
 // editor database id. A club's league comes from the match log (FM-Dash's own decode; see
-// scanMatchLogLeagues), else - for the top division of seven nations - from the same
-// competition id appearing in all three season windows of the club record. Other clubs
+// scanMatchLogLeagues), else from the active leagues' tables (leagueTables.js), which a new
+// career has before its first match, else - for the top division of seven nations - from the
+// same competition id appearing in all three season windows of the club record. Other clubs
 // keep no league rather than a guessed one.
 
 import { byteSearcher, MISSING_U32, readU16, readU32 } from './bytes.js'
@@ -406,17 +407,28 @@ export function divisionName(competition) {
 
 /**
  * Set `leagueName` (and `leagueCompetition`, with its `reputation`) on every club whose league can be derived:
- * the match-log scan first, else the three-window top-division rule, else nothing.
+ * the match-log scan first, else the league tables, else the three-window top-division rule,
+ * else nothing.
  * @param {import('./clubs.js').ClubIndex} clubs
  * @param {import('./nations.js').NationIndex} nations
  * @param {string} clock the game date, YYYY-MM-DD
+ * @param {Map<number, number>} [leagueByClub] club uid -> league database id, from the tables
  * @param {Array} [competitions] the competition index (read from game_db when omitted)
  * @returns {{competitions: Array, divisionClubs: number, divisionMs: number}}
  */
-export function resolveClubLeagues(gameDb, clubs, nations, clock, competitions) {
+export function resolveClubLeagues(
+  gameDb,
+  clubs,
+  nations,
+  clock,
+  leagueByClub = new Map(),
+  competitions = readCompetitions(gameDb)
+) {
   const started = performance.now()
-  competitions ??= readCompetitions(gameDb)
   const competitionsById = new Map(competitions.map((c) => [c.id, c]))
+  const competitionsByDatabaseId = new Map(
+    competitions.filter((c) => c.databaseId !== undefined).map((c) => [c.databaseId, c])
+  )
   const gameYear = Number(clock.slice(0, 4))
   const fromLog = scanMatchLogLeagues(gameDb, clubs, competitionsById, gameYear)
 
@@ -424,7 +436,7 @@ export function resolveClubLeagues(gameDb, clubs, nations, clock, competitions) 
   const reputations = new Map() // competition id -> readReputation
   let divisionClubs = 0
   for (const club of clubs.clubs) {
-    let league = fromLog.get(club.uid)
+    let league = fromLog.get(club.uid) ?? competitionsByDatabaseId.get(leagueByClub.get(club.uid))
     if (!league) {
       const nationDatabaseId = nations.databaseIdFor(club.nationId)
       if (nationDatabaseId !== undefined && !topLeagueByNation.has(nationDatabaseId)) {

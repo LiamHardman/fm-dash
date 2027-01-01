@@ -172,13 +172,30 @@ describe('resolveClubLeagues', () => {
     clubs.recordSpans.set(2, { recordStart, recordEnd: recordStart + 1500 })
     clubs.recordSpans.set(3, { recordStart: 100, recordEnd: 1600 })
 
-    const report = resolveClubLeagues(gameDb, clubs, nations, '2039-08-08', COMPETITIONS)
+    const report = resolveClubLeagues(gameDb, clubs, nations, '2039-08-08', undefined, COMPETITIONS)
     const [one, two, three] = clubs.clubs
     expect(one.leagueName).toBe('Série B')
     expect(one.leagueCompetition.databaseId).toBe(107191)
     expect(two.leagueName).toBe('Premier League')
     expect(three.leagueName).toBeUndefined()
     expect(report.divisionClubs).toBe(2)
+  })
+
+  it('takes the league from the tables for clubs without a logged match', () => {
+    const gameDb = gameDbOf(...twice({ day: 10, year: 2039, team: 10, competition: 101 }))
+    const clubs = clubIndex({ 1: {}, 2: {}, 3: {}, 4: {} })
+    const leagueByClub = new Map([
+      [1, 102423], // the log goes first
+      [2, 102423],
+      [3, 999999], // not in the competition index
+    ])
+    resolveClubLeagues(gameDb, clubs, nations, '2039-08-08', leagueByClub, COMPETITIONS)
+    expect(clubs.clubs.map((club) => club.leagueName)).toEqual([
+      'Série B',
+      'Série A',
+      undefined,
+      undefined,
+    ])
   })
 })
 

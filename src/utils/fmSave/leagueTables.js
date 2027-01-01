@@ -164,17 +164,35 @@ const mostCommon = (values) => {
 }
 
 /**
- * The current tables of the active leagues.
+ * The sections that decodeLeagueTables needs, a few MB in all. They are read apart from it because
+ * the clubs' Divisions, which are resolved in the middle of decoding game_db, use the tables.
  * @param {import('./container.js').SaveFile} save
+ * @returns {Promise<{summary: Uint8Array, sections: Array<{id: number, bytes: Uint8Array}>}>}
+ */
+export async function readLeagueSections(save) {
+  const summary = await save.readSection('save_game_summary')
+  const sections = []
+  for (const entry of save.groupEntries('rgman')) {
+    const id = Number(COMPETITION_SECTION.exec(entry.name)?.[1])
+    if (isLeagueName(COMPETITION_NAMES[id]))
+      sections.push({ id, bytes: await save.readEntry(entry) })
+  }
+  return { summary, sections }
+}
+
+/**
+ * The current tables of the active leagues.
+ * @param {Awaited<ReturnType<typeof readLeagueSections>>} leagueSections
  * @param {import('./clubs.js').ClubIndex} clubs
  * @param {import('./nations.js').NationIndex} nations
  * @param {string[]} warnings
- * @returns {Promise<object[]>} for each league `{id, name, country, women?, phases}`. A phase is a
- *   list of tables, a table a list of `{club, reserves?, all, home, away}` from the top down, and
- *   the last three are readRecord's.
+ * @returns {{leagues: object[], leagueByClub: Map<number, number>}} for each league
+ *   `{id, name, country, women?, phases}`. A phase is a list of tables, a table a list of
+ *   `{club, reserves?, all, home, away}` from the top down, and the last three are readRecord's.
+ *   leagueByClub has the league's database id for each club (uid) whose first team is in one.
  */
-export async function readLeagueTables(save, clubs, nations, warnings) {
-  const active = readActiveLeagues(await save.readSection('save_game_summary'))
+export function decodeLeagueTables({ summary, sections }, clubs, nations, warnings) {
+  const active = readActiveLeagues(summary)
   if (!active) throw new Error('the list of active leagues is unreadable')
 
   const teamClub = (team) => {
@@ -183,11 +201,10 @@ export async function readLeagueTables(save, clubs, nations, warnings) {
   }
   const isTeam = (team) => clubs.fieldingTeamToClub.has(team)
   const leagues = []
+  const leagueByClub = new Map()
   const rejected = []
-  for (const entry of save.groupEntries('rgman')) {
-    const id = Number(COMPETITION_SECTION.exec(entry.name)?.[1])
-    if (!isLeagueName(COMPETITION_NAMES[id])) continue
-    const phases = phasesOf(scanTables(await save.readEntry(entry), isTeam))
+  for (const { id, bytes } of sections) {
+    const phases = phasesOf(scanTables(bytes, isTeam))
     if (phases.length === 0) continue
 
     const teams = phases[0].flat().map((row) => teamClub(row.team))
@@ -202,6 +219,7 @@ export async function readLeagueTables(save, clubs, nations, warnings) {
       rejected.push(name)
       continue
     }
+    for (const { club, slot } of teams) if (slot === 0) leagueByClub.set(club.uid, id)
     leagues.push({
       id,
       name,
@@ -231,7 +249,7 @@ export async function readLeagueTables(save, clubs, nations, warnings) {
     )
   if (missing.length > 0) warnings.push(`no league table was found for ${missing.join(', ')}`)
   if (rejected.length > 0) warnings.push(`the league table of ${rejected.join(', ')} is unreadable`)
-  return leagues.map(({ nation, ...league }) => league)
+  return { leagues: leagues.map(({ nation, ...league }) => league), leagueByClub }
 }
 
 /** The document that goes up with the import, or undefined without tables. */

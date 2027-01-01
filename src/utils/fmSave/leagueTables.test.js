@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { bufferSource, SaveFile } from './container.js'
-import { phasesOf, readActiveLeagues, readLeagueTables, scanTables } from './leagueTables.js'
+import {
+  decodeLeagueTables,
+  phasesOf,
+  readActiveLeagues,
+  readLeagueSections,
+  scanTables,
+} from './leagueTables.js'
 import { buildSave } from './testing/buildSave.js'
 
 const u16 = (v) => [v & 0xff, (v >> 8) & 0xff]
@@ -117,9 +123,9 @@ describe('phasesOf', () => {
   })
 })
 
-describe('readLeagueTables', () => {
+describe('decodeLeagueTables', () => {
   const PREMIER_LEAGUE = 11
-  const club = (n, extra) => ({ shortName: `Club ${n}`, nationId: 5, gender: 0, ...extra })
+  const club = (n, extra) => ({ uid: n, shortName: `Club ${n}`, nationId: 5, gender: 0, ...extra })
   const clubsOf = (slot = 0, extra = {}) => ({
     fieldingTeamToClub: new Map(TEAMS.map(({ team }) => [team, [team, slot]])),
     clubByUid: new Map(TEAMS.map(({ team }) => [team, club(team, extra)])),
@@ -135,7 +141,8 @@ describe('readLeagueTables', () => {
     const file = buildSave([['save_game_summary', summary]], [[`comp_${PREMIER_LEAGUE}`, bytes]])
     const warnings = []
     const save = await SaveFile.open(bufferSource(file))
-    return { leagues: await readLeagueTables(save, clubs, nations, warnings), warnings }
+    const sections = await readLeagueSections(save)
+    return { ...decodeLeagueTables(sections, clubs, nations, warnings), warnings }
   }
 
   it('names the league and its clubs', async () => {
@@ -149,6 +156,16 @@ describe('readLeagueTables', () => {
       'Club 503',
       'Club 504',
     ])
+  })
+
+  it("has each club's league, for first teams only", async () => {
+    const { leagueByClub } = await read(section(table(TEAMS)))
+    expect([...leagueByClub]).toEqual(TEAMS.map(({ team }) => [team, PREMIER_LEAGUE]))
+
+    const clubs = clubsOf()
+    clubs.fieldingTeamToClub.set(504, [504, 1]) // a reserve side
+    const mixed = await read(section(table(TEAMS)), clubs)
+    expect([...mixed.leagueByClub.keys()]).toEqual([501, 502, 503])
   })
 
   it('warns about an active nation without a table', async () => {

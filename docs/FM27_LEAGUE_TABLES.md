@@ -75,6 +75,13 @@ On 46 saves of three careers, builds 27.0.0 to 27.2.1, with game dates from 2027
   be taken for a part of the season, and left out.
 - Leagues with conferences are only covered by a unit test.
 
+## Divisions before the first match
+
+A club's Division comes from its latest league match in the log. A new career has none, so until
+then it comes from the tables, which are there from the start. Only active leagues have one, so
+clubs elsewhere have no Division yet. Without this, the managed club of a new career was not
+detected, as it needs a Division.
+
 ## Implementation
 
 - `leagueTables.js` returns `{id, name, country, women?, phases}` for each league. A phase is a list
