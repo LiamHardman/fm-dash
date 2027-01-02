@@ -118,6 +118,8 @@
 
   <span v-else-if="column.name === 'interest'" :class="['interest', player.interest]">{{ interestText(player.interest) || '–' }}</span>
 
+  <span v-else-if="column.name === 'contract'" :title="player.contractEnd ? `Ends ${monthText(player.contractEnd)}` : null">{{ contractText(contractDaysOf(player)) }}</span>
+
   <span v-else-if="column.name === 'loanEnd'">{{ monthText(player.loanEnd) || '–' }}</span>
 
   <span v-else>
@@ -134,7 +136,7 @@ import { isEstimateText, WAGE_ESTIMATE_HINT } from '../../utils/currencyUtils'
 import { describeInfCode, splitInfCodes, UNCONFIRMED_INF_CODES } from '../../utils/infFlags.js'
 import { interestText } from '../../utils/interest'
 import { formatStat } from '../../utils/performanceStats'
-import { monthText } from '../../utils/playerFacts'
+import { contractDaysOf, contractText, monthText } from '../../utils/playerFacts'
 import { roleLabel } from '../../utils/playerRoles'
 import TeamLogo from '../TeamLogo.vue'
 import StatGauge from './StatGauge.vue'
@@ -195,6 +197,8 @@ export default {
       WAGE_ESTIMATE_HINT,
       splitInfCodes,
       describeInfCode,
+      contractDaysOf,
+      contractText,
       monthText,
       roleLabel,
       formatStat,

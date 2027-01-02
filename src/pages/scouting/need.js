@@ -1,6 +1,7 @@
 import { getPlayerShortPositions, getSlotExactPositions } from '../../composables/useBestXI'
 import { formatCurrency, isEstimateText } from '../../utils/currencyUtils'
 import { INTEREST_CHOICES } from '../../utils/interest'
+import { contractDaysOf, contractText, EXPIRING_DAYS } from '../../utils/playerFacts'
 import { hasNoClub } from '../../utils/playerFilter'
 import { getRoleRating } from '../../utils/roleRatings'
 import { OUTFIELD_POSITIONS } from '../performance/positions'
@@ -11,8 +12,6 @@ import { OUTFIELD_POSITIONS } from '../performance/positions'
 export const MIN_AGE = 15
 export const MAX_AGE = 50
 export const MAX_RATING = 99
-/** Contracts with fewer days left than this are worth a warning. */
-const EXPIRING_DAYS = 92
 
 export const POSITION_OPTIONS = [{ value: 'GK', label: 'Goalkeeper (GK)' }, ...OUTFIELD_POSITIONS]
 const POSITION_NAMES = Object.fromEntries(
@@ -111,17 +110,7 @@ export function wageText(player, currencySymbol) {
   return wage === null ? '–' : formatCurrency(wage, currencySymbol)
 }
 
-/** Days left on the contract. The server leaves out a zero. */
-export const contractDaysOf = (player) => player.contractDays ?? (player.contractEnd ? 0 : null)
-
 export const statOf = (player, key) => player[key] || null
-
-export function contractText(days) {
-  if (days === null) return '–'
-  if (days < EXPIRING_DAYS) return `${days} ${days === 1 ? 'day' : 'days'}`
-  if (days < 700) return `${Math.round(days / 30.4)} mo`
-  return `${Number((days / 365).toFixed(1))} yr`
-}
 
 export const surname = (name = '') => name.split(' ').slice(1).join(' ') || name
 

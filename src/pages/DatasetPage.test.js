@@ -253,6 +253,23 @@ describe('DatasetPage filters', () => {
     expect(asked().filters).not.toHaveProperty('minOverall')
   })
 
+  it('offers no contract filter without contracts in the Dataset', async () => {
+    await mountPage()
+    expect(bar().props('contractsAvailable')).toBe(false)
+  })
+
+  it('filters by the time left on the contract', async () => {
+    useDataset([player('Leaving', { contractEnd: '2050-06-30', contractDays: 120 })])
+    const contractMonths = { min: 0, max: 6 }
+    await mountPage({ recipe: encodeSearchRecipe({ contractMonths }) })
+    expect(bar().props('contractsAvailable')).toBe(true)
+    expect(asked().filters).toEqual({ contractMonths })
+
+    bar().vm.$emit('update', { contractMonths: { min: 0, max: 0 } })
+    await settle()
+    expect(asked().filters).toEqual({})
+  })
+
   it('opens a shared search', async () => {
     await mountPage({ recipe: encodeSearchRecipe({ minOverall: 80 }) })
     expect(queryPlayers).toHaveBeenCalledTimes(1)

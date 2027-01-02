@@ -67,7 +67,8 @@ import { computed, defineComponent, ref, watch } from 'vue'
 import { getPlayerShortPositions } from '../../../composables/useBestXI'
 import { isEstimateText, WAGE_ESTIMATE_HINT } from '../../../utils/currencyUtils'
 import { describeInfCode, splitInfCodes } from '../../../utils/infFlags'
-import { contractDaysOf, contractText, feeText, gapClass, signed, wageText } from '../need'
+import { contractDaysOf, contractText } from '../../../utils/playerFacts'
+import { feeText, gapClass, signed, wageText } from '../need'
 
 const PAGE = 12
 const MOST = 1000 // that the server gives

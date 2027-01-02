@@ -49,6 +49,15 @@ describe('PlayerTableCell', () => {
     expect(mountCell({}, column).text()).toBe('–')
   })
 
+  it('shows the time left on a contract, and when it ends', () => {
+    const column = { name: 'contract', field: 'contractEnd' }
+    const cell = mountCell({ contractEnd: '2050-06-30', contractDays: 365 }, column)
+    expect(cell.text()).toBe('12 mo')
+    expect(cell.find('span').attributes('title')).toBe('Ends Jun 2050')
+    expect(mountCell({ contractEnd: '2050-06-30' }, column).text()).toBe('0 days')
+    expect(mountCell({}, column).text()).toBe('–')
+  })
+
   it('dims the rings of stats but not of Overall', () => {
     const quiet = (column) => mountCell({}, column, 60).findComponent(StatGauge).props('quiet')
     expect(quiet({ name: 'PAC', isFifaStat: true })).toBe(true)

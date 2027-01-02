@@ -26,7 +26,7 @@ export const ATTRIBUTE_FIELD_PREFIX = 'attribute:'
 export const STAT_FIELD_PREFIX = 'stat:'
 
 // Stats that only some players of a save have.
-const OPTIONAL_FIELDS = new Set(['pa', 'condition', 'sharpness', 'interest'])
+const OPTIONAL_FIELDS = new Set(['pa', 'condition', 'sharpness', 'interest', 'contractEnd'])
 
 /** The value of a field that is looked up by key; undefined for the player's own fields. */
 export function keyedFieldReader(field) {

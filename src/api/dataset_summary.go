@@ -17,6 +17,7 @@ type datasetTraits struct {
 	hidden bool
 	// reputation: how well known players and clubs are, which their interest in joining is guessed from.
 	reputation bool
+	contracts  bool // the ends of contracts
 }
 
 func traitsOf(players []Player) datasetTraits {
@@ -28,7 +29,8 @@ func traitsOf(players []Player) datasetTraits {
 		t.inf = t.inf || len(infCodes(p.Inf())) > 0
 		t.hidden = t.hidden || p.HiddenCount() > 0
 		t.reputation = t.reputation || (p.Reputation() > 0 && p.ClubReputation() > 0)
-		if t.saveCA && t.pa && t.inf && t.hidden && t.reputation {
+		t.contracts = t.contracts || p.ContractEnd() != ""
+		if t.saveCA && t.pa && t.inf && t.hidden && t.reputation && t.contracts {
 			break
 		}
 	}

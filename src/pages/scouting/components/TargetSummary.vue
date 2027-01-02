@@ -27,10 +27,11 @@ import { computed, defineComponent } from 'vue'
 import { getPlayerShortPositions } from '../../../composables/useBestXI'
 import { isEstimateText } from '../../../utils/currencyUtils'
 import { INTEREST_HINT, interestText } from '../../../utils/interest'
+import { contractDaysOf, contractText } from '../../../utils/playerFacts'
 import { roleLabel } from '../../../utils/playerRoles'
 import { getBestRole } from '../../../utils/roleRatings'
 import { readStat } from '../../performance/ranking'
-import { contractDaysOf, contractText, feeText, gapClass, signed, wageText } from '../need'
+import { feeText, gapClass, signed, wageText } from '../need'
 import StatBars from './StatBars.vue'
 
 export default defineComponent({

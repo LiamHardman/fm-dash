@@ -269,6 +269,7 @@ export default {
       () => infFlagsAvailable(props.players) || Boolean(playerStore.summary?.inf)
     )
     const interestAvailable = computed(() => props.players.some(({ interest }) => interest))
+    const contractsAvailable = computed(() => props.players.some(({ contractEnd }) => contractEnd))
     // Apart, so that new trends don't make the columns anew.
     const showTrend = computed(() => Boolean(props.trends))
     const {
@@ -285,7 +286,8 @@ export default {
       showPA,
       () => props.showLoanEnd,
       showTrend,
-      interestAvailable
+      interestAvailable,
+      contractsAvailable
     )
     const getSortFieldKey = (name) =>
       allColumns.value.some((c) => c.name === name)

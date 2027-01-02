@@ -30,4 +30,27 @@ export function contractMonths({ contractEnd, contractDays }) {
   return contractEnd && contractDays >= 0 ? Math.floor(contractDays / 30.4) : null
 }
 
+/** Days left on the contract. The server leaves out a zero. */
+export const contractDaysOf = (player) => player.contractDays ?? (player.contractEnd ? 0 : null)
+
+/** Contracts with fewer days left than this are worth a warning. */
+export const EXPIRING_DAYS = 92
+
+/** The time left on a contract: "24 days", "12 mo" or "2.7 yr". */
+export function contractText(days) {
+  if (days === null) return '–'
+  if (days < EXPIRING_DAYS) return `${days} ${days === 1 ? 'day' : 'days'}`
+  if (days < 700) return `${Math.round(days / 30.4)} mo`
+  return `${Number((days / 365).toFixed(1))} yr`
+}
+
+const monthsText = (months) => (months % 12 ? `${months} mo` : `${months / 12} yr`)
+
+/** The limits of the contract filter: "up to 6 mo", "1 yr–2 yr" or "over 4 yr". 0 is no limit. */
+export function contractRangeText({ min = 0, max = 0 } = {}) {
+  if (min > 0 && max > 0) return `${monthsText(min)}–${monthsText(max)}`
+  if (min > 0) return `over ${monthsText(min)}`
+  return max > 0 ? `up to ${monthsText(max)}` : ''
+}
+
 export const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`

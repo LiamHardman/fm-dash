@@ -86,7 +86,7 @@ func queryStriker(change func(*Player)) Player {
 }
 
 func TestPlayerFilters(t *testing.T) {
-	everything := datasetTraits{saveCA: true, pa: true, inf: true, hidden: true}
+	everything := datasetTraits{saveCA: true, pa: true, inf: true, hidden: true, contracts: true}
 	able := func(p *Player) {
 		p.SetCA(120)
 		p.SetPA(150)
@@ -95,6 +95,9 @@ func TestPlayerFilters(t *testing.T) {
 		p.SetHidden("Injury Proneness", 12)
 	}
 	club := func(name string) func(*Player) { return func(p *Player) { p.SetClub(name) } }
+	contract := func(days int) func(*Player) {
+		return func(p *Player) { p.SetContractEnd("2050-06-30"); p.SetContractDays(days) }
+	}
 	value := func(text string) func(*Player) { return func(p *Player) { p.SetTransferValue(text) } }
 	for _, c := range []struct {
 		filters string
@@ -139,6 +142,17 @@ func TestPlayerFilters(t *testing.T) {
 		{`{"maxSalary":10000}`, nil, everything, false},
 		{`{"minSalary":20000,"maxSalary":20000}`, nil, everything, true},
 		{`{"minSalary":30000}`, func(p *Player) { p.WageAmount = 0 }, everything, true},
+		{`{"contractMonths":{"min":0,"max":6}}`, contract(183), everything, true},
+		{`{"contractMonths":{"min":0,"max":6}}`, contract(184), everything, false},
+		{`{"contractMonths":{"min":0,"max":6}}`, contract(0), everything, true},
+		{`{"contractMonths":{"min":0,"max":12}}`, contract(366), everything, true},
+		{`{"contractMonths":{"min":12,"max":24}}`, contract(366), everything, false},
+		{`{"contractMonths":{"min":12,"max":24}}`, contract(367), everything, true},
+		{`{"contractMonths":{"min":48,"max":0}}`, contract(1500), everything, true},
+		{`{"contractMonths":{"min":0,"max":0}}`, nil, everything, true},
+		{`{"contractMonths":{"min":0,"max":6}}`, nil, everything, false},
+		{`{"contractMonths":{"min":0,"max":6}}`, nil, datasetTraits{}, true},
+		{`{"contractMonths":{"min":0,"max":6}}`, func(p *Player) { contract(30)(p); p.SetClub("") }, everything, false},
 		{`{"minOverall":81}`, nil, everything, false},
 		{`{"minFin":15,"minLTh":4}`, nil, everything, true},
 		{`{"minLTh":5}`, nil, everything, false},
@@ -189,7 +203,7 @@ func TestSortingAndCardStatsAreTheBrowsers(t *testing.T) {
 	var fixture struct {
 		Players []struct {
 			UID                                                            int64
-			Name, Position, Age, Inf                                       string
+			Name, Position, Age, Inf, ContractEnd                          string
 			ShortPositions                                                 []string
 			PA, Overall, CardOverall                                       int
 			TransferValueAmount                                            int64
@@ -209,7 +223,7 @@ func TestSortingAndCardStatsAreTheBrowsers(t *testing.T) {
 	var players []Player
 	for _, f := range fixture.Players {
 		p := newPlayer(PlayerFields{
-			UID: f.UID, Name: f.Name, Position: f.Position, Age: f.Age, Inf: f.Inf, ShortPositions: f.ShortPositions,
+			UID: f.UID, Name: f.Name, Position: f.Position, Age: f.Age, Inf: f.Inf, ContractEnd: f.ContractEnd, ShortPositions: f.ShortPositions,
 			PA: f.PA, Overall: f.Overall, TransferValueAmount: f.TransferValueAmount,
 			PAC: f.PAC, SHO: f.SHO, PAS: f.PAS, DRI: f.DRI, DEF: f.DEF, PHY: f.PHY,
 			GK: f.GK, DIV: f.DIV, HAN: f.HAN, REF: f.REF, KIC: f.KIC, SPD: f.SPD, POS: f.POS,

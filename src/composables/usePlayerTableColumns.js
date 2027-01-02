@@ -16,6 +16,8 @@ import { HIDDEN_FIELD_PREFIX } from '../utils/playerSorting.js'
  *   loaned-out players.
  * @param interestAvailable getter/ref: some player's interest in joining is known; adds its
  *   column after the wage.
+ * @param contractsAvailable getter/ref: the end of some player's contract is known; adds the
+ *   column of the time left, after the wage.
  * @param showTrend getter/ref: adds the Progress column, whose place is before the name.
  */
 export function usePlayerTableColumns(
@@ -28,7 +30,8 @@ export function usePlayerTableColumns(
   showPA,
   showLoanEnd,
   showTrend,
-  interestAvailable
+  interestAvailable,
+  contractsAvailable
 ) {
   // Base widths in px; fillColumnWidths turns them into CSS for the columns on show.
   const nameColumn = { width: 200, style: 'overflow: hidden;' }
@@ -110,6 +113,16 @@ export function usePlayerTableColumns(
       align: 'right',
       sortField: 'wageAmount',
       ...moneyColumn,
+    },
+    contract: {
+      name: 'contract',
+      label: 'Contract',
+      tooltip: 'Time left on the contract',
+      field: 'contractEnd', // an ISO date, so it sorts as text
+      sortable: true,
+      align: 'left',
+      width: 84,
+      style: 'white-space: nowrap;',
     },
     interest: {
       name: 'interest',
@@ -333,6 +346,7 @@ export function usePlayerTableColumns(
       ...(toValue(showLoanEnd) ? [baseColumnDefinitions.loanEnd] : []),
       baseColumnDefinitions.transfer_value,
       baseColumnDefinitions.wage,
+      ...(toValue(contractsAvailable) ? [baseColumnDefinitions.contract] : []),
       ...(toValue(interestAvailable) ? [baseColumnDefinitions.interest] : []),
       baseColumnDefinitions.Overall,
     ]

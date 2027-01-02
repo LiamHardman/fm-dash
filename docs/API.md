@@ -183,6 +183,8 @@ Free agents have no fee, so a highest transfer value never leaves them out. One 
 
 `interest` (`likely`, `possible`, `doubtful` or `unlikely`) is a guess at whether the player would join that club ([TRANSFER_INTEREST.md](TRANSFER_INTEREST.md)). It is left out when unknown. The filter `minInterest` takes the lowest one wanted, and keeps players whose interest is unknown; `interest` is also a field to sort by.
 
+The filter `contractMonths` (`{"min": 0, "max": 6}`, where 0 is no limit) goes by the months left on the contract as of the in-game date: more than `min` and at most `max`. Free agents, and players whose contract is not known, never pass it. `contractEnd` is also a field to sort by.
+
 It returns `total` (how many pass), `browsable` (how many there are after `without`), `goalkeeperView`, `maxTotalStats` and `players`, in the same form as the player list.
 
 `POST /api/scouting/{datasetId}` takes the state of the Scouting page (`scoutingRequest` in `src/api/scouting.go`): the `need`, the `view` (`upgrades`, `bargains`, `wonderkids` or `free`), the `sort`, the `squad` to leave out of the market, and the `baseRating` to improve on. It returns the first `limit` players with their rating and value score in `rows`, the `total`, the `counts` of every view, the points of the `chart`, and `relaxations`: the single changes that would find someone when nobody fits. Free agents have an estimated wage here too, and players their `interest`, for the club of the `squad`; `need.interest` is the lowest one wanted.

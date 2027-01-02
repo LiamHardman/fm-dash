@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { computeSquadComposition } from '../../composables/useBestXI'
+import { contractDaysOf, contractText } from '../../utils/playerFacts'
 import {
-  contractDaysOf,
-  contractText,
   countPlayers,
   defaultNeed,
   depthNote,

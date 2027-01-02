@@ -74,6 +74,18 @@
         <p class="filter-bar__hint">Free agents count with what they are likely to ask for, shown with a ~.</p>
       </FilterPill>
 
+      <FilterPill v-if="contractsAvailable || contractSummary" label="Contract" :summary="contractSummary">
+        <h3>Time left on the contract (months)</h3>
+        <RangeFields
+          label="months left on the contract"
+          :min="contract.min"
+          :max="contract.max"
+          :choices="CONTRACT_CHOICES"
+          @change="setContract"
+        />
+        <p class="filter-bar__hint">Counted from the in-game date. Free agents are left out.</p>
+      </FilterPill>
+
       <FilterPill v-if="interestAvailable || filters.minInterest" label="Interest" :summary="interestSummary">
         <h3>Interest in joining your club</h3>
         <button
@@ -176,6 +188,7 @@ import { regionName } from '../../composables/usePlayerFilters'
 import { formatCurrency } from '../../utils/currencyUtils'
 import { debounce } from '../../utils/debounce'
 import { INTEREST_CHOICES, INTEREST_HINT } from '../../utils/interest'
+import { contractRangeText } from '../../utils/playerFacts'
 import { MAX_AGE, MIN_AGE } from '../../utils/playerFilter'
 import { roleLabel } from '../../utils/playerRoles'
 import { describeBound } from '../../utils/statCatalogue'
@@ -199,6 +212,7 @@ const props = defineProps({
   roles: { type: Array, default: () => [] },
   currencySymbol: { type: String, default: '£' },
   infAvailable: { type: Boolean, default: false },
+  contractsAvailable: { type: Boolean, default: false },
   interestAvailable: { type: Boolean, default: false },
   resultCount: { type: Number, required: true },
   totalCount: { type: Number, required: true },
@@ -225,6 +239,15 @@ const VALUE_CHOICES = [
   { label: 'Up to 5', max: 5 },
   { label: '5–20', min: 5, max: 20 },
   { label: 'Over 20', min: 20 },
+]
+
+const CONTRACT_CHOICES = [
+  { label: 'Up to 6 months', max: 6 },
+  { label: 'Up to 1 year', max: 12 },
+  { label: 'Up to 2 years', max: 24 },
+  { label: 'Up to 3 years', max: 36 },
+  { label: 'Up to 4 years', max: 48 },
+  { label: 'Over 4 years', min: 48 },
 ]
 
 const searchByName = debounce((name) => update({ name }), 150)
@@ -272,6 +295,13 @@ const salary = computed(() => ({
 }))
 const setSalary = ({ min, max }) =>
   update({ minSalary: Math.round((min || 0) * 1e3), maxSalary: Math.round((max || 0) * 1e3) })
+
+const contract = computed(() => {
+  const { min, max } = props.filters.contractMonths
+  return { min: min || null, max: max || null }
+})
+const setContract = ({ min, max }) => update({ contractMonths: { min: min || 0, max: max || 0 } })
+const contractSummary = computed(() => contractRangeText(props.filters.contractMonths))
 
 const rangeSummary = ({ min, max }, format = String) => {
   if (min !== null && max !== null) return `${format(min)}–${format(max)}`

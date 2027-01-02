@@ -27,6 +27,7 @@ export const defaultFilters = () => ({
   transferValueRangeLocal: { min: 0, max: 0, userSet: false },
   minSalary: 0,
   maxSalary: 0,
+  contractMonths: { min: 0, max: 0 }, // months left on the contract
   minInterest: null, // the lowest level of utils/interest.js
   freeAgentsOnly: false,
   hideInjured: false,
@@ -45,6 +46,7 @@ export const budgetFilters = ({ transferBudget, spareWages } = {}) => ({
 const isActive = (key, value) => {
   if (key === 'ageRange') return value.min > MIN_AGE || value.max < MAX_AGE
   if (key === 'transferValueRangeLocal') return value.userSet && (value.min > 0 || value.max > 0)
+  if (key === 'contractMonths') return value.min > 0 || value.max > 0
   if (Array.isArray(value)) return value.length > 0
   const stat = statForKey(key)
   return stat ? isBoundSet(stat, value) : Boolean(value)
@@ -65,7 +67,7 @@ function restore(key, value, fallback) {
   if (key === 'name' || key === 'role') return typeof value === 'string' ? value : undefined
   if (!value || typeof value !== 'object') return undefined
   const range = { min: number(value.min, fallback.min), max: number(value.max, fallback.max) }
-  return key === 'ageRange' ? range : { ...range, userSet: value.userSet === true }
+  return key === 'transferValueRangeLocal' ? { ...range, userSet: value.userSet === true } : range
 }
 
 const REGIONS = [

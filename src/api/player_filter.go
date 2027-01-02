@@ -129,6 +129,13 @@ func compilePlayerFilters(filters map[string]json.RawMessage, traits datasetTrai
 					add(check)
 				}
 			}
+		case "contractMonths":
+			var limits filterRange
+			if err = json.Unmarshal(raw, &limits); err == nil && traits.contracts {
+				if check := contractFilter(limits); check != nil {
+					add(check)
+				}
+			}
 		case "minInterest":
 			var name string
 			if err = json.Unmarshal(raw, &name); err == nil && interestLevelOf(name) != interestUnknown {
@@ -261,6 +268,26 @@ func rangeFilter(key string, limits filterRange) playerPredicate {
 		return (limits.Min <= 0 || value >= limits.Min) && (limits.Max <= 0 || value <= limits.Max)
 	}
 }
+
+// contractFilter is the check of the months left on a contract, or nil without limits. Nobody is
+// on both sides of a limit: "up to 12" and "from 12" share no players. Free agents, and players
+// whose contract is not known, never pass.
+func contractFilter(limits filterRange) playerPredicate {
+	if limits.Min <= 0 && limits.Max <= 0 {
+		return nil
+	}
+	return func(p *Player) bool {
+		if hasNoClub(p) || p.ContractEnd() == "" {
+			return false
+		}
+		days := p.ContractDays()
+		return (limits.Min <= 0 || days > daysOfMonths(limits.Min)) &&
+			(limits.Max <= 0 || days <= daysOfMonths(limits.Max))
+	}
+}
+
+// daysOfMonths is the most days that so many months have on average: 183 for 6, 366 for 12.
+func daysOfMonths(months float64) int { return int(math.Ceil(months * 365.25 / 12)) }
 
 // statFilter is the check of a stat's bound, or nil when the key names none or it is off.
 func statFilter(key string, limit float64, traits datasetTraits) playerPredicate {
@@ -594,6 +621,8 @@ func sortKeyReader(field string, goalkeeperView bool, overall func(*Player) int,
 		return func(p *Player) playerSortKey { return numberKey(p.TransferValueAmount) }, false
 	case "wageAmount":
 		return func(p *Player) playerSortKey { wage, _ := view.wage(p); return numberKey(wage) }, false
+	case "contractEnd": // an ISO date, so it sorts as text
+		return func(p *Player) playerSortKey { return optionalTextKey(p.ContractEnd()) }, true
 	case "interest":
 		return func(p *Player) playerSortKey { return optionalNumberKey(int(view.interest(p))) }, true
 	case "Overall":

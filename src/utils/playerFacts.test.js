@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { contractMonths, monthText, surnameOf, valueText, wageText } from './playerFacts'
+import {
+  contractMonths,
+  contractRangeText,
+  monthText,
+  surnameOf,
+  valueText,
+  wageText,
+} from './playerFacts'
 
 describe('playerFacts', () => {
+  it.each([
+    [undefined, ''],
+    [{ min: 0, max: 0 }, ''],
+    [{ min: 0, max: 6 }, 'up to 6 mo'],
+    [{ min: 12, max: 24 }, '1 yr–2 yr'],
+    [{ min: 48, max: 0 }, 'over 4 yr'],
+  ])('describes the contract limits %j', (limits, text) => {
+    expect(contractRangeText(limits)).toBe(text)
+  })
+
   it('shows money as the import had it, and nothing for none', () => {
     const value = (transferValueAmount, transfer_value) =>
       valueText({ transferValueAmount, transfer_value }, '£')

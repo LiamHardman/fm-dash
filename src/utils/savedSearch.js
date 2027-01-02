@@ -1,4 +1,5 @@
 import { interestText } from './interest.js'
+import { contractRangeText } from './playerFacts.js'
 import { MAX_AGE, MIN_AGE } from './playerFilter.js'
 import { roleLabel } from './playerRoles.js'
 import { describeBound, isBoundSet, statForKey } from './statCatalogue.js'
@@ -24,6 +25,8 @@ export function describeSavedSearch(filters) {
     result.push('Transfer value is within the selected range')
   if (filters.minSalary > 0 || (filters.maxSalary > 0 && filters.maxSalary < 100000000))
     result.push('Wage is within the selected range')
+  const contract = contractRangeText(filters.contractMonths)
+  if (contract) result.push(`Contract: ${contract} left`)
   if (interestText(filters.minInterest))
     result.push(`Interest in joining: at least ${filters.minInterest}`)
   for (const [key, value] of Object.entries(filters)) {
