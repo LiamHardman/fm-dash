@@ -25,7 +25,14 @@ describe('takeLayers', () => {
     expect(svg.textContent).toContain('SAKA')
     expect(layers.artwork).toMatchObject({ x: 0, y: 0, width: 1024, height: 1536, radius: 8 })
     expect(layers.artwork.href).toMatch(/^http.*\/art\.png$/)
-    expect(layers.portrait).toMatchObject({ x: 270, y: 250, width: 680, height: 725 })
+    expect(layers.portrait).toMatchObject({
+      x: 270,
+      y: 250,
+      width: 680,
+      height: 725,
+      left: 270,
+      right: 950,
+    })
   })
 
   it('keeps the silhouette of a player without a portrait', () => {

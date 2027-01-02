@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { FAMILY_PRESENTATIONS, resolveEdition } from './editions.mjs'
 import { cardBlob } from './export-card.mjs'
+import { prepareCardImages } from './images.mjs'
 import PlayerCard from './PlayerCard.vue'
 
 vi.mock('./export-card.mjs', () => ({ cardBlob: vi.fn(async () => 'image') }))
@@ -38,4 +39,17 @@ it('uses the master when the card is only exported, and custom artwork as it is'
   const custom = await show({ edition: 'icon', artwork: '/mine.png' })
   await custom.vm.exportCard()
   expect(artworkOf(cardBlob.mock.calls[1][0])).toBe('/mine.png')
+})
+
+it('places a portrait by its size, on the page and in the export', async () => {
+  prepareCardImages.mockImplementationOnce(async (images) => ({
+    ...images,
+    portraitSize: { width: 220, height: 276 },
+  }))
+  const widthOf = (root) =>
+    root.querySelector('[data-layer="portrait"] image').getAttribute('width')
+  const card = await show({ portrait: '/face.png' })
+  await card.vm.exportCard()
+  expect(widthOf(card.element)).toBe('720')
+  expect(widthOf(cardBlob.mock.calls[0][0])).toBe('720')
 })

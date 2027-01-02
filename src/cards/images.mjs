@@ -1,4 +1,5 @@
 const imageLoads = new Map();
+const imageSizes = new Map();
 
 /** Browser-only readiness check, cached by URL. Remote export still requires CORS. */
 export function waitForCardImage(source) {
@@ -6,7 +7,11 @@ export function waitForCardImage(source) {
   if (!imageLoads.has(source)) imageLoads.set(source, new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = async () => {
-      try { await image.decode(); resolve(source); } catch (error) { reject(error); }
+      try {
+        await image.decode();
+        imageSizes.set(source, { width: image.naturalWidth, height: image.naturalHeight });
+        resolve(source);
+      } catch (error) { reject(error); }
     };
     image.onerror = () => reject(new Error('A card image could not be loaded.'));
     image.src = source;
@@ -22,5 +27,5 @@ export async function prepareCardImages({ artwork, portrait, nation, club }) {
     waitForCardImage(nation).catch(() => ''),
     waitForCardImage(club).catch(() => ''),
   ]);
-  return { artwork: art, portrait: face, nation: flag, club: badge };
+  return { artwork: art, portrait: face, portraitSize: imageSizes.get(face), nation: flag, club: badge };
 }

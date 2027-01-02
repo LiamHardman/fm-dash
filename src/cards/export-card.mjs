@@ -74,6 +74,8 @@ export function takeLayers(svg) {
     artwork: { ...imageBox(artwork), radius: Number(artwork.dataset.radius) },
     portrait: portrait && {
       ...imageBox(portrait.querySelector('image')),
+      left: Number(portrait.dataset.left),
+      right: Number(portrait.dataset.right),
       fadeFrom: PORTRAIT_FADE.from,
       fadeEnd: PORTRAIT_FADE.end,
     },

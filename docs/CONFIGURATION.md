@@ -192,6 +192,19 @@ logos/Clubs/Normal/Normal/
 └── ...
 ```
 
+### Using or Updating a Facepack
+
+1. Take the pack's `.png` files that are named by player UID, such as `28049320.png`. Its `config.xml` is not needed.
+2. Put them directly in `FACES_DIR`, or under `faces/` in the S3 bucket (at the root of `S3_FACES_BUCKET` if you set one), replacing the ones with the same name. With the AWS CLI:
+
+   ```bash
+   aws s3 sync ./my-facepack s3://v2fmdash/faces/ --endpoint-url http://your-s3-host:9000 --exclude "*" --include "*.png"
+   ```
+
+Add `--delete` to also remove faces that the new pack does not have. There is no need to restart FM-Dash, but browsers keep a face for up to 24 hours. Leave `IMAGE_API_URL` unset: it takes priority over both.
+
+The player cards fit DF11 pictures (220x276, head and shoulders) and square pictures of the head alone without any editing.
+
 ### Configuration Examples
 
 #### Production with External CDN

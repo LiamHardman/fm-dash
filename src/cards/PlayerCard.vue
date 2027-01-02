@@ -69,6 +69,7 @@ function cardMarkup(overrides = {}) {
     artwork: images.value.artwork || props.artwork,
     ...overrides,
     portrait: images.value.portrait,
+    portraitSize: images.value.portraitSize,
     player: {
       ...props.player,
       nation: props.player.nation && { ...props.player.nation, src: images.value.nation },

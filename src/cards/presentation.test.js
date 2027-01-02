@@ -71,6 +71,25 @@ describe('card presentation regressions', () => {
     }
   })
 
+  it('enlarges DF11 pictures, from the same top, and keeps them inside the frame', () => {
+    const draw = (edition, portraitSize) => {
+      const svg = renderPlayerCard({ player: {}, edition, portrait: '/face.png', portraitSize })
+      const layer = new DOMParser()
+        .parseFromString(svg, 'image/svg+xml')
+        .querySelector('[data-layer="portrait"]')
+      const image = layer.querySelector('image')
+      const box = ['x', 'y', 'width', 'height'].map((name) => Number(image.getAttribute(name)))
+      return { box, left: Number(layer.dataset.left), right: Number(layer.dataset.right) }
+    }
+    const df11 = draw('gold', { width: 220, height: 276 })
+    expect(df11.box[0] + df11.box[2] / 2).toBe(512)
+    expect(df11.box[1]).toBe(250)
+    expect(df11.box[2] / df11.box[3]).toBeCloseTo(220 / 276)
+    expect(df11.box[2]).toBeGreaterThan(680)
+    expect(draw('icon', { width: 220, height: 276 }).right).toBe(944)
+    expect(draw('gold', { width: 250, height: 250 })).toEqual(draw('gold'))
+  })
+
   it('keeps identity marks below the stats and inside the content panel', () => {
     for (const edition of ['gold', 'icon']) {
       const svg = renderPlayerCard({

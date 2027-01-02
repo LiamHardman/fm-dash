@@ -9,6 +9,26 @@ export const CREST_EDITIONS = Object.fromEntries(['gold', 'wonderkid', 'icon'].m
 /** The portrait fades out from `from` of the way down to `end` (card units). */
 export const PORTRAIT_FADE = { from: .86, end: 975 };
 
+/** DF11 facepack pictures: every one is this size, with the head centred above shirt and shoulders. */
+const DF11_SIZE = { width: 220, height: 276 };
+// Large enough that the picture's straight sides, which cut the shoulders off, start about where the
+// portrait fades out, and small enough to show the collar. Wider than the Icon card has room for.
+const DF11_WIDTH = 720;
+const CARD_INSIDE = { left: 80, right: 944 };
+
+/** Where the portrait image goes, and the part of the card (`left` to `right`) it is clipped to. */
+function portraitPlacement(centre, mode, size) {
+  if (mode === 'photo') return { x: centre - 282, y: 300, width: 564, height: 675, left: centre - 282, right: centre + 282 };
+  if (size?.width === DF11_SIZE.width && size?.height === DF11_SIZE.height) {
+    const x = centre - DF11_WIDTH / 2;
+    return {
+      x, y: 250, width: DF11_WIDTH, height: DF11_WIDTH * DF11_SIZE.height / DF11_SIZE.width,
+      left: Math.max(x, CARD_INSIDE.left), right: Math.min(x + DF11_WIDTH, CARD_INSIDE.right),
+    };
+  }
+  return { x: centre - 340, y: 250, width: 680, height: 725, left: centre - 340, right: centre + 340 };
+}
+
 const escapeXml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]);
 const text = (x, y, value, size, attrs = '') => `<text x="${x}" y="${y}" font-size="${size}" ${attrs}>${escapeXml(value)}</text>`;
 const imageSource = source => {
@@ -72,17 +92,15 @@ function supportingInfo(player, theme) {
 // The nodes marked data-layer are drawn separately, on a worker, when a card is exported
 // (export-card.mjs). They must stay at the bottom, below everything else.
 /** Pure SVG renderer. Ratings, attribute values and positions are supplied by the host. */
-export function renderPlayerCard({ player, edition = 'squad-player', rare = false, baseEdition = 'gold', artwork, portrait, portraitMode = 'cutout', showSupportingInfo = false, idPrefix = 'crest' }) {
+export function renderPlayerCard({ player, edition = 'squad-player', rare = false, baseEdition = 'gold', artwork, portrait, portraitMode = 'cutout', portraitSize, showSupportingInfo = false, idPrefix = 'crest' }) {
   if (!player || typeof player !== 'object') throw new TypeError('player is required.');
   const appearance = resolveEdition({ edition, rare, baseEdition });
   const { theme, layout } = appearance;
   const artSource = artwork || appearance.artwork;
   // Standard artwork is centred on x=512; Icon has its own inset portrait window.
   const portraitCentre = layout.portraitCenterX ?? 512;
-  const portraitBounds = portraitMode === 'photo'
-    ? { x: portraitCentre - 282, y: 300, width: 564, height: 675 }
-    : { x: portraitCentre - 340, y: 250, width: 680, height: 725 };
-  const portraitWindow = `M${portraitBounds.x} ${portraitBounds.y}h${portraitBounds.width}V975H${portraitBounds.x}Z`;
+  const portraitBounds = portraitPlacement(portraitCentre, portraitMode, portraitSize);
+  const portraitWindow = `M${portraitBounds.left} ${portraitBounds.y}H${portraitBounds.right}V${PORTRAIT_FADE.end}H${portraitBounds.left}Z`;
 
   if (!['cutout', 'photo'].includes(portraitMode)) throw new TypeError('portraitMode must be cutout or photo.');
   if (!/^[a-zA-Z][\w-]*$/.test(idPrefix)) throw new TypeError('idPrefix must be a valid unique SVG identifier prefix.');
@@ -102,7 +120,7 @@ export function renderPlayerCard({ player, edition = 'squad-player', rare = fals
     const x = 188 + index * 130;
     return `<g aria-label="${label}: ${escapeXml(player.attributes?.[label] ?? 'not supplied')}">${text(x, layout.statLabelY, label, 35, 'text-anchor="middle" font-weight="700" letter-spacing="1"')}${text(x, layout.statValueY, player.attributes?.[label] ?? '—', 71, 'text-anchor="middle" font-weight="900"')}</g>`;
   }).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${idPrefix}-title" style="font-family:Arial,sans-serif;letter-spacing:0;fill:${theme.ink}"><title id="${idPrefix}-title">${escapeXml(title)}</title><defs><clipPath id="${idPrefix}-art-bounds"><rect width="1024" height="1536" rx="8"/></clipPath><clipPath id="${idPrefix}-portrait-window"><path d="${portraitWindow}"/></clipPath><linearGradient id="${idPrefix}-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="white"/><stop offset="${PORTRAIT_FADE.from}" stop-color="white"/><stop offset="1" stop-color="black"/></linearGradient><mask id="${idPrefix}-portrait-mask"><rect width="1024" height="${PORTRAIT_FADE.end}" fill="url(#${idPrefix}-fade)"/></mask></defs>${layout.portraitBackdrop ? `<path data-layer="backdrop" d="${layout.portraitBackdrop.d}" fill="${layout.portraitBackdrop.fill}"/>` : ''}<image data-layer="artwork" data-radius="8" href="${imageSource(artSource)}" width="1024" height="1536" clip-path="url(#${idPrefix}-art-bounds)"/>${portrait ? `<g data-layer="portrait" clip-path="url(#${idPrefix}-portrait-window)" mask="url(#${idPrefix}-portrait-mask)"><image href="${imageSource(portrait)}" x="${portraitBounds.x}" y="${portraitBounds.y}" width="${portraitBounds.width}" height="${portraitBounds.height}" preserveAspectRatio="xMidYMax meet"/></g>` : `<path d="M${portraitCentre - 110} 950v-145q0-85 110-85t110 85v145z" fill="${theme.ink}" opacity=".13"/><circle cx="${portraitCentre}" cy="615" r="74" fill="${theme.ink}" opacity=".13"/>`}<g aria-label="Rating and primary position" style="text-anchor:middle;letter-spacing:0;font-kerning:none">${text(208, 364, rating, 130, 'font-weight="900" text-anchor="middle"' + ratingOutline)}${text(208, 425, primary || '—', Math.min(55, 185 / Math.max(primary.length * .7, 1)), 'font-weight="700" text-anchor="middle"')}</g>${playerName(player.name, layout)}${stats}${identityMarks(player, theme, layout.identityY)}${renderPlaystylePlus({ id: player.playstylePlus, theme })}${positionRail(alternates, theme)}${showSupportingInfo ? supportingInfo(player, theme) : ''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${idPrefix}-title" style="font-family:Arial,sans-serif;letter-spacing:0;fill:${theme.ink}"><title id="${idPrefix}-title">${escapeXml(title)}</title><defs><clipPath id="${idPrefix}-art-bounds"><rect width="1024" height="1536" rx="8"/></clipPath><clipPath id="${idPrefix}-portrait-window"><path d="${portraitWindow}"/></clipPath><linearGradient id="${idPrefix}-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="white"/><stop offset="${PORTRAIT_FADE.from}" stop-color="white"/><stop offset="1" stop-color="black"/></linearGradient><mask id="${idPrefix}-portrait-mask"><rect width="1024" height="${PORTRAIT_FADE.end}" fill="url(#${idPrefix}-fade)"/></mask></defs>${layout.portraitBackdrop ? `<path data-layer="backdrop" d="${layout.portraitBackdrop.d}" fill="${layout.portraitBackdrop.fill}"/>` : ''}<image data-layer="artwork" data-radius="8" href="${imageSource(artSource)}" width="1024" height="1536" clip-path="url(#${idPrefix}-art-bounds)"/>${portrait ? `<g data-layer="portrait" data-left="${portraitBounds.left}" data-right="${portraitBounds.right}" clip-path="url(#${idPrefix}-portrait-window)" mask="url(#${idPrefix}-portrait-mask)"><image href="${imageSource(portrait)}" x="${portraitBounds.x}" y="${portraitBounds.y}" width="${portraitBounds.width}" height="${portraitBounds.height}" preserveAspectRatio="xMidYMax meet"/></g>` : `<path d="M${portraitCentre - 110} 950v-145q0-85 110-85t110 85v145z" fill="${theme.ink}" opacity=".13"/><circle cx="${portraitCentre}" cy="615" r="74" fill="${theme.ink}" opacity=".13"/>`}<g aria-label="Rating and primary position" style="text-anchor:middle;letter-spacing:0;font-kerning:none">${text(208, 364, rating, 130, 'font-weight="900" text-anchor="middle"' + ratingOutline)}${text(208, 425, primary || '—', Math.min(55, 185 / Math.max(primary.length * .7, 1)), 'font-weight="700" text-anchor="middle"')}</g>${playerName(player.name, layout)}${stats}${identityMarks(player, theme, layout.identityY)}${renderPlaystylePlus({ id: player.playstylePlus, theme })}${positionRail(alternates, theme)}${showSupportingInfo ? supportingInfo(player, theme) : ''}</svg>`;
 }
 
 /** Compatibility entry point for the original three-edition studies. New hosts use renderPlayerCard. */

@@ -58,7 +58,7 @@ export async function drawCard({ width, height, scale, backdrop, artwork, portra
     fade.addColorStop(1, 'transparent');
     layer.globalCompositeOperation = 'destination-in';
     layer.fillStyle = fade;
-    layer.fillRect(portrait.x, portrait.y, portrait.width, portrait.height);
+    layer.fillRect(portrait.left, portrait.y, portrait.right - portrait.left, portrait.height);
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.drawImage(layer.canvas, 0, 0);
   }
