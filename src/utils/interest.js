@@ -1,5 +1,5 @@
-// How likely a player is to join the managed club: the server's guess from the reputation and
-// ability of both, the player's nation and their time without a club (docs/TRANSFER_INTEREST.md).
+// How likely a player is to join the managed club: the server's guess from the reputation and ability
+// of both, the player's own club and nation and time without a club (docs/TRANSFER_INTEREST.md).
 // Lists have it as player.interest, for save imports only.
 
 /** Best first, by the server's names. */
@@ -11,7 +11,7 @@ export const INTEREST_LEVELS = [
 ]
 
 export const INTEREST_HINT =
-  "A guess from reputation, ability, nation and time without a club, not the game's own answer"
+  "A guess from the player's club, reputation, ability and nation, not the game's own answer"
 
 /** The choices of a filter: the lowest interest to show. The last level would leave out nobody. */
 export const INTEREST_CHOICES = INTEREST_LEVELS.slice(0, -1).map(({ value, label }, index) => ({

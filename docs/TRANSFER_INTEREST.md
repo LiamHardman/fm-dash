@@ -6,17 +6,29 @@ The Scouting page shows only players who are at least possible, unless told othe
 
 ## The rule
 
-A player starts with no reluctance. These add to it:
+A player starts with no reluctance. Up to 0.5 is likely, up to 1.8 possible, up to 3.3 doubtful, and more
+is unlikely. What adds to it depends on whether the player has a club.
+
+**Under contract**, players mostly compare the club with their own. For a player on loan that is the club
+they have the contract with, not the one they play for.
+
+| | Reluctance |
+| --- | --- |
+| Step down | 7 for each 1,000 their club's reputation is over this club's, beyond the first 600 and half of what this club is short of 6,000 |
+| ... their club can spare them | 0.3 off the step down for each point of CA below the mean of their club's best 16. Up to the age of 23 the PA counts when it is higher |
+| ... listed (the `Wnt` flag) | 3 off the step down |
+| Reputation or ability, the larger | 3 for each 1,000 the player has over the club's reputation, beyond the first 800; 0.2 for each point of CA over the mean of the club's five best players plus 10 |
+| From abroad | 3 for each 1,000 the clubs of the league are short of 6,800 on average, but never more than without a club. Nothing for who has the nationality of the club's nation or plays there |
+
+**Without a club:**
 
 | | Reluctance |
 | --- | --- |
 | Reputation | 3 for each 1,000 the player has over the club's, beyond the first 400 (1,000 when long without a club) |
 | Ability | 0.2 for each point of CA over the mean of the club's five best players less 2 |
-| Known abroad | 4 for a player from the club's nation, who does not play there, is over 300 better known now than at home, and whose world reputation is above the club's less 600 |
-| From abroad | 1.8 for each 1,000 the club's reputation is short of 8,000, unless the player has the nationality of the club's nation or plays there |
+| Known abroad | 4 for a player from the club's nation who is over 300 better known now than at home, and whose world reputation is above the club's less 600 |
+| From abroad | 1.8 for each 1,000 the club's reputation is short of 8,000, unless the player has the nationality of the club's nation |
 | Long without a club | 2 less, from 120 days on |
-
-Up to 0.5 is likely, up to 1.8 possible, up to 3.3 doubtful, and more is unlikely.
 
 The club's own players, also those out on loan, have no interest shown, and nobody has in a Dataset
 without reputations or before a club is set. A filter keeps players whose interest is not known.
@@ -32,7 +44,28 @@ before the column existed.
 
 ## How it was tested
 
-**Against the game.** In a save of January 2027 the user manages Itabaiana (Brazil, reputation 4,468,
+**Under contract, against the game.** In a save of June 2027 the user manages Hull City (Premier League,
+reputation 6,230) and told who would join. The rule before, which was the one for free agents, had 6 of
+the 15 right: it marked down everyone from abroad, and called Williams-Barnett and McAidoo likely. The
+reputation of the club they have the contract with tells them all apart:
+
+| Would join | Own club | | Would not | Own club |
+| --- | --- | --- | --- | --- |
+| Gabriel Wesseh | Fredrikstad 5,600 | | Andrés Cuenca (on loan) | Como 7,103 |
+| Tom Atcheson | Blackburn 5,897 | | Hákon Arnar Haraldsson | Lille 7,358 |
+| Dereck Moncada | Lugano 6,000 | | Luca Williams-Barnett (on loan) | Tottenham 7,652 |
+| Gilberto Mora | Tijuana 6,200 | | Jeanuël Belocian (on loan) | Leverkusen 7,750 |
+| Kévin Danois | Auxerre 6,250 | | Lennart Karl | Bayern 8,875 |
+| Matteo Prati (on loan) | Cagliari 6,450 | | Ryan McAidoo (on loan) | Man City 9,106 |
+| Everardo López | Toluca 6,700 | | | |
+| Harry Gray (on loan) | Leeds 6,861 | | | |
+| Luca Weinhandl | Sturm Graz 6,900 | | | |
+
+The player's own reputation does not: Mora has 7,474, more than any who refused. The new rule has all 15
+right, in that save and in one of seven months before. The numbers were chosen with these players, so they
+do not test it; the transfers below do.
+
+**Without a club, against the game.** In a save of January 2027 the user manages Itabaiana (Brazil, reputation 4,468,
 five best players at CA 96) and listed who was "Persuadable" in the game, best first. The 30 players of
 that screenshot are all free agents from Brazil, and:
 
@@ -71,25 +104,34 @@ Being missing from the screenshot does not mean a player refuses: Jael and Leand
 The save dates a field of some free agents with the day itself. That is not interest either: the field had
 that date for Togni, Andrada and Person, and not for Leandrinho.
 
-**Against transfers.** The numbers were fitted on who changed clubs between two saves of a career, May to
-August, and rounded: a Man City save (2028) and a Bulgarian one (2050). Players count when they are at
-most 5 CA under the mean of the 16 best at the club they joined. The others are random players who are
-as good.
+**Against transfers.** Who changed clubs between two saves of a career: Hull City (November 2026 to June
+2027), Man City (May to August 2028) and a Bulgarian one (May to August 2050). Players count when they are
+at most 5 CA under the mean of the 16 best at the club they joined.
 
-| | Players | Likely | Possible | Doubtful | Unlikely |
-| --- | --- | --- | --- | --- | --- |
-| 2028, joined from a club | 1,471 | 61% | 17% | 9% | 14% |
-| others | 6,176 | 3% | 3% | 4% | 90% |
-| 2050, joined from a club | 2,644 | 80% | 12% | 4% | 4% |
-| others | 10,722 | 2% | 1% | 3% | 94% |
+- Above a reputation of 5,500, few joined a club over 800 below their own. Those who did were 26 to 32
+  years old (medians), 8 to 18 CA under the best 16 of their own club, and up to 7% were 21 or younger.
+- Of the players who joined, the share that is at least possible, by the reputation of the club they joined,
+  before and after the change:
 
-The rule tells those who joined from the others with an AUC of 0.95 and 0.98. Reputation alone, which was
-the rule before, has 0.69 and 0.74.
+| Club joined | Hull City | Man City | Bulgaria |
+| --- | --- | --- | --- |
+| 3,000 to 4,300 | 70% to 90% | 76% to 84% | 87% to 93% |
+| 4,300 to 5,300 | 73% to 94% | 77% to 81% | 85% to 91% |
+| 5,300 to 6,000 | 76% to 86% | 65% to 67% | 94% to 94% |
+| 6,000 to 7,000 | 71% to 93% | 63% to 78% | 75% to 89% |
+| over 7,000 | 93% to 93% | 97% to 98% | 93% to 90% |
+
+- Telling players who joined from others just as good, all of the club's own nation, the rule before had an
+  AUC of 0.41 to 0.59 (0.5 is a coin toss). Now it is 0.51 to 0.60.
+- With players from abroad among the others the rule before told them apart better at clubs over 5,300 (an
+  AUC of 0.77 against 0.68 for Man City, 6,000 to 7,000). That is mostly where clubs look for players, not who
+  would join, which the answers for Hull City show.
 
 ## Limits
 
-- "Likely" is not a promise. Few answers from the game are known, all of them of one club.
+- "Likely" is not a promise. Few answers from the game are known, of two clubs.
 - It knows nothing of promised playing time, rival offers, favoured clubs or where a player wants to live.
 - Who joined also depends on whom the clubs wanted, so part of the nation's weight is where clubs look.
-- None of those answers is of a player under contract.
+- The answers of players under contract are all for one Premier League club. Weak leagues and small clubs
+  have only the transfers to go by.
 - For clubs of a reputation over 7,000 most good players are at least possible, so it says less there.

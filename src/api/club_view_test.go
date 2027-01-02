@@ -18,7 +18,7 @@ func known(p Player, club string, clubReputation, reputation int) Player {
 }
 
 // joiners is a market around "Home", a club of reputation 4000. Without a club, 1 to 4 are likely,
-// possible, doubtful and unlikely to join; 5 is as 2, with a contract at Lazio.
+// possible, doubtful and unlikely to join; 5 is possible too, with a contract at Lazio.
 func joiners() []Player {
 	var players []Player
 	add := func(name, club string, clubReputation, reputation int) {
@@ -35,8 +35,8 @@ func joiners() []Player {
 	add("possible", "", 0, 4900)
 	add("doubtful", "", 0, 5400)
 	add("unlikely", "", 0, 7000)
-	add("contracted", "Lazio", 7000, 4900)
-	add("unknown", "Lazio", 7000, 0)
+	add("contracted", "Lazio", 4900, 5200)
+	add("unknown", "Lazio", 4900, 0)
 	add("own", "Home", 4000, 3000)
 	return players
 }
@@ -124,6 +124,93 @@ func TestInterestMatchesAnswersFromTheGame(t *testing.T) {
 		if got := better.interest(&p); (got >= interestPossible) != c.joins {
 			t.Errorf("%s, with a better squad: %q, joins: %t", c.name, got, c.joins)
 		}
+	}
+}
+
+// What players under contract answered the manager of Hull City, in a save of June 2027. The first
+// numbers are the club they have their contract with: its reputation and its standard.
+func TestInterestMatchesAnswersUnderContract(t *testing.T) {
+	const home, abroad = "England", "Elsewhere"
+	hull := clubView{club: clubKey{"Hull City", "Premier League"}, reputation: 6230, leagueReputation: 7280, level: 136, nation: home, nationality: home}
+	for _, c := range []struct {
+		name                string
+		clubReputation      int
+		standard            float64
+		ca, pa, age, rating int
+		nationality         string
+		onLoan, joins       bool
+	}{
+		{"Gilberto Mora", 6200, 121, 154, 165, 18, 7474, abroad, false, true},
+		{"Harry Gray", 6861, 142, 131, 176, 18, 6789, home, true, true},
+		{"Dereck Moncada", 6000, 124, 139, 154, 19, 6051, abroad, false, true},
+		{"Gabriel Wesseh", 5600, 110, 132, 166, 19, 6347, abroad, false, true},
+		{"Tom Atcheson", 5897, 120, 131, 160, 20, 5757, home, false, true},
+		{"Kévin Danois", 6250, 125, 148, 157, 22, 6700, abroad, false, true},
+		{"Matteo Prati", 6450, 131, 144, 155, 23, 6467, abroad, true, true},
+		{"Luca Weinhandl", 6900, 121, 140, 162, 18, 6372, abroad, false, true},
+		{"Everardo López", 6700, 133, 140, 148, 22, 6307, abroad, false, true},
+		{"Luca Williams-Barnett", 7652, 152, 125, 169, 18, 5414, home, true, false},
+		{"Lennart Karl", 8875, 163, 141, 165, 19, 7360, abroad, false, false},
+		{"Ryan McAidoo", 9106, 167, 131, 151, 18, 5801, home, true, false},
+		{"Hákon Arnar Haraldsson", 7358, 139, 149, 157, 24, 7330, abroad, false, false},
+		{"Jeanuël Belocian", 7750, 149, 145, 155, 22, 6501, abroad, true, false},
+		{"Andrés Cuenca", 7103, 147, 137, 150, 20, 6114, abroad, true, false},
+	} {
+		f := PlayerFields{Club: "Own", CA: c.ca, PA: c.pa, Age: fmt.Sprint(c.age), Reputation: c.rating, Nationality: c.nationality, BasedIn: abroad}
+		if c.onLoan {
+			f.Club, f.ParentClub = "Borrower", "Own"
+		}
+		p := newPlayer(f)
+		hull.clubs = map[clubKey]clubStanding{{"Own", ""}: {c.clubReputation, c.standard}, {"Borrower", ""}: {reputation: 5000, standard: 110}}
+		if got := hull.interest(&p); (got >= interestPossible) != c.joins {
+			t.Errorf("%s: %q, joins: %t", c.name, got, c.joins)
+		}
+	}
+}
+
+func TestInterestInASmallerClub(t *testing.T) {
+	view := clubView{club: clubKey{club: "Home"}, reputation: 6000, leagueReputation: 7000, nation: "England", nationality: "England",
+		clubs: map[clubKey]clubStanding{{"Big", ""}: {8000, 150}, {"Peer", ""}: {6500, 130}}}
+	for _, c := range []struct {
+		name   string
+		fields PlayerFields
+		league int
+		want   interestLevel
+	}{
+		{"one the big club needs", PlayerFields{Club: "Big", CA: 150, Age: "27"}, 7000, interestUnlikely},
+		{"one it can spare", PlayerFields{Club: "Big", CA: 118, Age: "27"}, 7000, interestLikely},
+		{"a talent it can spare today", PlayerFields{Club: "Big", CA: 118, PA: 160, Age: "19"}, 7000, interestUnlikely},
+		{"one it has listed", PlayerFields{Club: "Big", CA: 130, Age: "27", Inf: "Inj, Wnt"}, 7000, interestPossible},
+		{"on loan from it", PlayerFields{Club: "Peer", ParentClub: "Big", CA: 150, Age: "27"}, 7000, interestUnlikely},
+		{"on loan at it", PlayerFields{Club: "Big", ParentClub: "Peer", CA: 130, Age: "27"}, 7000, interestLikely},
+		{"from a peer", PlayerFields{Club: "Peer", CA: 130, Age: "27"}, 7000, interestLikely},
+		{"from a peer, to a weak league", PlayerFields{Club: "Peer", CA: 130, Age: "27"}, 5000, interestUnlikely},
+		{"from a club not known", PlayerFields{Club: "Who", CA: 130, Age: "27"}, 7000, interestLikely},
+	} {
+		c.fields.Reputation, c.fields.Nationality, c.fields.BasedIn = 6000, "Spain", "Spain"
+		p := newPlayer(c.fields)
+		view.leagueReputation = c.league
+		if got := view.interest(&p); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestClubStandings(t *testing.T) {
+	players := []Player{
+		newPlayer(PlayerFields{Club: "Big", Division: "First", BasedIn: "Spain", ClubReputation: 8000, CA: 150}),
+		newPlayer(PlayerFields{Club: "Small", Division: "First", BasedIn: "Spain", ClubReputation: 6000, CA: 130, ParentClub: "Big", ParentDivision: "First"}),
+		newPlayer(PlayerFields{Club: "Small", Division: "First", BasedIn: "Spain", ClubReputation: 6000, CA: 100}),
+		newPlayer(PlayerFields{Club: "Other", Division: "First", BasedIn: "Italy", ClubReputation: 1000, CA: 50}),
+		newPlayer(PlayerFields{CA: 199, Reputation: 9000}),
+	}
+	ds := publishDataset("standings", players, "£", RoleSetFM24, "")
+	got := ds.clubStandings()
+	if len(got) != 3 || got[clubKey{"Big", "First"}] != (clubStanding{8000, 140}) || got[clubKey{"Small", "First"}] != (clubStanding{6000, 100}) {
+		t.Errorf("standings %+v", got)
+	}
+	if view := ds.viewFor("Small", ""); view.leagueReputation != 7000 {
+		t.Errorf("the league's reputation is %d, want 7000", view.leagueReputation)
 	}
 }
 

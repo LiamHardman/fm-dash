@@ -12,7 +12,7 @@ import (
 )
 
 // Cache version - increment when calculation logic changes
-const cacheVersion = "1.2"
+const cacheVersion = "1.3"
 
 // cacheHandler reads (GET) and clears (DELETE) stored cache entries. Entries are only written by the
 // server itself: clients are not trusted to say what a calculation returned.
