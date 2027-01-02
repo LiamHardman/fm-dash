@@ -5,7 +5,7 @@
 
 import { readAttributeHistory } from './attributeHistory.js'
 import { MISSING_U32, parseError, readI16, readU8, readU16, readU32 } from './bytes.js'
-import { readHistorySlot } from './careerHistory.js'
+import { HISTORY_SECTION, readHistorySlot } from './careerHistory.js'
 import { readClubReputations } from './clubStatus.js'
 import { ClubIndex, clubByUniqueId, clubDisplayName } from './clubs.js'
 import { SaveFile } from './container.js'
@@ -32,7 +32,12 @@ import { NamePools } from './names.js'
 import { NationIndex } from './nations.js'
 import { PersonDecoder } from './persons.js'
 import { closingPersonHeader, locatePlayerRecords } from './playerScan.js'
-import { firstTeamLine, readSeasonLines, readSeasonStatsBody } from './seasonStats.js'
+import {
+  firstTeamLine,
+  readSeasonLines,
+  readSeasonStatsBody,
+  SEASON_STATS_REGION,
+} from './seasonStats.js'
 
 const DEFAULT_CLOCK = '2026-07-01'
 
@@ -54,6 +59,30 @@ export async function parseSave(source, onProgress = () => {}, { onSquad, topPer
   const started = performance.now()
   onProgress({ stage: 'opening' })
   const save = await SaveFile.open(source)
+  try {
+    return await parseOpenSave(save, started, onProgress, { onSquad, topPercent })
+  } catch (error) {
+    // A save that was overwritten meanwhile fails in any number of ways: say why instead.
+    await save.assertUnchanged()
+    throw error
+  }
+}
+
+/**
+ * Copy what is read after the squad is sent ahead (season statistics and careers), since the
+ * user may go back to the game and save from then on.
+ */
+async function holdLateReads(save) {
+  const ranges = []
+  const section = save.sections.get(HISTORY_SECTION)
+  if (section) ranges.push([section.frameOffset, section.frameOffset + section.compressedSize])
+  if (save.directory.topEntries.some((entry) => entry.name === SEASON_STATS_REGION)) {
+    ranges.push(save.regionAfter(SEASON_STATS_REGION))
+  }
+  await save.hold(ranges)
+}
+
+async function parseOpenSave(save, started, onProgress, { onSquad, topPercent }) {
   const metadata = await readMetadata(save)
   onProgress({ stage: 'decompressing' })
   let gameDb = await save.readSection('game_db')
@@ -68,6 +97,8 @@ export async function parseSave(source, onProgress = () => {}, { onSquad, topPer
   onProgress({ stage: 'tables' })
   const tableWarnings = []
   const leagueSections = await attemptLeagueSections(save, tableWarnings)
+  await holdLateReads(save)
+  await save.assertUnchanged()
   const result = parseGameDb(
     gameDb,
     clock,

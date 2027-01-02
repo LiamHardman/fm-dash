@@ -28,6 +28,7 @@ const MAX_DIRECTORY_ENTRIES = 100_000
 const ENTRY_FIXED_TAIL_BYTES = 40
 
 const startsWithMagic = (bytes) => FILE_MAGIC.every((byte, i) => bytes[i] === byte)
+const sameBytes = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i])
 const isAlnum = (b) =>
   (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a)
 const isNameByte = (b) => isAlnum(b) || b === 0x5f
@@ -54,8 +55,11 @@ export function blobSource(blob) {
 }
 
 export class SaveFile {
-  constructor({ source, saveName, trailerOffset, directory, sections }) {
+  constructor({ source, header, trailer, saveName, trailerOffset, directory, sections }) {
     this.source = source
+    this.file = source // what hold() copies from
+    this.header = header
+    this.trailer = trailer
     this.saveName = saveName
     this.trailerOffset = trailerOffset
     this.directory = directory
@@ -105,11 +109,47 @@ export class SaveFile {
     }
     return new SaveFile({
       source,
+      header,
+      trailer,
       saveName: directory.saveName,
       trailerOffset,
       directory,
       sections,
     })
+  }
+
+  /**
+   * Copy `[start, end)` ranges of the file, which are then read from the copy: the game can
+   * save over the file while an import is still reading it. Blobs, so that the browser can
+   * keep them outside the worker's memory.
+   */
+  async hold(ranges) {
+    const held = []
+    for (const [start, end] of ranges) {
+      const blob = new Blob([await this.file.read(start, end - start)])
+      held.push({ start, end, copy: blobSource(blob) })
+    }
+    const { file } = this
+    this.source = {
+      size: file.size,
+      read: (offset, length) => {
+        const range = held.find(({ start, end }) => offset >= start && offset + length <= end)
+        return range ? range.copy.read(offset - range.start, length) : file.read(offset, length)
+      },
+    }
+  }
+
+  /** Throw when the file is no longer the one that was opened, going by its header and directory. */
+  async assertUnchanged() {
+    let same = false
+    try {
+      const header = await this.file.read(0, HEADER_SIZE)
+      const trailer = await this.file.read(this.trailerOffset, this.trailer.length)
+      same = sameBytes(header, this.header) && sameBytes(trailer, this.trailer)
+    } catch {
+      // Some browsers refuse to read a file that changed after it was picked.
+    }
+    if (!same) throw new SaveParseError('changed', 'the file changed during the import')
   }
 
   sectionEntry(name) {

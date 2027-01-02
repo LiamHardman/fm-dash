@@ -44,6 +44,7 @@ export const STAGE_LABELS = {
 const ERROR_MESSAGES = {
   not_fm_save: 'This file is not a Football Manager save.',
   unsupported: 'Only Football Manager 27 saves can be read.',
+  changed: 'The game saved over this file while it was being read. Choose it and import it again.',
 }
 
 // How long to wait for My Team to show the squad before reporting the timings without it.

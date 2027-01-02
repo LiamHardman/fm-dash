@@ -112,7 +112,7 @@ export class SaveParseError extends Error {
   constructor(kind, message) {
     super(message)
     this.name = 'SaveParseError'
-    this.kind = kind // 'not_fm_save' | 'corrupt' | 'unsupported' | 'parse'
+    this.kind = kind // 'not_fm_save' | 'corrupt' | 'unsupported' | 'changed' | 'parse'
   }
 }
 

@@ -39,6 +39,43 @@ describe('SaveFile', () => {
     })
   })
 
+  describe('when the game saves over the file', () => {
+    const before = buildSave([
+      ['meta', bytes(1, 2, 3)],
+      ['history', bytes(4, 5, 6), [new Uint8Array(zstdCompressSync(bytes(7, 8)))]],
+    ])
+    const after = buildSave([
+      ['meta', new Uint8Array(300).map((_, i) => (i * 97) % 251)],
+      ['history', bytes(9)],
+    ])
+    const openBefore = async () => {
+      let file = before
+      const save = await SaveFile.open({
+        size: before.length,
+        read: async (offset, length) => file.slice(offset, offset + length),
+      })
+      return [save, () => (file = after)]
+    }
+
+    it('still reads the ranges it holds', async () => {
+      const [save, overwrite] = await openBefore()
+      const { frameOffset, compressedSize } = save.sectionEntry('history')
+      await save.hold([[frameOffset, frameOffset + compressedSize], save.regionAfter('history')])
+      overwrite()
+      expect(await save.readSection('history')).toEqual(bytes(4, 5, 6))
+      const [frame] = await save.unlistedFrames('history')
+      expect(await save.readFrame(frame)).toEqual(bytes(7, 8))
+      await expect(save.readSection('meta')).rejects.toThrow()
+    })
+
+    it('notices the change', async () => {
+      const [save, overwrite] = await openBefore()
+      await save.assertUnchanged()
+      overwrite()
+      await expect(save.assertUnchanged()).rejects.toMatchObject({ kind: 'changed' })
+    })
+  })
+
   it('reports a missing section', async () => {
     const save = await SaveFile.open(bufferSource(buildSave([['meta', bytes(1)]])))
     await expect(save.readSection('game_db')).rejects.toThrow(/no "game_db" section/)
