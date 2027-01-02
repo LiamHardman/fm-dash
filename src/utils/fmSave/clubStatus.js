@@ -19,6 +19,9 @@ const REPUTATION_MAX = 10_000
 const ROW_SEARCH_BYTES = 256 * 1024
 // So many clubs missing in a row before the first hit mean there is no such table.
 const MAX_MISSES = 16
+// The table starts at a row that one of so many next clubs has a row close behind. Bytes that only
+// look like a row turn up far before it.
+const CONFIRMING_CLUBS = 8
 
 /**
  * Each club's reputation, 1 to 10,000, by uid. Clubs without one are left out, and the result is
@@ -29,20 +32,17 @@ const MAX_MISSES = 16
  */
 export function readClubReputations(gameDb, uidByIndex) {
   const reputations = new Map()
-  const inOrder = [...uidByIndex].sort(([a], [b]) => a - b)
-  let cursor = 0
+  const uids = [...uidByIndex]
+    .filter(([index]) => index !== 0) // the initial club's id isn't known
+    .sort(([a], [b]) => a - b)
+    .map(([, uid]) => uid)
+  const start = findTable(gameDb, uids)
+  if (!start) return reputations
+  let cursor = start.row
   let ordinal = 0
-  let misses = 0
-  let found = false
-  for (const [index, uid] of inOrder) {
-    if (index === 0) continue // the initial club's id isn't known
-    const end = found ? Math.min(cursor + ROW_SEARCH_BYTES, gameDb.length) : gameDb.length
-    const row = findRow(gameDb, uid - 1, cursor, end, ordinal)
-    if (row === undefined) {
-      if (!found && ++misses >= MAX_MISSES) break
-      continue
-    }
-    found = true
+  for (const uid of uids.slice(start.position)) {
+    const row = findRow(gameDb, uid - 1, cursor, searchEnd(gameDb, cursor), ordinal)
+    if (row === undefined) continue
     ordinal = readU32(gameDb, row + ORDINAL_OFFSET)
     cursor = row + KIND_OFFSET
     if (readU8(gameDb, row + KIND_OFFSET) !== FULL_ROW) continue
@@ -50,6 +50,26 @@ export function readClubReputations(gameDb, uidByIndex) {
     if (reputation >= 1 && reputation <= REPUTATION_MAX) reputations.set(uid, reputation)
   }
   return reputations
+}
+
+const searchEnd = (gameDb, from) => Math.min(from + ROW_SEARCH_BYTES, gameDb.length)
+
+/** The first club with a row in the table, as its position in `uids`, and the row. */
+function findTable(gameDb, uids) {
+  for (let position = 0; position < Math.min(MAX_MISSES, uids.length); position++) {
+    const next = uids.slice(position + 1, position + 1 + CONFIRMING_CLUBS)
+    let row = findRow(gameDb, uids[position] - 1, 0, gameDb.length, 0)
+    while (row !== undefined) {
+      const ordinal = readU32(gameDb, row + ORDINAL_OFFSET)
+      const after = row + KIND_OFFSET
+      const end = searchEnd(gameDb, after)
+      if (next.some((uid) => findRow(gameDb, uid - 1, after, end, ordinal) !== undefined)) {
+        return { position, row }
+      }
+      row = findRow(gameDb, uids[position] - 1, row + 1, gameDb.length, 0)
+    }
+  }
+  return undefined
 }
 
 /** Where the id pair of the club's row starts, or undefined. */

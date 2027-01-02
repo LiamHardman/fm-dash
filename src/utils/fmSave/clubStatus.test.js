@@ -36,6 +36,12 @@ describe('club reputations', () => {
     expect(read(bytes, clubs(700, 750, 800, 900, 950))).toEqual({ 701: 9500, 951: 300 })
   })
 
+  it('does not start at a lone place that looks like a row', () => {
+    const lone = [...row(1, 700, 2560), ...Array(300 * 1024).fill(1)]
+    const bytes = [...lead, ...lone, ...row(5, 700, 9500), ...row(6, 900, 1200)]
+    expect(read(bytes, clubs(700, 900))).toEqual({ 701: 9500, 901: 1200 })
+  })
+
   it('finds none without the table', () => {
     expect(
       read(Array(500).fill(1), clubs(...Array.from({ length: 40 }, (_, i) => i + 700)))
