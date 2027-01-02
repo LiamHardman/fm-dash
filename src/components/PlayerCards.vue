@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 // biome-ignore lint/correctness/noUnusedImports: used in template
 import PlayerCard from '../cards/PlayerCard.vue'
+import { playerFaceUrl as faceUrl } from '../services/playerImageService'
 import { fetchFullPlayerStats } from '../services/playerService'
 import { usePlayerImageStore } from '../stores/playerImageStore'
 import { useUiStore } from '../stores/uiStore'
@@ -14,6 +15,8 @@ const props = defineProps({
   nationFlagUrl: { type: String, default: null },
   playerFaceUrl: { type: String, default: null },
   datasetId: { type: String, default: null },
+  // For a card without datasetId, which would load details and dynamic images.
+  faceDatasetId: { type: String, default: null },
   selectedRole: { type: String, default: null },
   positionOverride: { type: String, default: null },
   edition: { type: String, default: null },
@@ -145,9 +148,7 @@ const portrait = computed(() => {
   const dynamicImage = props.datasetId && uid && imageStore.urlOf(props.datasetId, uid)
   if (dynamicImage) return dynamicImage
   if (!uiStore.showFaces) return ''
-  return uid
-    ? `/api/faces?uid=${encodeURIComponent(uid)}&nationality=${encodeURIComponent(props.player.nationality_fifa_code || '')}`
-    : ''
+  return uid ? faceUrl(props.player, props.datasetId || props.faceDatasetId) : ''
 })
 /** The card as an image Blob, in the format and quality chosen in the settings. */
 async function exportCard({ scale = 1 } = {}) {

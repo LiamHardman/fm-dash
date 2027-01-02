@@ -46,11 +46,17 @@ export async function generatePlayerImage(datasetId, uid, options, headers) {
   )
 }
 
-/** The player's face picture, which the `face` mode draws from (src/api/player_image_face.go). */
-export function playerFaceUrl(player) {
-  const uid = encodeURIComponent(player.uid || player.UID)
-  const nationality = encodeURIComponent(player.nationality_fifa_code || '')
-  return apiUrl(`/api/faces?uid=${uid}&nationality=${nationality}`)
+/**
+ * The player's face picture, which the `face` mode also draws from (src/api/player_image_face.go).
+ * With the Dataset, a player without a real one gets a generated face that suits their looks.
+ */
+export function playerFaceUrl(player, datasetId) {
+  const query = new URLSearchParams({
+    uid: player.UID || player.uid,
+    nationality: player.nationality_fifa_code || '',
+  })
+  if (datasetId) query.set('dataset', datasetId)
+  return apiUrl(`/api/faces?${query}`)
 }
 
 /** The picture's URL, which changes with every new image so that no old one stays cached. */

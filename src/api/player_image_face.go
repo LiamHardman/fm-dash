@@ -55,10 +55,10 @@ func (b *responseBuffer) Write(data []byte) (int, error) {
 
 // playerFacePicture asks facesHandler, so that the model gets the same face that the user sees,
 // whether it comes from the external image service, S3, the local files or the generated faces.
-func playerFacePicture(ctx context.Context, p *Player) ([]byte, error) {
+func playerFacePicture(ctx context.Context, datasetID string, p *Player) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, playerFaceTimeout)
 	defer cancel()
-	query := url.Values{"uid": {strconv.FormatInt(p.UID, 10)}, "nationality": {p.NationalityFIFACode()}}
+	query := url.Values{"uid": {strconv.FormatInt(p.UID, 10)}, "nationality": {p.NationalityFIFACode()}, "dataset": {datasetID}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "/api/faces?"+query.Encode(), http.NoBody)
 	if err != nil {
 		return nil, err

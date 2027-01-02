@@ -94,14 +94,11 @@ func facesHandler(w http.ResponseWriter, r *http.Request) {
 	if _, err := os.Stat(faceFilePath); os.IsNotExist(err) {
 		logWarn(ctx, "Face image not found", "path", sanitizeForLogging(faceFilePath))
 
-		// Attempt regen fallback using the player's nationality (FIFA code).
-		if nationality := r.URL.Query().Get("nationality"); nationality != "" {
-			if serveRegenFace(ctx, w, r, uid, nationality) {
-				logInfo(ctx, "Served regen fallback face", "nationality", sanitizeForLogging(nationality))
-				SetSpanAttributes(ctx, attribute.String("resolution.path", "regen_fallback"))
-				RecordAssetResolution(ctx, "face", "regen_fallback")
-				return
-			}
+		query := r.URL.Query()
+		if serveRegenFace(ctx, w, r, uid, regenLookOf(ctx, query.Get("dataset"), uid, query.Get("nationality"))) {
+			SetSpanAttributes(ctx, attribute.String("resolution.path", "regen_fallback"))
+			RecordAssetResolution(ctx, "face", "regen_fallback")
+			return
 		}
 
 		SetSpanAttributes(ctx, attribute.String("resolution.path", "not_found"))

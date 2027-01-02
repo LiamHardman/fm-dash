@@ -134,7 +134,7 @@ These use the key in the `X-OpenAI-Api-Key` header, or the server's own key when
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/faces?uid=&nationality=` | Player's face |
+| GET | `/api/faces?uid=&nationality=&dataset=` | Player's face. Without a real one, a generated face for the player's gender, ethnicity and nations in the Dataset, or for `nationality` (a FIFA code) if `dataset` is left out or does not know their looks |
 | GET | `/api/logos?teamId=` | Club's logo |
 | GET | `/api/team-match?name=` | Club ID for a name |
 | GET | `/api/club-logo/resolve?name=` | Logo details for a club name |

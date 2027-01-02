@@ -145,7 +145,7 @@ const isConfirming = ref(false)
 // Draw from the player's face picture, rather than from what the save says of them.
 const useFace = ref(false)
 const faceMissing = ref(false)
-const faceUrl = computed(() => playerFaceUrl(props.player))
+const faceUrl = computed(() => playerFaceUrl(props.player, props.cardProps.datasetId))
 watch(faceUrl, () => {
   useFace.value = false
   faceMissing.value = false

@@ -205,6 +205,26 @@ Add `--delete` to also remove faces that the new pack does not have. There is no
 
 The player cards fit DF11 pictures (220x276, head and shoulders) and square pictures of the head alone without any editing.
 
+### Generated Faces for Newgens
+
+A player without a picture of their own gets one from a pack of generated faces. Copy the pack with its folders as they are into `REGEN_DIR`, or under `regen/` in the S3 bucket of the faces, and restart FM-Dash:
+
+```
+regen/
+├── Anglosphere/
+│   ├── PP11Anglosphere0001.png
+│   └── ...
+├── WestAfrica/
+├── ...
+└── WF/                            # women
+    ├── England/
+    └── ...
+```
+
+File names do not matter. A `Staff` folder is not used. The folder is chosen by the player's gender, ethnicity, nationality and second nationalities, which save imports have; HTML and CSV exports usually give the nationality alone. The rules, with the names of all folders, are in `src/api/regen_groups.go`. A folder that is missing leaves its players without a generated face.
+
+A player keeps the same face as long as the files in their folder stay the same.
+
 ### Configuration Examples
 
 #### Production with External CDN

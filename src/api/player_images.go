@@ -671,7 +671,7 @@ func playerImagePostHandler(w http.ResponseWriter, r *http.Request, datasetID st
 	var prompt string
 	switch req.Mode {
 	case playerImageModeFace:
-		if current, err = playerFacePicture(ctx, player); err != nil {
+		if current, err = playerFacePicture(ctx, datasetID, player); err != nil {
 			logWarn(ctx, "player face is not usable", "dataset_id", datasetID, "player_uid", uid, "error", err)
 			WriteErrorResponse(w, r, "player_face_unavailable", "This player's face picture could not be read. Turn off the current player face to generate without it.", nil, http.StatusBadRequest)
 			return

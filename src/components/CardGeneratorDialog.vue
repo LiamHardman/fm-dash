@@ -50,6 +50,7 @@
             :playstyle-plus="state.playstylePlus.value"
             :portrait-mode="state.portraitMode.value"
             :player-face-url="state.faceObjectUrl.value || (useDynamicImage && dynamicImageUrl) || null"
+            :face-dataset-id="datasetId"
             :club-image-url="state.logoObjectUrl.value"
           />
           <div class="preview-caption">Live preview updates as you edit</div>

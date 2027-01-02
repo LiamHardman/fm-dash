@@ -162,7 +162,7 @@ describe('shared player card adapter', () => {
     expect(fetchPlayerImageList).toHaveBeenCalledTimes(1)
     const portraitOf = (wrapper) => wrapper.findComponent({ name: 'PlayerCard' }).props('portrait')
     expect(portraitOf(withImage)).toContain('/api/player-images/shared/1/image?v=2026')
-    expect(portraitOf(without)).toContain('/api/faces?uid=2')
+    expect(portraitOf(without)).toMatch(/\/api\/faces\?uid=2&.*dataset=shared$/)
     expect(cardBlob.mock.calls[0][0].outerHTML).toContain('/api/player-images/shared/1/image')
     parent.unmount()
   })
