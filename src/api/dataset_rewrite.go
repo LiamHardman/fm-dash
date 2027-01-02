@@ -12,9 +12,15 @@ import (
 	"github.com/minio/minio-go/v7"
 )
 
+// demoDatasetID is the Dataset that "Try the demo" opens: a save imported once on the public
+// server. A server that doesn't have it shows the built-in example export (public/demo.html).
+// Everyone shares it, so its Managed club can't be changed (managed_team.go). To replace the
+// demo, import another save there and put its Dataset ID here.
+const demoDatasetID = "46eb8678-9443-4176-a148-908e786fa748"
+
 // retentionExemptDatasets never expire: runCleanup skips them. Retention is what retires the
 // legacy Dataset formats, so these are the Datasets rewriteDatasetsCompact rewrites once.
-var retentionExemptDatasets = []string{"demo", "1e0c8dcd-f6b8-4874-a72e-a2a3bdf20038"}
+var retentionExemptDatasets = []string{demoDatasetID, "demo", "1e0c8dcd-f6b8-4874-a72e-a2a3bdf20038"}
 
 // cliRewriteExemptDatasets runs `storage rewrite-exempt`. It opens the server's storage from the
 // same environment the API reads (S3_*, or DATASETS_DIR), with the same rating configuration, so

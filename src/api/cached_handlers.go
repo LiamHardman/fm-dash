@@ -201,6 +201,7 @@ func cachedConfigHandler(w http.ResponseWriter, r *http.Request) {
 			"maxUploadSizeBytes":   getMaxUploadSize(),
 			"useScaledRatings":     GetUseScaledRatings(),
 			"datasetRetentionDays": int(getRetentionPeriod().Hours() / 24),
+			"demoDatasetId":        demoDatasetID,
 		}
 
 		// Add attribute weights to config response
@@ -297,6 +298,7 @@ func cachedConfigHandler(w http.ResponseWriter, r *http.Request) {
 			"maxUploadSizeBytes":   getMaxUploadSize(),
 			"useScaledRatings":     GetUseScaledRatings(),
 			"datasetRetentionDays": int(getRetentionPeriod().Hours() / 24),
+			"demoDatasetId":        demoDatasetID,
 		}
 
 		// Add attribute weights to config response

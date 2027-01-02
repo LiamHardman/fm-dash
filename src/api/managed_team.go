@@ -45,6 +45,11 @@ func managedTeamHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if datasetID == demoDatasetID && r.Method != http.MethodGet {
+		WriteErrorResponse(w, r, "demo_read_only", "The demo's club can't be changed", nil, http.StatusForbidden)
+		return
+	}
+
 	switch r.Method {
 	case http.MethodGet:
 		managedTeamGetHandler(w, r, datasetID)

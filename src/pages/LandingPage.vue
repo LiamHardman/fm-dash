@@ -38,6 +38,7 @@
                             class="hero__ghost"
                             icon="play_circle_outline"
                             label="Try the demo"
+                            :loading="demoLoading"
                             @click="navigateToDemo"
                         />
                     </div>
@@ -142,10 +143,11 @@
 </template>
 
 <script>
-import { computed, defineComponent } from 'vue'
+import { computed, defineComponent, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import DashboardHome from '@/components/dashboard/DashboardHome.vue'
 import { usePlayerStore } from '@/stores/playerStore'
+import { findDemoRoute } from '@/utils/demoDataset'
 
 const STEPS = [
   {
@@ -225,13 +227,22 @@ export default defineComponent({
     const currentDatasetId = computed(() => playerStore.currentDatasetId)
 
     const navigateToSaveImport = () => router.push('/save-import')
-    const navigateToDemo = () => router.push('/upload?demo=true')
+    const demoLoading = ref(false)
+    const navigateToDemo = async () => {
+      demoLoading.value = true
+      try {
+        await router.push((await findDemoRoute()) ?? '/upload?demo=true')
+      } finally {
+        demoLoading.value = false
+      }
+    }
 
     return {
       currentDatasetId,
       steps: STEPS,
       features: FEATURES,
       navigateToSaveImport,
+      demoLoading,
       navigateToDemo,
     }
   },

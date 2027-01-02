@@ -20,7 +20,7 @@ A Go test (`src/api/docs_config_test.go`) checks that the tables below list exac
 | Variable | Default | Meaning |
 |---|---|---|
 | `MAX_UPLOAD_SIZE` | `20` | Largest upload in MB, as a plain number (`100`, not `100MB`). nginx has its own limit, `client_max_body_size` |
-| `DATASET_RETENTION_DAYS` | `30` | Days before an unused dataset is deleted |
+| `DATASET_RETENTION_DAYS` | `30` | Days before an unused dataset is deleted. The demo is never deleted |
 | `DATASET_CACHE_MAX_BYTES` | `671088640` (640 MiB) | Decoded datasets kept in memory, in bytes. `0` turns the cache off |
 | `DISABLE_IN_MEMORY_DATASET_CACHE` | | Retired: only logs a warning. Use `DATASET_CACHE_MAX_BYTES` |
 

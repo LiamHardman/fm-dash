@@ -63,6 +63,7 @@
 </template>
 
 <script>
+import { Notify } from 'quasar'
 import { defineComponent, ref, watch } from 'vue'
 import { fetchClubDivisions } from '../services/datasetPlayers'
 
@@ -135,10 +136,14 @@ export default defineComponent({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ club: club.value, division: division.value }),
         })
-        if (!res.ok) throw new Error(`Unexpected error (${res.status}).`)
+        if (!res.ok) {
+          const body = await res.json().catch(() => null)
+          throw new Error(body?.message || `Unexpected error (${res.status}).`)
+        }
         emit('saved', { club: club.value, division: division.value })
       } catch (e) {
         console.error('[ManagedTeamDialog] failed to save managed team', e)
+        Notify.create({ type: 'negative', message: e.message, position: 'top' })
       }
     }
 

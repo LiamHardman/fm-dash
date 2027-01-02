@@ -274,6 +274,7 @@ import SectionCard from '../components/layout/SectionCard.vue'
 import playerService from '../services/playerService.js'
 import { usePlayerStore } from '../stores/playerStore'
 import { useUiStore } from '../stores/uiStore'
+import { findDemoRoute } from '../utils/demoDataset'
 
 export default {
   name: 'PlayerUploadPage',
@@ -437,6 +438,11 @@ export default {
     const loadDemoData = async () => {
       demoLoading.value = true
       try {
+        const demoRoute = await findDemoRoute()
+        if (demoRoute) {
+          await router.push(demoRoute)
+          return
+        }
         const response = await fetch('/demo.html')
         if (!response.ok) throw new Error('Demo data is unavailable')
         const blob = await response.blob()
